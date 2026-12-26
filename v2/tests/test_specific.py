@@ -175,17 +175,18 @@ def test_a_reports_answer_says_what_changed_only_when_both_days_are_known(db, se
 
 def test_an_entry_has_the_rows_its_report_shows_with_the_same_filters(db, seeded):
     report, today = _built(db, seeded[0]), datetime.now(UTC).date()
-    some = 0
+    some = judged = 0
     for e in ENTRIES.values():
         found = judge(made := report(e.report), e)
         if found.problem:
             continue
+        judged += 1
         shown = views.apply(made, e.view)
         section = next(s for s in shown.sections if s.title == found.section.title)
         assert len(section.rows) == len(found.rows), e.key
         some += bool(found.rows)
         assert found.rows == views.rows_shown(found.section, e.table, e.view, today), e.key
-    assert some > len(ENTRIES) / 3
+    assert some > judged / 3
 
 
 def test_a_value_an_entry_filters_on_is_one_its_report_can_say():

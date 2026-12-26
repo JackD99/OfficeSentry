@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from officesentry import directory_access as access
 from officesentry import directory_changes as changes
 from officesentry import directory_objects as objects
 from officesentry import events, store
@@ -27,7 +28,8 @@ from tests.adminactivitydata import (
 )
 
 DAY, HOUR, MINUTE = 1.0, 1 / 24, 1 / 1440
-OURS = [e for e in ENTRIES.values() if e.report.startswith("log-")]
+# test_activity_people.py has the ones about who makes the changes.
+OURS = [e for e in ENTRIES.values() if e.report.startswith("log-") and e.report not in ("log-who", "log-history")]
 
 
 def ago(days: float) -> str:
@@ -490,7 +492,13 @@ SWITCHED_OFF = prop("AccountEnabled", [False], [True])
 GIVEN_ROLE = "Add app role assignment to service principal"
 CERTIFICATES = "Update application – Certificates and secrets management "
 OWN_ACCESS = [prop("AppRole.Value", "User.Read.All"), prop("ServicePrincipal.DisplayName", "changes-apps-own-access")]
+
+
 # Each entry: what Microsoft writes when what it asks about happens to something with the entry's own name.
+def _support(activity):
+    return _thing(activity, "Request", category="MicrosoftSupportAccessManagement")
+
+
 CASES = {
     "changes-accounts-created": _user("Add user"),
     "changes-accounts-deleted": _user("Delete user"),
@@ -648,6 +656,17 @@ CASES = {
     "changes-devices-local-read": _thing("Recover device local administrator password", "Device"),
     "changes-devices-local-changed": _thing("Update device local administrator password", "Device"),
     "changes-devices-failed": _thing("Delete device", "Device", **REFUSED),
+    "changes-app-sync-settings": _thing("Disable/pause provisioning configuration", "ServicePrincipal"),
+    "changes-app-sync-trouble": _thing("Quarantine", "ServicePrincipal"),
+    "changes-remote-access": _thing("Register connector", "Other"),
+    "access-packages-by-admin": _user("Administrator directly assigns user to access package"),
+    "access-packages-stuck": _user("Failed access package assignment request"),
+    "access-reviews": _user("Approve decision"),
+    "access-reviews-refused": _user("Deny decision"),
+    "changes-workflows-ran": _thing("On-demand workflow execution completed", "Other"),
+    "changes-workflows-changed": _thing("Disable workflow", "Other"),
+    "changes-lists-downloaded": _thing("Download users - finished (bulk)", "Other"),
+    "changes-lists-jobs": _thing("Bulk delete users - finished (bulk)", "Other"),
 }  # fmt: skip
 
 
@@ -708,6 +727,40 @@ def test_one_client_never_has_anothers_changes(log, two_tenants):
     assert log.report("log-accounts", two_tenants[1]).unavailable
 
 
+ACCESS = (
+    *(access.PACKAGES, access.PACKAGE_SETTINGS, access.REVIEWS, access.WORKFLOWS, access.RISK, access.SUPPORT),
+    *(access.LISTS, access.JOIN_REQUESTS, access.APP_SYNC),
+)
+
+
+IN_PARTS = (access.WORKFLOWS, access.LISTS, access.APP_SYNC)  # the ones with no report on all of them
+
+
+def test_every_event_about_access_is_a_row_in_its_words(log):
+    log.write(
+        *(
+            event(
+                "a", access.SUPPORT_CATEGORY if names is access.SUPPORT else "Any", name, ago(20), BOSS, [person("ann")]
+            )
+            for names in ACCESS
+            for name in names
+        )
+    )
+    for key, names in (
+        *(("access-packages", access.PACKAGES), ("access-package-settings", access.PACKAGE_SETTINGS)),
+        *(
+            ("access-reviews", access.REVIEWS),
+            ("changes-workflows-ran", access.WORKFLOWS),
+            ("changes-risk", access.RISK),
+        ),
+        *(("changes-support", access.SUPPORT), ("changes-lists-jobs", access.LISTS)),
+        *(("changes-group-requests", access.JOIN_REQUESTS), ("changes-app-sync-settings", access.APP_SYNC)),
+    ):
+        section = log.found(key).section
+        at = section.columns.index("Change")
+        assert sorted(str(r[at]) for r in section.rows) == sorted(names.values()), key
+
+
 def test_every_word_for_a_change_is_in_a_report():
     """A change nobody can ask for would only ever be found by reading them all."""
     asked = {
@@ -727,16 +780,26 @@ def test_every_word_for_a_change_is_in_a_report():
         *objects.MEMBERS.values(),
         *objects.GUESTS.values(),
         *objects.DEVICES.values(),
+        *(change for names in IN_PARTS for change in names.values()),
     }
     assert said - asked == {"Activation ended", "Changed by an admin"}
     assert asked <= said | {
+        *(change for names in ACCESS for change in names.values()),
         *("Guest made a member", "Member made a guest", objects.PUBLIC, objects.PRIVATE),
         *(objects.ON, objects.OFF, objects.REPORT_ONLY, objects.LEFT_OUT, *objects._CA.values()),
         *(objects.FOR_ALL, objects.FOR_ONE, objects.ITS_OWN, objects.SECRET_ADDED, objects.SECRET_REMOVED),
         *("Reply address changed", "Opened to other organisations", "App switched on", "App switched off"),
     }
     listed = (changes.ACCOUNTS, changes.PASSWORDS, changes.METHODS, changes.ROLES, *objects.SETTINGS.values())
-    others = (objects.APPS, objects.APP_PEOPLE, objects.GROUPS, objects.MEMBERS, objects.GUESTS, objects.DEVICES)
+    others = (
+        *ACCESS,
+        objects.APPS,
+        objects.APP_PEOPLE,
+        objects.GROUPS,
+        objects.MEMBERS,
+        objects.GUESTS,
+        objects.DEVICES,
+    )
     names = [n for some in (*listed, *others) for n in some]
     assert names == [changes.norm(n) for n in names]
 
@@ -771,3 +834,31 @@ def test_a_number_is_only_shown_beside_a_secrets_name_when_it_measures_something
     assert objects.shown("RolloutThreshold", 500) == "500"
     for name, value in (("BypassCode", "493817"), ("PinCode", 493817), ("SharedKey", [493817]), ("ClientSecret", "x")):
         assert objects.shown(name, value) == "", name
+
+
+def test_microsofts_support_is_told_from_other_requests_with_the_same_names(log):
+    asked = [target("Request", "Case 1234", tid="c1")]
+    log.write(
+        event("s", access.SUPPORT_CATEGORY, "Request approved", ago(3), BOSS, asked),
+        event("s", "MicrosoftSupportAccessManagement", "Access removed", ago(2), BOSS, asked),
+        event("s", "UserManagement", "Request approved", ago(1), BOSS, [target("Request", "Somebody's app", tid="c2")]),
+    )
+    assert log.rows("changes-support", "Request") == ["Case 1234", "Case 1234"]
+
+
+def test_a_bulk_job_that_only_started_is_not_one_that_was_done(log):
+    log.write(
+        *(
+            event("b", "UserManagement", name, ago(3), BOSS, [])
+            for name in ("Download users - finished (bulk)", "Download users - started (bulk)", "started (bulk)")
+        )
+    )
+    assert log.rows("changes-lists-downloaded", "Change") == ["Accounts downloaded"]
+
+
+def test_a_partners_staff_are_named_by_their_company_in_every_report(log):
+    them = by_user("user_a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4")
+    them["user"]["displayName"] = "Contoso IT Technician"
+    log.write(user_event("Reset user password", 3, them, "ann"))
+    assert log.rows("changes-passwords", "By") == ["Contoso IT Technician (user_a1b2)"]
+    assert log.rows("changes-passwords", "Done by") == [changes.PARTNER]
