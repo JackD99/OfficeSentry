@@ -86,6 +86,14 @@ def seeded(db, two_tenants):
     return two_tenants
 
 
+def _here(db, tenant_id):
+    """The entries this client can have: Azure's aren't there for one without it."""
+    tenant = store.get_tenant(db, tenant_id)
+    gone = data_reports.hidden(db, tenant)
+    gone |= {k for k, made in registry.SOURCES.items() if made.shown and not made.shown(db, tenant)}
+    return [e for e in ENTRIES.values() if e.report not in gone]
+
+
 def _built(db, tenant_id):
     tenant, now, made = store.get_tenant(db, tenant_id), datetime.now(UTC), {}
 
@@ -209,8 +217,7 @@ def test_an_entry_listed_in_two_places_is_one_report(client, db, seeded):
         shown = client.get(f"/library/{topic.category.key}?tenant={seeded[0]}")
         assert page in shown.text and f'id="{topic.key}"' in shown.text, topic.key
     total = re.search(r"([\d,]+) detailed reports", client.get(f"/library?tenant={seeded[0]}").text)[1]
-    gone = data_reports.hidden(db, store.get_tenant(db, seeded[0]))  # Azure, for a client without it
-    assert int(total.replace(",", "")) == sum(e.report not in gone for e in ENTRIES.values())
+    assert int(total.replace(",", "")) == len(_here(db, seeded[0]))
 
 
 def test_every_job_is_a_short_list_of_reports_that_are_there(client, db, seeded):
@@ -333,8 +340,7 @@ def test_an_entry_opens_for_whoever_opens_its_report_and_no_one_else(client, db,
     role_user(db, "mail", ["reports.email", "export"], tenants=(alpha,))
     login(client, "mail")
     holds = {"reports.email", "export"}
-    gone = data_reports.hidden(db, store.get_tenant(db, alpha))
-    for e in [e for e in ENTRIES.values() if e.report not in gone][::15]:
+    for e in _here(db, alpha)[::15]:
         opens = {*report_access.report_capabilities(e.report), *e.needs} <= holds
         assert [client.get(p).status_code for p in _files(alpha, e.key)] == [200 if opens else 403] * 4, e.key
     make_user(db, "all")
