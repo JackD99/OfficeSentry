@@ -100,6 +100,8 @@ class MailboxUsage(Collector):
                         "sendReceiveQuotaBytes": size_bytes(m.get("ProhibitSendReceiveQuota")),
                         "archive": m.get("ArchiveStatus") not in (None, "", "None"),
                         "litigationHold": m.get("LitigationHoldEnabled"),
+                        # Exchange locks a mailbox out for a while when it keeps crashing its server.
+                        **({"locked": s["IsQuarantined"]} if isinstance(s.get("IsQuarantined"), bool) else {}),
                     },
                 )
             )
@@ -109,9 +111,44 @@ class MailboxUsage(Collector):
         rows += window.carried
         ctx.objects("mailbox_size", rows)
         window.save(ctx)
+        self._archives(ctx, boxes)
         data = [r for _, r in rows]
         ctx.metric("mail.storage_bytes", sum(r["totalBytes"] or 0 for r in data))
         ctx.metric("mail.mailboxes_near_quota", sum(_near_quota(r) for r in data))
+
+    def _archives(self, ctx: RunContext, boxes: list[dict]) -> None:
+        """How big each archive is: one more request for each mailbox that has one."""
+        having = [m for m in boxes if m.get("ArchiveStatus") not in (None, "", "None")]
+        window = mailbox_window.plan(ctx, self.key, "archive_size", having, lambda m: m["_id"], "archive sizes")
+        rows, unread = [], set()
+        for m in window.mailboxes:
+            try:
+                found = ctx.exchange.invoke(
+                    "Get-MailboxStatistics", {"Identity": m.get("Guid") or m["_id"], "Archive": True}
+                )
+            except ExchangeError:  # a refusal included: the mailbox sizes have been read by now
+                unread.add(m["_id"])
+                continue
+            s = found[0] if found else {}
+            rows.append(
+                (
+                    m["_id"],
+                    {
+                        "mailboxId": m["_id"],
+                        "mailbox": m.get("PrimarySmtpAddress"),
+                        "totalBytes": size_bytes(s.get("TotalItemSize")),
+                        "deletedBytes": size_bytes(s.get("TotalDeletedItemSize")),
+                        "itemCount": s.get("ItemCount"),
+                    },
+                )
+            )
+        if unread:
+            kept = window.keep_unread(ctx, unread)
+            ctx.warn(
+                f"Could not read the archive size of {plural(len(unread), 'mailbox')}" + mailbox_window.kept_note(kept)
+            )
+        ctx.objects("archive_size", rows + window.carried)
+        window.save(ctx)
 
 
 def _near_quota(row: dict) -> bool:

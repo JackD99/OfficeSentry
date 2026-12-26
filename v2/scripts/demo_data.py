@@ -59,6 +59,7 @@ from scripts import (  # noqa: E402
     demo_details,
     demo_domains,
     demo_files,
+    demo_mail,
     demo_phones,
     demo_renewals,
     demo_score,
@@ -1180,6 +1181,7 @@ def quarantined(t: dict, staff: list[str], targets: list[str]) -> list[dict]:
         who = rng.choice(staff)
         held.append(quarantinedata.message(len(held), who, kind, 0.6 + n, "REQUESTED", sender=sender))
     held.append(quarantinedata.message(len(held), targets[0], "Phish", 6.3, "RELEASED", sender=phishers[0]))
+    held.append(quarantinedata.message(len(held), staff[0], "High Confidence Phish", 8.2, "DENIED", sender=phishers[1]))
     return held
 
 
@@ -2923,6 +2925,10 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
         demo_admin_routes.apps_with_roles(extras)
         demo_admin_routes.people_of_apps(extras, working[6:9], "sp-roamly")
         demo_backups.connect(extras, t["base"])
+        care = {"contoso": 2, "northwindtraders": 1}.get(t["base"], 0)
+        mail_use = demo_mail.add(extras[graphdata]["EXCHANGE"], f"{t['base']}.{t['tld']}", t["base"], now, care)
+        away = replies(t, everyone, now, first)
+        demo_mail.regions(away, care)
         # More of them each month: one five weeks ago, and what somebody added since.
         tools = 1 if first else {"contoso": 3, "northwindtraders": 5}.get(t["base"], 2)
         ai = demo_ai.add(extras, t["name"], [ann, *working], managed, tools)
@@ -2948,9 +2954,10 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                     "active": used,
                     "apps": usagedata.APP_USERS + apps,
                     "mail_apps": usagedata.MAIL_APPS + mail_apps(active),
+                    "mailboxes": mail_use,
                 },
                 inbox_rules=rules,
-                auto_replies=replies(t, everyone, now, first),
+                auto_replies=away,
                 phones_kw={"numbers": demo_phones.numbers(t, everyone)},
                 calls_kw=demo_phones.calls(t, everyone, now),
                 security_kw=security_alerts(t),

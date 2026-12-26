@@ -422,6 +422,7 @@ GRAPH: tuple[Endpoint, ...] = (
             "getOffice365ActivationsUserDetail",
             "getEmailActivityUserDetail(period={period})",
             "getEmailAppUsageUserDetail(period={period})",
+            "getMailboxUsageDetail(period={period})",
             "getTeamsUserActivityUserDetail(period={period})",
             "getTeamsDeviceUsageUserDetail(period={period})",
             "getOneDriveActivityUserDetail(period={period})",
@@ -752,7 +753,7 @@ GRAPH: tuple[Endpoint, ...] = (
     ),
     # Mailbox settings.
     Endpoint("/users/{id}/mailFolders/inbox/messageRules", V1, "MailboxSettings.Read", ("outlook",)),
-    Endpoint("/users/{id}/mailboxSettings/automaticRepliesSetting", V1, "MailboxSettings.Read", ("outlook",)),
+    Endpoint("/users/{id}/mailboxSettings", V1, "MailboxSettings.Read", ("outlook",)),
     # SharePoint and OneDrive, in SharePoint resource units.
     Endpoint(
         "/sites/getAllSites",
@@ -953,6 +954,64 @@ EXCHANGE += tuple(
             "Asked once for each kind of entry; a kind that fails is named in the report",
         ),
     )
+)
+
+# Email policies and limits, the address book and Microsoft's daily mail counts: each is read on its own, and one that
+# fails or is refused is shown as unread, never as empty.
+EXCHANGE += tuple(
+    Endpoint(
+        cmdlet,
+        ("beta",),
+        "Exchange.ManageAsApp and Global Reader",
+        ("exchange",),
+        api="exchange",
+        fallback=fallback,
+    )
+    for fallback, cmdlets in (
+        (
+            "Undocumented InvokeCommand endpoint; without it the detailed reports that use it say it couldn't be read",
+            (
+                "Get-ActiveSyncDeviceAccessRule",
+                "Get-ActiveSyncOrganizationSettings",
+                "Get-ApplicationAccessPolicy",
+                "Get-ArcConfig",
+                "Get-AuthenticationPolicy",
+                "Get-BlockedConnector",
+                "Get-BlockedSenderAddress",
+                "Get-DkimSigningConfig",
+                "Get-ExternalInOutlook",
+                "Get-HostedConnectionFilterPolicy",
+                "Get-HostedOutboundSpamFilterRule",
+                "Get-JournalRule",
+                "Get-MobileDeviceMailboxPolicy",
+                "Get-OrganizationRelationship",
+                "Get-OwaMailboxPolicy",
+                "Get-QuarantinePolicy",
+                "Get-ReportSubmissionPolicy",
+                "Get-RetentionPolicy",
+                "Get-RetentionPolicyTag",
+                "Get-SharingPolicy",
+                "Get-TenantAllowBlockListSpoofItems",
+            ),
+        ),
+        (
+            "Asked once for every row; without it distribution lists still show, and the reports on it say it "
+            "couldn't be read",
+            (
+                "Get-DynamicDistributionGroup",
+                "Get-MailContact",
+                "Get-MailUser",
+            ),
+        ),
+        (
+            "Goes back 90 days; without it mail flow is still counted from the message trace",
+            (
+                "Get-MailFlowStatusReport",
+                "Get-MailTrafficPolicyReport",
+            ),
+        ),
+    )
+    for cmdlet in cmdlets
 )
 
 # SharePoint's own REST API (``sharepoint_api.py``), for what Graph doesn't expose: SharePoint group members and

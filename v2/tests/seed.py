@@ -97,6 +97,10 @@ def exchange_callback(data):
     def callback(request):
         body = json.loads(request.body)["CmdletInput"]
         name, params = body["CmdletName"], body.get("Parameters") or {}
+        # Answers from the same command about something else: deleted mailboxes, or archives.
+        for switch in ("InactiveMailboxOnly", "SoftDeletedMailbox", "Archive"):
+            if params.get(switch):
+                name = f"{name} -{switch}"
         result = data.get(name, [])
         if callable(result):  # answers from the parameters, as Microsoft would
             result = result(params)

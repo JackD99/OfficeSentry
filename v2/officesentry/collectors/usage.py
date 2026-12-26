@@ -55,6 +55,8 @@ SHAREPOINT = f"/reports/getSharePointActivityUserDetail(period='{PERIOD}')"
 BY_DAY = f"/reports/getOffice365ActiveUserCounts(period='{PERIOD}')"
 # Which mail apps each person connected with, and the Outlook versions.
 MAIL_APPS = f"/reports/getEmailAppUsageUserDetail(period='{PERIOD}')"
+# When each mailbox was last used, for the shared ones: nobody signs in to those, so they're in no other report.
+MAILBOXES = f"/reports/getMailboxUsageDetail(period='{PERIOD}')"
 # Copilot's report doesn't accept D30; D90 still gives each person's last activity date.
 COPILOT_USAGE = "/copilot/reports/getMicrosoft365CopilotUsageUserDetail(period='D90')"
 # How many people with Copilot used it each day, per app, for Microsoft's last 90 days.
@@ -445,6 +447,7 @@ class Usage(Collector):
             except GraphError as exc:
                 read[name] = False
                 ctx.warn(f"Usage report unavailable ({name}): {exc.message}")
+        read["mailboxes"] = self._shared_mailboxes(ctx, cloud)
         copilot_date = week = None
         if why := clouds.missing(cloud, "usage.copilot"):
             read["copilot"] = False
@@ -511,6 +514,34 @@ class Usage(Collector):
             desktop = [desktop_use(r) for r in rows.values() if r["platforms"] is not None]
             if None not in desktop:
                 ctx.metric("usage.desktop_apps", sum(desktop))
+
+    @staticmethod
+    def _shared_mailboxes(ctx: RunContext, cloud) -> bool:
+        """When each shared, room and equipment mailbox was last used, by its address in the mailbox snapshot."""
+        if clouds.missing(cloud, "usage.email"):  # said once already, with the email report
+            return False
+        boxes = {}
+        for m in TenantSnapshot(ctx.conn, ctx.tenant).objects("mailboxes", "mailbox") or []:
+            if m.get("RecipientTypeDetails") != "UserMailbox":
+                for name in (m.get("UserPrincipalName"), m.get("PrimarySmtpAddress")):
+                    if isinstance(name, str) and name:
+                        boxes[name.lower()] = m["_id"]
+        try:
+            items = ctx.paged(ctx.graph.get_all(MAILBOXES, JSON, version="beta"))
+        except GraphError as exc:
+            ctx.warn(f"Usage report unavailable (mailboxes): {exc.message}")
+            return False
+        found = {}
+        for r in items:
+            box = boxes.get(str(r.get("userPrincipalName") or "").lower())
+            if box and not r.get("isDeleted"):
+                found[box] = {
+                    "mailboxId": box,
+                    "lastActivity": _day(r.get("lastActivityDate")),
+                    "reportDate": _day(r.get("reportRefreshDate")),
+                }
+        ctx.objects("shared_mailbox_usage", list(found.items()))
+        return True
 
     @staticmethod
     def _copilot_trend(ctx: RunContext) -> bool:

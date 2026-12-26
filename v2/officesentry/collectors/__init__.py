@@ -38,6 +38,7 @@ from . import usage  # noqa: F401
 from . import teams  # noqa: F401
 from . import mail_flow, quarantine  # noqa: F401
 from . import mail_protection  # noqa: F401  (its report tells outside addresses by the mailbox snapshot's domains)
+from . import mail_policies  # noqa: F401  (its reports join the mailboxes and the policies above)
 from . import email_threats  # noqa: F401  (its report joins Mail rules and protection)
 from . import app_sign_ins, group_nesting, user_details  # noqa: F401  (their reports join Apps, Groups and Users)
 from . import admin_units  # noqa: F401  (its report joins Admin roles, Users and Groups)

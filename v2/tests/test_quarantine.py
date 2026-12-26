@@ -96,7 +96,15 @@ def test_never_keeps_subjects_or_senders_of_ordinary_messages(db, two_tenants):
     kinds = ("quarantine_person", "quarantine_message", "quarantine_status")
     stored = json.dumps([store.run_objects(db, run, kind) for kind in kinds])
     assert "Private subject" not in stored and "mail.example" not in stored
-    assert "offers@spam.example" not in stored and "bank@phish.example" not in stored
+    assert "offers@spam.example" not in stored
+    # The sender of a message somebody asked for, or that was released as phishing or malware, and of no other.
+    assert {(m["sender"], m["state"]) for m in store.run_objects(db, run, "quarantine_message")} == {
+        ("news@supplier.example", "requested"),
+        ("invoices@supplier.example", "requested"),
+        ("scan@copier.example", "released"),
+        ("hr@partner.example", "released"),
+        ("bank@phish.example", "denied"),
+    }
 
 
 def test_reads_every_page_and_says_when_it_stops_short(db, two_tenants, monkeypatch):

@@ -76,6 +76,25 @@ Office Sentry is built so that it can't change anything in your tenant.
   From 2.27 also `Get-RoleGroup` and `Get-RoleGroupMember`, which return
   Exchange's own admin groups, what each allows and who is in it.
 
+  <!-- since 2.28.0 -->
+  From 2.28 also `Get-ActiveSyncDeviceAccessRule`, `Get-ActiveSyncOrganizationSettings`,
+  `Get-ApplicationAccessPolicy`, `Get-ArcConfig`, `Get-AuthenticationPolicy`,
+  `Get-BlockedConnector`, `Get-BlockedSenderAddress`, `Get-DkimSigningConfig`,
+  `Get-DynamicDistributionGroup`, `Get-ExternalInOutlook`, `Get-HostedConnectionFilterPolicy`,
+  `Get-HostedOutboundSpamFilterRule`, `Get-JournalRule`, `Get-MailContact`, `Get-MailFlowStatusReport`,
+  `Get-MailTrafficPolicyReport`, `Get-MailUser`, `Get-MobileDeviceMailboxPolicy`,
+  `Get-OrganizationRelationship`, `Get-OwaMailboxPolicy`, `Get-QuarantinePolicy`,
+  `Get-ReportSubmissionPolicy`, `Get-RetentionPolicy`, `Get-RetentionPolicyTag`, `Get-SharingPolicy`
+  and `Get-TenantAllowBlockListSpoofItems`. They return email settings: what webmail and phones may do,
+  who may forward mail outside, how long mail is kept, what's allowed past the filter, what people can
+  do with held mail, how much of a calendar may be shared, dynamic lists and the outside contacts in
+  your address book (their names and addresses, not their phone numbers). `Get-BlockedSenderAddress`
+  names mailboxes Microsoft has stopped from sending. `Get-DkimSigningConfig` says when each domain's
+  signing key was made and how long it is; Office Sentry never keeps the key. The two reports are
+  Microsoft's daily counts of mail and of how often each mail flow rule was used, with no sender or
+  recipient.
+  <!-- /since -->
+
   None of these return the contents of any email. `Get-MailboxStatistics`
   returns a mailbox's size and number of items, and `Get-CASMailbox` returns
   which ways of connecting (such as POP, IMAP and SMTP AUTH) a mailbox allows.
@@ -395,6 +414,22 @@ the folder. For a mailbox with an automatic reply (out of office) turned on or
 scheduled, it keeps when the reply runs, whether it also answers people outside
 the organisation, and the first 300 characters of its message, so your MSP can
 see what it tells people.
+
+<!-- since 2.28.0 -->
+From 2.28 it also keeps, for each mailbox:
+
+- its other addresses, its time zone and language, and the note Outlook shows people who write to it;
+- who may write to it, who approves its mail, and whether a copy is kept of mail sent from it by others;
+- how long deleted mail can be got back, which policy tidies old mail, and whether that is paused;
+- when a legal hold was placed, by whom and for how long, which only your MSP's staff can see;
+- which actions in it are recorded, how big its archive is, and when a shared mailbox was last used;
+- which of its custom fields have something in them.
+
+It also lists mailboxes deleted in the last 30 days, mailboxes kept without a licence, and mailbox access
+left with deleted accounts. Three things Microsoft sends with these are thrown away: what is written in a
+custom field, the reason somebody gave for pausing a tidy-up (only that there is one), and anybody's
+working hours.
+<!-- /since -->
 
 ## The audit log add-on, if you approve it
 
