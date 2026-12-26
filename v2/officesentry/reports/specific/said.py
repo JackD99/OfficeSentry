@@ -15,6 +15,7 @@ from .entry import Entry
 from .judge import Found, judge
 
 URGENT = ("critical", "high")  # the flags on a row that needs somebody
+SPLIT = "group-by"  # the column of a table that splits the same people several ways
 NAMED = 3  # rows few enough to name instead of counting
 LONG_NAME = 45
 # First columns that say something about the row and don't name what it's about.
@@ -39,7 +40,7 @@ def urgent(found: Found) -> int:
 
 def _named(found: Found) -> str:
     """The rows by what's in their first column, when there are few and that tells them apart."""
-    if NOT_A_NAME.match(found.section.columns[0]):
+    if NOT_A_NAME.match(found.section.columns[0]) or found.section.columns[0] == "Group by":
         return ""
     names = [str(found.section.rows[r][0]).strip() for r in found.rows]
     if len(names) > NAMED or len(set(names)) < len(names) or not all(0 < len(n) <= LONG_NAME for n in names):
@@ -47,9 +48,19 @@ def _named(found: Found) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
+def _out_of(entry: Entry, section: Section) -> int:
+    """How many rows it picks from. A table that splits the same people several ways has a row for each way, and only
+    the way the entry asks for counts."""
+    ways = entry.view.filters.get((entry.table, SPLIT))
+    if not ways:
+        return len(section.rows)
+    at = views.column_slugs(section).index(SPLIT)
+    return sum(str(r[at]) in ways for r in section.rows)
+
+
 def _now(entry: Entry, found: Found) -> str:
-    n, of = len(found.rows), len(found.section.rows)
-    if not entry.view.fewer_rows:
+    n, of = len(found.rows), _out_of(entry, found.section)
+    if not entry.view.fewer_rows or (n == of and (entry.table, SPLIT) in entry.view.filters):
         return f"{n:,} in all"
     if not found.unsure and (names := _named(found)):
         return f"{names}, out of {of:,}" if of > n else names
