@@ -1959,6 +1959,15 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   was last active in each service, Office apps by platform (Windows, Mac,
   mobile, web), Office installs per person, and email and Teams activity
   counts. From Microsoft's usage reports (`Reports.Read.All`).
+<!-- since 2.28.0 -->
+- *What people do, in the report library*: what each person uses Teams on,
+  how many files they open, sync and share in OneDrive and SharePoint, who
+  uses Viva Engage, and how many people use each service each day. Meetings
+  and hours in them are only added up by department, office, company or
+  country, with groups of under five people put together with others. Also
+  who sold each subscription and which services are switched off inside
+  somebody's licence. No extra permission.
+<!-- /since -->
 - *Windows 365 Cloud PCs*: every Cloud PC with its user, plan, state, when
   it was last used and what its licence costs at your prices; and the ones
   nobody uses, with no sign-in for 30 days or an account that's blocked or

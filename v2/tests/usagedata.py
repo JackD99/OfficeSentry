@@ -120,8 +120,9 @@ def email_user(upn, sent=0, received=0, read=None):
     }
 
 
-def teams_user(upn, chats=0, private=0, calls=0, meetings=0):
-    """``chats`` are messages in channels, ``private`` the ones in chats."""
+def teams_user(upn, chats=0, private=0, calls=0, meetings=0, *, organised=0, minutes=(0, 0, 0), shared_with=""):
+    """``chats`` are messages in channels, ``private`` the ones in chats. ``minutes`` are of audio, video and screen
+    sharing in meetings."""
     return {
         "reportRefreshDate": REFRESHED,
         "userId": "00000000-0000-0000-0000-000000000000",
@@ -134,6 +135,13 @@ def teams_user(upn, chats=0, private=0, calls=0, meetings=0):
         "privateChatMessageCount": private,
         "callCount": calls,
         "meetingCount": meetings,
+        "meetingsAttendedCount": meetings,
+        "meetingsOrganizedCount": organised,
+        **{
+            f"{what}Duration": f"PT{n // 60}H{n % 60}M0S" if n else "PT0S"
+            for what, n in zip(("audio", "video", "screenShare"), minutes, strict=True)
+        },
+        "sharedChannelTenantDisplayNames": shared_with,
         "isLicensed": True,
         "reportPeriod": "30",
     }
@@ -153,6 +161,84 @@ TEAMS = [
     teams_user("dan@x.com"),
     teams_user("erin@x.com", 20, 40, 1, 9),
 ]
+
+
+def teams_device_user(upn, last=None, *used):
+    """``used``: Microsoft's names for what they used Teams on, e.g. "Windows", "iOS", "AndroidPhone"."""
+    on = ("Web", "WindowsPhone", "iOS", "Mac", "AndroidPhone", "Windows", "ChromeOS", "Linux")
+    return {
+        "reportRefreshDate": REFRESHED,
+        "userId": "00000000-0000-0000-0000-000000000000",
+        "userPrincipalName": upn,
+        "isLicensed": True,
+        "lastActivityDate": days_ago(last),
+        "isDeleted": False,
+        "deletedDate": None,
+        **{f"used{name}": name in used for name in on},
+        "reportPeriod": "30",
+    }
+
+
+def files_user(upn, last=None, files=0, synced=0, inside=0, outside=0, pages=None):
+    """A row of the OneDrive report, or with ``pages`` of the SharePoint one."""
+    row = {
+        "reportRefreshDate": REFRESHED,
+        "userPrincipalName": upn,
+        "isDeleted": False,
+        "deletedDate": None,
+        "lastActivityDate": days_ago(last),
+        "viewedOrEditedFileCount": files,
+        "syncedFileCount": synced,
+        "sharedInternallyFileCount": inside,
+        "sharedExternallyFileCount": outside,
+        "assignedProducts": [],
+        "reportPeriod": "30",
+    }
+    return row if pages is None else {**row, "visitedPageCount": pages}
+
+
+def day_counts(back, everyone, *, engage=0):
+    """How many people used each service on the day ``back`` days before the report was refreshed."""
+    return {
+        "reportRefreshDate": REFRESHED,
+        **dict.fromkeys(("office365", "exchange", "teams"), everyone),
+        "oneDrive": everyone // 2,
+        "sharePoint": everyone // 3,
+        "skypeForBusiness": 0,
+        "yammer": engage,
+        "reportDate": days_ago(2 + back),
+        "reportPeriod": "30",
+    }
+
+
+def did(i, n, teams=True, onedrive=True, sharepoint=True):
+    """What the demos' person ``i`` does, from a number under 100 of their own: what ``teams_user``,
+    ``teams_device_user`` and ``files_user`` (OneDrive, then SharePoint) take. The three say what they use at all."""
+    on = ("AndroidPhone",) if i % 9 == 4 else ("Mac", "iOS") if i % 7 == 2 else ("Windows", "iOS", "Web")[: 1 + n % 3]
+    return (
+        {"organised": n // 20, "minutes": (n * 9, n * 5, n * 2), "shared_with": "Fabrikam" if i % 13 == 1 else ""}
+        if teams
+        else {},
+        (1 + n % 5, *on) if teams else (),
+        (1 + n % 9, n, n * 4, n // 9, n // 15) if onedrive else (),
+        (1 + n % 7, n // 2, n, n // 8, n // 30) if sharepoint else (),
+    )
+
+
+def by_day(people):
+    """Thirty days of how many used each service, fewer at weekends."""
+    days = [datetime.now(UTC) - timedelta(days=2 + back) for back in range(30)]
+    return [day_counts(back, people // 6 if d.weekday() > 4 else people - back % 4) for back, d in enumerate(days)]
+
+
+TEAMS_ON = [
+    teams_device_user("ann@x.com"),
+    teams_device_user("carol@x.com", 3, "Web", "iOS"),
+    teams_device_user("erin@x.com", 1, "Windows", "AndroidPhone"),
+]
+ONEDRIVE = [files_user("ann@x.com"), files_user("carol@x.com", 10, 4), files_user("erin@x.com", 4, 60, 200, 3, 1)]
+SHAREPOINT = [files_user("ann@x.com", pages=0), files_user("erin@x.com", 5, 8, 0, 2, 0, pages=12)]
+DAY_COUNTS = [day_counts(back, 3) for back in range(3)]
 
 
 # Copilot's per-person report names each app's last activity date "<prefix>LastActivityDate".
@@ -274,6 +360,7 @@ def mock_usage(
     mail_status=200,
     by_date=None,
     by_date_status=None,
+    detail_status=200,
 ):
     def get(path, value, code=200):
         body = {"value": value} if code == 200 else {"error": {"code": "Forbidden", "message": "Denied"}}
@@ -284,6 +371,10 @@ def mock_usage(
     get("getOffice365ActivationsUserDetail", ACTIVATIONS)
     get("getEmailActivityUserDetail(period='D30')", EMAIL)
     get("getTeamsUserActivityUserDetail(period='D30')", TEAMS)
+    get("getTeamsDeviceUsageUserDetail(period='D30')", TEAMS_ON, detail_status)
+    get("getOneDriveActivityUserDetail(period='D30')", ONEDRIVE, detail_status)
+    get("getSharePointActivityUserDetail(period='D30')", SHAREPOINT, detail_status)
+    get("getOffice365ActiveUserCounts(period='D30')", DAY_COUNTS, detail_status)
     get("getEmailAppUsageUserDetail(period='D30')", MAIL_APPS if mail_apps is None else mail_apps, mail_status)
     rsps.get(
         f"{GRAPH_ROOT}/v1.0/admin/reportSettings",
@@ -316,3 +407,12 @@ def mock_usage(
         callback=one_day,
         content_type="application/json",
     )
+
+
+LIVE_STAND_INS = {
+    # Read since 2.28, so the recording doesn't have them. Its people are the codes Microsoft hides names with.
+    "/beta/reports/getTeamsDeviceUsageUserDetail(period='D30')": {"value": [teams_device_user("A" * 32, 1, "Windows")]},
+    "/beta/reports/getOneDriveActivityUserDetail(period='D30')": {"value": [files_user("A" * 32, 1, 5)]},
+    "/beta/reports/getSharePointActivityUserDetail(period='D30')": {"value": [files_user("A" * 32, 1, 5, pages=1)]},
+    "/beta/reports/getOffice365ActiveUserCounts(period='D30')": {"value": DAY_COUNTS},
+}

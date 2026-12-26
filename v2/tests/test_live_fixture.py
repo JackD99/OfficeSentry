@@ -30,7 +30,16 @@ from officesentry.reports.monthly_review import build
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
 from officesentry.worker import execute_run
-from tests import adminroutesdata, baselinedata, emailthreatsdata, laptopdata, replay, teamsdata, weaknessdata
+from tests import (
+    adminroutesdata,
+    baselinedata,
+    emailthreatsdata,
+    laptopdata,
+    replay,
+    teamsdata,
+    usagedata,
+    weaknessdata,
+)
 from tests.conftest import had_reports, login, make_user
 
 FIXTURE = replay.load()
@@ -192,6 +201,7 @@ STAND_INS: dict[str, dict] = {
     **emailthreatsdata.LIVE_STAND_INS,
     **baselinedata.LIVE_STAND_INS,
     **teamsdata.LIVE_STAND_INS,
+    **usagedata.LIVE_STAND_INS,
     # Why devices aren't compliant (collectors/compliance_reasons.py), and sync clashes (collectors/directory_sync.py).
     "/v1.0/deviceManagement/deviceCompliancePolicySettingStateSummaries": {"value": []},
     f"/v1.0/users{replay.CLASHED}": {"value": []},
@@ -202,6 +212,7 @@ NEW_FIELDS: frozenset[str] = frozenset(
     {
         "/v1.0/deviceManagement/managedDevices",
         "/beta/auditLogs/signIns",
+        "/v1.0/organization",  # with who Microsoft writes to about the tenant, asked for since 2.28
         "/v1.0/devices",  # with who registered each one, asked for since 2.15
         "/v1.0/applications",  # with who can sign in to each, asked for since 2.21
         "/v1.0/servicePrincipals",  # with the secrets and certificates added in the client, asked for since 2.18

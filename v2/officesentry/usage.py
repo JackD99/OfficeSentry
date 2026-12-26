@@ -26,6 +26,7 @@ from .text import plural
 ACTIVE_DAYS = 30
 NEW_LICENCE_DAYS = 14  # a licence given this recently isn't called unused yet: the reports may not have it
 COLLECTOR = "m365_usage"
+DETAIL = "user_usage_detail"  # what each person does in Teams, OneDrive and SharePoint: only reports read it
 
 # (key, label) in the order pages show them. "office" is the Office apps on any platform.
 SERVICES = (
@@ -35,6 +36,17 @@ SERVICES = (
     ("sharepoint", "SharePoint"),
     ("office", "Office apps"),
 )
+# What somebody used Teams on, as ``user_usage_detail`` keeps it.
+TEAMS_DEVICES = (
+    ("windows", "Windows"),
+    ("mac", "Mac"),
+    ("linux", "Linux"),
+    ("chromeos", "Chromebook"),
+    ("web", "Web"),
+    ("iphone", "iPhone or iPad"),
+    ("android", "Android"),
+)
+TEAMS_PHONES = {"iphone", "android"}
 APPS = (
     ("outlook", "Outlook"),
     ("word", "Word"),

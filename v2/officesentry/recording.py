@@ -65,6 +65,7 @@ PHONE_KEYS = {
     "devicephonenumber",
     "callernumber",
     "calleenumber",
+    "securitycompliancenotificationphones",
 }
 # Free text and device secrets that may say anything about anyone: replaced whatever they hold.
 REDACTED_KEYS = {
@@ -77,6 +78,8 @@ REDACTED_KEYS = {
     "serialnumber",
     "callid",  # a phone call's has the address of the server that carried it
     "trunkfullyqualifieddomainname",  # the client's own phone system
+    "sharedchanneltenantdisplaynames",  # the organisations somebody shares a Teams channel with
+    "statementurl",  # the client's privacy statement, on any site of theirs
 }
 # Fictional numbers (555-0100 to 555-0199 are reserved for fiction); the leak check accepts only these.
 FAKE_PHONE = "+1 555 01{:02d}"
