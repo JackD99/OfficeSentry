@@ -345,7 +345,7 @@ table:has(.line-actions) .row-action { width: 1%; min-width: 0; padding-left: 0;
 .report-about { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); min-height: 2.9em; color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
 .report-about p { margin: 0; }
 .report-about strong { color: var(--text); font-weight: 600; }
-.report-about button { flex: none; }
+.report-about button { flex: none; min-height: 0; padding-block: 0; line-height: inherit; }
 .library-bar .report-about { flex: 1 0 100%; }
 .library-bar:has(~ .searching) [data-describe] { display: none; }
 .report-all:not(.card) { padding-top: var(--space-4); border-top: 1px solid var(--border); }
@@ -409,7 +409,7 @@ table:has(.line-actions) .row-action { width: 1%; min-width: 0; padding-left: 0;
 .lib-fold { display: contents; }
 .lib-fold .chev { display: none; } /* folds only on a phone, though the window may have been that narrow before */
 @media (max-width: 640px) {
-  .report-about { min-height: 0; }
+  .report-about { align-items: center; min-height: 0; }
   .report-about button { min-height: 40px; }
   :is(.report-all:not(.card), .report-tab .report-all) .report-columns { columns: 2 8rem; column-gap: var(--space-4); }
   :is(.searching, .one-by-one) .report-all .report-columns { columns: auto; }
