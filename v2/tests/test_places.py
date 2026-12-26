@@ -118,7 +118,7 @@ def test_every_role_gets_at_most_three_places_and_client_accounts_none(app, clie
         login(client, f"u-{key}")
         first = text(client.get("/home", follow_redirects=True)).split('<details class="menu more-nav">')[0]
         bar = links(first[first.index('<nav class="nav bar-nav"') :])
-        assert len(set(bar)) <= 5, (key, bar)  # the three places, Clients and Reports
+        assert len(set(bar)) <= 6, (key, bar)  # the three places, Clients, Reports and the report library
     make_user(db, "customer", role="client", tenants=[busy])
     login(client, "customer")
     page = text(client.get("/", follow_redirects=True))

@@ -160,7 +160,7 @@ Rules:
 `/styleguide` shows each one; `v2/officesentry/web/templates/_macros.html` builds most of them.
 
 - **The menu** (`base.html`, `menu.css`, `menu.js`): one list of places in one order, whatever the width or layout: search,
-  the three places work is listed (Today, Coming up, Plans and reviews), Clients and Reports; then Seats to bill,
+  the three places work is listed (Today, Coming up, Plans and reviews), Clients, Reports and Report library; then Seats to bill,
   Distributors' bills and Email reports; then Settings; then what is theirs alone, with *Sign out* after a line.
   - A list of work belongs to one of the three places, by when somebody has to act. Add its page to `PLACES` in
     `web/places.py` once, and the menu, the links between a place's pages and the shortcuts have it. Anything else goes
