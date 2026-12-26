@@ -306,16 +306,16 @@ def licences_by_group(snap: TenantSnapshot, now: datetime, report: DataReport) -
         return
     section = Section(
         "Licences by department",
-        ["Group by", "Name", "Licence", "People with it", "Licensed people there", "Share", "Sign-in blocked"],
+        ["Name", "Group by", "Licence", "People with it", "Licensed people there", "Share", "Sign-in blocked"],
         intro="Share is how many of the licensed people there have that licence. Free licences aren't counted.",
         empty="Nobody has a paid licence.",
-        about=("Group by", "Name", "Licence"),
+        about=("Name", "Group by", "Licence"),
     )
     for label, name, people in grouped(t, [u for u in t.users if t.paid(u)]):
         counts = Counter(s for u in people for s in set(t.paid(u)))
         blocked = Counter(s for u in people if signs_in(u) == BLOCKED for s in set(t.paid(u)))
         for sid, n in sorted(counts.items(), key=lambda c: (-c[1], t.name(c[0]).lower())):
-            section.add([label, name, t.name(sid), n, len(people), share(n, len(people)), blocked[sid]])
+            section.add([name, label, t.name(sid), n, len(people), share(n, len(people)), blocked[sid]])
     report.sections = [section]
 
 
@@ -683,8 +683,8 @@ def costs_by_group(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
     section = Section(
         "What each department costs",
         [
-            "Group by",
             "Name",
+            "Group by",
             "Licensed people",
             "Licences",
             "Cost / month",
@@ -696,14 +696,14 @@ def costs_by_group(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         intro="Licences somebody has, at the prices on the Licence prices page. Spare ones aren't anybody's, and "
         "each of a kind counts at its full price even when some are on trial, so the bill can be a little different.",
         empty="Nobody has a paid licence.",
-        about=("Group by", "Name"),
+        about=("Name", "Group by"),
     )
     for label, name, people in grouped(t, [u for u in t.users if t.paid(u)]):
         held = [s for u in people for s in t.paid(u)]
         cost, missing = bill.of(held)
         off, _ = bill.of(s for u in people if signs_in(u) == BLOCKED for s in t.paid(u))
         amounts = [bill.money(cost), bill.money(cost, 12), bill.money(cost, 1 / len(people)), bill.money(off)]
-        section.add([label, name, len(people), len(held), *amounts, missing])
+        section.add([name, label, len(people), len(held), *amounts, missing])
     report.sections = [section]
 
 

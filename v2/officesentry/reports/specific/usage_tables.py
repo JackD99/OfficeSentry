@@ -75,7 +75,7 @@ def use_by_department(snap: TenantSnapshot, now: datetime, report: DataReport) -
     read = status.get("read") or {}
     section = Section(
         "Use by department",
-        ["Group by", "Name", "Kind", "What", "Licensed", "Used it", "Not used", "Share"],
+        ["Name", "Group by", "Kind", "What", "Licensed", "Used it", "Not used", "Share"],
         intro=f"People who can sign in and are licensed for it, over the {ACTIVE_DAYS} days Microsoft's figures cover. "
         "Anybody those figures leave out isn't counted.",
         empty="Nobody who can sign in is licensed for any of these.",
@@ -105,7 +105,7 @@ def use_by_department(snap: TenantSnapshot, now: datetime, report: DataReport) -
         for kind, what, licensed, used in found:
             if licensed:
                 n = sum(bool(used(r)) for r in licensed)
-                section.add([label, name, kind, what, len(licensed), n, len(licensed) - n, share(n, len(licensed))])
+                section.add([name, label, kind, what, len(licensed), n, len(licensed) - n, share(n, len(licensed))])
     report.sections = [section]
 
 

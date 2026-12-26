@@ -273,8 +273,7 @@ LISTED = {
         "Project Plan 3"
     )
 }
-SECOND = {"licences-by-group", "costs-by-group", "use-by-department", "licence-number-changes", "licence-swaps"}
-SECOND |= {"waste-by-month"}
+SECOND = {"licence-number-changes", "licence-swaps", "waste-by-month"}
 COLUMN = {"licences-odd-one-out": 2, "use-by-department-none": 3, "apps-by-department": 3, "where-by-department": 3}
 
 
@@ -334,16 +333,16 @@ def test_a_cost_leaves_out_what_nobody_has_priced_and_says_so(db, everything):
     assert people["ivy"] == ["£18.00", "£216.00", "Not priced", "£0.00", "Microsoft 365 Copilot"]
     assert people["dan"][0] == "Not priced"  # and not £0.00, which would read as free
     groups = {(r[0], r[1]): r[2:8] for r in _rows(db, everything, "costs-by-group")}
-    assert groups["Department", "Sales"] == ["5", "9", "£106.00", "£1,272.00", "£21.20", "£18.00"]
-    assert groups["Department", "Finance"][2] == "Not priced"
+    assert groups["Sales", "Department"] == ["5", "9", "£106.00", "£1,272.00", "£21.20", "£18.00"]
+    assert groups["Finance", "Department"][2] == "Not priced"
     uses = {r[0]: r[1:] for r in _rows(db, everything, "licence-cost-of-use")}
     assert uses["Microsoft 365 Business Premium"] == ["7", "3", "4", "£18.00", "£42.00"]
 
 
 def test_every_way_of_splitting_the_business_counts_each_person_once(db, everything):
-    people = {r[0]: 0 for r in _rows(db, everything, "costs-by-group")}
+    people = {r[1]: 0 for r in _rows(db, everything, "costs-by-group")}
     for r in _rows(db, everything, "costs-by-group"):
-        people[r[0]] += int(r[2])
+        people[r[1]] += int(r[2])
     assert set(people.values()) == {len(_rows(db, everything, "licensed-people"))}
 
 
