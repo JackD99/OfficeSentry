@@ -597,8 +597,10 @@ def test_single_sign_on_certificates(db, two_tenants, monkeypatch):
     assert figure.value == len(opened.rows) == 2
 
 
-def test_apps_whose_certificates_were_not_read_are_not_an_all_clear(db, two_tenants):
+def test_apps_whose_certificates_were_not_read_are_not_an_all_clear(db, two_tenants, monkeypatch):
     alpha, _ = two_tenants
+    unlisted = [{k: v for k, v in sp.items() if not k.endswith("Credentials")} for sp in gd.SERVICE_PRINCIPALS]
+    monkeypatch.setattr(gd, "SERVICE_PRINCIPALS", unlisted)
     seed_tenant(db, alpha)
     report = data_reports.build(db, store.get_tenant(db, alpha), "apps")
     section = next(s for s in report.sections if s.title == "Single sign-on certificates")
