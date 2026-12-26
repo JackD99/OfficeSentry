@@ -829,6 +829,10 @@ def exchange(t: dict, users: list[dict], first: bool, rng: random.Random) -> dic
                 "SmtpClientAuthenticationDisabled": None if i % 8 == 1 else True,
                 "PopEnabled": i % 10 == 3,
                 "ImapEnabled": i % 5 == 2,
+                "MAPIEnabled": True,
+                "OWAEnabled": True,
+                "ActiveSyncEnabled": i % 6 != 4,
+                "EwsEnabled": True,
             }
         )
     staff_upns = [u["userPrincipalName"] for u in people if u["id"].startswith("d") and u["accountEnabled"]]
@@ -872,6 +876,10 @@ def exchange(t: dict, users: list[dict], first: bool, rng: random.Random) -> dic
                 "SmtpClientAuthenticationDisabled": None if alias == "reception" else True,
                 "PopEnabled": alias == "info",
                 "ImapEnabled": alias == "info",
+                "MAPIEnabled": True,
+                "OWAEnabled": True,
+                "ActiveSyncEnabled": False,
+                "EwsEnabled": True,
             }
         )
     return {
@@ -2795,6 +2803,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
         ann, working = everyone[0], [u for u in users if u["accountEnabled"]]
         if t["base"] == "northwindtraders":
             demo_admin_routes.role_group(extras, ann, working[2])
+            demo_admin_routes.sign_on_apps(extras)
         if t["base"] != "contoso":
             demo_admin_routes.left_over_app(extras, working[5])
         demo_admin_routes.apps_with_roles(extras)

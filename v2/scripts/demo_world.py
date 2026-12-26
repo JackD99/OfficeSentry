@@ -1090,6 +1090,10 @@ class World:
                     "SmtpClientAuthenticationDisabled": None if smtp else True,
                     "PopEnabled": pop,
                     "ImapEnabled": imap,
+                    "MAPIEnabled": True,
+                    "OWAEnabled": True,
+                    "ActiveSyncEnabled": self.c.chance("phone mail", uid) < 0.8,
+                    "EwsEnabled": True,
                 }
             )
 

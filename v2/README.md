@@ -1231,6 +1231,10 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   licences, source (cloud or synced) and last sign-in; each manager with
   their direct reports; member counts by department. Accounts reporting to
   a manager whose sign-in is blocked are flagged.
+  <!-- since 2.27.0 -->
+  *Columns* also has each account's email address, company, office, city,
+  country, employee ID and employee type, and downloads include them.
+  <!-- /since -->
 - *New starters, fully set up*: everyone whose account was added in the last 90
   days, and what's still missing: a licence, a second factor, a manager or
   department, the teams and groups most of their department is in, a device, or
@@ -1286,6 +1290,11 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   expire, accounts that never signed in with a password set long ago, and
   each domain's password expiry policy. Who hasn't set up MFA at all stays
   in *MFA coverage*.
+  <!-- since 2.27.0 -->
+  *Password age* also has the day each password runs out, by the policy of
+  the account's domain. On-premises Active Directory and other sign-in
+  services set their own, so those accounts say which one does.
+  <!-- /since -->
 
   Microsoft stops sending text and voice codes on 1 February 2027, and on
   1 July 2027 for Global Administrators and external users. The report starts
@@ -1322,6 +1331,10 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
 - *Legacy sign-ins*: SMTP AUTH, IMAP, POP and other basic-auth sign-ins from
   the last 30 days of the sign-in log (Entra ID P1), and which mailboxes
   still allow SMTP AUTH, POP and IMAP.
+  <!-- since 2.27.0 -->
+  *Columns* also shows whether each mailbox opens in Outlook, on the web, in
+  phone mail apps and through EWS.
+  <!-- /since -->
 - *Hybrid identity*: whether accounts are synced from on-premises Active
   Directory, when directory sync and password hash sync last ran, which
   domains are federated, admin accounts synced from AD, and synced versus
@@ -1583,9 +1596,10 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   enabled owner or a single one, every team and group with its owners,
   members and guests, every guest in a team or group, and counts of security
   groups and distribution lists.
-- *Group membership*: who is in which team and Microsoft 365 group: each
-  person's teams and groups, each group's members, and every membership in
-  one table. Security groups and distribution lists aren't included.
+- *Group membership*: who is in which team, Microsoft 365 group, security
+  group and distribution list: each person's groups, each group's members,
+  and every membership in one table. Members are the people added to a group
+  itself, not those in a group inside it.
 - *Empty, nested and dynamic groups*: groups with no members, security
   groups and distribution lists that contain other groups (and how many
   levels deep), dynamic groups with their rule, flagging paused ones, teams
@@ -1789,6 +1803,11 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
 - *Apps and consents*: third-party apps with what they were granted
   (application permissions, tenant-wide and per-user consent), and app
   registration secrets or certificates expiring.
+  <!-- since 2.27.0 -->
+  *Single sign-on certificates* lists each app people sign in to through SAML
+  and when its certificate runs out, with whether another lasts longer. Coming
+  up lists them too.
+  <!-- /since -->
   It also has the secrets and certificates added to each app inside the client
   (their dates and IDs, never the secrets), each app's ID, which opens every
   client that has it, and a table of the apps that hold no permissions.
@@ -1887,6 +1906,12 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   conflicting or missing base licences, usage location) in plain words with
   what to do; licensed accounts without a usage location; licences assigned
   both directly and by a group; and the groups that hand licences out.
+  <!-- since 2.27.0 -->
+  *Cost by department* adds up what the licences people hold cost a month by
+  the department on their account, with what nobody has on a line of its own,
+  so it comes to the same as the monthly cost. It shows to whoever can also
+  open *All users*, and emailed copies leave it out.
+  <!-- /since -->
 - *Licence changes*: every paid licence given to or taken from an account,
   from Office Sentry's own kept collections (to the day for the last month,
   to the month before that), whether it came directly or from a group, and

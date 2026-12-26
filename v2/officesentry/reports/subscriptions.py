@@ -400,6 +400,10 @@ def _departments(users, people, skus, subs, names, prices, currency) -> Section:
         section.intro += (
             f" More people have {listed(sorted(over))} than are paid for, so the lines come to more than that."
         )
+    if not any(row[-1].parts for row in section.rows):  # every licence has a price
+        section.absent = (section.columns.pop(),)
+        for row in section.rows:
+            row.pop()
     return section
 
 
