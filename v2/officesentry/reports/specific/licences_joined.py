@@ -44,7 +44,7 @@ split = topic("holders").family(
 )  # fmt: skip
 split.add(
     "licences-by-department", "All", "Licences by department, office or job title",
-    "Pick what to split by in the filter: company, manager and country too.", only={"group-by": "Department"},
+    "And by company, manager and country.",
     words="split breakdown team cost centre site branch location role position subsidiary line manager region",
 )  # fmt: skip
 split.add(
@@ -147,8 +147,7 @@ parts = topic("costs").family(
 )  # fmt: skip
 parts.add(
     "cost-by-department", "All", "Licence cost by department, office or job title",
-    "Pick what to split by in the filter: company, manager and country too.",
-    only={"group-by": "Department"}, sort="-cost-month",
+    "And by company, manager and country. The dearest comes first.",
     words="split spend price recharge cost centre site branch location subsidiary role hire team budget region",
 )  # fmt: skip
 
@@ -288,8 +287,7 @@ places = topic("usage").family(
 )  # fmt: skip
 places.add(
     "use-by-department", "Services", "Use of each service by department or office",
-    "Where training would help. Pick company or country in the filter instead.",
-    only={"group-by": "Department", "kind": "Service"},
+    "Where training would help. By company and country too.", only={"kind": "Service"},
     words="adoption active split team site branch location subsidiary region",
 )  # fmt: skip
 places.add(
