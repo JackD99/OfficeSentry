@@ -9,6 +9,7 @@ import json
 import re
 import time
 from datetime import UTC, date, datetime
+from types import SimpleNamespace
 
 import pytest
 
@@ -16,7 +17,7 @@ from officesentry import client_portal, delivery, issued, permissions, report_ac
 from officesentry.reports import data_reports, kept_rows, precomputed, registry, views
 from officesentry.reports.data_reports import Section
 from officesentry.reports.specific import CATEGORIES, ENTRIES, JOBS, TOPICS, Category, counts, entry, find
-from officesentry.reports.specific.judge import judge, table_of
+from officesentry.reports.specific.judge import Found, judge, table_of
 from officesentry.reports.specific.said import flagged, said, urgent
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
@@ -220,13 +221,39 @@ def test_an_entry_listed_in_two_places_is_one_report(client, db, seeded):
     assert int(total.replace(",", "")) == len(_here(db, seeded[0]))
 
 
+def test_what_another_topic_keeps_is_gathered_under_its_full_name(client, db, seeded):
+    make_user(db, "admin")
+    login(client, "admin")
+    e = ENTRIES["leavers-licences"]
+    topic = next(t for t in e.topics if t is not e.topic)
+    page = client.get(f"/library/{topic.category.key}?tenant={seeded[0]}").text
+    section = page[page.index(f'id="{topic.key}"') :].partition("</section>")[0]
+    assert e.title in section.partition('class="lib-also"')[2]
+
+
+def test_a_table_split_several_ways_is_counted_by_the_split_it_shows(db, seeded):
+    section = Section("People", ["Group by", "Name", "People"], filter_columns=("Group by",))
+    for by, name, n in (("Department", "Sales", 3), ("Department", "HR", 0), ("Office", "Leeds", 3)):
+        section.add([by, name, n])
+    family = SimpleNamespace(report="x")
+    every = entry.Entry("a", "All", "By department", "", "people", "f=people%2Fgroup-by%3ADepartment", family)
+    some = entry.Entry(
+        "b", "Some", "Busy", "", "people", "f=people%2Fgroup-by%3ADepartment&min=people%2Fpeople%3A1", family
+    )
+    assert said(every, Found(section, [0, 1]), None, date(2026, 1, 1)).now == "2 in all"
+    assert said(some, Found(section, [0]), None, date(2026, 1, 1)).now == "1 out of 2"
+
+
 def test_every_job_is_a_short_list_of_reports_that_are_there(client, db, seeded):
     make_user(db, "admin")
     login(client, "admin")
+    here = {e.key for e in _here(db, seeded[0])}
     for job in JOBS:
         assert set(job.entries) <= ENTRIES.keys(), sorted(set(job.entries) - ENTRIES.keys())
         page = client.get(f"/library/for/{job.key}?tenant={seeded[0]}").text
-        assert [k for k in re.findall(r"/library/([a-z0-9-]+)\"", page) if k in job.entries] == list(job.entries)
+        assert [k for k in re.findall(r"/library/([a-z0-9-]+)\"", page) if k in job.entries] == [
+            k for k in job.entries if k in here
+        ]
 
 
 def test_what_an_entry_cannot_be_is_refused_as_it_is_written(own_entries):
