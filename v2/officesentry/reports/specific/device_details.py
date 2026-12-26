@@ -14,33 +14,13 @@ kinds = topic("devices").family(
 kinds.add(
     "device-details", "All", "Every managed device in detail",
     "Make, model, serial number, protection and problems, side by side.",
-    words="asset register inventory hardware full list export",
-)  # fmt: skip
-kinds.add(
-    "device-details-laptops", "Laptops", "Laptops", "Every laptop Intune manages.", only={"kind": "Laptop"},
-    words="notebook portable",
-)  # fmt: skip
-kinds.add(
-    "device-details-desktops", "Desktops", "Desktop computers", "Every desktop Intune manages.",
-    only={"kind": "Desktop"}, words="towers workstations pcs",
-)  # fmt: skip
-kinds.add(
-    "device-details-phones", "Phones and tablets", "Phones and tablets", "Every phone and tablet Intune manages.",
-    only={"kind": "Phone or tablet"}, words="mobiles iphone ipad android",
-)  # fmt: skip
-kinds.add(
-    "device-details-virtual", "Virtual machines", "Virtual machines in Intune",
-    "Computers that only exist as software, so they can't be lost or stolen.",
-    only={"kind": ["Virtual machine", "Cloud PC"]}, words="vm vmware hyper-v parallels cloud pc",
+    words="asset register inventory hardware full list export windows mac macs macos iphone ipad android phones "
+    "tablets who has person owner laptops desktops virtual machines company healthy",
 )  # fmt: skip
 kinds.add(
     "device-details-servers", "Servers", "Servers in Intune",
     "Intune isn't made for servers. Check that each one is meant to be there.", only={"kind": "Server"},
     words="windows server",
-)  # fmt: skip
-kinds.add(
-    "device-details-company", "Company-owned", "Company-owned devices", "Devices marked as the company's in Intune.",
-    only={"owner": "Company"}, words="corporate owned assets",
 )  # fmt: skip
 kinds.add(
     "device-details-not-returned", "Never came back", "Devices that never checked in after they were set up",
@@ -59,41 +39,19 @@ kinds.add(
     has={"managed-by": "Configuration Manager"}, show=("managed-by",), words="sccm co-management comanaged",
 )  # fmt: skip
 
-makes = topic("devices").family("Devices by maker", "What each maker made that you look after.", REPORT, EVERY)
-makes.add(
-    "device-makes", "All", "Devices by maker", "Each with its model and serial number, for a warranty or a recall.",
-    but={"make": "Not known"}, sort="make", show=("enrolled",), count="make",
-    words="manufacturer brand dell hp hewlett packard lenovo thinkpad microsoft surface apple samsung galaxy google",
-)  # fmt: skip
-makes.add(
-    "device-makes-unknown", "Not known", "Devices that don't say who made them",
-    "Often a computer somebody built, or a virtual machine.", only={"make": "Not known"}, words="no manufacturer",
-)  # fmt: skip
 
 models = topic("devices").family(
     "Makes and models", "Which models you have, and how many of each.", REPORT, "makes-and-models"
 )
 models.add(
     "device-models", "All", "Makes and models in use", "How many there are of each, most first.",
-    words="hardware standardise fleet", also=("costs",),
-)  # fmt: skip
-models.add(
-    "device-models-single", "Only one", "Models you have only one of", "One-offs cost more time to look after.",
-    only={"devices": "1"}, words="odd standardise",
+    words="hardware standardise fleet dell hp lenovo thinkpad microsoft surface apple samsung maker "
+    "manufacturer warranty recall oldest", also=("costs",),
 )  # fmt: skip
 models.add(
     "device-models-problems", "Most problems", "Models with the most devices needing attention",
     "If one model is always on this list, buy something else next time.",
     least={"with-a-problem": 1}, sort="-with-a-problem", words="unreliable faulty", also=("health",),
-)  # fmt: skip
-models.add(
-    "device-models-failing", "Failing compliance", "Models that fail compliance",
-    "An old model may not be able to do what your policy asks for.",
-    least={"not-compliant": 1}, sort="-not-compliant", words="non-compliant", also=("compliance",),
-)  # fmt: skip
-models.add(
-    "device-models-oldest", "Longest here", "Models you've had the longest", "By the day the first one was enrolled.",
-    but={"first-enrolled": ""}, sort="first-enrolled", words="oldest replace", also=("health",),
 )  # fmt: skip
 
 names = topic("devices").family(
@@ -105,41 +63,15 @@ names.add(
     words="desktop- laptop- default naming rename",
 )  # fmt: skip
 names.add(
-    "device-names-shared", "Same name", "Devices that share a name",
-    "Often one computer enrolled twice. Keep the one that still checks in.",
-    only={"another-has-its-name": "Yes"}, sort="device", words="duplicate twice",
-)  # fmt: skip
-names.add(
     "device-serials-shared", "Same serial number", "Devices enrolled more than once",
     "One serial number with two or more records. Retire the ones that stopped checking in.",
     only={"another-has-its-serial-number": "Yes"}, sort="serial-number", words="duplicate twice reset rebuilt",
 )  # fmt: skip
-names.add(
-    "device-serials-missing", "No serial number", "Devices with no serial number",
-    "You can't look up the warranty, or prove which device it is.", only={"serial-number": ""},
-    words="blank asset tag warranty",
-)  # fmt: skip
 
-worst = topic("devices").family(
-    "How many problems", "Devices by how much is wrong with each.", REPORT, EVERY, also=("health",)
-)
-worst.add(
-    "device-problems-two", "Two or more", "Devices with two problems or more", "Fix these before the rest.",
-    least={"how-many-problems": 2}, sort="-how-many-problems", show=("how-many-problems",), words="worst rebuild",
-)  # fmt: skip
-worst.add(
-    "device-problems-none", "None", "Devices with nothing wrong", "Everything we check is fine on these.",
-    only={"how-many-problems": "0"}, words="healthy good clean",
-)  # fmt: skip
 
 # -- Storage and speed -----------------------------------------------------------------------------
 
 space = topic("health").family("Free space", "Computers and phones that are filling up.", REPORT, EVERY)
-space.add(
-    "device-space-least", "Least", "Devices with the least free space", "Those closest to full, first.",
-    but={"free-space": "Not known"}, sort="free-space", top=25, show=("free-space", "drive-gb"),
-    words="disk storage full",
-)  # fmt: skip
 space.add(
     "device-space-10", "Under 10%", "Devices with less than 10% free", "Windows updates start to fail about here.",
     most={"free-space": "9%"}, sort="free-space", show=("free-space", "drive-gb"), words="disk storage full low",
@@ -160,13 +92,9 @@ speed.add(
     words="endpoint analytics performance slow boot",
 )  # fmt: skip
 speed.add(
-    "computer-speed-slowest", "Slowest", "The 25 computers slowest to start", "From switching on to being signed in.",
-    but={"start-and-sign-in-seconds": "Not known"}, sort="-start-and-sign-in-seconds", top=25, words="slow boot worst",
-)  # fmt: skip
-speed.add(
     "computer-speed-start", "Slow to start", "Computers that take over a minute to start",
     "Look at the drive first, then at what starts with Windows.",
-    least={"start-seconds": 61}, sort="-start-seconds", words="boot slow startup",
+    least={"start-seconds": 61}, sort="-start-seconds", words="boot slow startup slowest",
 )  # fmt: skip
 speed.add(
     "computer-speed-sign-in", "Slow sign-in", "Computers that take over 30 seconds to sign in",
@@ -191,30 +119,9 @@ speed.add(
     "computer-speed-hard-disk", "Hard disk", "Computers with a hard disk",
     "Changing it for a solid state drive helps more than anything else.", only={"disk": "Hard disk"}, words="hdd slow",
 )  # fmt: skip
-speed.add(
-    "computer-speed-unknown", "Not measured", "Computers with no speed measured",
-    "Endpoint analytics has sent nothing for these yet.", only={"measured": "No"}, words="missing no data",
-)  # fmt: skip
 
 # -- Protection ------------------------------------------------------------------------------------
 
-lost = topic("encryption").family(
-    "If one were lost", "What stands between a thief and the files.", REPORT, EVERY, also=("protection",)
-)
-lost.add(
-    "encryption-off-laptops", "Laptops", "Laptops that aren't encrypted",
-    "The likeliest to be left on a train. Turn on BitLocker first here.",
-    only={"kind": "Laptop", "encrypted": "No"}, show=("encrypted",), words="bitlocker stolen lost",
-)  # fmt: skip
-lost.add(
-    "encryption-off-macs", "Macs", "Macs that aren't encrypted", "Turn FileVault on.",
-    only={"encrypted": "No"}, has={"system": "macOS"}, show=("encrypted",), words="filevault apple",
-)  # fmt: skip
-lost.add(
-    "encryption-off-personal", "Personal", "People's own computers that aren't encrypted",
-    "Work files on these would be easy to read.",
-    only={"owner": "Personal", "encrypted": "No"}, show=("encrypted", "owner"), words="byod bitlocker",
-)  # fmt: skip
 
 passes = topic("compliance").family(
     "Compliant, but not protected", "Devices the policy passes that it shouldn't.", REPORT, EVERY,
@@ -225,11 +132,6 @@ passes.add(
     "Add antivirus to your compliance policy.",
     only={"compliance": "Compliant"}, but={"protection": ["Protected", "", "Not known"]},
     show=("compliance", "protection"), words="defender off out of date",
-)  # fmt: skip
-passes.add(
-    "compliance-with-problems", "Any problem", "Compliant devices that still have a problem",
-    "Your policy doesn't look for these.", only={"compliance": "Compliant"}, least={"how-many-problems": 1},
-    sort="-how-many-problems", show=("compliance",), words="gap loophole",
 )  # fmt: skip
 
 defender = topic("protection").family(
@@ -245,14 +147,10 @@ defender.add(
     only={"defender": "Not in Defender"}, words="mde not onboarded unprotected gap",
 )  # fmt: skip
 defender.add(
-    "defender-silent", "Stopped reporting", "Computers that stopped reporting to Defender",
-    "Switched off for a long time, or something stopped the sensor.",
-    only={"defender": "Stopped reporting"}, sort="last-seen-by-defender", words="inactive sensor mde",
-)  # fmt: skip
-defender.add(
-    "defender-broken", "Not sending all", "Computers that only send Defender part of its data",
-    "A firewall or proxy may be in the way.", only={"defender": "Not sending everything"},
-    words="impaired communication sensor mde",
+    "defender-silent", "Stopped reporting", "Computers Defender hears little or nothing from",
+    "Switched off for a long time, or something is in the sensor's way.",
+    only={"defender": ["Stopped reporting", "Not sending everything"]}, sort="last-seen-by-defender",
+    words="inactive sensor mde",
 )  # fmt: skip
 defender.add(
     "defender-waiting", "Not added", "Devices Defender has seen but doesn't watch",
@@ -272,7 +170,8 @@ behind = topic("updates").family(
 )
 behind.add(
     "versions-behind", "All behind", "Devices on an older version than others here",
-    "Another device here already has something newer.", only={"behind": "Yes"}, words="outdated update patch",
+    "Another device here already has something newer.", only={"behind": "Yes"},
+    words="outdated update patch macs macos iphone ipad ios android latest newest",
 )  # fmt: skip
 behind.add(
     "versions-behind-windows", "Windows", "Windows computers behind on monthly updates",
@@ -280,32 +179,9 @@ behind.add(
     words="patch tuesday cumulative security update build",
 )  # fmt: skip
 behind.add(
-    "versions-behind-mac", "Mac", "Macs behind on updates", "Another Mac here is on something newer.",
-    only={"behind": "Yes"}, has={"system": "macOS"}, words="macos apple outdated",
-)  # fmt: skip
-behind.add(
-    "versions-behind-iphone", "iPhone and iPad", "iPhones and iPads behind on updates",
-    "Another one here is on something newer.", only={"behind": "Yes", "system": ["iOS", "iPadOS"]},
-    words="ios ipados apple outdated",
-)  # fmt: skip
-behind.add(
-    "versions-behind-android", "Android", "Android devices behind on updates",
-    "Another one here is on something newer.", only={"behind": "Yes"}, has={"system": "Android"},
-    words="outdated samsung pixel",
-)  # fmt: skip
-behind.add(
     "versions-behind-whole", "A whole version", "Phones, tablets and Macs a whole version behind",
     "iOS 17 when others have iOS 18, for example.", least={"whole-versions-behind": 1},
-    sort="-whole-versions-behind", words="major outdated ios macos android",
-)  # fmt: skip
-behind.add(
-    "versions-behind-two", "Two versions", "Phones, tablets and Macs two versions behind or more",
-    "They may be too old to update. Plan to replace them.", least={"whole-versions-behind": 2},
-    sort="-whole-versions-behind", words="major outdated too old end of life", also=("health",),
-)  # fmt: skip
-behind.add(
-    "versions-newest", "Up to date", "Devices on the newest version here", "The rest should look like these.",
-    only={"behind": "No"}, words="current latest patched",
+    sort="-whole-versions-behind", words="major outdated ios macos android two versions",
 )  # fmt: skip
 
 # -- Entra ID's records ----------------------------------------------------------------------------
@@ -323,11 +199,6 @@ records.add(
     "Deleting the record deletes the key. Save the key first if you may need the drive.",
     age={"last-seen": "gt90"}, least={"recovery-keys": 1}, sort="last-seen",
     words="stale recovery key bitlocker careful", also=("encryption",),
-)  # fmt: skip
-records.add(
-    "device-tidy-autopilot", "In Autopilot", "Old device records that Autopilot still needs",
-    "Deleting one of these stops the computer from being set up again.",
-    only={"in-autopilot": "Yes"}, age={"last-seen": "gt90"}, sort="last-seen", words="stale careful",
 )  # fmt: skip
 records.add(
     "device-tidy-same-name", "Same name", "Device records that share a name",
@@ -391,23 +262,10 @@ whose = topic("device-people").family(
     "devices-and-who-has-them",
 )  # fmt: skip
 whose.add(
-    "device-owners", "All", "Devices and who has them", "Each device, its person and if they can still sign in.",
-    words="assigned owner user who has",
-)  # fmt: skip
-whose.add(
-    "device-owners-left", "People who left", "Devices of people who are blocked or gone",
-    "Get them back, or wipe them.", only={"account": ["Blocked", "No longer here"]},
-    words="leavers offboarding return collect", also=("leavers",),
-)  # fmt: skip
-whose.add(
     "device-owners-left-active", "Left, still in use", "Devices still checking in after their person left",
     "Somebody has it switched on. Find out who.",
     only={"account": ["Blocked", "No longer here"]}, age={"last-check-in": "lt30"},
     words="leavers offboarding stolen kept", also=("leavers",),
-)  # fmt: skip
-whose.add(
-    "device-owners-admins", "Admins", "Devices admins use", "An attack on one of these reaches the most.",
-    only={"admin": "Yes"}, show=("admin",), words="administrators privileged workstation", also=("admins",),
 )  # fmt: skip
 whose.add(
     "device-owners-admins-problems", "Admins, with a problem", "Admins' devices with a problem",
@@ -421,10 +279,6 @@ whose.add(
     only={"admin": "Yes", "owner": "Personal"}, show=("admin", "owner"), words="byod administrators privileged",
     also=("admins",),
 )  # fmt: skip
-whose.add(
-    "device-owners-guests", "Guests", "Devices that belong to guests", "People outside the company, in your Intune.",
-    only={"type": "Guest"}, show=("type",), words="external b2b", also=("guest-access",),
-)  # fmt: skip
 
 each = topic("device-people").family(
     "How many devices each person has", "People by the computers and phones Intune says are theirs.", PEOPLE,
@@ -432,7 +286,7 @@ each = topic("device-people").family(
 )  # fmt: skip
 each.add(
     "people-devices", "All", "People and how many devices they have", "Everybody with an account, and their devices.",
-    words="count per user",
+    words="count per user two phones only a phone personal byod",
 )  # fmt: skip
 each.add(
     "people-devices-two-computers", "Two computers", "People with two computers or more",
@@ -440,30 +294,10 @@ each.add(
     words="multiple spare several", also=("waste",),
 )  # fmt: skip
 each.add(
-    "people-devices-two-phones", "Two phones", "People with two phones or tablets, or more",
-    "One may be an old phone still signed in to work email.", least={"phones-and-tablets": 2},
-    sort="-phones-and-tablets", words="multiple mobiles several",
-)  # fmt: skip
-each.add(
     "people-devices-none", "None", "People with a licence and no managed device",
     "They work on something you can't see, or they don't work here.",
     only={"has-a-licence": "Yes", "computers": "0", "phones-and-tablets": "0", "account": "Can sign in"},
     words="no computer unmanaged byod missing", also=("waste",),
-)  # fmt: skip
-each.add(
-    "people-devices-phone-only", "Only a phone", "People with a phone but no computer",
-    "Their computer may not be managed.", only={"computers": "0"}, least={"phones-and-tablets": 1},
-    words="mobile only frontline unmanaged",
-)  # fmt: skip
-each.add(
-    "people-devices-failing", "Not compliant", "People with a device that isn't compliant",
-    "Who to call, and how many of their devices to fix.", least={"not-compliant": 1}, sort="-not-compliant",
-    words="non-compliant failing contact", also=("compliance",),
-)  # fmt: skip
-each.add(
-    "people-devices-own", "Their own", "People who use their own device for work",
-    "Check that they know what the company can do to it.", least={"their-own": 1}, sort="-their-own",
-    words="byod personal",
 )  # fmt: skip
 each.add(
     "people-devices-admins-none", "Admins with none", "Admins with no managed device",

@@ -10,26 +10,6 @@ managed = topic("devices").family(
     "Managed devices", "Every computer and phone in Intune.", "devices", "managed-devices"
 )
 managed.add(
-    "devices", "All", "All managed devices", "Every computer and phone Intune manages.",
-    words="intune mdm inventory list computers phones",
-)  # fmt: skip
-managed.add(
-    "devices-windows", "Windows", "Windows computers", "Every Windows computer Intune manages.",
-    has={"operating-system": "Windows"}, show=("model",), words="pcs laptops desktops",
-)  # fmt: skip
-managed.add(
-    "devices-macs", "Mac", "Macs", "Every Mac Intune manages.", has={"operating-system": "macOS"}, show=("model",),
-    words="apple macbook imac",
-)  # fmt: skip
-managed.add(
-    "devices-iphones", "iPhone", "iPhones", "Phones on iOS. An older iPad can be listed as iOS too.",
-    has={"operating-system": "iOS"}, show=("model",), words="apple mobile ipad",
-)  # fmt: skip
-managed.add(
-    "devices-android", "Android", "Android phones and tablets", "Every Android device Intune manages.",
-    has={"operating-system": "Android"}, show=("model",), words="mobile samsung pixel",
-)  # fmt: skip
-managed.add(
     "devices-personal", "Personal", "People's own devices in Intune",
     "They belong to the person, so be careful what you wipe.",
     only={"owner": "Personal"}, show=("enrolled",), words="byod personally owned", also=("device-people",),
@@ -54,11 +34,7 @@ quiet.add(
 )  # fmt: skip
 quiet.add(
     "devices-quiet-90", "90 days", "Devices not checked in for 90 days", "Probably gone. Find out, then retire them.",
-    age={"last-check-in": "gt90"}, sort="last-check-in", words="stale inactive lost",
-)  # fmt: skip
-quiet.add(
-    "devices-quiet-180", "6 months", "Devices not checked in for 6 months", "Safe to assume nobody uses them.",
-    age={"last-check-in": "gt180"}, sort="last-check-in", words="stale inactive 180 days",
+    age={"last-check-in": "gt90"}, sort="last-check-in", words="180 stale inactive lost",
 )  # fmt: skip
 quiet.add(
     "devices-certificates", "Certificate ends", "Devices whose management certificate ends first",
@@ -71,11 +47,7 @@ wrong = topic("devices").family(
 )
 wrong.add(
     "devices-problems", "All", "Devices with a problem", "What's wrong with each one, worst first.",
-    words="issues attention health",
-)  # fmt: skip
-wrong.add(
-    "devices-problems-worst", "Most serious", "Devices with a serious problem",
-    "Not encrypted, no more security updates, or tampered with.", only={"flag": "high"}, words="critical urgent high",
+    words="issues attention health worst serious",
 )  # fmt: skip
 wrong.add(
     "devices-jailbroken", "Tampered with", "Jailbroken or rooted phones",
@@ -89,21 +61,7 @@ records = topic("devices").family(
 )  # fmt: skip
 records.add(
     "device-records", "All", "All device records in Entra ID", "Managed or not, the longest unseen first.",
-    words="azure ad registered joined objects",
-)  # fmt: skip
-records.add(
-    "device-records-joined", "Joined", "Computers joined to Entra ID", "People sign in to these with a work account.",
-    only={"join-type": "Entra joined"}, words="azure ad joined aad",
-)  # fmt: skip
-records.add(
-    "device-records-hybrid", "Hybrid", "Hybrid joined computers",
-    "Joined to your own Active Directory and to Entra ID.",
-    only={"join-type": "Hybrid joined"}, words="on-premises domain ad", also=("directory-sync",),
-)  # fmt: skip
-records.add(
-    "device-records-registered", "Registered", "Devices only registered with Entra ID",
-    "Usually somebody's own phone or computer with a work account added.",
-    only={"join-type": "Entra registered"}, words="workplace joined byod personal",
+    words="azure ad registered joined objects entra joined hybrid registered",
 )  # fmt: skip
 records.add(
     "device-records-unmanaged", "Joined, not managed", "Joined computers nobody manages",
@@ -114,12 +72,7 @@ records.add(
 records.add(
     "device-records-quiet-90", "Unseen for 90 days", "Device records not used for 90 days",
     "Switch them off first, then delete them if nobody asks.",
-    only={"enabled": "Yes"}, age={"last-seen": "gt90"}, sort="last-seen", words="stale clean up cleanup inactive",
-)  # fmt: skip
-records.add(
-    "device-records-quiet-180", "Unseen for 6 months", "Device records not used for 6 months",
-    "Check for a saved BitLocker key before you delete one: the key goes with it.",
-    only={"enabled": "Yes"}, age={"last-seen": "gt180"}, sort="last-seen", words="stale clean up delete 180 days",
+    only={"enabled": "Yes"}, age={"last-seen": "gt90"}, sort="last-seen", words="180 stale clean up cleanup inactive",
 )  # fmt: skip
 records.add(
     "device-records-off", "Switched off", "Device records that are switched off",
@@ -149,12 +102,6 @@ compliance.add(
     "compliance-unknown", "Not checked", "Devices with no compliance answer",
     "Not checked yet, or the check went wrong, so nobody knows if they pass.",
     only={"compliance": ["Unknown", "Error", "Conflict"]}, words="unknown error conflict not evaluated",
-)  # fmt: skip
-compliance.add(
-    "compliance-failing-personal", "Personal, failing", "Personal devices that aren't compliant",
-    "Ask the person to fix it, or to take work off it.",
-    only={"compliance": "Not compliant", "owner": "Personal"}, show=("why",), words="byod own phone",
-    also=("device-people",),
 )  # fmt: skip
 
 reasons = topic("compliance").family(
@@ -213,11 +160,8 @@ encrypted = topic("encryption").family(
 encrypted.add(
     "encryption-off", "Not encrypted", "Computers that aren't encrypted",
     "Anyone who steals one can read what's on it.",
-    only={"encrypted": "No"}, show=("model",), words="bitlocker filevault unencrypted disk",
-)  # fmt: skip
-encrypted.add(
-    "encryption-on", "Encrypted", "Encrypted computers", "Proof for an insurer or an audit.",
-    only={"encrypted": "Yes"}, words="bitlocker filevault evidence",
+    only={"encrypted": "No"}, show=("model",),
+    words="bitlocker filevault unencrypted disk laptops macs personal stolen lost",
 )  # fmt: skip
 laps = topic("encryption").family(
     "Local admin passwords", "Whether each computer has its own local admin password.", "devices",
@@ -245,17 +189,12 @@ systems = topic("updates").family(
 )
 systems.add(
     "systems", "All", "Operating systems in use", "How many devices run each, and whether it's supported.",
-    words="windows version release os count",
+    words="windows version release os count windows 11 home pro",
 )  # fmt: skip
 systems.add(
     "systems-ended", "Support ended", "Windows versions that get no more security updates",
     "Every new weakness in these stays open.", only={"security-updates": "Ended"},
     words="end of life eol unsupported windows 10",
-)  # fmt: skip
-systems.add(
-    "systems-ended-pro", "Ended for Home and Pro", "Windows versions past support for Home and Pro",
-    "Enterprise still gets updates. Check which edition these are.",
-    only={"security-updates": "Ended (Home/Pro)"}, words="end of life eol edition",
 )  # fmt: skip
 systems.add(
     "systems-ending", "Ending soon", "Windows versions whose support ends soon",
@@ -269,10 +208,6 @@ releases.add(
     has={"operating-system": "Windows 10"}, show=("model",), words="upgrade end of life win10",
 )  # fmt: skip
 releases.add(
-    "windows-11", "Windows 11", "Computers on Windows 11", "Which version each one has.",
-    has={"operating-system": "Windows 11"}, sort="operating-system", show=("model",), words="upgrade win11",
-)  # fmt: skip
-releases.add(
     "windows-past-support", "Past support", "Computers on a Windows version past support",
     "Some have only ended for Home and Pro: it says which.", table="needs-attention",
     has={"problems": "past support"}, words="unsupported end of life eol outdated",
@@ -283,7 +218,7 @@ rings = topic("updates").family(
 )  # fmt: skip
 rings.add(
     "update-rings", "All", "Windows update rings", "How long each waits, and who's in it.",
-    words="windows update for business patching deferral",
+    words="windows update for business patching deferral drivers",
 )  # fmt: skip
 rings.add(
     "update-rings-paused", "Paused", "Update rings that are paused",
@@ -298,10 +233,6 @@ rings.add(
     "update-rings-no-deadline", "No deadline", "Update rings with no restart deadline",
     "People can put off the restart for as long as they like.", only={"restart-deadline-days": ""},
     words="reboot postpone",
-)  # fmt: skip
-rings.add(
-    "update-rings-no-drivers", "Drivers left out", "Update rings that leave drivers out",
-    "Drivers and firmware have to come some other way.", only={"drivers": "Left out"}, words="firmware",
 )  # fmt: skip
 
 # -- Policies and enrolment ----------------------------------------------------------------------
@@ -339,11 +270,6 @@ rules.add(
     "compliance-policies-empty", "Ask for nothing", "Compliance policies that ask for nothing",
     "Every device passes, so the answer means nothing.", only={"requires": "Nothing"}, words="blank empty",
 )  # fmt: skip
-rules.add(
-    "compliance-policies-old", "Not changed in a year", "Compliance policies not changed for a year",
-    "An oldest allowed version set back then is out of date now.",
-    age={"last-changed": "gt365"}, sort="last-changed", words="stale old review",
-)  # fmt: skip
 profiles = topic("policies").family(
     "Configuration profiles", "The settings Intune sends to devices.", "intune-policies", "configuration-profiles"
 )
@@ -356,41 +282,6 @@ profiles.add(
     "profiles-usb", "USB storage", "Profiles that block USB storage", "Who can't copy files to a USB stick.",
     has={"settings": "Blocks USB storage"}, words="removable storage stick drive",
 )  # fmt: skip
-profiles.add(
-    "profiles-changed", "Changed lately", "Configuration profiles changed in the last 30 days",
-    "Look here first when something suddenly stopped working.",
-    age={"last-changed": "lt30"}, sort="-last-changed", words="recent edited",
-)  # fmt: skip
-profiles.add(
-    "profiles-old", "Not changed in a year", "Configuration profiles not changed for a year",
-    "Check they still do what you want.", age={"last-changed": "gt365"}, sort="last-changed", words="stale review",
-)  # fmt: skip
-catalog = topic("policies").family(
-    "Endpoint security policies", "Antivirus, firewall and encryption policies, and the settings catalog.",
-    "intune-policies", "endpoint-security-and-settings-catalog",
-)  # fmt: skip
-catalog.add(
-    "security-policies", "All", "Endpoint security and settings catalog policies", "Every one, and if it's in use.",
-    words="intune baseline",
-)  # fmt: skip
-catalog.add(
-    "security-policies-antivirus", "Antivirus", "Antivirus policies", "How Microsoft Defender is set up.",
-    only={"kind": "Antivirus"}, words="defender", also=("protection",),
-)  # fmt: skip
-catalog.add(
-    "security-policies-encryption", "Disk encryption", "Disk encryption policies",
-    "What turns BitLocker or FileVault on.", only={"kind": "Disk encryption"}, words="bitlocker filevault",
-    also=("encryption",),
-)  # fmt: skip
-catalog.add(
-    "security-policies-firewall", "Firewall", "Firewall policies", "What keeps the firewall on.",
-    only={"kind": "Firewall"}, also=("protection",),
-)  # fmt: skip
-catalog.add(
-    "security-policies-attack-surface", "Attack surface", "Attack surface reduction policies",
-    "What stops Office files and scripts from doing harm.", only={"kind": "Attack surface reduction"},
-    words="asr rules macros", also=("protection",),
-)  # fmt: skip
 phones = topic("policies").family(
     "App protection on phones", "Rules for work data in apps such as Outlook, on any phone.", "intune-policies",
     "app-protection-for-phones",
@@ -398,19 +289,6 @@ phones = topic("policies").family(
 phones.add(
     "app-protection", "All", "App protection policies", "What each stops people doing with work data.",
     words="mam byod mobile outlook teams",
-)  # fmt: skip
-phones.add(
-    "app-protection-no-pin", "No PIN", "App protection policies that don't ask for a PIN",
-    "Anyone holding the unlocked phone can open work apps.", only={"pin": "Not required"}, words="mam passcode",
-)  # fmt: skip
-phones.add(
-    "app-protection-sharing", "Shares with any app", "App protection policies that let work data out",
-    "People can copy files to their own apps.", only={"sharing-data": "With any app"}, words="mam leak data loss",
-)  # fmt: skip
-phones.add(
-    "app-protection-backups", "Backups allowed", "App protection policies that allow phone backups",
-    "Work data can end up in somebody's own iCloud or Google account.", only={"backups": "Allowed"},
-    words="mam icloud google",
 )  # fmt: skip
 autopilot = topic("policies").family(
     "Autopilot computers", "Computers registered to set themselves up.", "autopilot", "autopilot-computers"
@@ -466,8 +344,4 @@ apple.add(
     "apple-links-soon", "Within 60 days", "Apple certificates and tokens running out within 60 days",
     "Renew a push certificate with the same account, or devices must enrol again.", most={"days-left": 60},
     sort="days-left", words="apns push certificate expiring renew",
-)  # fmt: skip
-apple.add(
-    "apple-links-ended", "Run out", "Apple certificates and tokens that have run out",
-    "Something has stopped working. It says what.", only={"days-left": "Expired"}, words="apns expired",
 )  # fmt: skip

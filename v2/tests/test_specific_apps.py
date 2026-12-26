@@ -42,7 +42,6 @@ IN_USE = {"app_activity": {"a2": {"like": "app-zoom"}}}
 
 # What Microsoft says instead, and the names of the rows the report should then find.
 CASES = {
-    "apps-ours": ({"service_principal": {"sp-survey": {"ownTenant": True}}}, [SURVEY]),
     "apps-microsoft": (
         {
             "service_principal": {"sp-explorer": {"like": "sp-graph", "displayName": "Graph Explorer", "appId": "ge"}},
@@ -51,32 +50,18 @@ CASES = {
         ["Graph Explorer"],
     ),
     "apps-managed-identities": ({"service_principal": {"sp-survey": {"type": "ManagedIdentity"}}}, [SURVEY]),
-    "apps-no-maker": ({"service_principal": {"sp-survey": {"publisherName": None}}}, [SURVEY]),
     "apps-same-name": ({"service_principal": {"sp-survey": {"displayName": "zoom"}}}, [ZOOM, "zoom"]),
-    "apps-off": ({"service_principal": {"sp-survey": {"accountEnabled": False}}}, [SURVEY]),
     "apps-off-access": (
         {"service_principal": {"sp-survey": {"accountEnabled": False}, "sp-evil": {"accountEnabled": False}}},
         [EVIL],
     ),
-    "apps-off-lately": (
-        {"service_principal": {"sp-zoom": {"accountEnabled": False}, "sp-evil": {"accountEnabled": False}}},
-        [ZOOM],
-    ),
-    "apps-not-read": ({"service_principal": {"sp-survey": {"permissionsUnread": True}}}, [SURVEY]),
     "permissions-new": ({"app_permission": {"ara2": {"createdDateTime": days_ago(4)}}}, [ZOOM]),
     "permissions-old-style": (_can("full_access_as_app"), [ZOOM]),
-    "permissions-unknown": (_can("dc50a0fb-09a3-484d-be87-e023b12c6440"), [ZOOM]),
     "permissions-takeover": (_can("RoleManagement.ReadWrite.Directory"), [ZOOM]),
-    "permissions-change": (_can("Files.ReadWrite.All"), [ZOOM]),
     "apps-send-email": (_can("Mail.Send"), [ZOOM]),
     "apps-files": (_can("Sites.Read.All"), [ZOOM]),
-    "apps-calendars": (_can("Calendars.Read"), [ZOOM]),
-    "apps-contacts": (_can("Contacts.Read"), [ZOOM]),
     "apps-chats": (_can("ChannelMessage.Read.All"), [ZOOM]),
-    "apps-meetings": (_can("OnlineMeetingTranscript.Read.All"), [ZOOM]),
     "apps-directory": (_can("Group.ReadWrite.All"), [ZOOM]),
-    "apps-devices": (_can("DeviceManagementManagedDevices.PrivilegedOperations.All"), [ZOOM]),
-    "apps-security": (_can("Policy.Read.All"), [ZOOM]),
     "apps-admin-rights": (_can("Application.ReadWrite.All"), [ZOOM]),
     "consents-leavers": (
         {
@@ -87,10 +72,7 @@ CASES = {
         },
         ["Account u-gone", "bob@x.com"],
     ),
-    "consents-guests": ({"delegated_grant": {"g9": {"like": "g2", "principalId": "u3"}}}, ["g#EXT#@x.com"]),
     "secrets-30": (_holds(_key(days_ago(300), SOON), _key(days_ago(1), LATER)), [CURRENT]),
-    "secrets-90": (_holds(_key(days_ago(300), SOON), _key(days_ago(1), LATER)), [CURRENT, CURRENT]),
-    "secrets-no-spare": (_holds(_key(days_ago(300), SOON)), [CURRENT]),
     "secrets-expired-in-use": ({**_holds(_key(days_ago(300), days_ago(3))), **IN_USE}, [CURRENT]),
     "sign-in-certificates": (
         {
@@ -107,19 +89,9 @@ CASES = {
         [ZOOM],
     ),
     "secrets-year": (_holds(_key(days_ago(2), _ahead(500)), _key(days_ago(2), _ahead(300))), [CURRENT, EVIL]),
-    "secrets-two-years": (_holds(_key(days_ago(2), _ahead(900)), _key(days_ago(2), _ahead(500))), [CURRENT]),
     "secrets-new": (_holds(_key(days_ago(2), LATER), _key(days_ago(90), LATER)), [CURRENT]),
-    "secrets-unnamed": (_holds(_key(days_ago(2), LATER, None), _key(days_ago(2), SOON)), [CURRENT]),
     "registrations-new": ({"application": {"app2": {"createdDateTime": days_ago(3)}}}, [CURRENT]),
-    "registrations-personal": (
-        {"application": {"app2": {"audience": "AzureADandPersonalMicrosoftAccount"}}},
-        [CURRENT],
-    ),
     "registrations-several": (_holds(_key(days_ago(2), LATER), _key(days_ago(2), SOON)), [CURRENT]),
-    "registrations-not-set-up": (
-        {"service_principal": {"sp-current": {"like": "sp-survey", "appId": "A2", "displayName": CURRENT}}},
-        ["Old connector"],
-    ),
 }
 
 
@@ -166,7 +138,7 @@ def test_an_app_has_the_risk_and_the_last_use_its_own_reports_give_it(db, seeded
 def test_no_sign_in_dates_is_not_the_same_as_never_used(db, seeded, monkeypatch):
     tell(monkeypatch, {"app_sign_in_status": {"status": {"available": False}}})
     built = data_reports.build(db, seeded, "app-details", datetime.now(UTC), opens=data_reports.everything)
-    for key in ("apps-unused", "apps-never-used", "secrets-unused", "registrations-unused"):
+    for key in ("apps-unused", "secrets-unused"):
         assert not judge(built, ENTRIES[key]).known
     assert judge(built, ENTRIES["apps-high-risk"]).known  # what doesn't ask for a date still answers
 

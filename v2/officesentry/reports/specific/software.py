@@ -45,10 +45,6 @@ for key, label, title, about, kind, words, also in (
         "Other antivirus", "mcafee norton avast sophos bitdefender trial", ("protection",),
     ),
     (
-        "chat", "Chat and meetings", "Chat and meeting apps installed", "Work may be talked about outside Teams.",
-        "Chat and meetings", "zoom slack whatsapp webex discord", (),
-    ),
-    (
         "runtimes", "Old runtimes", "Old Java, Flash and other runtimes installed",
         "They get no more fixes. Remove them, unless something still needs one.", "Old runtime",
         "java flash silverlight visual c++ python 2", ("protection",),
@@ -56,10 +52,6 @@ for key, label, title, about, kind, words, also in (
     (
         "databases", "Databases", "Databases installed on computers", "Is anybody backing these up?", "Database",
         "sql server mysql postgres express", (),
-    ),
-    (
-        "developer", "Developer tools", "Developer tools installed", "Who builds things, and what they need updated.",
-        "Developer tools", "visual studio code git python docker", (),
     ),
     (
         "paid", "Paid software", "Software that usually costs money", "Compare the count with what you bought.",
@@ -74,9 +66,4 @@ makers = topic("software").family(
 makers.add(
     "software-makers", "Most installed", "The makers with the most software here",
     "Every app on every device counts once.", sort="-times-installed", top=25, words="publisher vendor supplier",
-)  # fmt: skip
-makers.add(
-    "software-makers-rare", "On one device", "Makers whose software is on one device",
-    "Somebody installed it for themselves. Check what it is.", only={"times-installed": "1"},
-    words="publisher unusual shadow it",
 )  # fmt: skip

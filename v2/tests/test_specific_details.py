@@ -37,7 +37,6 @@ def _app(name: str) -> dict:
 
 # What Microsoft says instead about one thing (its kind, then its ID), and the names of the rows it should then find.
 CASES = {
-    "device-details-virtual": ({"managed_device": {"md1": {"model": "Virtual Machine"}}}, [ANN]),
     "device-details-servers": (
         {"managed_device": {"md1": {"operatingSystem": "Windows Server", "osVersion": "10.0.20348.1"}}},
         [ANN],
@@ -56,7 +55,6 @@ CASES = {
         },
         [ANN],
     ),
-    "device-makes-unknown": ({"managed_device": {"md2": {"manufacturer": ""}}}, [BOB]),
     "device-names-default": (
         {
             "managed_device": {
@@ -65,10 +63,6 @@ CASES = {
             }
         },
         ["DESKTOP-4F7K2QX"],
-    ),
-    "device-names-shared": (
-        {"managed_device": {"again": {"like": "md1", "serialNumber": "OTHER"}}},
-        [ANN, ANN],
     ),
     "device-serials-shared": (
         {"managed_device": {"again": {"like": "md1", "deviceName": "NEW-NAME"}}},
@@ -79,43 +73,18 @@ CASES = {
         [ANN],
     ),
     "computer-speed-never-restarted": ({"device_performance": {"md1": {"restarts": 0}}}, [ANN]),
-    "computer-speed-unknown": ({"device_performance": {"md1": {"bootMs": -1, "loginMs": -1}}}, [ANN]),
-    "encryption-off-macs": ({"managed_device": {"md1": _mac(isEncrypted=False)}}, [ANN]),
-    "encryption-off-personal": ({"managed_device": {"md2": {"managedDeviceOwnerType": "personal"}}}, [BOB]),
     "defender-missing": (
         {"weakness_device": {"m-ann": {"entraId": "somebody-else", "name": "other-computer"}}},
         [ANN],
     ),
-    "defender-broken": ({"weakness_device": {"m-ann": {"health": "ImpairedCommunication"}}}, [ANN]),
-    "versions-behind-mac": (
-        {"managed_device": {"md1": _mac("15.6"), "md2": _mac("15.6.1")}},
-        [ANN],
-    ),
-    "versions-behind-iphone": ({"managed_device": {"new": _phone("New iPhone", "iOS", "18.6.2")}}, [PHONE]),
-    "versions-behind-android": (
-        {"managed_device": {"a": _phone("Old", "Android", "15"), "b": _phone("New", "Android", "16.0")}},
-        ["Old"],
-    ),
     "versions-behind-whole": (
         {"managed_device": {"a": _phone("New", "iOS", "19.1"), "b": _phone("Newish", "iOS", "19.0")}},
-        [PHONE],
-    ),
-    "versions-behind-two": (
-        {"managed_device": {"a": _phone("New", "iOS", "20.0"), "b": _phone("Newish", "iOS", "19.0")}},
         [PHONE],
     ),
     # Nobody has used either for 200 days, and one still holds a recovery key.
     "device-tidy-safe": (
         {"entra_device": {"ed6": {"like": "ed3", "deviceId": "d-older", "displayName": "OLDER-PC"}}},
         ["OLDER-PC"],
-    ),
-    "device-tidy-autopilot": (
-        {
-            "entra_device": {
-                "ed6": {"like": "ed3", "deviceId": "d-older", "displayName": "PF4K1M2N"},  # named by its serial number
-            }
-        },
-        ["PF4K1M2N"],
     ),
     "device-tidy-same-name": (
         {"entra_device": {"ed6": {"like": "ed3", "deviceId": "d-older"}}},
@@ -125,23 +94,13 @@ CASES = {
     "device-tidy-disagree": ({"entra_device": {"ed2": {"isCompliant": True}}}, [BOB]),
     "device-tidy-personal": ({"entra_device": {"ed3": {"trustType": "Workplace"}}}, ["OLD-PC"]),
     "device-owners-left-active": ({"managed_device": {"md2": {"lastSyncDateTime": days_ago(1)}}}, [BOB]),
-    "device-owners-guests": ({"user": {"u1": {"userType": "Guest"}}}, [PHONE, ANN]),
     "people-devices-two-computers": ({"managed_device": {"again": {"like": "md1"}}}, ["ann@x.com"]),
-    "people-devices-two-phones": ({"managed_device": {"again": {"like": "md3"}}}, ["ann@x.com"]),
     "people-devices-none": (
         {"user": {"u9": {"like": "u1", "userPrincipalName": "cat@x.com"}}},
         ["cat@x.com"],
     ),
-    "people-devices-phone-only": (
-        {"managed_device": {"md1": {"userId": "u2", "userPrincipalName": "bob@x.com"}}},
-        ["ann@x.com"],
-    ),
     "every-policy-reaches-nobody": (
         {"compliance_policy": {"cp-win": {"assignments": _to("gone", "gone-too")}}},
-        ["Windows baseline"],
-    ),
-    "every-policy-new": (
-        {"compliance_policy": {"cp-win": {"createdDateTime": days_ago(3)}}},
         ["Windows baseline"],
     ),
     "every-policy-changed": (
@@ -155,10 +114,6 @@ CASES = {
     "every-policy-same-name": (
         {"settings_policy": {"sc-av": {"name": "windows baseline "}}},
         ["Windows baseline", "windows baseline "],
-    ),
-    "policy-groups-empty": (
-        {"group": {"g4": {"memberCount": 0}}},
-        ["Update ring Pilot"],
     ),
     "policy-groups-deleted": (
         {"compliance_policy": {"cp-win": {"assignments": _to("gone")}}},
@@ -179,18 +134,6 @@ CASES = {
         },
         ["Firewall on public networks"],
     ),
-    "app-protection-gaps-saving": (
-        {"app_protection": {"T_ios-office": {"settings": {"saveAsBlocked": False}}}},
-        ["iOS Outlook and Teams"],
-    ),
-    "app-protection-gaps-encryption": (
-        {"app_protection": {"T_android-outlook": {"settings": {"encryptAppData": False, "pinRequired": False}}}},
-        ["Android Outlook"],
-    ),
-    "app-protection-gaps-screenshots": (
-        {"app_protection": {"T_android-outlook": {"settings": {"screenCaptureBlocked": False, "pinRequired": False}}}},
-        ["Android Outlook"],
-    ),
     "software-storage": (_app("Dropbox"), ["Dropbox"]),
     "software-vpn": (_app("NordVPN 7.12"), ["NordVPN 7.12"]),
     "software-torrents": (_app("qBittorrent 4.6.2"), ["qBittorrent 4.6.2"]),
@@ -200,7 +143,6 @@ CASES = {
     "software-antivirus": (_app("McAfee LiveSafe"), ["McAfee LiveSafe"]),
     "software-runtimes": (_app("Java 8 Update 401 (64-bit)"), ["Java 8 Update 401 (64-bit)"]),
     "software-databases": (_app("MySQL Server 8.0"), ["MySQL Server 8.0"]),
-    "software-developer": (_app("Git"), ["Git"]),
     "software-paid": (_app("Adobe Photoshop 2025"), ["Adobe Photoshop 2025"]),
 }
 
