@@ -56,6 +56,7 @@ from scripts import (  # noqa: E402
     demo_backups,
     demo_baseline,
     demo_bills,
+    demo_details,
     demo_domains,
     demo_files,
     demo_phones,
@@ -2929,6 +2930,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
         extras[graphdata].setdefault(
             "SHAREPOINT_SETTINGS", graphdata.SHAREPOINT_SETTINGS | demo_files.settings(t["base"] == "contoso")
         )
+        demo_details.add(extras, seed, t["base"], t["name"], everyone)
         with Swapped(extras):
             seed_tenant(
                 db,

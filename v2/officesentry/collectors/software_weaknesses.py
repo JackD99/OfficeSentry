@@ -48,6 +48,7 @@ WHAT = {
     w.ADVICE: "Defender's recommendations",
 }
 ATTACK_LIMIT = 1_000
+CVE_LIMIT = 5000  # weaknesses in the list of them all, the worst first
 
 
 class _Stopped(Exception):
@@ -60,6 +61,11 @@ class _Stopped(Exception):
 
 def _number(value) -> int:
     return int(value) if isinstance(value, int | float) and not isinstance(value, bool) and value > 0 else 0
+
+
+def _level(value, levels: tuple[str, ...]) -> str | None:
+    """One of Microsoft's own levels, or None for no answer or a word that isn't one of them."""
+    return next((level for level in levels if trimmed(value).lower() == level.lower()), None)
 
 
 def _key(row: dict) -> str:
@@ -83,13 +89,13 @@ class _Software:
         self.first = ""
 
 
-class _Attack:
-    """One weakness an attack has been published for."""
+class _Weakness:
+    """One weakness, by its CVE number, in whatever software has it."""
 
-    __slots__ = ("severity", "score", "attack", "software", "devices", "unfixed")
+    __slots__ = ("severity", "score", "attack", "software", "devices", "unfixed", "first")
 
     def __init__(self):
-        self.severity, self.score, self.attack = "", None, ""
+        self.severity, self.score, self.attack, self.first = "", None, "", ""
         self.software: set[str] = set()
         self.devices: set[str] = set()
         self.unfixed = 0
@@ -108,6 +114,7 @@ class SoftwareWeaknesses(Collector):
     def collect(self, ctx: RunContext) -> None:
         self.states: dict[str, str] = {}
         self.cut: list[str] = []
+        self.left_out = 0  # weaknesses past ``CVE_LIMIT``
         self.licensed = defender_app.licensed(
             TenantSnapshot(ctx.conn, ctx.tenant).objects("tenant_profile", "subscribed_sku")
         )
@@ -119,7 +126,12 @@ class SoftwareWeaknesses(Collector):
 
         ctx.objects(
             "weakness_status",
-            [("status", {"parts": self.states, "cut": self.cut, "licensed": self.licensed})],
+            [
+                (
+                    "status",
+                    {"parts": self.states, "cut": self.cut, "licensed": self.licensed, "cvesLeftOut": self.left_out},
+                )
+            ],
         )
         if self.states[w.DEVICES] == w.READ or devices:
             ctx.objects("weakness_device", list(devices.items()))
@@ -178,6 +190,8 @@ class SoftwareWeaknesses(Collector):
                             "health": trimmed(d.get("healthStatus")),
                             "onboarding": trimmed(d.get("onboardingStatus")),
                             "entraId": trimmed(d.get("aadDeviceId")),
+                            "riskScore": _level(d.get("riskScore"), w.RISKS),
+                            "exposureLevel": _level(d.get("exposureLevel"), w.EXPOSURES),
                         }
         except _Stopped:
             pass  # the exports name their devices too
@@ -241,12 +255,12 @@ class SoftwareWeaknesses(Collector):
 
     def _weaknesses(self, ctx: RunContext, devices: dict[str, dict], installed: int | None) -> dict[str, _Software]:
         found: dict[str, _Software] = {}
-        attacks: dict[str, _Attack] = {}
+        cves: dict[str, _Weakness] = {}
         total: Counter = Counter()
         try:
             for rows in self._pages(ctx, w.WEAKNESSES):
                 for r in rows:
-                    self._add(r, devices, found, attacks, total)
+                    self._add(r, devices, found, cves, total)
         except _Stopped:
             self._forget(devices, "weaknesses", "critical", "high", "attack")
             return {}
@@ -265,10 +279,11 @@ class SoftwareWeaknesses(Collector):
             ctx.metric("software_weaknesses.open", total["all"])
             ctx.metric("software_weaknesses.attack", total["attack"])
             ctx.metric("software_weaknesses.devices", sum(bool(d.get("weaknesses")) for d in devices.values()))
-        self._attacks(ctx, attacks)
+        self._attacks(ctx, {cve: one for cve, one in cves.items() if one.attack})
+        self._cves(ctx, cves)
         return found
 
-    def _add(self, r: dict, devices: dict, found: dict, attacks: dict, total: Counter) -> None:
+    def _add(self, r: dict, devices: dict, found: dict, cves: dict, total: Counter) -> None:
         """One weakness, in one copy of a piece of software, on one device. Software with none has a row too, with
         no CVE."""
         cve, device = trimmed(r.get("cveId")), self._device(devices, r)
@@ -299,15 +314,16 @@ class SoftwareWeaknesses(Collector):
         first = trimmed(r.get("firstSeenTimestamp"))[:10]
         if first and (not software.first or first < software.first):
             software.first = first
-        if attack:
-            one = attacks.get(cve) or attacks.setdefault(cve, _Attack())
-            one.severity = severity or one.severity
-            score = r.get("cvssScore")
-            one.score = score if isinstance(score, int | float) and not isinstance(score, bool) else one.score
-            one.attack = w.worse(one.attack, attack)
-            one.software.add(key)
-            one.devices.add(r["deviceId"])
-            one.unfixed += unfixed
+        one = cves.get(cve) or cves.setdefault(cve, _Weakness())
+        one.severity = severity or one.severity
+        score = r.get("cvssScore")
+        one.score = score if isinstance(score, int | float) and not isinstance(score, bool) else one.score
+        one.attack = w.worse(one.attack, attack)
+        one.software.add(key)
+        one.devices.add(r["deviceId"])
+        one.unfixed += unfixed
+        if first and (not one.first or first < one.first):
+            one.first = first
 
     @staticmethod
     def _forget(devices: dict[str, dict], *fields: str) -> None:
@@ -316,7 +332,7 @@ class SoftwareWeaknesses(Collector):
             for field in fields:
                 d.pop(field, None)
 
-    def _attacks(self, ctx: RunContext, attacks: dict[str, _Attack]) -> None:
+    def _attacks(self, ctx: RunContext, attacks: dict[str, _Weakness]) -> None:
         worst = sorted(attacks.items(), key=lambda a: (-w.ATTACKS.index(a[1].attack), -len(a[1].devices), a[0]))
         if len(worst) > ATTACK_LIMIT:
             self.cut.append("attacks")
@@ -336,6 +352,33 @@ class SoftwareWeaknesses(Collector):
                     },
                 )
                 for cve, a in worst[:ATTACK_LIMIT]
+            ],
+        )
+
+    def _cves(self, ctx: RunContext, cves: dict[str, _Weakness]) -> None:
+        """Every weakness once, the worst first. Only the latest list is kept (``retention.LATEST_ONLY``)."""
+        order = ("critical", "high", "medium", "low")
+        rank = {severity: n for n, severity in enumerate(order)}
+        worst = sorted(cves.items(), key=lambda c: (rank.get(c[1].severity, len(order)), -len(c[1].devices), c[0]))
+        self.left_out = max(0, len(worst) - CVE_LIMIT)
+        if self.left_out:
+            ctx.log(f"Kept the worst {CVE_LIMIT:,} of {len(worst):,} weaknesses for the list of them all")
+        ctx.objects(
+            "weakness_cve",
+            [
+                (
+                    cve,
+                    {
+                        "severity": one.severity,
+                        "score": one.score,
+                        "attack": one.attack,
+                        "software": sorted(one.software),
+                        "devices": len(one.devices),
+                        "unfixed": one.unfixed,
+                        "first": one.first,
+                    },
+                )
+                for cve, one in worst[:CVE_LIMIT]
             ],
         )
 

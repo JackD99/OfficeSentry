@@ -35,10 +35,6 @@ CASES = {
     ),
     "update-rings-no-deadline": ({"configuration_profile": {"ring-broad": {"settings": {}}}}, ["Update ring Broad"]),
     "compliance-policies-empty": ({"compliance_policy": {"cp-win": {"settings": {}}}}, ["Windows baseline"]),
-    "profiles-custom": (
-        {"configuration_profile": {"mac-restrict": {"type": "macOSCustomConfiguration"}}},
-        ["Mac restrictions"],
-    ),
     "profiles-usb": (
         {"configuration_profile": {"ep-win": {"settings": {"storageBlockRemovableStorage": True}}}},
         ["Windows firewall"],

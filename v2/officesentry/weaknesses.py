@@ -19,6 +19,10 @@ READ, WAITING, UNLICENSED, EMPTY, FAILED = "read", "waiting", "unlicensed", "emp
 # Defender's levels for an attack that has been published, the least worrying first. "NoExploit" is left out.
 ATTACKS = ("ExploitIsPublic", "ExploitIsVerified", "ExploitIsInKit")
 
+# How risky Defender says a device is, by the alerts open on it, and how exposed, by what's left to fix on it.
+RISKS = ("None", "Informational", "Low", "Medium", "High")
+EXPOSURES = ("None", "Low", "Medium", "High")
+
 SILENT_DAYS = 30  # a device not heard from for this long: what's known about it may be out of date
 
 

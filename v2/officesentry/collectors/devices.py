@@ -25,7 +25,7 @@ from ..devices import (
     windows_support,
 )
 from ..graph import GraphError, LicenseRequired, PermissionMissing
-from . import compliance_reasons
+from . import compliance_reasons, more_fields
 from .base import Collector, RunContext, register
 from .connection import awaiting
 
@@ -47,6 +47,12 @@ MANAGED_FIELDS = (
 # When Intune's certificate on the device runs out (it can't check in after that) and when a device in its grace period
 # stops counting as compliant. Asked for with the rest, and left out if Microsoft won't take them.
 DATE_FIELDS = "managementCertificateExpirationDate,complianceGracePeriodExpirationDateTime"
+# How it came into Intune, and what a phone says about itself. Left out first if Microsoft won't take them. Never add
+# ``deviceActionResults``: it can carry a phone's new passcode.
+MORE_FIELDS = (
+    "deviceCategoryDisplayName,deviceEnrollmentType,enrollmentProfileName,isSupervised,subscriberCarrier,"
+    "androidSecurityPatchLevel,partnerReportedThreatState"
+)
 # The list never carries the key itself: Microsoft returns a key only from one key's own GET with
 # ``$select=key``, which Office Sentry never makes.
 RECOVERY_KEYS = "/informationProtection/bitlocker/recoveryKeys"
@@ -84,10 +90,11 @@ def entra_record(d: dict) -> dict:
     return kept
 
 
-def managed_record(d: dict) -> dict:
-    """What's kept of an Intune device. The end of a grace period only for a device in one: Microsoft sends a date for
-    the others too, which means nothing."""
+def managed_record(d: dict, answered: tuple[str, ...] = ()) -> dict:
+    """What's kept of an Intune device: ``MORE_FIELDS`` only if Microsoft answered for them. The end of a grace period
+    only for a device in one: Microsoft sends a date for the others too, which means nothing."""
     kept = {k: d.get(k) for k in f"{MANAGED_FIELDS},{DATE_FIELDS}".split(",")}
+    kept.update({k: d.get(k) for k in MORE_FIELDS.split(",") if k in answered})
     if d.get("complianceState") != "inGracePeriod":
         kept["complianceGracePeriodExpirationDateTime"] = None
     return kept
@@ -128,7 +135,7 @@ class Devices(Collector):
             ),
         )
 
-        managed = self._managed(ctx)
+        managed, answered = self._managed(ctx)
         ctx.metric(
             "devices.unsupported_windows",
             sum(
@@ -139,7 +146,7 @@ class Devices(Collector):
         )
         if managed is None:
             return
-        ctx.objects("managed_device", [(d["id"], managed_record(d)) for d in managed])
+        ctx.objects("managed_device", [(d["id"], managed_record(d, answered)) for d in managed])
         compliance_reasons.read(ctx, managed)
         computers = [d for d in managed if is_computer(d)]
         ctx.metric("devices.managed", len(managed))
@@ -215,36 +222,24 @@ class Devices(Collector):
             ctx.metric("devices.laps_backed_up", len(kept))
 
     @staticmethod
-    def _managed(ctx: RunContext) -> list[dict] | None:
+    def _managed(ctx: RunContext) -> tuple[list[dict] | None, tuple[str, ...]]:
+        """The devices Intune manages, or None without it, and the fields Microsoft answered for."""
         if ctx.capabilities.get("intune") is False:
             ctx.log("Tenant has no Intune licence; Entra devices only")
             ctx.objects("intune_status", [("intune", {"available": False})])
-            return None
+            return None, ()
         try:
-            items = Devices._managed_list(ctx)
+            found = more_fields.read(ctx, "/deviceManagement/managedDevices", MANAGED_FIELDS, DATE_FIELDS, MORE_FIELDS)
         except LicenseRequired:
             ctx.warn("Intune managed devices need an Intune licence")
             ctx.objects("intune_status", [("intune", {"available": False})])
-            return None
+            return None, ()
         except PermissionMissing as exc:
             ctx.warn(
                 "Intune managed devices weren't readable (DeviceManagementManagedDevices.Read.All "
                 f"consent missing, or Intune not set up): {exc.message}"
             )
             ctx.objects("intune_status", [("intune", {"available": False})])
-            return None
+            return None, ()
         ctx.objects("intune_status", [("intune", {"available": True})])
-        return items
-
-    @staticmethod
-    def _managed_list(ctx: RunContext) -> list[dict]:
-        path = "/deviceManagement/managedDevices"
-        try:
-            return ctx.paged(ctx.graph.get_all(path, params={"$select": f"{MANAGED_FIELDS},{DATE_FIELDS}"}))
-        except LicenseRequired:
-            raise
-        except GraphError as exc:
-            if exc.status != 400:
-                raise
-            log.warning("Tenant %s: reading managed devices without their dates: %s", ctx.tenant["id"], exc)
-        return ctx.paged(ctx.graph.get_all(path, params={"$select": MANAGED_FIELDS}))
+        return found
