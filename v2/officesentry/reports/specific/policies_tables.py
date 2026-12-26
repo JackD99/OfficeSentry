@@ -30,7 +30,7 @@ from ..registry import source
 ACCESS = "reports.devices"
 EVERY, GIVEN, GROUPS = "Every policy", "Who each policy goes to", "Groups policies go to"
 ASKED, TWICE = "What compliance asks for", "Settings set more than once"
-KINDS, GAPS = "Kinds of protection", "Gaps in app protection"
+KINDS, GAPS, CUSTOM = "Kinds of protection", "Gaps in app protection", "Settings written by hand"
 NOT_KNOWN, NOT_READ = "Not known", "Not read"
 
 COMPLIANCE, RING, PROFILE = "Compliance policy", "Update ring", "Configuration profile"
@@ -452,6 +452,40 @@ def _gaps(r: Reading) -> Section | None:
     return table
 
 
+def _custom(r: Reading) -> Section | None:
+    if r.parts.get("configuration") != "read":
+        return None
+    table = Section(
+        CUSTOM,
+        ["Policy", "Setting", "Path", "Platform", "Goes to", "In use", "Last changed"],
+        intro="What each setting is called and where Windows or Android keeps it, never its value, which can be a "
+        "password.",
+        empty="No settings are written by hand.",
+        about=("Policy", "Setting", "Path"),
+    )
+    for p in r.policies:
+        if p["sort"] != PROFILE or type_label(p.get("type")).partition(" ")[0] != "Custom":
+            continue
+        kept = p.get("custom")
+        apple = {intune.IOS, intune.MACOS} & set(p["on"])
+        # Apple's come as one file, which isn't read. One stored before 2.28 has none kept.
+        rows = kept or [{"name": "One file, not read" if apple else NOT_READ if kept is None else "Nothing set"}]
+        for n, one in enumerate(rows):
+            table.add(
+                [
+                    p["name"],
+                    as_text(one.get("name")) or "Unnamed setting",
+                    as_text(one.get("path")),
+                    p["on"],
+                    r.goes_to(p),
+                    intune.assigned(p),
+                    as_text(p.get("lastModifiedDateTime"))[:10],
+                ],
+                key=f"{p['_id']}:{n}",
+            )
+    return table
+
+
 @source(
     "policy-details",
     "Intune policies in detail",
@@ -474,5 +508,5 @@ def policy_details(snap: TenantSnapshot, now: datetime, out: DataReport) -> None
             f"{plural(len(lost), 'kind')} of policy couldn't be read, so they aren't here: {', '.join(lost)}."
         )
     given, groups = _given(r)
-    tables = (_every(r), given, groups, _asked(r), _twice(r), _kinds(r), _gaps(r))
+    tables = (_every(r), given, groups, _asked(r), _twice(r), _kinds(r), _gaps(r), _custom(r))
     out.sections = [t for t in tables if t is not None]

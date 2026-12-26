@@ -62,6 +62,11 @@ def _number(value) -> int:
     return int(value) if isinstance(value, int | float) and not isinstance(value, bool) and value > 0 else 0
 
 
+def _level(value, levels: tuple[str, ...]) -> str | None:
+    """One of Microsoft's own levels, or None for no answer or a word that isn't one of them."""
+    return next((level for level in levels if trimmed(value).lower() == level.lower()), None)
+
+
 def _key(row: dict) -> str:
     """What Defender calls the software in its recommendations: ``va-_-google-_-chrome``."""
     reference = trimmed(row.get("recommendationReference"))
@@ -178,8 +183,8 @@ class SoftwareWeaknesses(Collector):
                             "health": trimmed(d.get("healthStatus")),
                             "onboarding": trimmed(d.get("onboardingStatus")),
                             "entraId": trimmed(d.get("aadDeviceId")),
-                            "risk": trimmed(d.get("riskScore")),
-                            "exposure": trimmed(d.get("exposureLevel")),
+                            "risk": _level(d.get("riskScore"), w.RISKS),
+                            "exposure": _level(d.get("exposureLevel"), w.EXPOSURES),
                         }
         except _Stopped:
             pass  # the exports name their devices too

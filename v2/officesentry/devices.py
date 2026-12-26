@@ -111,7 +111,7 @@ def windows_support(version: str | None, today: date) -> OsSupport:
     return OsSupport(release.name, "supported", release.pro_end, f"{release.name}, supported")
 
 
-BOOL_FIELDS = frozenset({"accountEnabled", "isCompliant", "isManaged", "isEncrypted", "available"})
+BOOL_FIELDS = frozenset({"accountEnabled", "isCompliant", "isManaged", "isEncrypted", "isSupervised", "available"})
 SIZE_FIELDS = frozenset({"totalStorageSpaceInBytes", "freeStorageSpaceInBytes"})
 
 
