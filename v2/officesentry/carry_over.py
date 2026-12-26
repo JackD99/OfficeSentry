@@ -1045,6 +1045,7 @@ def keep_longer(copy, cfg, today: KeptFor) -> Longer:
                     client_settings.save(copy, t, key, value, "a restore")
     for policy, whose in kept_for(copy, cfg).plan.groups("call_months"):
         retention.prune_calls(copy, policy.call_months, whose=whose)
+    retention.prune_superseded(copy)
 
     def than(before: retention.Plan) -> list[str]:
         for_all = retention.lengthened(before.default, default)

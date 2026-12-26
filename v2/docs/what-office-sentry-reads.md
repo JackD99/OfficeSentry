@@ -500,6 +500,10 @@ your contract.
   kind is always kept, however old. **Daily history**, a compact record of
   how each of those items changed so any earlier day can be shown again, is
   kept for **25 months**.
+<!-- since 2.28.0 -->
+- **A few long lists** are kept for less time. They're never in the daily history, and some are only ever in the latest
+  collection.
+<!-- /since -->
 - **What's read through the day** (changes your admins make, risky users, risk detections and Defender alerts) replaces
   itself each time and goes with the next night's collection. A risky change your MSP was alerted to is remembered for
   **45 days**, so nobody is told twice.
