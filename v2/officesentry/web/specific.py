@@ -1,15 +1,17 @@
-"""The report library: specific reports (``reports/specific``), found by searching or by area.
+"""The report library: specific reports (``reports/specific``), found by searching, by category or by job.
 
-Four pages, each a step shorter than a list of everything: the front page searches and names each area's topics; an
-area lists its families, a line each; a report's own page has the rest of its family as buttons; and the same report
-across every client. Everything a list links to is a report this person opens at that client: what a specific report
-needs is what the detail report its rows are from needs, and it isn't there where that one isn't.
+Each page is a step shorter than a list of everything: the front page searches, and names each category's topics and the
+jobs reports were picked for; a category lists its families, a line each; a report's own page has the rest of its family
+as buttons; and the same report opens across every client. Everything a list links to is a report this person opens at
+that client: what a specific report needs is what the detail report its rows are from needs, and it isn't there where
+that one isn't.
 
 For staff only. What a client's own people see is chosen a detail report at a time (``client_portal``).
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import cache
@@ -20,7 +22,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from .. import delivery
 from ..db import audit, transaction, utcnow
 from ..reports import branding, data_reports, kept_rows, tables, views
-from ..reports.specific import AREAS, ENTRIES, Area, Entry, Family, Topic, across, counts, find
+from ..reports.specific import CATEGORIES, ENTRIES, JOBS, Category, Entry, Family, Job, Topic, across, counts, find
 from ..reports.specific.judge import as_report, judge, opening
 from ..text import plural
 from . import as_of, recent, row_details, saved_views
@@ -69,7 +71,7 @@ def opened(tenant_id: int | None) -> list[Entry]:
 def by_entry(key: str, **_) -> tuple[str, ...]:
     """``needs(also=by_entry)``: what the report an entry's rows are from needs, and what it needs itself."""
     entry = ENTRIES.get(key)
-    return tuple(dict.fromkeys((*report_capabilities(entry.report), *entry.also))) if entry else ()
+    return tuple(dict.fromkeys((*report_capabilities(entry.report), *entry.needs))) if entry else ()
 
 
 def _entry_or_404(key: str, tenant_id: int | None = None) -> Entry:
@@ -102,11 +104,6 @@ def href(entry: Entry, tenant_id: int | None) -> str:
     if tenant_id is None:
         return url_for("specific.everywhere", key=entry.key)
     return url_for("specific.report", tenant_id=tenant_id, key=entry.key)
-
-
-def anchor(title: str) -> str:
-    """A topic's place on its area's page."""
-    return views.slug(title)
 
 
 # -- Lists ---------------------------------------------------------------------------------------
@@ -203,7 +200,7 @@ def _mine(lists: Lists, there: dict[str, Entry]) -> tuple[list[Chip], list[Chip]
 @needs(kind="staff")
 @group_aware
 def index():
-    """The front page, or what a search finds (``?q=``), in one area (``?area=``) or all of them."""
+    """The front page, or what a search finds (``?q=``), in one category (``?in=``) or all of them."""
     tenant, tenants, compares = _choice()
     lists = Lists(tenant, scoped_tenants())
     entries = opened(lists.tenant_id)
@@ -211,12 +208,13 @@ def index():
     page = {"tenant": tenant, "tenants": tenants, "compares": compares, "q": q, "total": len(entries)}
     if not q:
         pins, last = _mine(lists, {e.key: e for e in entries})
-        return render_template("specific_index.html", areas=_areas(entries), pins=pins, last=last, **page)
+        return render_template(
+            "specific_index.html", categories=_categories(entries), jobs=_jobs(entries), pins=pins, last=last, **page
+        )
     hits = find.search(q, entries)
-    by_area = [(a, sum(f[0].area is a for f in hits.exact)) for a in AREAS]
-    area = next((a for a in AREAS if a.key == request.args.get("area")), None)
-    found = [f for f in hits.exact if area is None or f[0].area is area]
-    near = hits.near if area is None else []
+    category = next((c for c in CATEGORIES if c.key == request.args.get("in")), None)
+    found = [f for f in hits.exact if category is None or category in _shelves(f)]
+    near = hits.near if category is None else []
     most = MOST_FOUND if request.args.get("all") else FOUND
     shown = found[:most]
     lists.count([e for f in [*shown, *near] for e in f])
@@ -226,8 +224,9 @@ def index():
         near=[_result(lists, f) for f in near],
         found=len(found),
         reports=sum(map(len, found)),
-        by_area=[(a, n) for a, n in by_area if n],
-        area=area,
+        within=[(c, n) for c in CATEGORIES if (n := sum(c in _shelves(f) for f in hits.exact))],
+        everything=len(hits.exact),
+        category=category,
         **page,
     )
 
@@ -239,53 +238,96 @@ def _result(lists: Lists, entries: list[Entry]) -> Line:
     return lists.line(sorted(entries, key=lambda e: order[e.key]), best, best.title)
 
 
-def _areas(entries: list[Entry]) -> list[tuple[Area, int, list[tuple[Topic, int]]]]:
-    """The areas with their topics, and how many reports each has here."""
-    size: dict[int, int] = {}
+def _shelves(entries: list[Entry]) -> list[Category]:
+    """The categories where any of these is listed."""
+    return list({id(t.category): t.category for e in entries for t in e.topics}.values())
+
+
+def _categories(entries: list[Entry]) -> list[tuple[Category, int, list[Topic]]]:
+    """The categories with something in them for this person, how many reports each lists and in which topics. One
+    that's listed in two is counted in both, and once in the library's total."""
+    here: dict[int, set[str]] = {}
     for e in entries:
-        size[id(e.topic)] = size.get(id(e.topic), 0) + 1
-    out = [(a, [(t, size[id(t)]) for t in a.topics if id(t) in size]) for a in AREAS]
-    return [(a, sum(n for _, n in topics), topics) for a, topics in out if topics]
+        for t in e.topics:
+            here.setdefault(id(t), set()).add(e.key)
+    out = []
+    for c in CATEGORIES:
+        if topics := [t for t in c.topics if id(t) in here]:
+            out.append((c, len(set().union(*(here[id(t)] for t in topics))), topics))
+    return out
 
 
-@bp.get("/library/<area>")
+def _by_family(entries: Iterable[Entry]) -> list[list[Entry]]:
+    found: dict[int, list[Entry]] = {}
+    for e in entries:
+        found.setdefault(id(e.family), []).append(e)
+    return list(found.values())
+
+
+@bp.get("/library/<key>")
 @needs(kind="staff")
 @group_aware
-def area_page(area: str):
-    """One area: its topics, and a line for each family. Those that can't be answered for the client are kept apart,
-    with the reason, so the rest is what there is to look at."""
-    here = next((a for a in AREAS if a.key == area), None)
+def category_page(key: str):
+    """One category: its topics, and a line for each family. Those that can't be answered for the client are kept
+    apart, with the reason, so the rest is what there is to look at."""
+    here = next((c for c in CATEGORIES if c.key == key), None)
     if here is None:
         abort(404)
     tenant, tenants, compares = _choice()
     lists = Lists(tenant, scoped_tenants())
-    entries = [e for e in opened(lists.tenant_id) if e.area is here]
+    there = opened(lists.tenant_id)
+    entries = [e for e in there if any(t.category is here for t in e.topics)]
     if not entries:
         abort(404)
     lists.count(entries)
-    families: dict[int, list[Entry]] = {}
-    for e in entries:
-        families.setdefault(id(e.family), []).append(e)
     topics, aside = [], {}
     for topic in here.topics:
         lines = []
-        for family in topic.families:
-            if id(family) not in families:
-                continue
-            line = lists.line(families[id(family)])
+        # A topic's own families, then what's listed here from another one.
+        for family in _by_family(sorted((e for e in entries if topic in e.topics), key=lambda e: e.topic is not topic)):
+            line = lists.line(family)
             if all(c.why for c in (line.lead, *line.chips)) and not line.more:
                 aside.setdefault(line.lead.why, []).append(line)
             else:
                 lines.append(line)
         if lines:
-            topics.append((topic, anchor(topic.title), lines))
+            topics.append((topic, lines))
     return render_template(
-        "specific_area.html",
-        area=here,
-        areas=[a for a, _, _ in _areas(opened(lists.tenant_id))],
+        "specific_category.html",
+        category=here,
+        categories=[c for c, _, _ in _categories(there)],
         topics=topics,
         aside=list(aside.items()),
         count=len(entries),
+        tenant=tenant,
+        tenants=tenants,
+        compares=compares,
+        q="",
+    )
+
+
+def _jobs(entries: list[Entry]) -> list[tuple[Job, list[Entry]]]:
+    """The jobs, each with those of its reports this person opens here."""
+    there = {e.key: e for e in entries}
+    return [(j, found) for j in JOBS if (found := [there[k] for k in j.entries if k in there])]
+
+
+@bp.get("/library/for/<key>")
+@needs(kind="staff")
+@group_aware
+def job_page(key: str):
+    """The reports picked for one piece of work, in the order to go through them."""
+    tenant, tenants, compares = _choice()
+    lists = Lists(tenant, scoped_tenants())
+    found = next((x for x in _jobs(opened(lists.tenant_id)) if x[0].key == key), None)
+    if found is None:
+        abort(404)
+    job, entries = found
+    lists.count(entries)
+    return render_template(
+        "specific_job.html",
+        job=job,
+        lines=[Line(e.family, lists.chip(e, e.title), True) for e in entries],
         tenant=tenant,
         tenants=tenants,
         compares=compares,
@@ -301,9 +343,8 @@ def beside(tenant_id: int, report, most: int = 6) -> tuple[list[Chip], int, str]
         return None
     found = [(judge(report, e), e) for e in entries]
     some = [Chip(e, e.title, href(e, tenant_id), len(f.rows), title=e.about) for f, e in found if f.known and f.rows]
-    area = entries[0].area
-    rest = url_for("specific.area_page", area=area.key, tenant=tenant_id)
-    return some[:most], len(entries), f"{rest}#{anchor(entries[0].topic.title)}"
+    rest = url_for("specific.category_page", key=entries[0].category.key, tenant=tenant_id)
+    return some[:most], len(entries), f"{rest}#{entries[0].topic.key}"
 
 
 # -- One report ----------------------------------------------------------------------------------

@@ -13,11 +13,10 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from functools import cache
 from math import log
 
 from ...typed import LINKING, tokens_of, word_score, words_of
-from ..registry import KEYWORDS, REPORTS
+from ..registry import KEYWORDS, REPORTS, SOURCES
 from .entry import ENTRIES, Entry, Family
 
 NAME, WORDS, REST = 1.0, 0.75, 0.3
@@ -71,16 +70,23 @@ class _Index:
     titles: dict[str, tuple[str, ...]]  # each entry's title, without the words that only join others
 
 
-@cache
+_indexes: dict[int, _Index] = {}  # by how many entries it was made from: they're all there before anybody searches
+
+
 def _index() -> _Index:
+    if (known := _indexes.get(len(ENTRIES))) is not None:
+        return known
     index = _Index({}, {})
     for e in ENTRIES.values():
-        within = f"{e.label} {e.family.title} {e.topic.title} {e.area.title}"
-        rest = f"{e.about} {within} {REPORTS[e.report][0]} {KEYWORDS.get(e.report, '')}"
+        within = f"{e.label} {e.family.title} {' '.join(f'{t.title} {t.category.title}' for t in e.topics)}"
+        data = SOURCES[e.report].title if e.source else f"{REPORTS[e.report][0]} {KEYWORDS.get(e.report, '')}"
+        rest = f"{e.about} {within} {data}"
         for text, weight in ((rest, REST), (e.words, WORDS), (e.title, NAME)):
             for word in words_of(text):
                 index.words.setdefault(word, {})[e.key] = weight
         index.titles[e.key] = tuple(w for w in words_of(e.title) if w not in LINKING)
+    _indexes.clear()
+    _indexes[len(ENTRIES)] = index
     return index
 
 

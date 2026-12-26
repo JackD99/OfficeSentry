@@ -1,13 +1,11 @@
-"""How a specific report is written. An area's module looks like this::
+"""How a specific report is written. A module of them looks like this::
 
-    AREA = Area("people", "People and sign-ins", "Accounts, guests, admins and how they sign in.", order=10)
+    from .categories import topic
 
-    guests = AREA.topic("Guests")
-
-    accounts = guests.family(
+    accounts = topic("guests").family(
         "Guest accounts", "Everyone from outside with an account here.", report="guests", table="guest-accounts"
     )
-    accounts.add("guest-accounts", "All", "All guest accounts", "Everyone from outside the company with an account.")
+    accounts.add("guests", "All", "All guest accounts", "Everyone from outside the company with an account.")
     accounts.add(
         "guests-never-accepted",
         "Never accepted",
@@ -16,13 +14,16 @@
         only={"invitation": "Not accepted"},
         sort="invited",
         words="pending unredeemed external",
+        also=("accounts",),
     )
 
-An ``Area`` has topics, a topic has families, and a family has entries. A family is one page: every entry in it asks
-something else of the same table, and is a button on that page (its ``label``), so near-variations don't crowd a list.
-Each entry is still a report of its own, with its own address, title and place in a search. ``report`` is a detail
-report's key and ``table`` the slug of one of its tables; ``add`` can take another table of the same report. Columns are
-slugs too, as they are in the report's address. What an entry can ask:
+``categories.py`` has the topics, each in one category. A topic has families, and a family has entries. A family is one
+page: every entry in it asks something else of the same table, and is a button on that page (its ``label``), so
+near-variations don't crowd a list. Each entry is still a report of its own, with its own address, title and place in a
+search. ``also`` lists it, or a whole family, under other topics where somebody would look for it: it's still one
+report, at one address, counted once. ``report`` is a detail report's key and ``table`` the slug of one of its tables;
+``add`` can take another table of the same report. Columns are slugs too, as they are in the report's address. What an
+entry can ask:
 
 * ``only`` / ``but``: a value or a list of them, shown only or left out (``""`` is blank, ``flag`` is the flag column)
 * ``age``: ``lt30``, ``gt30``, ``gt90``, ``gt180``, ``gt365``, ``future`` or ``none`` (never), for a date
@@ -56,11 +57,12 @@ _KEY = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 TITLE_MOST = 80  # a saved view's name, which an email of one uses
 LABEL_MOST = 24  # a button, which is never cut short: about three words
 FAMILY_MOST = 14  # entries on one page: more than that is two questions
-TOPIC_MOST = 24  # a line in an area's card
-TOPICS_MOST = 10  # in an area
+TOPIC_MOST = 24  # a line in a category's card
+TOPICS_MOST = 10  # in a category
 
 ENTRIES: dict[str, Entry] = {}
-AREAS: list[Area] = []
+CATEGORIES: list[Category] = []
+TOPICS: dict[str, Topic] = {}
 
 
 @dataclass(frozen=True)
@@ -73,7 +75,8 @@ class Entry:
     query: str  # the filters, sort and columns, as that report's address has them
     family: Family = field(repr=False, compare=False)
     words: str = ""
-    also: tuple[str, ...] = ()  # capabilities it needs besides those of its report
+    needs: tuple[str, ...] = ()  # capabilities, besides those of its report
+    also: tuple[Topic, ...] = field(default=(), repr=False, compare=False)  # where else it's listed
     held: bool = False  # staff only by its own mark or its family's
 
     @cached_property
@@ -114,8 +117,13 @@ class Entry:
         return self.family.topic
 
     @property
-    def area(self) -> Area:
-        return self.family.topic.area
+    def category(self) -> Category:
+        return self.family.topic.category
+
+    @property
+    def topics(self) -> tuple[Topic, ...]:
+        """Its own, then those it's also listed under."""
+        return (self.topic, *self.also)
 
 
 @dataclass(eq=False)
@@ -129,6 +137,7 @@ class Family:
     table: str
     needs: tuple[str, ...] = ()
     staff_only: bool = False
+    also: tuple[str, ...] = ()
     entries: list[Entry] = field(default_factory=list)
 
     def add(
@@ -153,6 +162,7 @@ class Family:
         table: str = "",
         needs: tuple[str, ...] = (),
         staff_only: bool = False,
+        also: tuple[str, ...] = (),
     ) -> Entry:
         if not _KEY.match(key) or key in ENTRIES:
             raise ValueError(f"Specific report {key!r} is declared twice, or isn't lower-case words joined with -")
@@ -177,10 +187,25 @@ class Family:
         view = views.View.parse(asked)
         if len(view.params()) != len(asked):  # a value the view doesn't take is left out of it, and that's more rows
             raise ValueError(f"Specific report {key!r} asks for something a view can't: {asked}")
-        also = tuple(dict.fromkeys((*self.needs, *needs)))
-        if not set(also) <= permissions.BY_KEY.keys():
-            raise ValueError(f"Specific report {key!r} needs a permission there isn't: {also}")
-        entry = Entry(key, label, title, about, table, view.query(), self, words, also, self.staff_only or staff_only)
+        needs = tuple(dict.fromkeys((*self.needs, *needs)))
+        if not set(needs) <= permissions.BY_KEY.keys():
+            raise ValueError(f"Specific report {key!r} needs a permission there isn't: {needs}")
+        listed = tuple(dict.fromkeys((*self.also, *also)))
+        if not set(listed) <= TOPICS.keys() - {self.topic.key}:
+            raise ValueError(f"Specific report {key!r} is also under a topic there isn't, or its own: {listed}")
+        entry = Entry(
+            key,
+            label,
+            title,
+            about,
+            table,
+            view.query(),
+            self,
+            words,
+            needs,
+            tuple(TOPICS[t] for t in listed),
+            self.staff_only or staff_only,
+        )
         ENTRIES[key] = entry
         self.entries.append(entry)
         return entry
@@ -188,9 +213,10 @@ class Family:
 
 @dataclass(eq=False)
 class Topic:
-    """Families under one heading on an area's page."""
+    """Families under one heading on a category's page."""
 
-    area: Area = field(repr=False)
+    category: Category = field(repr=False)
+    key: str
     title: str
     families: list[Family] = field(default_factory=list)
 
@@ -203,33 +229,32 @@ class Topic:
         *,
         needs: tuple[str, ...] = (),
         staff_only: bool = False,
+        also: tuple[str, ...] = (),
     ) -> Family:
-        if any(f.title == title for t in self.area.topics for f in t.families):
-            raise ValueError(f"{self.area.title} has {title!r} twice")
-        self.families.append(Family(self, title, about, report, table, needs, staff_only))
+        if any(f.title == title for t in self.category.topics for f in t.families):
+            raise ValueError(f"{self.category.title} has {title!r} twice")
+        self.families.append(Family(self, title, about, report, table, needs, staff_only, also))
         return self.families[-1]
 
 
 @dataclass(eq=False)
-class Area:
+class Category:
+    """A place people look for a report. ``categories.py`` has them all."""
+
     key: str
     title: str
     about: str
-    order: int = 100
+    icon: str
     topics: list[Topic] = field(default_factory=list)
 
-    def __post_init__(self) -> None:
-        if any(a.key == self.key for a in AREAS):
-            raise ValueError(f"Area {self.key!r} is declared twice")
-        AREAS.append(self)
-
-    def topic(self, title: str) -> Topic:
-        if any(t.title == title for t in self.topics):
-            raise ValueError(f"{self.title} has the topic {title!r} twice")
+    def topic(self, key: str, title: str) -> Topic:
+        if key in TOPICS or any(t.title == title for t in self.topics):
+            raise ValueError(f"The topic {key!r} is there already, or {self.title} has another called {title!r}")
         if len(title) > TOPIC_MOST or len(self.topics) == TOPICS_MOST:
             raise ValueError(f"The topic {title!r} has too long a name, or is one too many for {self.title}")
-        self.topics.append(Topic(self, title))
-        return self.topics[-1]
+        TOPICS[key] = Topic(self, key, title)
+        self.topics.append(TOPICS[key])
+        return TOPICS[key]
 
     @property
     def families(self) -> list[Family]:

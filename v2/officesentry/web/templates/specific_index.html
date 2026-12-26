@@ -20,13 +20,17 @@
   {% if last %}<div class="report-group"><h2>Recent</h2><div class="opts">{% for c in last %}{{ button(c) }}{% endfor %}</div></div>{% endif %}
 </div></div>
 {% endif %}
+{% if jobs %}
+<section class="lib-jobs"><h2>What are you doing?</h2>
+  <div class="opts">{% for job, entries in jobs %}<a class="opt" href="{{ url_for('specific.job_page', key=job.key, tenant=tenant.id if tenant else none) }}" title="{{ job.about|ours }}">{{ job.title }}</a>{% endfor %}</div></section>
+{% endif %}
 <div class="lib-areas">
-  {% for area, n, topics in areas %}
-  {% set page = url_for('specific.area_page', area=area.key, tenant=tenant.id if tenant else none) %}
+  {% for category, n, topics in categories %}
+  {% set page = url_for('specific.category_page', key=category.key, tenant=tenant.id if tenant else none) %}
   <section class="card">
-    <h2><a href="{{ page }}">{{ area.title }}</a><span class="n">{{ n }}</span></h2>
-    <p>{{ area.about|ours }}</p>
-    <ul>{% for topic, count in topics %}<li><a href="{{ page }}#{{ specific_anchor(topic.title) }}">{{ topic.title }}</a></li>{% endfor %}</ul>
+    <h2>{{ icon(category.icon) }}<a href="{{ page }}">{{ category.title }}</a><span class="n">{{ n }}</span></h2>
+    <p>{{ category.about|ours }}</p>
+    <ul>{% for topic in topics %}<li><a href="{{ page }}#{{ topic.key }}">{{ topic.title }}</a></li>{% endfor %}</ul>
   </section>
   {% endfor %}
 </div>

@@ -470,7 +470,6 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         report_menu=report_menu.of,
         # The report library: where one of its reports opens, and a topic's place on its area's page.
         specific_href=specific.href,
-        specific_anchor=specific.anchor,
         specific_beside=specific.beside,
         # A report with those shown on its page, as [(key, name)], for All clients, where each has a page of its own.
         report_family=reports.family,

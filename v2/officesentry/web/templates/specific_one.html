@@ -3,7 +3,7 @@
 {% from "_specific.html" import crumbs, pin_button with context %}
 {% block title %}{{ entry.title }} · Report library · Office Sentry{% endblock %}
 {% block content %}
-{{ crumbs(none, entry.area, entry.topic) }}
+{{ crumbs(none, entry.topic) }}
 <div class="report-top">
   <div class="report-name"><h1>{{ entry.title }}</h1><p class="muted small m0">{{ entry.about|ours }}</p></div>
   <div class="report-side"><div class="toolbar-actions">{{ pin_button(entry, pinned) }}</div></div>

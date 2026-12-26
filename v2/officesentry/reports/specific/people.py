@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
-from .entry import Area
-
-AREA = Area(
-    "people", "People and sign-ins", "Accounts, guests, admins, MFA, groups and how everyone signs in.", order=10
-)
+from .categories import topic
 
 # -- Accounts ------------------------------------------------------------------------------------
 
-accounts = AREA.topic("Accounts")
 
-everyone = accounts.family("All accounts", "Every account, its licences and manager.", "all-users", "every-account")
+everyone = topic("accounts").family(
+    "All accounts", "Every account, its licences and manager.", "all-users", "every-account"
+)
 everyone.add("accounts", "All", "All accounts", "Everyone with an account here, staff and guests.", words="users list")
 everyone.add(
     "accounts-staff", "Staff", "Staff accounts", "Every member account, without the guests.",
@@ -26,6 +23,7 @@ everyone.add(
     "accounts-blocked-licensed", "Blocked, with a licence", "Blocked accounts that still have a licence",
     "A licence somebody else could use, unless it keeps a mailbox.",
     only={"sign-in": "Blocked"}, but={"licences": ""}, words="disabled users waste",
+    also=("waste",),
 )  # fmt: skip
 everyone.add(
     "accounts-no-licence", "No licence", "Staff who can sign in but have no licence",
@@ -36,13 +34,14 @@ everyone.add(
     "accounts-from-ad", "From Active Directory", "Accounts synced from Active Directory",
     "Changes to these are made on your own server, not in Microsoft 365.",
     but={"source": "Cloud"}, only={"type": "Member"}, show=("source",), words="hybrid on-premises entra connect ad",
+    also=("directory-sync",),
 )  # fmt: skip
 everyone.add(
     "accounts-new-month", "New this month", "Accounts created in the last 30 days", "Who was added lately.",
     age={"created": "lt30"}, show=("created",), sort="-created", words="new users recently added joiners",
 )  # fmt: skip
 
-details = accounts.family(
+details = topic("missing-details").family(
     "Missing details", "Accounts with gaps in what the directory says about them.", "all-users", "every-account"
 )
 details.add(
@@ -59,7 +58,7 @@ details.add(
     only={"type": "Member", "job-title": ""}, show=("job-title",), sort="department",
 )  # fmt: skip
 
-signed = accounts.family(
+signed = topic("last-use").family(
     "Last sign-in", "When each account was last used, from the latest list of accounts.", "all-users", "every-account"
 )
 signed.add(
@@ -83,9 +82,10 @@ signed.add(
     "accounts-quiet-licensed", "90 days, licensed", "Licensed accounts not used for 90 days",
     "Paid for, and nobody signs in.", only={"sign-in": "Allowed"}, but={"licences": ""},
     age={"last-sign-in": "gt90"}, sort="last-sign-in", words="inactive users waste unused licence",
+    also=("waste",),
 )  # fmt: skip
 
-teams = accounts.family("Managers", "Who reports to whom.", "all-users", "managers")
+teams = topic("managers").family("Managers", "Who reports to whom.", "all-users", "managers")
 teams.add(
     "managers", "All", "Managers and their people", "Each manager, and who reports to them.", words="direct reports"
 )
@@ -97,7 +97,7 @@ teams.add(
     "managers-most-people", "Most people", "Managers with the most people", "The largest teams first.",
     sort="-direct-reports", top=10, words="direct reports span",
 )  # fmt: skip
-units = accounts.family("Departments", "How many people each department has.", "all-users", "departments")
+units = topic("managers").family("Departments", "How many people each department has.", "all-users", "departments")
 units.add(
     "departments", "All", "People by department", "Members, licences and gaps for each department.", words="headcount"
 )
@@ -108,8 +108,9 @@ units.add(
 
 # -- Joining and leaving -------------------------------------------------------------------------
 
-moves = AREA.topic("Joining and leaving")
-starters = moves.family("New starters", "Who joined lately, and what they still need.", "new-starters", "new-starters")
+starters = topic("starters").family(
+    "New starters", "Who joined lately, and what they still need.", "new-starters", "new-starters"
+)
 starters.add(
     "starters", "All", "New starters", "Accounts added lately, and whether they're set up.", words="joiners onboarding"
 )
@@ -125,7 +126,7 @@ starters.add(
     "starters-to-do", "What's missing", "What each new starter still needs", "One line for each thing left to do.",
     table="what-s-left-for-each-person", words="onboarding licence groups mfa",
 )  # fmt: skip
-leaving = moves.family(
+leaving = topic("leavers").family(
     "Leavers", "Blocked accounts, and what was left behind on each.", "leavers", "what-s-left-on-each-account"
 )
 leaving.add(
@@ -138,28 +139,34 @@ leaving.add(
 leaving.add(
     "leavers-licences", "Licences", "Leavers who still have a licence", "Remove it once mailbox and files are kept.",
     only={"what": "Licence"}, words="offboarding waste",
+    also=("waste",),
 )  # fmt: skip
 leaving.add(
     "leavers-admin", "Admin roles", "Leavers who still hold an admin role", "A role on an account nobody watches.",
     only={"what": ["Admin role", "Azure role"]}, words="offboarding privileged",
+    also=("admins",),
 )  # fmt: skip
 leaving.add(
     "leavers-groups", "Groups they own", "Groups only a leaver owns", "Give each one another owner.",
     only={"what": ["Group owner", "List owner"]}, words="offboarding ownerless",
+    also=("group-owners",),
 )  # fmt: skip
 leaving.add(
     "leavers-devices", "Devices", "Phones and computers leavers still have", "Get it back, or wipe work data from it.",
     only={"what": ["Device", "Phone"]}, words="offboarding laptop return",
+    also=("device-people",),
 )  # fmt: skip
 leaving.add(
     "leavers-mailbox-access", "Mailbox access", "Leavers with access to other people's mailboxes",
     "Take their access off each mailbox.", only={"what": "Mailbox access"}, words="offboarding full access send as",
+    also=("mailbox-access",),
 )  # fmt: skip
 leaving.add(
     "leavers-files", "Mailbox and OneDrive", "Leavers' mailboxes and OneDrives still to deal with",
     "Hand them over before they're deleted.", only={"what": ["Mailbox", "OneDrive"]}, words="offboarding files",
+    also=("onedrive",),
 )  # fmt: skip
-gone = moves.family(
+gone = topic("deleted-accounts").family(
     "Deleted accounts", "Accounts that can still be brought back, and until when.", "deleted-items", "deleted-users"
 )
 gone.add(
@@ -177,14 +184,21 @@ gone.add(
 gone.add(
     "deleted-guests", "Guests", "Deleted guests", "Guests removed in the last 30 days.",
     only={"type": "Guest"}, sort="-deleted-on", words="external restore",
+    also=("guests",),
 )  # fmt: skip
 
 # -- Guests --------------------------------------------------------------------------------------
 
-guests = AREA.topic("Guests")
-visitors = guests.family("Guest accounts", "Everyone from outside with an account here.", "guests", "guest-accounts")
+visitors = topic("guests").family(
+    "Guest accounts", "Everyone from outside with an account here.", "guests", "guest-accounts"
+)
 visitors.add(
-    "guests", "All", "All guest accounts", "Everyone from outside with an account here.", words="external users b2b"
+    "guests",
+    "All",
+    "All guest accounts",
+    "Everyone from outside with an account here.",
+    words="external users b2b",
+    also=("accounts",),
 )
 visitors.add(
     "guests-never-accepted", "Never accepted", "Guests who never accepted their invitation",
@@ -213,7 +227,7 @@ visitors.add(
     "guests-blocked", "Blocked", "Guests blocked from signing in", "Turned off, but never removed.",
     only={"sign-in-allowed": "No"}, words="external disabled",
 )  # fmt: skip
-guest_access = guests.family(
+guest_access = topic("guest-access").family(
     "What guests can get to", "Teams, groups and roles that guests are in.", "groups", "guests-in-teams-and-groups"
 )
 guest_access.add(
@@ -222,17 +236,20 @@ guest_access.add(
     "Teams and groups each guest is in",
     "One line for each guest in each group.",
     words="external members access",
+    also=("group-members",),
 )
 guest_access.add(
     "groups-with-guests", "Groups with guests", "Teams and groups that have guests", "Most guests first.",
     table="teams-and-groups", least={"guests": 1}, sort="-guests", words="external members",
+    also=("groups",),
 )  # fmt: skip
 guest_access.add(
     "public-groups-with-guests", "Public, with guests", "Public teams and groups that have guests",
     "Everything in them is open to all staff and these guests.", table="teams-and-groups",
     only={"visibility": "Public"}, least={"guests": 1}, words="external members",
+    also=("groups",),
 )  # fmt: skip
-rules = guests.family(
+rules = topic("guest-rules").family(
     "Rules for guests",
     "Who can invite guests, and what other companies are trusted with.",
     "guests",
@@ -248,8 +265,7 @@ rules.add(
 
 # -- MFA -----------------------------------------------------------------------------------------
 
-mfa = AREA.topic("MFA")
-gaps = mfa.family(
+gaps = topic("mfa").family(
     "MFA gaps", "Accounts a stolen password would be enough for, or nearly.", "mfa", "accounts-with-a-gap"
 )
 gaps.add(
@@ -276,6 +292,7 @@ gaps.add(
 gaps.add(
     "mfa-admins-gap", "Admins", "Admins with an MFA gap", "Fix these first.", but={"admin-roles": ""},
     words="2fa privileged administrators without",
+    also=("admins",),
 )  # fmt: skip
 gaps.add(
     "mfa-excluded", "Left out of a policy", "Accounts left out of an MFA policy", "Somebody chose to exempt these.",
@@ -289,7 +306,7 @@ gaps.add(
     table="protected-accounts",
     words="2fa enabled",
 )
-methods = mfa.family(
+methods = topic("sign-in-methods").family(
     "Sign-in methods", "What each person proves it's them with.", "auth-methods", "sign-in-methods-by-person"
 )
 methods.add(
@@ -318,6 +335,7 @@ methods.add(
     "methods-admins-weak", "Admins without one", "Admins without a phishing-resistant method",
     "Give each a passkey or a security key.", only={"admin": "Yes"}, but={"strongest-method": "Phishing-resistant"},
     words="privileged weak fido2 passkey",
+    also=("admins",),
 )  # fmt: skip
 methods.add(
     "methods-no-reset", "Can't reset password", "People who can't reset their own password",
@@ -330,8 +348,7 @@ methods.add(
 
 # -- Passwords -----------------------------------------------------------------------------------
 
-passwords = AREA.topic("Passwords")
-age = passwords.family("Password age", "When each password was last changed.", "auth-methods", "password-age")
+age = topic("passwords").family("Password age", "When each password was last changed.", "auth-methods", "password-age")
 age.add(
     "password-age",
     "All",
@@ -368,8 +385,7 @@ age.add(
 
 # -- Admins --------------------------------------------------------------------------------------
 
-admins = AREA.topic("Admins")
-holders = admins.family(
+holders = topic("admins").family(
     "Admin role holders", "Who can change things, and how well each is protected.", "admins", "privileged-role-holders"
 )
 holders.add(
@@ -394,14 +410,17 @@ holders.add(
 holders.add(
     "admins-no-mfa", "No MFA", "Admins with no MFA set up", "The first thing to fix.",
     only={"mfa-set-up": "No"}, words="2fa without unprotected",
+    also=("mfa",),
 )  # fmt: skip
 holders.add(
     "admins-guests", "Guests", "Guests with an admin role", "Somebody from outside can change things here.",
     only={"kind": "Guest"}, words="external privileged",
+    also=("guest-access",),
 )  # fmt: skip
 holders.add(
     "admins-apps", "Apps", "Apps with an admin role", "A leaked secret would be enough, with no MFA.",
     only={"kind": "App"}, words="service principal privileged",
+    also=("app-access",),
 )  # fmt: skip
 holders.add(
     "admins-groups", "Groups", "Groups that hold an admin role", "Whoever owns the group decides who is an admin.",
@@ -420,7 +439,7 @@ holders.add(
     table="other-roles",
     words="reader",
 )
-emergency = admins.family(
+emergency = topic("emergency-accounts").family(
     "Emergency accounts", "The accounts kept for when nobody else can sign in.", "admins", "break-glass-accounts"
 )
 emergency.add(
@@ -430,7 +449,7 @@ emergency.add(
     "Which accounts look like one, and what's wrong with each.",
     words="break glass breakglass",
 )
-routes = admins.family(
+routes = topic("ways-to-admin").family(
     "Ways to become an admin",
     "Who could give themselves admin rights without holding them.",
     "routes-to-admin",
@@ -451,7 +470,7 @@ routes.add(
     table="apps-that-could-hand-out-admin-rights",
     words="escalation service principal",
 )
-scoped = admins.family(
+scoped = topic("limited-admins").family(
     "Limited admins", "Admins of one part of the company or of devices.", "admin-units", "scoped-admins"
 )
 scoped.add(
@@ -464,8 +483,7 @@ scoped.add(
 
 # -- Groups --------------------------------------------------------------------------------------
 
-groups = AREA.topic("Groups")
-every = groups.family("All groups", "Every group of every kind.", "group-structure", "every-group")
+every = topic("groups").family("All groups", "Every group of every kind.", "group-structure", "every-group")
 every.add("groups", "All", "All groups", "Security, Microsoft 365, mail-enabled and lists.", words="list")
 every.add(
     "groups-security",
@@ -498,6 +516,7 @@ every.add(
     "Changed on your own server.",
     only={"membership": "Synced from AD"},
     words="on-premises hybrid ad",
+    also=("directory-sync",),
 )
 every.add(
     "groups-empty",
@@ -525,7 +544,9 @@ every.add(
     top=25,
     words="biggest members",
 )
-owners = groups.family("Group owners", "Groups with too few owners, or the wrong ones.", "groups", "needs-attention")
+owners = topic("group-owners").family(
+    "Group owners", "Groups with too few owners, or the wrong ones.", "groups", "needs-attention"
+)
 owners.add(
     "groups-owner-problems",
     "All",
@@ -558,7 +579,7 @@ owners.add(
     only={"visibility": "Public"},
     words="visibility open",
 )
-members = groups.family("Group members", "Who is in what.", "group-membership", "every-membership")
+members = topic("group-members").family("Group members", "Who is in what.", "group-membership", "every-membership")
 members.add(
     "memberships",
     "All",
@@ -602,7 +623,7 @@ members.add(
     top=25,
     words="membership access creep",
 )
-nested = groups.family(
+nested = topic("special-groups").family(
     "Special groups", "Groups that work differently from the rest.", "group-structure", "groups-inside-groups"
 )
 nested.add(
@@ -628,6 +649,7 @@ nested.add(
     "Adding somebody can make them an admin.",
     table="role-assignable-groups",
     words="role-assignable privileged",
+    also=("ways-to-admin",),
 )
 nested.add(
     "groups-rule-stopped",
@@ -641,8 +663,7 @@ nested.add(
 
 # -- Sign-ins ------------------------------------------------------------------------------------
 
-signins = AREA.topic("Sign-ins")
-active = signins.family(
+active = topic("sign-ins").family(
     "Sign-ins by person", "How each account signed in over the last week.", "sign-ins", "every-account"
 )
 active.add(
@@ -682,7 +703,9 @@ active.add(
     most={"with-mfa": 0},
     words="login single factor 2fa",
 )
-places = signins.family("Where people sign in from", "Countries and addresses.", "sign-ins", "sign-ins-by-country")
+places = topic("places").family(
+    "Where people sign in from", "Countries and addresses.", "sign-ins", "sign-ins-by-country"
+)
 places.add(
     "signins-countries",
     "By country",
@@ -726,7 +749,9 @@ places.add(
     sort="-failed-sign-ins",
     words="login ip breach compromised attack",
 )
-apps = signins.family("What people sign in to", "Apps, and why sign-ins fail.", "sign-ins", "sign-ins-by-app")
+apps = topic("signed-in-to").family(
+    "What people sign in to", "Apps, and why sign-ins fail.", "sign-ins", "sign-ins-by-app"
+)
 apps.add(
     "signins-apps",
     "By app",
@@ -743,8 +768,12 @@ apps.add(
     sort="-sign-ins",
     words="login error codes",
 )
-risk = signins.family(
-    "Risky people and sign-ins", "What Microsoft thinks may not be the real person.", "risky-users", "at-risk-now"
+risk = topic("risky-people").family(
+    "Risky people and sign-ins",
+    "What Microsoft thinks may not be the real person.",
+    "risky-users",
+    "at-risk-now",
+    also=("sign-ins",),
 )
 risk.add(
     "risky-people",
@@ -772,8 +801,7 @@ risk.add(
 
 # -- Conditional Access --------------------------------------------------------------------------
 
-ca = AREA.topic("Conditional Access")
-policies = ca.family(
+policies = topic("conditional-access").family(
     "Policies", "Every policy, whether it's on, and what it asks for.", "conditional-access", "policies"
 )
 policies.add(
@@ -819,7 +847,9 @@ policies.add(
     only={"requires": "MFA"},
     words="ca 2fa require",
 )
-covered = ca.family("Who is covered", "Which accounts no policy protects.", "conditional-access", "coverage-by-account")
+covered = topic("conditional-access").family(
+    "Who is covered", "Which accounts no policy protects.", "conditional-access", "coverage-by-account"
+)
 covered.add(
     "ca-coverage", "All", "What covers each account", "The policies that ask each one for MFA.", words="ca coverage"
 )
@@ -846,8 +876,9 @@ covered.add(
     "Those skip MFA.",
     only={"legacy-sign-in-blocked": "No"},
     words="ca legacy authentication basic auth",
+    also=("older-sign-ins",),
 )
-effect = ca.family(
+effect = topic("conditional-access").family(
     "What policies do in practice",
     "What they stopped, and what they would stop.",
     "ca-in-practice",

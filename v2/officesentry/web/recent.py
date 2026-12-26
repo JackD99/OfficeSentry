@@ -206,7 +206,7 @@ class _Opens:
         if not can_open(href):
             return None
         search = library.search_text(e.title, e.words, e.about)
-        return Recent(key, "specific", e.title, e.about, e.area.title, client, href, search)
+        return Recent(key, "specific", e.title, e.about, e.category.title, client, href, search)
 
     def _design(self, tenant_id: int | None, client: str, key: str) -> Recent | None:
         if tenant_id is None:  # a custom report is always for one client

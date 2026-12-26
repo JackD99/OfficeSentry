@@ -3,11 +3,11 @@
 {% from "_macros.html" import icon, csrf with context %}
 
 {#- The search box, and whose numbers are shown. It searches as somebody types (static/specific.js). -#}
-{% macro finder(tenant, tenants, compares, q='', area=none, here=none, focus=false) -%}
+{% macro finder(tenant, tenants, compares, q='', category=none, here=none, focus=false) -%}
 <form class="library-bar" method="get" action="{{ url_for('specific.index') }}" role="search" data-specific-search>
   <label class="library-search">{{ icon('search') }}<span class="sr-only">Search the report library</span>
     <input type="search" name="q" value="{{ q }}" placeholder="What do you want to know?" autocomplete="off" maxlength="200"{% if focus %} autofocus{% endif %}></label>
-  {% if area %}<input type="hidden" name="area" value="{{ area.key }}">{% endif %}
+  {% if category %}<input type="hidden" name="in" value="{{ category.key }}">{% endif %}
   {% if tenants|length > 1 %}
   <div class="picker-form"><label for="specific-tenant">Show for</label>
   <select id="specific-tenant" name="tenant" data-go-to="{{ here or '' }}">
@@ -31,16 +31,16 @@
   <div class="fam-name">
     <a href="{{ line.lead.href }}">{{ line.lead.name }}</a>{% if line.whole and line.lead.n is not none %}<span class="n">{{ '{:,}'.format(line.lead.n) }}</span>{% endif %}
     <p>{{ (line.lead.entry.about if where else line.family.about)|ours }}</p>
-    {% if where %}<p class="where">{{ line.family.topic.area.title }} / {{ line.family.title }}</p>{% endif %}
+    {% if where %}<p class="where">{{ line.family.topic.category.title }} / {{ line.family.title }}</p>{% endif %}
   </div>
   {% if line.chips %}<div class="opts">{% for c in line.chips %}{{ button(c) }}{% endfor %}{% if line.more %}<a class="more" href="{{ line.lead.href }}">{{ line.more }} more</a>{% endif %}</div>{% endif %}
 </li>
 {%- endmacro %}
 
-{#- Up from a report or an area. -#}
-{% macro crumbs(tenant_id, area=none, topic=none) -%}
-<nav class="crumbs" aria-label="Where this is"><a href="{{ url_for('specific.index', tenant=tenant_id) }}">Report library</a>
-  {%- if topic %}<span aria-hidden="true">/</span><a href="{{ url_for('specific.area_page', area=area.key, tenant=tenant_id) }}">{{ area.title }}</a><span aria-hidden="true">/</span><a href="{{ url_for('specific.area_page', area=area.key, tenant=tenant_id) }}#{{ specific_anchor(topic.title) }}">{{ topic.title }}</a>{% endif %}</nav>
+{#- Up from a report or a category. -#}
+{% macro crumbs(tenant_id, topic=none) -%}
+<nav class="crumbs" aria-label="Where this is"><a href="{{ url_for('specific.index', tenant=tenant_id) }}">{{ icon('library') }} Report library</a>
+  {%- if topic %}{% set page = url_for('specific.category_page', key=topic.category.key, tenant=tenant_id) %}<span aria-hidden="true">/</span><a href="{{ page }}">{{ topic.category.title }}</a><span aria-hidden="true">/</span><a href="{{ page }}#{{ topic.key }}">{{ topic.title }}</a>{% endif %}</nav>
 {%- endmacro %}
 
 {% macro pin_button(entry, pinned) -%}

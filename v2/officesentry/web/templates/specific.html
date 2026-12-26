@@ -9,7 +9,7 @@
 {{ tenant_header(tenant, 'data', slim=true) }}
 <div class="report-main" id="report" tabindex="-1">
 {% if row_asked and tv %}{% include "row_details.html" %}{% endif %}
-{{ crumbs(tenant.id, entry.area, entry.topic) }}
+{{ crumbs(tenant.id, entry.topic) }}
 {% set q = ('?' ~ file_query) if file_query else '' %}
 <div class="report-top">
   <div class="report-name">

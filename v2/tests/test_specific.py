@@ -15,12 +15,17 @@ import pytest
 from officesentry import client_portal, delivery, permissions, roles, store
 from officesentry.reports import data_reports, kept_rows, precomputed, registry, views
 from officesentry.reports.data_reports import Section
-from officesentry.reports.specific import AREAS, ENTRIES, Area, counts, entry, find
+from officesentry.reports.specific import CATEGORIES, ENTRIES, JOBS, TOPICS, Category, counts, entry, find
 from officesentry.reports.specific.judge import judge, table_of
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 
 SECRET = "Quillfeather"  # in every row of the marked source, and nowhere else
+
+
+def _category():
+    CATEGORIES.append(Category("test-place", "Test place", "For the tests.", "doc"))
+    return CATEGORIES[-1]
 
 
 def role_user(db, username, holds, tenants):
@@ -41,12 +46,12 @@ def _as(client, username):
 def own_entries(monkeypatch):
     """The library's lists, put back as they were after a test that adds to them."""
     monkeypatch.setattr(entry, "TOPICS_MOST", 99)
-    entries, areas, sources = dict(ENTRIES), list(AREAS), dict(registry.SOURCES)
+    was = [(kept, dict(kept)) for kept in (ENTRIES, TOPICS, registry.SOURCES)]
     yield
-    for kept, there in ((ENTRIES, entries), (registry.SOURCES, sources)):
+    for kept, there in was:
         kept.clear()
         kept.update(there)
-    AREAS[:] = areas
+    CATEGORIES[:] = [c for c in CATEGORIES if c.key != "test-place"]
 
 
 @pytest.fixture
@@ -65,8 +70,8 @@ def marked(own_entries):
         recorded=True, kept=False,
     )(rows)  # fmt: skip
     registry.source("test-open", "Joined rows", "From two places.", ("users",), needs=("reports.identity",))(rows)
-    area = Area("test-area", "Test area", "For the tests.")
-    topic = area.topic("One")
+    place = _category()
+    topic = place.topic("test-one", "One")
     for key in ("marked", "open"):
         family = topic.family(f"Rows {key}", "All of them.", f"test-{key}", "everything-one-person-did")
         family.add(f"test-{key}-all", "All", f"Rows {key}, all", "All of them.")
@@ -155,9 +160,32 @@ def test_a_value_an_entry_filters_on_is_one_its_report_can_say():
     assert not unsaid
 
 
+def test_an_entry_listed_in_two_places_is_one_report(client, db, seeded):
+    make_user(db, "admin")
+    login(client, "admin")
+    both = [e for e in ENTRIES.values() if e.also]
+    assert both
+    e = ENTRIES["leavers-licences"]
+    page = f"/tenants/{seeded[0]}/library/{e.key}"
+    for topic in e.topics:
+        shown = client.get(f"/library/{topic.category.key}?tenant={seeded[0]}")
+        assert page in shown.text and f'id="{topic.key}"' in shown.text, topic.key
+    total = re.search(r"([\d,]+) detailed reports", client.get(f"/library?tenant={seeded[0]}").text)[1]
+    assert int(total.replace(",", "")) == len(ENTRIES)
+
+
+def test_every_job_is_a_short_list_of_reports_that_are_there(client, db, seeded):
+    make_user(db, "admin")
+    login(client, "admin")
+    for job in JOBS:
+        assert set(job.entries) <= ENTRIES.keys(), sorted(set(job.entries) - ENTRIES.keys())
+        page = client.get(f"/library/for/{job.key}?tenant={seeded[0]}").text
+        assert [k for k in re.findall(r"/library/([a-z0-9-]+)\"", page) if k in job.entries] == list(job.entries)
+
+
 def test_what_an_entry_cannot_be_is_refused_as_it_is_written(own_entries):
-    area = Area("test-area", "Test area", "For the tests.")
-    family = area.topic("One").family("Accounts", "All of them.", "all-users", "every-account")
+    place = _category()
+    family = place.topic("test-one", "One").family("Accounts", "All of them.", "all-users", "every-account")
     for wrong in (
         {"key": "accounts"},  # another entry's
         {"key": "Not A Key"},
@@ -165,6 +193,7 @@ def test_what_an_entry_cannot_be_is_refused_as_it_is_written(own_entries):
         {"title": "x" * 81},
         {"age": {"created": "someday"}},
         {"needs": ("reports.everything",)},
+        {"also": ("nowhere",)},
     ):
         given = {"key": "test-one", "label": "One", "title": "One", "about": "One."} | wrong
         with pytest.raises(ValueError):
@@ -210,9 +239,9 @@ def test_a_question_finds_its_report_first(asked, key):
 
 
 def test_a_library_of_thousands_answers_quickly(own_entries):
-    area = Area("test-area", "Test area", "For the tests.")
+    place = _category()
     for t in range(10):
-        topic = area.topic(f"Topic {t}")
+        topic = place.topic(f"test-{t}", f"Topic {t}")
         for f in range(20):
             family = topic.family(f"Rows {t} {f}", "All of them.", "all-users", "every-account")
             for n in range(10):
@@ -227,7 +256,7 @@ def test_a_library_of_thousands_answers_quickly(own_entries):
 
 # -- Who opens what ------------------------------------------------------------------------------
 
-LISTS = ("/library", "/library?q=rows", "/library/test-area")
+LISTS = ("/library", "/library?q=rows", "/library/test-place")
 
 
 def _files(tenant_id, key):
@@ -277,7 +306,7 @@ def test_a_source_needs_every_permission_it_names(client, db, seeded, marked):
         said = client.get(f"/tenants/{alpha}/library/test-marked-all")
         assert (said.status_code == 200, SECRET in said.text) == (opens, opens), name
         assert client.get(f"/tenants/{alpha}/library/test-marked-all.csv").status_code == (200 if opens else 403)
-        listed = client.get(f"/library/test-area?tenant={alpha}")
+        listed = client.get(f"/library/test-place?tenant={alpha}")
         assert ("Rows marked" in listed.text) == opens, name
         assert ("Rows marked" in client.get(f"/library?q=rows+marked&tenant={alpha}").text) == opens, name
 
@@ -360,7 +389,7 @@ def test_a_source_with_no_marks_does_all_that_a_report_does(client, db, seeded, 
 
 
 def test_an_entry_can_need_more_than_its_report(client, db, seeded, own_entries):
-    topic = Area("test-area", "Test area", "For the tests.").topic("One")
+    topic = _category().topic("test-one", "One")
     family = topic.family(
         "Held", "All of them.", "all-users", "every-account", needs=("reports.calls",), staff_only=True
     )

@@ -8,7 +8,7 @@
 {% block title %}{{ entry.title }} · All clients · Office Sentry{% endblock %}
 {% block content %}
 {% if tv and row_asked %}{{ row_sheet(row, row_back) }}{% endif %}
-{{ crumbs(none, entry.area, entry.topic) }}
+{{ crumbs(none, entry.topic) }}
 {% set q = ('?' ~ file_query) if file_query else '' %}
 <div class="report-main">
 <div class="report-top">

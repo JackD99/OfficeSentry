@@ -6,9 +6,11 @@ address of that report (``views.View``), so its rows are always that report's ro
 report gives. Who may open it, what the client's licences have to include and when it was read are the detail
 report's too. Those that ask different things of the same table share a page (``Family``), so the lists stay short.
 
-Each area is a module here with one ``Area`` and its entries (``entry.py`` says how to write them). A new module is
-found by itself: nothing else has to be changed to add one. ``judge.py`` works out an entry's rows for one client,
-``counts.py`` keeps how many there are, ``across.py`` puts every client's together and ``find.py`` searches the names.
+Each other module here has some entries (``entry.py`` says how to write them) and whatever rows they need that no detail
+report has (``registry.source``). A new module is found by itself: nothing else has to be changed to add one. Where an
+entry shows is ``categories.py``, and ``jobs.py`` has the short lists picked for one piece of work. ``judge.py`` works
+out an entry's rows for one client, ``counts.py`` keeps how many there are, ``across.py`` puts every client's together
+and ``find.py`` searches the names.
 """
 
 from __future__ import annotations
@@ -16,13 +18,14 @@ from __future__ import annotations
 from importlib import import_module
 from pkgutil import iter_modules
 
-from .entry import AREAS, ENTRIES, Area, Entry, Family, Topic
+from .categories import topic
+from .entry import CATEGORIES, ENTRIES, TOPICS, Category, Entry, Family, Topic
+from .jobs import JOBS, Job
 
-_ENGINE = frozenset({"entry", "judge", "counts", "across", "find"})
+_ENGINE = frozenset({"entry", "categories", "jobs", "judge", "counts", "across", "find"})
 
 for _module in sorted(m.name for m in iter_modules(__path__)):
     if _module not in _ENGINE:
         import_module(f"{__name__}.{_module}")
-AREAS.sort(key=lambda a: (a.order, a.title))
 
-__all__ = ["AREAS", "ENTRIES", "Area", "Entry", "Family", "Topic"]
+__all__ = ["CATEGORIES", "ENTRIES", "JOBS", "TOPICS", "Category", "Entry", "Family", "Job", "Topic", "topic"]

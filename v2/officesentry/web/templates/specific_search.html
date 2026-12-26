@@ -1,21 +1,21 @@
 {% extends "base.html" %}
 {% from "_specific.html" import finder, family_line, crumbs with context %}
 {% block title %}{{ q }} · Report library · Office Sentry{% endblock %}
-{% macro where(area_key=none, all=none) %}{{ url_for('specific.index', q=q, tenant=tenant.id if tenant else none, area=area_key, all=all) }}{% endmacro %}
+{% macro where(place=none, all=none) %}{{ url_for('specific.index', q=q, tenant=tenant.id if tenant else none, all=all, **({'in': place} if place else {})) }}{% endmacro %}
 {% block content %}
 <div class="page-head"><div>{{ crumbs(tenant.id if tenant else none) }}<h1>Find a report</h1></div></div>
-{{ finder(tenant, tenants, compares, q, area, focus=true) }}
+{{ finder(tenant, tenants, compares, q, category, focus=true) }}
 <div id="specific-results">
-{% if by_area|length > 1 or area %}
-<nav class="subtabs lib-found" aria-label="Areas">
-  <a href="{{ where() }}"{% if not area %} class="active" aria-current="page"{% endif %}>Everything<span class="n">{{ by_area|sum(attribute=1) }}</span></a>
-  {% for a, n in by_area %}<a href="{{ where(a.key) }}"{% if a is sameas area %} class="active" aria-current="page"{% endif %}>{{ a.title }}<span class="n">{{ n }}</span></a>{% endfor %}
+{% if within|length > 1 or category %}
+<nav class="subtabs lib-found" aria-label="Categories">
+  <a href="{{ where() }}"{% if not category %} class="active" aria-current="page"{% endif %}>Everything<span class="n">{{ everything }}</span></a>
+  {% for c, n in within %}<a href="{{ where(c.key) }}"{% if c is sameas category %} class="active" aria-current="page"{% endif %}>{{ c.title }}<span class="n">{{ n }}</span></a>{% endfor %}
 </nav>
 {% endif %}
 {% if lines %}
 <p class="sr-only" role="status">{{ reports|plural('report') }} found</p>
 <div class="card lib-lines"><ul>{% for line in lines %}{{ family_line(line, where=true) }}{% endfor %}</ul>
-{% if found > lines|length %}<p class="lib-rest"><a href="{{ where(area.key if area else none, 1) }}">Show {{ found - lines|length }} more</a></p>{% endif %}
+{% if found > lines|length %}<p class="lib-rest"><a href="{{ where(category.key if category else none, 1) }}">Show {{ found - lines|length }} more</a></p>{% endif %}
 </div>
 {% endif %}
 {% if near %}
