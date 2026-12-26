@@ -95,6 +95,7 @@ NAMED = (
     "Everybody Defender's alerts name, with their account and admin roles.",
     ("security_alerts", "users", "admin_roles"),
     needs=(TENANT, IDENTITY),
+    staff_only=True,
     dated=False,
 )
 def alert_people(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
@@ -141,6 +142,7 @@ def alert_people(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     "Every device Defender's alerts name, with what Intune knows about it.",
     ("security_alerts", "devices"),
     needs=(TENANT, DEVICES),
+    staff_only=True,
     dated=False,
 )
 def alert_devices(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
@@ -269,6 +271,7 @@ def alert_patterns(snap: TenantSnapshot, now: datetime, out: DataReport) -> None
     "The alerts, accounts and devices behind each incident, and how it ended.",
     ("security_alerts",),
     needs=(TENANT,),
+    staff_only=True,
     dated=False,
 )
 def incident_contents(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
@@ -293,7 +296,8 @@ def incident_contents(snap: TenantSnapshot, now: datetime, out: DataReport) -> N
             "Created (UTC)",
         ],
         intro="Incidents still open, and those closed in the last 30 days. Priority is Microsoft's own order, from 0 "
-        "to 100: over 85 is top, under 15 is low. It doesn't give one to every client.",
+        "to 100: over 85 is top, under 15 is low. It doesn't give one to every client. Data loss and insider "
+        "risk alerts are about the client's own people, so agree with the client who looks at those.",
         empty="No incidents.",
         optional=("Outcome",),
         filter_columns=("Status", "Severity"),
@@ -396,6 +400,7 @@ METHODS = {
     "What Defender did about each alert by itself, how long it took to notice, and the attack methods it saw.",
     ("security_alerts",),
     needs=(TENANT,),
+    staff_only=True,
     dated=False,
 )
 def alert_causes(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
