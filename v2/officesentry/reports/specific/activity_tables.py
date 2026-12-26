@@ -46,9 +46,9 @@ def _logged(
     first = max(start, datetime.fromtimestamp(cov.detailed_from, UTC))
     through = min(end, datetime.fromtimestamp(cov.read_to, UTC))  # what's since the last collection isn't missing yet
     report.notes.append(f"Read from {first:%d %b %Y} to {through:%d %b %Y}.")
-    span = f"In the last {days} days"
+    span = f"The last {days} days"
     if first - start > timedelta(days=1):
-        span = f"In the last {plural(max((end - first).days, 1), 'day')}, as far back as this client's log was read"
+        span = f"The last {plural(max((end - first).days, 1), 'day')}, as far back as this client's log was read"
         report.notes.append(f"Changes before {first:%d %b %Y} weren't read, so older ones aren't here.")
     if first < through and cov.missing(int(first.timestamp()), int(through.timestamp())):
         report.notes.append("There are gaps in what was read, so some changes may be missing.")
@@ -73,14 +73,16 @@ def _by(c: Change) -> list:
 BY = ["By", "Done by", "IP address"]
 
 
-def _table(title: str, columns: list[str], span: str, about: str, rows: Iterable[list]) -> Section:
+def _table(
+    title: str, columns: list[str], span: str, about: str, rows: Iterable[list], extra: tuple[str, ...] = ()
+) -> Section:
     table = Section(
         title,
         ["When (UTC)", "Change", *columns, *BY],
-        intro=f"{about} {span}, newest first.",
+        intro=f"{span}. {about}",
         empty="None in this time.",
         compare=False,
-        optional=("IP address",),
+        optional=("IP address", *extra),
         ask="Change",
         needs=("admin_activity",),
     )
@@ -114,6 +116,7 @@ def _failed(title: str, span: str, found: list[Change], what: str = "", subject:
     "Accounts created, deleted, restored, blocked and unblocked, and who did it.",
     READS,
     needs=NEEDS,
+    dated=False,
 )
 def accounts(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     logged, span = _logged(snap, now, report, YEAR, changes.wants(changes.ACCOUNTS))
@@ -123,7 +126,7 @@ def accounts(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     short = Section(
         "Accounts that didn't last",
         ["Account", "Account type", "Created (UTC)", "Created by", "Deleted (UTC)", "Deleted by", "Lasted"],
-        intro=f"Created and deleted again within {changes.SHORT_LIVED.days} days. {span}, latest first.",
+        intro=f"{span}. Created and deleted again within {changes.SHORT_LIVED.days} days.",
         empty="None in this time.",
         compare=False,
         needs=("admin_activity",),
@@ -158,6 +161,7 @@ def _lasted(time: timedelta) -> str:
     "Sign-in names, names, jobs, addresses and account types that were changed, and who did it.",
     READS,
     needs=NEEDS,
+    dated=False,
 )
 def account_details(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     logged, span = _logged(snap, now, report, BUSY, changes.wants((changes.UPDATED, changes.MANAGER)))
@@ -184,6 +188,7 @@ def account_details(snap: TenantSnapshot, now: datetime, report: DataReport) -> 
     "Passwords reset, and sign-in methods added to and taken off accounts, and who did it.",
     READS,
     needs=NEEDS,
+    dated=False,
 )
 def sign_in(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     logged, span = _logged(snap, now, report, YEAR, changes.wants(changes.PASSWORDS, changes.METHODS))
@@ -216,6 +221,7 @@ def sign_in(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     "Admin roles given, taken away and activated, and who did it.",
     READS,
     needs=NEEDS,
+    dated=False,
 )
 def roles(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     logged, span = _logged(snap, now, report, YEAR, changes.wants(changes.ROLES, category="rolemanagement"))
@@ -243,6 +249,7 @@ def roles(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     "Policies and named locations added, changed, switched off and deleted, and who did it.",
     (*READS, "conditional_access", "groups"),
     needs=NEEDS,
+    dated=False,
 )
 def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     logged, span = _logged(snap, now, report, YEAR, changes.wants(objects.CONDITIONAL_ACCESS))
@@ -259,7 +266,7 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
     off = Section(
         "Times a policy was off",
         ["Policy", "Off since (UTC)", "Turned off by", "Back on (UTC)", "Turned on by", "Off for"],
-        intro=f"Switched off, deleted or set to report-only after being on. {span}, latest first.",
+        intro=f"{span}. Switched off, deleted or set to report-only after being on.",
         empty="None in this time.",
         compare=False,
         needs=("admin_activity",),
@@ -302,6 +309,7 @@ def _times_off(found: list) -> list[tuple[Change, Change | None]]:
     "Sign-in rules, admin role rules, domains and settings for the whole client that changed, and who did it.",
     READS,
     needs=NEEDS,
+    dated=False,
 )
 def settings(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     logged, span = _logged(snap, now, report, YEAR, changes.wants(*objects.SETTINGS.values()))
@@ -319,6 +327,7 @@ def settings(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                 for c in found
                 if not c.failed
             ),
+            ("Details changed",),
         ),
         _failed("Setting changes that failed", span, found, subject="On"),
     ]
@@ -330,6 +339,7 @@ def settings(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     "Apps approved, registered, given secrets and removed, and who did it.",
     (*READS, "app_consents", "admin_roles"),
     needs=("reports.tenant", "reports.devices"),
+    dated=False,
 )
 def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     logged, span = _logged(snap, now, report, YEAR, changes.wants(objects.APPS, objects.APP_PEOPLE))
@@ -339,7 +349,7 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     # Read as Admin activity reads them, so an approval is one here as it is there, with the app named.
     read = adminactivity.from_history(snap.conn, snap.tenant["id"], end - timedelta(days=YEAR), end, objects.APPROVALS)
     approved = objects.approvals(adminactivity.actions(read[0] if read else []))
-    found = [(c, [c.what] if c.what else []) for c in objects.apps(logged)] + approved
+    found = [(c, [c.change], [c.what] if c.what else []) for c in objects.apps(logged)] + approved
     found.sort(key=lambda f: f[0].at, reverse=True)
     people = objects.app_people(logged, _types(snap))
     report.sections = [
@@ -349,10 +359,11 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             span,
             "Every app approved, registered, changed or removed.",
             (
-                [*_start(c), said, c.notes, _lines(c.before), _lines(c.after), *_by(c)]
-                for c, said in found
+                [_start(c)[0], kinds, c.subject, said, c.notes, _lines(c.before), _lines(c.after), *_by(c)]
+                for c, kinds, said in found
                 if not c.failed
             ),
+            ("Before", "After"),
         ),
         _table(
             "People given apps",
@@ -361,7 +372,7 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "Who was given an app, or had it taken away.",
             ([*_start(c), c.what, *_by(c)] for c in people if not c.failed),
         ),
-        _failed("App changes that failed", span, [c for c, _ in found] + people, subject="App or person"),
+        _failed("App changes that failed", span, [c for c, *_ in found] + people, subject="App or person"),
     ]
 
 
@@ -371,6 +382,7 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     "Groups created, deleted and changed, and who did it.",
     READS,
     needs=("reports.tenant", "reports.files", "reports.identity"),
+    dated=False,
 )
 def groups(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     logged, span = _logged(snap, now, report, YEAR, changes.wants(objects.GROUPS))
@@ -413,6 +425,7 @@ def _gives(snap: TenantSnapshot) -> dict[str, list[str]]:
     "People put in groups and taken out, and who did it.",
     (*READS, "groups", "admin_roles", "conditional_access"),
     needs=("reports.tenant", "reports.files", "reports.identity"),
+    dated=False,
 )
 def group_members(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     logged, span = _logged(snap, now, report, BUSY, changes.wants(objects.MEMBERS))
@@ -437,6 +450,7 @@ def group_members(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
     "Who invited each guest, where they're from, and when they accepted.",
     READS,
     needs=NEEDS,
+    dated=False,
 )
 def guests(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     logged, span = _logged(snap, now, report, YEAR, changes.wants(objects.GUESTS))
@@ -466,6 +480,7 @@ def guests(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     "Devices joined, removed and handed on, and who read a recovery key or a local admin password.",
     READS,
     needs=("reports.tenant", "reports.devices"),
+    dated=False,
 )
 def devices(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     logged, span = _logged(snap, now, report, YEAR, changes.wants(objects.DEVICES))

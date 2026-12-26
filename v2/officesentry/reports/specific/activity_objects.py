@@ -514,6 +514,7 @@ apps.add(
     "Apps whose reply address changed",
     "Sign-ins are sent there. Check the client owns each address.",
     only={"change": "Reply address changed"},
+    show=("before", "after"),
     words="redirect uri url",
     also=("app-registrations",),
 )

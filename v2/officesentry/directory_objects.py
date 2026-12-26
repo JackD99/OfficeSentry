@@ -313,9 +313,9 @@ APP_PEOPLE = {
 APPROVALS = ("consent", "app_role", "app_credential")  # the kinds ``adminactivity`` reads, an action at a time
 
 
-def approvals(actions: Iterable[adminactivity.Action]) -> list[tuple[Change, list[str]]]:
-    """Apps approved, given access and given secrets, as Admin activity has them: each with the permissions, or what was
-    added and removed."""
+def approvals(actions: Iterable[adminactivity.Action]) -> list[tuple[Change, list[str], list[str]]]:
+    """Apps approved, given access and given secrets, as Admin activity has them: each with what happened, and the
+    permissions or what was added and removed."""
     out = []
     for a in actions:
         e = a.lead
@@ -339,8 +339,9 @@ def approvals(actions: Iterable[adminactivity.Action]) -> list[tuple[Change, lis
         )  # fmt: skip
         if any(x.get("broad") or x.get("personal") for x in a.events):
             c.notes.append(POWERFUL)
-        for change in kinds or [SECRET_ADDED]:
-            out.append((_as(c, change), said))
+        kinds = kinds or [SECRET_ADDED]
+        c.change = kinds[0]
+        out.append((c, kinds, said))
     return out
 
 
