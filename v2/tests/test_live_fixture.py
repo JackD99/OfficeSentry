@@ -204,6 +204,8 @@ NEW_FIELDS: frozenset[str] = frozenset(
         "/beta/auditLogs/signIns",
         "/v1.0/devices",  # with who registered each one, asked for since 2.15
         "/v1.0/applications",  # with who can sign in to each, asked for since 2.21
+        # The recorded team's channels: whether each is archived and takes email, asked for since 2.28.
+        "/v1.0/teams/5e000734-0000-4000-8000-000000000734/channels",
         "/v1.0/servicePrincipals",  # with the secrets and certificates added in the client, asked for since 2.18
         # The members of the recording's groups: externalUserState, asked for since 2.13.
         *(f"/v1.0/groups/5e000{n}-0000-4000-8000-000000000{n}/members" for n in range(734, 739)),

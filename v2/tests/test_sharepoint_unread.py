@@ -12,7 +12,15 @@ from tests.unanswered import collect
 FILES, STORAGE = "shared_files", "sharepoint_storage"
 KINDS = {
     FILES: ("shared_item",),
-    STORAGE: ("site_storage", "library_storage", "large_file", "version_file", "large_folder", "recycle_item"),
+    STORAGE: (
+        "site_storage",
+        "library_storage",
+        "library_tally",
+        "large_file",
+        "version_file",
+        "large_folder",
+        "recycle_item",
+    ),
 }
 
 

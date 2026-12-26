@@ -33,7 +33,20 @@ def _client(t: dict) -> dict | None:
 
 def _number(client: dict, n: int, use="unassigned", target=None) -> dict:
     number = f"{client['start']}{n:02d}"
-    return phonedata.number(f"tn-{number[1:]}", number, use, target, kind=client["kind"], city=client["city"])
+    # Every seventh was missed when the office's address was put on them, and one is still coming from the old provider.
+    address = None if n % 7 == 0 else "4040949c-2424-469c-a9bc-563a5e5964f3"
+    menu = use == "voiceApplicationAssigned" or n == 61
+    return phonedata.number(
+        f"tn-{number[1:]}",
+        number,
+        use,
+        target,
+        kind=client["kind"],
+        city=client["city"],
+        locationId=address,
+        portInStatus="firmOrderCommitmentAccepted" if n == 60 else None,
+        capabilities=["voiceApplicationAssignment" if menu else "userAssignment"],
+    )
 
 
 def holders(t: dict, everyone: list[dict]) -> list[dict]:
