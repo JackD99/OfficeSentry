@@ -221,6 +221,8 @@ NOT_CONFIRMED = {
     "setup_guide.use": STAFF_WORK,
     "setup_guide.open_it": OWN_SCREEN,
     "setup_guide.later": OWN_SCREEN,
+    "specific.pin": OWN_SCREEN,
+    "specific.schedule": OWN_SCREEN,  # keeps a view of their own, and opens the schedule form, which asks
     "sso.cancel_certificate": NOTHING_SAVED,
     "sso.cancel_setup": NOTHING_SAVED,
     "sso.cancel_update": NOTHING_SAVED,
