@@ -255,6 +255,14 @@ def test_a_log_that_was_not_read_is_never_nothing(log):
     log.write(gaps=[(now - 9 * 86400, now - 8 * 86400)])
     found = log.found("changes-roles")
     assert not found.known and "gaps" in found.partly
+    assert "In the last 365 days" in found.section.intro
+
+
+def test_a_log_read_for_a_month_does_not_answer_for_a_year(log):
+    log.write(user_event("Add user", 2, BOSS, "ann"), days=30)
+    nobody, found = log.found("changes-accounts-short"), log.found("changes-accounts")
+    assert not nobody.known and "weren't read" in nobody.partly
+    assert "In the last 30 days, as far back as" in found.section.intro
 
 
 def test_one_client_never_has_anothers_changes(log, two_tenants):

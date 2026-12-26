@@ -25,26 +25,33 @@ NEEDS = ("reports.tenant", "reports.identity")  # Admin activity's, and Accounts
 READS = ("admin_activity", "users")
 
 
-def _logged(snap: TenantSnapshot, now: datetime, report: DataReport, days: int, keep: Callable) -> list[dict]:
-    """The events ``keep`` picks from the last ``days``, and on the report how much of that time was read. Without a
-    history to read, the report says so and there are none."""
+def _logged(
+    snap: TenantSnapshot, now: datetime, report: DataReport, days: int, keep: Callable
+) -> tuple[list[dict], str]:
+    """The events ``keep`` picks from the last ``days``, and how far back that is in words, which is less where the log
+    hasn't been read for as long. The report says so then, as it does of gaps: nothing found isn't an answer for a time
+    nobody read. Without a history to read there are none."""
     window = (snap.objects("admin_activity", "audit_window") or [{}])[0]
     if not window.get("available", True):
         report.unavailable = f"The client's directory audit log couldn't be read: {window.get('reason') or ''}"
-        return []
+        return [], ""
     cov = events.so_far(snap.conn, snap.tenant["id"], "audits")
     if cov.detailed_from is None:
         report.unavailable = "The client's directory audit log hasn't been read yet."
-        return []
+        return [], ""
     end = parse_ts(snap.as_of) or now
     start = end - timedelta(days=days)
     first = max(start, datetime.fromtimestamp(cov.detailed_from, UTC))
     through = min(end, datetime.fromtimestamp(cov.read_to, UTC))  # what's since the last collection isn't missing yet
     report.notes.append(f"Read from {first:%d %b %Y} to {through:%d %b %Y}.")
+    span = f"In the last {days} days"
+    if first - start > timedelta(days=1):
+        span = f"In the last {plural(max((end - first).days, 1), 'day')}, as far back as this client's log was read"
+        report.notes.append(f"Changes before {first:%d %b %Y} weren't read, so older ones aren't here.")
     if first < through and cov.missing(int(first.timestamp()), int(through.timestamp())):
         report.notes.append("There are gaps in what was read, so some changes may be missing.")
         report.parts["history"] = "partial"
-    return list(events.audits_between(snap.conn, snap.tenant["id"], start, end, keep=keep))
+    return list(events.audits_between(snap.conn, snap.tenant["id"], start, end, keep=keep)), span
 
 
 def _types(snap: TenantSnapshot) -> dict[str, str]:
@@ -64,11 +71,11 @@ def _by(c: Change) -> list:
 BY = ["By", "Done by", "IP address"]
 
 
-def _table(title: str, columns: list[str], days: int, about: str, rows: Iterable[list]) -> Section:
+def _table(title: str, columns: list[str], span: str, about: str, rows: Iterable[list]) -> Section:
     table = Section(
         title,
         ["When (UTC)", "Change", *columns, *BY],
-        intro=f"{about} In the last {days} days, newest first.",
+        intro=f"{about} {span}, newest first.",
         empty="None in this time.",
         compare=False,
         optional=("IP address",),
@@ -84,12 +91,12 @@ def _start(c: Change) -> list:
     return [_when(c.at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M")), c.change, c.subject]
 
 
-def _failed(title: str, days: int, found: list[Change], what: str = "") -> Section:
+def _failed(title: str, span: str, found: list[Change], what: str = "") -> Section:
     """What was tried and didn't work. It isn't in the table of changes."""
     return _table(
         title,
         ["Account", *([what] if what else []), "Why it didn't work"],
-        days,
+        span,
         "What somebody tried and Microsoft refused.",
         ([*_start(c), *([c.what] if what else []), c.failed, *_by(c)] for c in found if c.failed),
     )
@@ -103,14 +110,14 @@ def _failed(title: str, days: int, found: list[Change], what: str = "") -> Secti
     needs=NEEDS,
 )
 def accounts(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
-    logged = _logged(snap, now, report, YEAR, changes.wants(changes.ACCOUNTS))
+    logged, span = _logged(snap, now, report, YEAR, changes.wants(changes.ACCOUNTS))
     if report.unavailable:
         return
     found = changes.accounts(logged, _types(snap))
     short = Section(
         "Accounts that didn't last",
         ["Account", "Account type", "Created (UTC)", "Created by", "Deleted (UTC)", "Deleted by", "Lasted"],
-        intro=f"Created and deleted again within {changes.SHORT_LIVED.days} days, in the last {YEAR} days.",
+        intro=f"Created and deleted again within {changes.SHORT_LIVED.days} days. {span}, latest first.",
         empty="None in this time.",
         compare=False,
         needs=("admin_activity",),
@@ -123,12 +130,12 @@ def accounts(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         _table(
             "Accounts added and removed",
             ["Account", "Account type"],
-            YEAR,
+            span,
             "Every account created, deleted, restored, blocked or unblocked.",
             ([*_start(c), c.kind, *_by(c)] for c in found if not c.failed),
         ),
         short,
-        _failed("Account changes that failed", YEAR, found),
+        _failed("Account changes that failed", span, found),
     ]
 
 
@@ -147,14 +154,14 @@ def _lasted(time: timedelta) -> str:
     needs=NEEDS,
 )
 def account_details(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
-    logged = _logged(snap, now, report, BUSY, changes.wants((changes.UPDATED, changes.MANAGER)))
+    logged, span = _logged(snap, now, report, BUSY, changes.wants((changes.UPDATED, changes.MANAGER)))
     if report.unavailable:
         return
     report.sections = [
         _table(
             "Account details changed",
             ["Account", "Detail", "Before", "After"],
-            BUSY,
+            span,
             "A row for each detail. Phone numbers and private addresses are never shown, only that they changed.",
             (
                 [*_start(c), c.what, c.before, c.after, *_by(c)]
@@ -173,7 +180,7 @@ def account_details(snap: TenantSnapshot, now: datetime, report: DataReport) -> 
     needs=NEEDS,
 )
 def sign_in(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
-    logged = _logged(snap, now, report, YEAR, changes.wants(changes.PASSWORDS, changes.METHODS))
+    logged, span = _logged(snap, now, report, YEAR, changes.wants(changes.PASSWORDS, changes.METHODS))
     if report.unavailable:
         return
     types = _types(snap)
@@ -182,18 +189,18 @@ def sign_in(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         _table(
             "Password changes",
             ["Account"],
-            YEAR,
+            span,
             "Passwords reset and changed, app passwords, and people signed out of everything.",
             ([*_start(c), *_by(c)] for c in passwords if not c.failed),
         ),
         _table(
             "Sign-in method changes",
             ["Account", "Method", "Stands out"],
-            YEAR,
+            span,
             "Every way of proving who you are that was added, removed or changed.",
             ([*_start(c), c.what, c.notes, *_by(c)] for c in methods if not c.failed),
         ),
-        _failed("Password changes that failed", YEAR, passwords),
+        _failed("Password changes that failed", span, passwords),
     ]
 
 
@@ -205,7 +212,7 @@ def sign_in(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     needs=NEEDS,
 )
 def roles(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
-    logged = _logged(snap, now, report, YEAR, changes.wants(changes.ROLES, category="rolemanagement"))
+    logged, span = _logged(snap, now, report, YEAR, changes.wants(changes.ROLES, category="rolemanagement"))
     if report.unavailable:
         return
     found = changes.roles(logged, _types(snap))
@@ -213,9 +220,9 @@ def roles(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         _table(
             "Admin role changes",
             ["Account", "Account type", "Role", "Stands out"],
-            YEAR,
+            span,
             "A row for each role given, taken away or activated.",
             ([*_start(c), c.kind, c.what, c.notes, *_by(c)] for c in found if not c.failed),
         ),
-        _failed("Role changes that failed", YEAR, found, "Role"),
+        _failed("Role changes that failed", span, found, "Role"),
     ]
