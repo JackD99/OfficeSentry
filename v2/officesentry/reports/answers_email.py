@@ -287,7 +287,8 @@ def permissions(asked: Asked, snap: TenantSnapshot) -> Answer | None:
         who, box = names.of(row["Person"]), names.of(row["Mailbox"])
         if who and box:
             got = {"Full access": f"was given full access to {box}", "Send as": f"was allowed to send as {box}"}
-            words = got.get(row["Access"], f"was allowed to send on behalf of {box}")
+            got["Send on behalf"] = f"was allowed to send on behalf of {box}"
+            words = got.get(row["Access"], f"was given a right over {box}: {row['Access'].lower()}")
             then = since(asked, _s(who, new(every.title)), _s(f" {words}"))
     elif given:
         n = len(given)
@@ -300,7 +301,7 @@ def permissions(asked: Asked, snap: TenantSnapshot) -> Answer | None:
         whose, n = people(names, holders, rows, "Person", "person", "people")
         boxes = {
             str(v) for i in rows for c in ("Full access", "Send as", "Send on behalf") for v in _parts(holders, i, c)
-        }
+        } | {str(v).split(": ")[0] for i in rows for v in _parts(holders, i, "Other rights")}
         box = names.of(next(iter(boxes))) if len(boxes) == 1 else ""
         to = box if "@" in box else f"{owned(box)} mailbox" if box else "other mailboxes"
         note = "" if any("who has left" in p.text or "of them" in p.text for p in whose) else _more(whose, words)

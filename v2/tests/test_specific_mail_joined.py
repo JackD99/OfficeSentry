@@ -173,7 +173,12 @@ JOINED = [
       RIGHTS: [opens("team", "ann"), opens("ann", "bob")]},
      ["ann@x.com"]),
     ("mailbox-access-odd-rights",
-     {RIGHTS: [opens("bob", "ann", "ChangeOwner"), opens("ann", "bob")]}, ["ann@x.com"]),
+     {RIGHTS: [opens("bob", "ann", "ChangeOwner"), opens("ann", "bob"), opens("cat", "info", "ReadPermission")]},
+     ["ann@x.com"]),
+    ("mailbox-access-outsiders",  # seeing who has access is no way in
+     {RIGHTS: [opens("eve", "ann", "ChangePermission") | {"User": "eve@evil.com"}, opens("cat", "bob"),
+               opens("sam", "info", "ReadPermission") | {"User": "sam@evil.com"}]},
+     ["ann@x.com"]),
     ("mailbox-access-cant-send",
      {BOX: [own("info", **SHARED), own("team", **SHARED), own("ann")],
       RIGHTS: [opens("bob", "info"), opens("bob", "team"), opens("bob", "ann")], SEND_AS: [sends("bob", "team")]},

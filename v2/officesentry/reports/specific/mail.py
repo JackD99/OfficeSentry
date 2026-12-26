@@ -105,7 +105,9 @@ access.add(
 access.add(
     "mailbox-access-outsiders", "Outside people", "People from outside who can open or send from a mailbox",
     "Guests and outside addresses. Remove any nobody can explain.",
-    only={"account": ["Guest", "Outside the organisation"]}, words="external permissions", also=("guest-access",),
+    only={"account": ["Guest", "Outside the organisation"]},
+    but={"access": ["See who has access", "Linked to an account in another organisation"]},
+    words="external permissions", also=("guest-access",),
 )  # fmt: skip
 access.add(
     "mailbox-access-blocked", "Blocked accounts", "Mailbox access held by blocked accounts",
