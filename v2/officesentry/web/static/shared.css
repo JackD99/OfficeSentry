@@ -872,6 +872,7 @@ svg.in-place .unread { fill: var(--border); }
 .fam { display: grid; grid-template-columns: minmax(0, 19rem) minmax(0, 1fr); gap: var(--space-2) var(--space-5); align-items: start; padding: var(--space-2-5) 0; border-top: 1px solid var(--border); }
 .lib-lines ol { margin: 0; padding: 0; list-style: none; }
 .lib-lines:not(:has(section)) .fam:first-child { border-top: 0; }
+.lib-lines .fam-name:only-child { grid-column: 1 / -1; }
 .fam-name a { color: var(--text); font-weight: 600; }
 .fam-name a:hover { color: var(--accent); }
 .fam-name .n { margin-left: var(--space-2); }
