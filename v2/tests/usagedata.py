@@ -211,6 +211,26 @@ def day_counts(back, everyone, *, engage=0):
     }
 
 
+def did(i, n, teams=True, onedrive=True, sharepoint=True):
+    """What the demos' person ``i`` does, from a number under 100 of their own: what ``teams_user``,
+    ``teams_device_user`` and ``files_user`` (OneDrive, then SharePoint) take. The three say what they use at all."""
+    on = ("AndroidPhone",) if i % 9 == 4 else ("Mac", "iOS") if i % 7 == 2 else ("Windows", "iOS", "Web")[: 1 + n % 3]
+    return (
+        {"organised": n // 20, "minutes": (n * 9, n * 5, n * 2), "shared_with": "Fabrikam" if i % 13 == 1 else ""}
+        if teams
+        else {},
+        (1 + n % 5, *on) if teams else (),
+        (1 + n % 9, n, n * 4, n // 9, n // 15) if onedrive else (),
+        (1 + n % 7, n // 2, n, n // 8, n // 30) if sharepoint else (),
+    )
+
+
+def by_day(people):
+    """Thirty days of how many used each service, fewer at weekends."""
+    days = [datetime.now(UTC) - timedelta(days=2 + back) for back in range(30)]
+    return [day_counts(back, people // 6 if d.weekday() > 4 else people - back % 4) for back, d in enumerate(days)]
+
+
 TEAMS_ON = [
     teams_device_user("ann@x.com"),
     teams_device_user("carol@x.com", 3, "Web", "iOS"),

@@ -11,7 +11,7 @@ from officesentry.collectors import usage as collector
 from officesentry.collectors.base import REGISTRY
 from officesentry.recording import Scrubber
 from officesentry.reports import registry
-from officesentry.reports.specific import ENTRIES, Family, licences_read
+from officesentry.reports.specific import Family, licences_read
 from officesentry.snapshot import TenantSnapshot
 from tests import graphdata as gd
 from tests import licencedata as ld
@@ -94,7 +94,6 @@ FINDS = {
     "teams-by-device": "ann, cat, eve, fay",
     "teams-only-on-phone": "cat",
     "meetings-each-department": "Ops, Sales",
-    "meeting-hours": "Ops, Sales",
     "teams-other-organisations": "Fabrikam",
     "onedrive-use": "ann, cat, eve",
     "sharepoint-use": "gus",
@@ -336,4 +335,3 @@ def test_each_table_asks_for_the_area_of_everything_in_it():
 def test_nobody_is_put_in_order_of_how_much_they_do():
     for e in _mine():
         assert not e.view.sorts, e.key
-    assert ENTRIES["meeting-hours"].report == "meetings-by-department"

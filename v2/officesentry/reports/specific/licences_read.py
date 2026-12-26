@@ -61,14 +61,9 @@ meetings = topic("usage").family(
     also=("teams",),
 )  # fmt: skip
 meetings.add(
-    "meetings-each-department", "Meetings", "Teams meetings by department, office or country",
-    "Pick what to split by in the filter.", only={"group-by": "Department"},
-    words="organised attended joined calls team company adoption",
-)  # fmt: skip
-meetings.add(
-    "meeting-hours", "Hours", "Hours of audio, video and screen sharing by department", "Added up for everyone in it.",
-    only={"group-by": "Department"}, show=("audio-hours", "video-hours", "screen-sharing-hours"),
-    words="calls camera time duration minutes",
+    "meetings-each-department", "All", "Teams meetings by department, office or country",
+    "How many, and the hours of audio, video and screen sharing.", only={"group-by": "Department"},
+    words="organised attended joined calls team company adoption camera time duration minutes",
 )  # fmt: skip
 
 shared = topic("teams").family(

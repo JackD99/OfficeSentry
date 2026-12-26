@@ -312,7 +312,6 @@ def meetings_by_department(snap: TenantSnapshot, now: datetime, report: DataRepo
         f"audio, video or sharing on, added up. Groups of under {FEWEST} people are put together.",
         empty="Nobody is in Microsoft's Teams figures.",
         about=("Name", "Group by"),
-        optional=tuple(name for _, name in TIMES),
         compare=False,
     )
     people = [t.by_id[i] for i in said]
