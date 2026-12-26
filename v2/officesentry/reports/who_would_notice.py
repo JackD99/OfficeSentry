@@ -118,8 +118,8 @@ def _anyone_links(source: Source) -> str:
     if status.get("available") is not True or not (items or (source.whole and not status.get("outdated"))):
         return ""
     if not items:
-        if any(site.get("anyoneLinks") for site in source.snap.objects("sharepoint_usage", "site") or []):
-            return ""  # Microsoft counts some that the scan didn't find
+        if any(site.get("anyoneLinks") != 0 for site in source.snap.objects("sharepoint_usage", "site") or []):
+            return ""  # Microsoft counts some that the scan didn't find, or doesn't say
         return f"On {source.read}, no file or folder had an Anyone link."
     edit = sum(anyone_can_edit(i) for i in items)
     return (

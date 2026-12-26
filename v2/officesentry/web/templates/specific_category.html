@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% from "_specific.html" import finder, family_line, button, crumbs with context %}
+{% set ALSO = 6 %}
+{% block title %}{{ category.title }} · Report library · Office Sentry{% endblock %}
+{% block content %}
+{% set tid = tenant.id if tenant else none %}
+<div class="page-head"><div>{{ crumbs(tid) }}<h1 class="lib-title">{{ icon(category.icon) }}{{ category.title }}</h1><div class="sub">{{ count|plural('report') }}. {{ category.about|ours }}</div></div></div>
+{{ finder(tenant, tenants, compares, here=request.path) }}
+<div id="specific-results">
+<div class="lib-area-page">
+<nav class="lib-topics" aria-label="Topics">
+  {% for topic, _, _ in topics %}<a href="#{{ topic.key }}">{{ topic.title }}</a>{% endfor %}
+  {% if aside %}<a href="#not-here">Not available</a>{% endif %}
+</nav>
+<div class="card lib-lines">
+{% for topic, lines, others in topics %}
+<section id="{{ topic.key }}"><h2>{{ topic.title }}</h2>
+  {% if lines %}<ul>{% for line in lines %}{{ family_line(line) }}{% endfor %}</ul>{% endif %}
+  {% if others %}<div class="lib-also"><p>{{ 'Also about this' if lines else 'Kept with other reports' }}</p>
+    <div class="opts">{% for c in others[:ALSO] %}{{ button(c) }}{% endfor %}</div>
+    {% if others|length > ALSO %}<details><summary>{{ icon('chevron', 'chev') }}{{ others|length - ALSO }} more</summary><div class="opts">{% for c in others[ALSO:] %}{{ button(c) }}{% endfor %}</div></details>{% endif %}
+  </div>{% endif %}</section>
+{% endfor %}
+{#- What this client's licences or data can't answer: one closed line, with the reasons in it. -#}
+{% if aside %}
+<details class="lib-aside" id="not-here"><summary>{{ icon('chevron', 'chev') }}<strong>Not available for {{ tenant.name if tenant else 'these clients' }}</strong> <span class="n">{{ aside|map(attribute=1)|map('length')|sum }}</span></summary>
+  {% for why, lines in aside %}<p>{{ why }}</p><div class="opts">{% for line in lines %}<a class="opt none" href="{{ line.lead.href }}">{{ line.family.title }}</a>{% endfor %}</div>{% endfor %}
+</details>
+{% endif %}
+</div>
+</div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='specific.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}

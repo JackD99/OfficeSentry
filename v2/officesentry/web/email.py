@@ -109,6 +109,8 @@ def opens_file(kind: str, tenant_id: int) -> bool:
             return False
         found = schemes.SCHEMES.get(scheme)
         return found is not None and not schemes.left_out_for(found, client_portal.checks_held_back(g.db, tenant_id))
+    if not is_staff() and any(map(registry.source_of, report_access.kind_reports(kind))):
+        return False  # the report library's own rows are never a client's, whatever their portal shows
     # A column from another report is only for a portal that shows that report.
     if not is_staff() and not all(map(opens_on(tenant_id), report_access.kind_reports(kind)[1:])):
         return False

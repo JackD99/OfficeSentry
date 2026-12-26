@@ -17,6 +17,7 @@ from officesentry.reports import data_reports, export, library, user_profile, vi
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
 from officesentry.worker import execute_run
+from tests import devicedata
 from tests import graphdata as gd
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
@@ -220,6 +221,7 @@ def test_report_leads_with_what_to_act_on(db, two_tenants):
         "Addresses with many failures",
         "Successful sign-ins from unusual countries",
         "Successful sign-ins without MFA",
+        "Sign-ins from unmanaged devices",
         "Failure reasons",
         "Sign-ins by country",
         "Sign-ins by app",
@@ -565,3 +567,50 @@ def test_asking_someone_to_sign_in_again_or_approve_an_app_is_not_a_failure():
     attacked."""
     assert {signins.outcome(n) for n in (65001, 70043, 70044)} == {"interrupted"}
     assert signins.meaning(70044).startswith("Asked to sign in again")
+
+
+# -- Unmanaged devices ------------------------------------------------------------------------
+
+
+def _on(signin: dict, managed: bool | None, device: str = "", system: str = "Windows10") -> dict:
+    said = {"isManaged": managed, "isCompliant": managed, "deviceId": device, "operatingSystem": system}
+    return {**signin, "deviceDetail": said if managed is not None else {"operatingSystem": system}}
+
+
+def _unmanaged(db, tenant, signins_, **kwargs):
+    report = data_reports.build(db, _seed(db, tenant, signins=signins_, **kwargs), "sign-ins", datetime.now(UTC))
+    tile = next((t for t in report.tiles if t.label == "On unmanaged devices"), None)
+    return report, _sections(report).get("Sign-ins from unmanaged devices"), tile
+
+
+def _good(n: int, upn: str = "bob@x.com", uid: str = "u2") -> dict:
+    base = next(s for s in gd.SIGNINS if s["status"]["errorCode"] == 0)
+    return {**base, "id": f"dev-{n}", "userPrincipalName": upn, "userId": uid}
+
+
+def test_sign_ins_from_unmanaged_devices_leave_out_managed_ones_and_domain_computers(db, two_tenants):
+    alpha, _ = two_tenants
+    hybrid = next(d for d in devicedata.ENTRA_DEVICES if d.get("trustType") == "ServerAd")
+    failed = {**_good(6), "status": {"errorCode": 50126, "failureReason": "Wrong"}}
+    report, section, tile = _unmanaged(
+        db,
+        alpha,
+        [
+            _on(_good(1), True, "d-1"),
+            _on(_good(2), False, "", "iOS 26"),
+            _on(_good(3), False, "own-pc"),
+            _on(_good(4), False, hybrid["deviceId"].upper()),
+            _on(_good(5), None),
+            _on(failed, False),
+            _on(_good(7, "ann@x.com", "u1"), True, "d-2"),
+        ],
+    )
+    (row,) = section.rows
+    assert row[:6] == ["bob@x.com", 2, 1, 1, 1, "Windows10, iOS 26"]
+    assert tile.value == 2 and any("didn't say which device 1 successful sign-in was on" in n for n in report.notes)
+
+
+def test_devices_nobody_told_us_about_are_not_checked_rather_than_none(db, two_tenants):
+    alpha, _ = two_tenants
+    _, section, tile = _unmanaged(db, alpha, [_on(_good(1), None)])
+    assert not section.rows and section.empty.startswith("Not checked") and tile.value == "Not checked"

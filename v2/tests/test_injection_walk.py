@@ -15,7 +15,7 @@ import requests
 
 from officesentry import store
 from officesentry.db import utcnow
-from officesentry.reports import data_reports, designs, export, views
+from officesentry.reports import data_reports, designs, export, specific, views
 from officesentry.reports.data_reports import REPORTS
 from officesentry.reports.file_activity import KEY
 from tests import auditdata
@@ -77,45 +77,99 @@ def hostile(app, db, vault, connection_id, monkeypatch):
     return alpha, ids
 
 
-def test_hostile_tenant_text_never_becomes_markup(app, client, db, hostile, monkeypatch):
-    """Every GET route (every report, every table, every download format) for a tenant whose names, titles
-    and file names all carry markup: the HTML of no page, and of no PDF, has that markup unescaped."""
-    monkeypatch.setattr(export, "to_pdf", lambda html, base_url: html.encode())
-    alpha, ids = hostile
-    make_user(db, "admin")
-    login(client, "admin")
-    tenant = store.get_tenant(db, alpha)
-    keys = list(REPORTS)
+def _exts(rule) -> tuple[str, ...]:
+    return ("csv", "xlsx", "pdf", "docx", "txt") if "ext" in rule.arguments else ("csv",)
+
+
+def _marked_up(resp) -> bool:
+    """Whether the hostile name is markup in the page, the PDF's page or a sheet of the workbook."""
+    kind = resp.headers.get("Content-Type", "")
+    if "html" in kind or "pdf" in kind:
+        return TAG.encode() in resp.data
+    if "spreadsheet" in kind:
+        with zipfile.ZipFile(io.BytesIO(resp.data)) as z:
+            return any(TAG.encode() in z.read(n) for n in z.namelist())
+    return False
+
+
+def _walk(client, urls) -> int:
+    """Open each (endpoint, url): how many opened. None breaks, and none has the hostile markup unescaped."""
     opened, broken = 0, []
+    for endpoint, url in urls:
+        resp = client.get(url)
+        if resp.status_code >= 500:
+            broken.append((endpoint, url, resp.status_code))
+        if resp.status_code != 200:
+            continue
+        opened += 1
+        assert not _marked_up(resp), (endpoint, url)
+    assert not broken, broken
+    return opened
+
+
+def _rules(app, *, keyed: bool):
     for rule in app.url_map.iter_rules():
         if "GET" not in rule.methods or rule.endpoint in walk.NOT_OPENED:
             continue
-        exts = ("csv", "xlsx", "pdf", "docx", "txt") if "ext" in rule.arguments else ("csv",)
-        for key in keys if "key" in rule.arguments and rule.endpoint != "reports.evidence_answer" else (None,):
-            for ext in exts:
-                url = walk._url(rule, ids, ext=ext)
-                if key is not None:
-                    url = url.replace(f"/{next(iter(REPORTS))}", f"/{key}", 1)
-                    if "table" in rule.arguments:
-                        slugs = views.table_slugs(data_reports.build(db, tenant, key))
-                        if not slugs:
-                            continue
-                        url = re.sub(r"/x(?=$|\.|/)", f"/{slugs[0]}", url)
-                resp = client.get(url)
-                if resp.status_code >= 500:
-                    broken.append((rule.endpoint, url, resp.status_code))
-                if resp.status_code != 200:
-                    continue
-                opened += 1
-                kind = resp.headers.get("Content-Type", "")
-                if "html" in kind or "pdf" in kind:
-                    assert TAG.encode() not in resp.data, (rule.endpoint, url)
-    assert not broken, broken
-    assert opened > 400, opened
-    # The walk saw the hostile names: escaped, on the people and audit pages.
-    escaped = "&lt;i&gt;w&lt;/i&gt;"
-    assert escaped in client.get(f"/tenants/{alpha}/data/all-users").get_data(as_text=True)
-    assert escaped in client.get(f"/tenants/{alpha}/data/{KEY}").get_data(as_text=True)
+        if ("key" in rule.arguments and rule.endpoint != "reports.evidence_answer") == keyed:
+            yield rule
+
+
+@pytest.fixture
+def signed_in(client, db, hostile, monkeypatch):
+    monkeypatch.setattr(export, "to_pdf", lambda html, base_url: html.encode())
+    make_user(db, "admin")
+    login(client, "admin")
+    return client
+
+
+# Every GET route, for a tenant whose names, titles and file names all carry markup: the HTML of no page, and of no
+# PDF, has that markup unescaped. In parts, so each is quick and they run at the same time.
+ESCAPED = "&lt;i&gt;w&lt;/i&gt;"
+PARTS = 6
+
+
+def test_hostile_tenant_text_never_becomes_markup(app, signed_in, hostile):
+    """The routes that aren't about one report."""
+    alpha, ids = hostile
+    urls = [(r.endpoint, walk._url(r, ids, ext=ext)) for r in _rules(app, keyed=False) for ext in _exts(r)]
+    assert _walk(signed_in, urls) > 60
+    assert ESCAPED in signed_in.get(f"/tenants/{alpha}/data/all-users").get_data(as_text=True)
+    assert ESCAPED in signed_in.get(f"/tenants/{alpha}/data/{KEY}").get_data(as_text=True)
+
+
+@pytest.mark.parametrize("part", range(PARTS))
+def test_hostile_text_in_every_detail_report(app, signed_in, db, hostile, part):
+    """Every report, with its tables, in every format."""
+    alpha, ids = hostile
+    tenant = store.get_tenant(db, alpha)
+    rules = [r for r in _rules(app, keyed=True) if not r.endpoint.startswith("specific.")]
+    first, urls = next(iter(REPORTS)), []
+    for key in list(REPORTS)[part::PARTS]:
+        slugs = views.table_slugs(data_reports.build(db, tenant, key))
+        for rule in rules:
+            if "table" in rule.arguments and not slugs:
+                continue
+            for ext in _exts(rule):
+                url = walk._url(rule, ids, ext=ext).replace(f"/{first}", f"/{key}", 1)
+                urls.append((rule.endpoint, re.sub(r"/x(?=$|\.|/)", f"/{slugs[0]}", url) if slugs else url))
+    assert _walk(signed_in, urls) > 60
+
+
+@pytest.mark.parametrize("category", [c.key for c in specific.CATEGORIES])
+def test_hostile_text_in_the_report_library(signed_in, hostile, category):
+    """The library's page for each category, and one report from each detail report it draws on: its page, the same
+    for every client, and each download."""
+    alpha, _ = hostile
+    sample = {e.report: e for e in reversed(list(specific.ENTRIES.values())) if e.category.key == category}
+    urls = [("category", f"/library/{category}"), ("category", f"/library/{category}?tenant={alpha}")]
+    for e in sample.values():
+        for base in (f"/tenants/{alpha}/library/{e.key}", *([f"/across/library/{e.key}"] if e.across else [])):
+            urls += [(category, base), *((category, f"{base}.{ext}") for ext in ("csv", "xlsx", "pdf"))]
+    assert _walk(signed_in, urls)
+    if category != "azure":  # the seeded client has no Azure data, so only the category's own page opens
+        pages = [url for _, url in urls if "." not in url]
+        assert any(ESCAPED in signed_in.get(url).get_data(as_text=True) for url in pages)
 
 
 def test_audit_report_downloads_never_carry_a_formula(client, db, vault, two_tenants):

@@ -1,0 +1,12 @@
+{#- The reports picked for one piece of work (reports/specific/jobs.py), in order. -#}
+{% extends "base.html" %}
+{% from "_specific.html" import finder, family_line, crumbs with context %}
+{% block title %}{{ job.title }} · Report library · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head"><div>{{ crumbs(tenant.id if tenant else none) }}<h1>{{ job.title }}</h1><div class="sub">{{ job.about|ours }}</div></div></div>
+{{ finder(tenant, tenants, compares, here=request.path) }}
+<div id="specific-results">
+<div class="card lib-lines lib-job"><ol>{% for line in lines %}{{ family_line(line, where=true) }}{% endfor %}</ol></div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='specific.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}

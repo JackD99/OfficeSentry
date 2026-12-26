@@ -117,6 +117,8 @@ def test_snapshot_reads_name_a_registered_collector_and_a_kind_collectors_write(
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
         if isinstance(node, ast.Constant) and isinstance(node.value, str)
     }
+    # collectors/mailbox_window.py puts this kind's name together: when each mailbox was last checked.
+    written |= {f"{kind}_coverage" for kind in ("mailbox_permission", "inbox_rule") if kind in written}
     wrong = []
     for path in package.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):

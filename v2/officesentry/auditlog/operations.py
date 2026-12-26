@@ -10,8 +10,9 @@ person and day (``counted``). ``attention()`` says when a kept record goes in th
 Spellings are Microsoft's and are confirmed against a real tenant's audit log before they're relied on (a
 spelling that never matches only means the event is never kept). Adding one is a line in ``OPERATIONS``.
 
-Email subjects that some Exchange records carry are taken out before a record is stored: the add-on records
-that something happened to a mailbox, never what the mail said.
+``stored()`` says what's kept of a record: the fields and settings listed here (``FIELDS``, ``SETTINGS``), and only the
+names of any others. A report that needs another one adds it to the list. Email subjects aren't on it: the add-on
+records that something happened to a mailbox, never what the mail said.
 """
 
 from __future__ import annotations
@@ -55,6 +56,7 @@ RULE_DELETES = ("DeleteMessage", "SoftDeleteMessage", "PermanentDelete")
 # service principals and policies.
 SYSTEM_TYPES = (3, 4, 5, 6, 7, 8)
 LONGEST_TO = 4000  # characters of a list of addresses that are read: far more than anyone forwards to
+NOT_SHOWN = "(not shown)"
 EMPTY = {"", "$null", "null", "none", "false"}
 
 
@@ -70,6 +72,8 @@ def _pairs(record: dict, key: str) -> dict[str, str]:
     for item in items if isinstance(items, list) else []:
         if isinstance(item, dict) and isinstance(item.get("Name"), str):
             value = item.get("Value")
+            if _plain(value) is _NOTHING:
+                value = NOT_SHOWN  # set to something, but not something a line of text can say
             out[item["Name"].lower()] = value if isinstance(value, str) else ("" if value is None else str(value))
     return out
 
@@ -324,15 +328,17 @@ def summary(record: dict, op: Operation) -> str:
         parts = _changes(record, RULE_FORWARDS + FLOW_FORWARDS + RULE_DELETES + ("MoveToFolder",))
         props = properties(record)
         if not parts and props.get("ruleactions"):
-            parts = [props["ruleactions"][:200]]
+            does = _rule_does(record)
+            parts = ["What it does couldn't be read" if does is None else does[:200]]
         return "; ".join(parts)
     if op.group == "permissions":
         p = params(record)
         rights = p.get("accessrights") or p.get("permissions") or ""
         return rights[:200]
     if op.group == "audit":
-        p = params(record)
-        return "; ".join(f"{k} {v}" for k, v in sorted(p.items()) if k != "identity")[:300]
+        shown = _settings(record)
+        changed = [(k, v) for k, v in sorted(params(record).items()) if k != "identity" and _NAME.fullmatch(k)]
+        return "; ".join(f"{k} {v}" if k in shown else f"{k} changed" for k, v in changed)[:300]
     return ""
 
 
@@ -553,18 +559,173 @@ def figures(activities) -> dict[str, int]:
     return out
 
 
-def _without_subjects(value):
-    """The record with every ``Subject`` taken out, at any depth."""
-    if isinstance(value, dict):
-        return {k: _without_subjects(v) for k, v in value.items() if k.lower() != "subject"}
+# -- What's stored of a record ------------------------------------------------------------------------------
+
+_FOLDER = dict.fromkeys(("Id", "Path", "Name", "MemberRights", "MemberSid", "MemberUpn"), True)
+_ITEM = {
+    **dict.fromkeys(("Id", "InternetMessageId", "SizeInBytes", "ImmutableId"), True),
+    "ParentFolder": _FOLDER,
+}
+# The fields kept, by Microsoft's names: True for a plain value (or a list of them), a dict for the fields kept inside.
+FIELDS = {
+    **dict.fromkeys(
+        (
+            # Every record
+            *("Id", "RecordType", "CreationTime", "Operation", "OrganizationId", "UserType", "UserKey", "Workload"),
+            *("ResultStatus", "ObjectId", "UserId", "ClientIP", "Scope", "Version"),
+            # SharePoint and OneDrive
+            *(
+                "Site",
+                "SiteUrl",
+                "ItemType",
+                "EventSource",
+                "SourceName",
+                "UserAgent",
+                "MachineDomainInfo",
+                "MachineId",
+            ),
+            *("SourceFileExtension", "SourceFileName", "SourceRelativeUrl", "DestinationRelativeUrl"),
+            *("DestinationFileName", "DestinationFileExtension", "UserSharedWith", "SharingType"),
+            *("TargetUserOrGroupName", "TargetUserOrGroupType", "SharingLinkScope", "UniqueSharingId", "Permission"),
+            *("ListId", "ListItemUniqueId", "WebId", "ListBaseType", "ListServerTemplate", "IsDocLib", "ItemCount"),
+            *("ApplicationId", "ApplicationDisplayName", "AuthenticationType", "BrowserName", "BrowserVersion"),
+            *("DeviceDisplayName", "IsManagedDevice", "Platform", "GeoLocation", "FileSizeBytes"),
+            *("FileSyncBytesCommitted", "SensitivityLabelId", "SiteSensitivityLabelId", "VirusInfo", "VirusVendor"),
+            *("CorrelationId", "HighPriorityMediaProcessing", "DoNotDistributeEvent"),
+            # Exchange
+            *("LogonType", "InternalLogonType", "MailboxGuid", "MailboxOwnerUPN", "MailboxOwnerSid"),
+            *("MailboxOwnerMasterAccountSid", "LogonUserSid", "LogonUserDisplayName", "ExternalAccess"),
+            *("OriginatingServer", "OrganizationName", "ClientInfoString", "ClientIPAddress", "ClientMachineName"),
+            *("ClientProcessName", "ClientVersion", "ClientRequestId", "ClientAppId", "AppId", "SessionId"),
+            *("ActorInfoString", "OperationCount", "CrossMailboxOperation", "CrossMailboxOperations", "DestMailboxId"),
+            *("DestMailboxOwnerUPN", "SendAsUserSmtp", "SendAsUserMailboxGuid", "SendOnBehalfOfUserSmtp"),
+            *("SendOnBehalfOfUserMailboxGuid", "ModifiedObjectResolvedName"),
+        ),
+        True,
+    ),
+    "AppAccessContext": dict.fromkeys(
+        ("AADSessionId", "APIId", "ClientAppId", "ClientAppName", "CorrelationId", "DeviceId", "UniqueTokenId"), True
+    ),
+    "Folder": _FOLDER,
+    "DestFolder": _FOLDER,
+    "Folders": {**_FOLDER, "FolderItems": _ITEM},
+    "Item": _ITEM,
+    "AffectedItems": _ITEM,
+}
+_FIELDS = {k.lower(): v for k, v in FIELDS.items()}
+_PAIRS = ("parameters", "modifiedproperties", "operationproperties")  # lists of settings, each a name and its values
+
+_ANY_RULE = ("Identity", "Name", "Mailbox", "Enabled", "Priority")
+_INBOX_RULE = (*_ANY_RULE, *RULE_FORWARDS, *RULE_DELETES, "MoveToFolder", "CopyToFolder", "MarkAsRead")
+_ACCESS = (
+    *("Identity", "Mailbox", "User", "Trustee", "AccessRights", "Permissions", "InheritanceType", "Deny"),
+    *("AutoMapping", "SharingPermissionFlags"),
+)
+# The settings whose values are kept, for each operation. Any other setting it changed is kept by name only.
+SETTINGS: dict[str, frozenset[str]] = {
+    name.lower(): frozenset(s.lower() for s in kept)
+    for names, kept in (
+        (("New-InboxRule", "Set-InboxRule", "Enable-InboxRule", "Remove-InboxRule"), _INBOX_RULE),
+        (("UpdateInboxRules",), ("RuleId", "RuleName", "RuleState", "RuleActions")),
+        (("New-TransportRule", "Set-TransportRule", "Remove-TransportRule"), (*_ANY_RULE, *FLOW_FORWARDS, "Mode")),
+        (("Set-Mailbox",), ("Identity", *FORWARDING)),
+        (
+            (
+                *("Add-MailboxPermission", "Remove-MailboxPermission", "Add-RecipientPermission"),
+                *("Remove-RecipientPermission", "Add-MailboxFolderPermission", "Set-MailboxFolderPermission"),
+                *("Remove-MailboxFolderPermission", "UpdateFolderPermissions"),
+            ),
+            _ACCESS,
+        ),
+        (("New-MailboxExportRequest",), ("Identity", "Mailbox", "Name")),
+        (
+            ("Set-AdminAuditLogConfig",),
+            ("Identity", "UnifiedAuditLogIngestionEnabled", "AdminAuditLogEnabled", "AdminAuditLogAgeLimit"),
+        ),
+        (("Set-MailboxAuditBypassAssociation",), ("Identity", "AuditBypassEnabled")),
+        (("Set-OrganizationConfig",), ("Identity", "AuditDisabled")),
+        (("MailItemsAccessed",), ("MailAccessType", "IsThrottled")),
+        (("SiteCollectionAdminAdded", "SiteCollectionAdminRemoved"), ("SiteAdmin",)),
+    )
+    for name in names
+}
+RULE_ACTION = ("actiontype", "recipients", "destinationfolderid")  # what's kept of each action of an Outlook rule
+NOT_KEPT = "NotKept"  # the names of what a record also had
+_NAME = re.compile(r"[A-Za-z][\w .-]{0,79}")
+_NOTHING = object()
+
+
+def _settings(record: dict) -> frozenset[str]:
+    return SETTINGS.get(_text(record.get("Operation")).lower(), frozenset())
+
+
+def _plain(value):
+    """A plain value, or a list of them; ``_NOTHING`` for anything with more inside."""
     if isinstance(value, list):
-        return [_without_subjects(v) for v in value]
-    return value
+        return value if not any(isinstance(v, dict | list) for v in value) else _NOTHING
+    return _NOTHING if isinstance(value, dict) else value
+
+
+def _inside(value, fields: dict):
+    """Only the ``fields`` of an object, or of each object in a list."""
+    if isinstance(value, list):
+        return [_inside(v, fields) for v in value if isinstance(v, dict)]
+    if not isinstance(value, dict):
+        return _NOTHING
+    out = {}
+    for key, wanted in fields.items():
+        if key in value:
+            found = _plain(value[key]) if wanted is True else _inside(value[key], wanted)
+            if found is not _NOTHING:
+                out[key] = found
+    return out
+
+
+def _rule_does(record: dict) -> str | None:
+    """What a rule changed in Outlook does, as JSON with ``RULE_ACTION`` only. None when it can't be read."""
+    actions = _rule_actions(record)
+    if actions is None:
+        return None
+    kept = [{k: v for k, v in a.items() if k.lower() in RULE_ACTION and _plain(v) is not _NOTHING} for a in actions]
+    return json.dumps(kept, separators=(",", ":"), ensure_ascii=False)
+
+
+def _pairs_kept(record: dict, items, wanted: frozenset[str]):
+    out = []
+    for item in items if isinstance(items, list) else []:
+        name = item.get("Name") if isinstance(item, dict) else None
+        if not isinstance(name, str) or not _NAME.fullmatch(name):
+            continue
+        if name.lower() not in wanted or NOT_KEPT in item:
+            out.append({"Name": name, NOT_KEPT: True})
+        elif name.lower() == "ruleactions":
+            does = _rule_does(record)
+            out.append({"Name": name, NOT_KEPT: True} if does is None else {"Name": name, "Value": does})
+        else:
+            values = {k: _plain(item[k]) for k in ("Value", "NewValue", "OldValue") if k in item}
+            out.append({"Name": name, **{k: v for k, v in values.items() if v is not _NOTHING}})
+    return out
 
 
 def stored(record: dict) -> dict:
-    """What's kept of a record: all of it, apart from email subjects."""
-    return _without_subjects(record)
+    """What's kept of a record: the listed fields and settings, and the names of the rest (``NOT_KEPT``)."""
+    out, rest = {}, []
+    for key, value in record.items():
+        if key == NOT_KEPT:  # stored before
+            rest += [k for k in value if isinstance(k, str) and _NAME.fullmatch(k)] if isinstance(value, list) else []
+            continue
+        if key.lower() in _PAIRS:
+            out[key] = _pairs_kept(record, value, _settings(record))
+            continue
+        wanted = _FIELDS.get(key.lower())
+        found = _NOTHING if wanted is None else _plain(value) if wanted is True else _inside(value, wanted)
+        if found is not _NOTHING:
+            out[key] = found
+        elif _NAME.fullmatch(key):
+            rest.append(key)
+    if rest:
+        out[NOT_KEPT] = sorted(set(rest))
+    return out
 
 
 def stored_json(record: dict) -> str:

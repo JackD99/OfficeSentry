@@ -557,7 +557,7 @@ def test_every_source_is_a_report(key):
 
 def test_one_report_opens_without_those_it_draws_on():
     """Anybody who may open its area gets a report that's ``alone``, so whether another may be is worth a review."""
-    assert {k for k, d in DECLARED.items() if d.alone} == {"ca-in-practice", "microsoft-deadlines"}
+    assert {k for k, d in DECLARED.items() if d.alone} == {"ca-in-practice", "microsoft-deadlines", "subscriptions"}
     with pytest.raises(ValueError, match="draws on no other"):
         report("on-its-own", "On its own", "", (), alone=True)
 
@@ -723,13 +723,26 @@ def test_a_clients_own_people_see_only_their_portals_reports(client, db, alpha):
     assert "Global Administrator" not in text
 
 
-# Microsoft deadlines compares what's its own, and not its one table from another report (its own test).
-@pytest.mark.parametrize("key", [k for k, d in DECLARED.items() if d.draws_on and k != "microsoft-deadlines"])
+# These compare what's their own, and not their one table with something from another report (the test after this).
+OWN_TABLES = ("microsoft-deadlines", "subscriptions")
+
+
+@pytest.mark.parametrize("key", [k for k, d in DECLARED.items() if d.draws_on and k not in OWN_TABLES])
 def test_what_changed_leaves_the_change_to_each_source(db, alpha, key):
     """Each part's own report says what changed in it, to whoever can open that report."""
     assert not any(s.compare for s in build(db, alpha, key).sections)
     tenant = store.get_tenant(db, alpha)
     assert month_changes.build(db, tenant, 30) is not None
+
+
+def test_what_changed_never_compares_a_table_somebody_may_not_open(db, alpha):
+    """What changed is worked out once for everyone who opens the report, so a table that's left out for somebody who
+    can't open the report it draws on can't be in it."""
+    report = build(db, alpha, "subscriptions")
+    theirs = {s.title for s in build(db, alpha, "subscriptions", opens=lambda key: key == "subscriptions").sections}
+    assert [s.title for s in report.sections if s.title not in theirs] == ["Cost by department"]
+    assert not any(s.compare for s in report.sections if s.title not in theirs)
+    assert any(s.compare for s in report.sections)
 
 
 def test_an_email_has_the_whole_report(db, alpha):

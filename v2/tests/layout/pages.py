@@ -96,6 +96,7 @@ SIGNED_OUT_PAGES = ["/login", "/shared/<secret>/", "/approval/<signed>"]
 SIGNED_OUT_ONLY = {"auth.login", "share.pack"}
 # On the client with no data, a detail report and an evidence scheme stand for all of them.
 EMPTY_KEY, EMPTY_SCHEME = "mfa", "cyber-essentials"
+EMPTY_KEYS = {"specific.report": "mfa-none"}  # a route whose <key> isn't a detail report's
 
 
 @dataclass(frozen=True)
@@ -120,7 +121,7 @@ def _routes() -> tuple[list, dict[str, list[str]], list[str]]:
 
     from officesentry import change_plan, deadlines
     from officesentry.config import load_config
-    from officesentry.reports import data_reports, registry, rollups, schemes
+    from officesentry.reports import data_reports, registry, rollups, schemes, specific
     from officesentry.web import create_app
 
     logging.getLogger("officesentry").setLevel(logging.ERROR)  # "No admin account yet"
@@ -132,6 +133,13 @@ def _routes() -> tuple[list, dict[str, list[str]], list[str]]:
     keys = {"across.rollup": [k for k, _ in rollups.available() if k != "review"]}
     keys["change_plan.change"] = [change_plan.slug(d.ref) for d in (*deadlines.DEADLINES, *change_plan.NOTICES)]
     keys["one_off.compose"] = ["mfa"]  # the same form for every report, but for the name on it
+    # The report library has far too many to open each: one made from each detail report stands for its columns, and
+    # across every client one from each category.
+    keys["specific.category_page"] = [c.key for c in specific.CATEGORIES]
+    keys["specific.job_page"] = [j.key for j in specific.JOBS]
+    entries = list(specific.ENTRIES.values())
+    keys["specific.report"] = sorted({e.report: e.key for e in reversed(entries)}.values())
+    keys["specific.everywhere"] = sorted({e.category.key: e.key for e in reversed(entries) if e.across}.values())
     # One shown on another report's page is looked at there, which is where its address leads.
     reports = sorted(k for k in data_reports.REPORTS if registry.main_of(k) == k)
     return rules, keys | {"": reports}, sorted(schemes.SCHEMES)
@@ -167,7 +175,11 @@ def every_page() -> list[Page]:
             add(
                 "empty",
                 rule,
-                {"key": EMPTY_KEY} if "key" in args else {"scheme": EMPTY_SCHEME} if "scheme" in args else {},
+                {"key": EMPTY_KEYS.get(rule.endpoint, EMPTY_KEY)}
+                if "key" in args
+                else {"scheme": EMPTY_SCHEME}
+                if "scheme" in args
+                else {},
             )
         if not args and rule.endpoint not in NOT_WHEN_NEW:
             add("new", rule)

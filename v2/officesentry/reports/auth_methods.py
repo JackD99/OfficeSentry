@@ -47,6 +47,11 @@ NEVER_USED_DAYS = 30  # a password set this long ago on an account that has neve
 OLD_DAYS = 365
 NEVER_EXPIRES = 2147483647  # what Graph reports for "passwords never expire"
 UNKNOWN = "Unknown"
+RUNS_OUT = "Runs out on"  # the column with the day each password expires, or one of these
+NEVER = "Never"
+BY_AD = "Set by on-premises AD"
+ELSEWHERE = "Set by the federation service"
+LONGEST = 36500  # days: a policy longer than this is counted as this long, so it still makes a date
 
 
 def _iso(value) -> str:
@@ -432,27 +437,34 @@ def _expiry(snap: TenantSnapshot, report: DataReport) -> Section | None:
     return section
 
 
-def _domain_never_expires(snap: TenantSnapshot) -> dict[str, bool]:
-    """Domain: whether its policy says cloud passwords never expire, for the domains Microsoft reported one for
-    (Microsoft's default for new tenants is never)."""
-    out = {}
+def _policies(snap: TenantSnapshot) -> dict[str, int | str]:
+    """Domain: after how many days its policy says cloud passwords expire, ``NEVER`` or ``ELSEWHERE`` for a federated
+    one, for the domains Microsoft reported one for (its default for new tenants is never)."""
+    out: dict[str, int | str] = {}
     for d in snap.objects("directory_sync", "domain") or []:
         days = d.get("passwordValidityPeriodInDays")
-        if isinstance(days, int) and d.get("authenticationType") != "Federated":
-            out[str(d["_id"]).lower()] = days >= NEVER_EXPIRES or days <= 0
+        if d.get("authenticationType") == "Federated":
+            out[str(d["_id"]).lower()] = ELSEWHERE
+        elif isinstance(days, int):
+            out[str(d["_id"]).lower()] = NEVER if days >= NEVER_EXPIRES or days <= 0 else days
     return out
 
 
-def _never_expires(u: dict, by_domain: dict[str, bool]) -> bool:
-    """The account's own setting, or its domain's policy for a cloud-only account (a synced one follows AD)."""
+def _runs_out(u: dict, changed: datetime | None, by_domain: dict[str, int | str]) -> str:
+    """When an account's password expires: the account's own setting, or its domain's policy for a cloud-only account
+    (a synced one follows AD, whose policy isn't read)."""
     if u.get("passwordNeverExpires"):
-        return True
-    domain = str(u.get("userPrincipalName") or "").rpartition("@")[2].lower()
-    return not u.get("onPremisesSyncEnabled") and by_domain.get(domain, False)
+        return NEVER
+    if u.get("onPremisesSyncEnabled"):
+        return BY_AD
+    policy = by_domain.get(str(u.get("userPrincipalName") or "").rpartition("@")[2].lower())
+    if isinstance(policy, str):
+        return policy
+    return _iso(changed + timedelta(days=min(policy, LONGEST))) if policy and changed else UNKNOWN
 
 
 def _passwords(
-    users: list[dict], reg: Registration, read: datetime, by_domain: dict[str, bool]
+    users: list[dict], reg: Registration, read: datetime, by_domain: dict[str, int | str]
 ) -> tuple[Section, dict]:
     section = Section(
         PASSWORDS,
@@ -460,6 +472,7 @@ def _passwords(
             "Account",
             "Password last changed",
             "Never expires",
+            RUNS_OUT,
             "Synced from on-premises",
             "Last sign-in",
             "MFA set up",
@@ -469,6 +482,7 @@ def _passwords(
         "without MFA; an account that has never signed in may still have the password it was "
         "created with. Problems first, then oldest first.",
         empty="No enabled members.",
+        optional=("Synced from on-premises",),
     )
     stats = {
         "never_expires": 0,
@@ -489,7 +503,8 @@ def _passwords(
         # By calendar day, as the table's "Older than a year" filter counts, so the figure opens these rows.
         shown = seen_on(changed, read) if changed else UNKNOWN
         old = bool(changed and shown.days > OLD_DAYS)
-        never_expires = _never_expires(u, by_domain)
+        runs_out = _runs_out(u, changed, by_domain)
+        never_expires = runs_out == NEVER
         stats["never_expires"] += never_expires
         stats["old"] += old
         flag, meaning = None, ""
@@ -516,6 +531,7 @@ def _passwords(
                     label,
                     shown,
                     never_expires,
+                    runs_out,
                     bool(u.get("onPremisesSyncEnabled")),
                     seen,
                     _known(registered),
@@ -631,7 +647,7 @@ def auth_methods(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
     for extra in (_policy(snap, report), _strengths(snap, report)):
         if extra is not None:
             sections.append(extra)
-    passwords, pw = _passwords(users, reg, snap.read_at("users", now), _domain_never_expires(snap))
+    passwords, pw = _passwords(users, reg, snap.read_at("users", now), _policies(snap))
     sections.append(passwords)
     expiry = _expiry(snap, report)
     if expiry is not None:

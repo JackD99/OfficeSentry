@@ -112,7 +112,7 @@ IN_THE_FINGERPRINT = {
     "sku_prices",
     "expected_changes",
 }
-CHOSEN = {"azure_access", "allowed_ai_tools", "client_settings"}  # kept_rows._choices
+CHOSEN = {"azure_access", "allowed_ai_tools", "client_settings"}  # kept_rows.choices
 
 
 def test_whatever_a_report_reads_is_checked_before_its_kept_rows_are_used(db, clients):
