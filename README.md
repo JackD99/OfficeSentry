@@ -183,6 +183,8 @@ people without MFA with their last sign-in.
 
 New in 2.27:
 
+- **The report library**: over 1,200 specific reports, each the answer to one question, found by search, by category or by the job
+  you're doing.
 - **Install with one command**, or from one form in Azure, down to the link that creates your admin account.
 - **Who's in Exchange's own admin groups**, such as Discovery Management, without holding any role in Entra ID.
 - **Sign-ins from unmanaged devices**, who can use each app and who owns the ones registered in the tenant.

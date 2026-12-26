@@ -9,8 +9,9 @@ What has already shipped is in the [changelog](CHANGELOG.md).
 
 ## Now: 2.27
 
-2.27 is the current release. It makes installing quicker and the reports more complete:
+2.27 is the current release. It makes installing quicker and answers far more questions:
 
+- **The report library**: over 1,200 specific reports, each the answer to one question, for one client or all of them.
 - **Install with one command**, or from one form in Azure.
 - **More answers with no new permissions**: Exchange's own admin groups, sign-ins from unmanaged devices, who can use each app,
   unused groups, cost by department and more.
