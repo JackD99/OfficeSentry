@@ -656,15 +656,7 @@ over.add(
     "All",
     "Microsoft problems fixed lately",
     "For explaining what somebody saw last week.",
-    words="outage history past resolved",
-)
-over.add(
-    "health-resolved-outages",
-    "Outages",
-    "Microsoft outages that are over",
-    "The serious ones, with when each began and ended.",
-    only={"kind": "Incident"},
-    words="incident history past resolved",
+    words="outage incident serious history past resolved",
 )
 
 # -- Microsoft's deadlines and changes -----------------------------------------------------------
@@ -735,14 +727,6 @@ behind.add(
     "Everything a Microsoft deadline affects",
     "One line each. OneDrives that are too full are only in the full report.",
     words="retirement impact list",
-)
-behind.add(
-    "deadlines-people",
-    "People",
-    "People a Microsoft deadline affects",
-    "Who to talk to, and why.",
-    only={"kind": ["Person", "Account"]},
-    words="retirement users impact",
 )
 behind.add(
     "deadlines-computers",
@@ -1554,8 +1538,8 @@ once.add(
     "deadline-people",
     "All",
     "People and the Microsoft deadlines that affect them",
-    "The most deadlines first.",
-    words="users retirement impact",
+    "Who to talk to, the most deadlines first.",
+    words="users people retirement impact",
 )
 once.add(
     "deadline-people-several",
