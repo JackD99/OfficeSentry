@@ -867,8 +867,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
 - **Detail reports** (`/tenants/<id>/data/<report>`, each also as PDF, XLSX and CSV),
   grouped as in the report menu ([Detail reports by
   group](#detail-reports-by-group), below). A client's Reports tab (`/tenants/<id>/data`)
-  opens on its report catalogue: the summaries, your custom reports and saved views, and
-  every detail report by group, with a search box; the "Change report" menu above each
+  opens on its report catalogue: every detail report by group on one screen, with a search
+  box, and beside it what to start on, the summaries, your custom reports and saved views; the "Change report" menu above each
   report and the overview's Reports card list the same. Every table can be
   filtered by the values in it (or by age, for dates), sorted, and have columns
   hidden; headers stay visible while scrolling, a table wider than the page says
@@ -997,8 +997,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   above the table. Change a filter and it reads as changed, with *Update*, *Save
   as new* and *Back to saved*; *Rename* is there while it's as saved. Changing
   report keeps the filters the next one has and names those it doesn't.
-- **Start here**: a client's Reports tab opens with the few reports behind that
-  client's worst findings, for the reports you can open.
+- **Start here**: beside the list on a client's Reports tab, the few reports behind
+  that client's worst findings, for the reports you can open.
 - **Long reports**: a table comes before its chart unless change over time is the
   question, a filtered table says which rows it has ("2 of 56 accounts") with a
   way back to all of them, and sorting puts rows without a value last either way.
@@ -1293,6 +1293,20 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   they must register a passkey before they can sign in. A client with its own
   telephony provider isn't affected, and Office Sentry can't see whether it has
   one.
+- *Sign-in activity*: the last 7 days of interactive sign-ins from the
+  Entra ID sign-in log (Entra ID P1), summarised rather than stored: accounts
+  with repeated failures (wrong passwords, lockouts), addresses failing
+  against several accounts (password spraying), successful sign-ins from
+  countries the tenant rarely uses, successful sign-ins that needed only a
+  password, failure reasons in plain English (MFA and other prompts counted
+  apart from failures), and sign-ins by country, app and account. With
+  Entra ID P2, risky sign-ins too. Each run reads on from where the last
+  one stopped, into the activity history, and says which part is still to
+  read if it stops. Each account's page shows its own summary.
+  Beside each unusual country, *Seen before* says whether it's the first time
+  for anyone at the client, the first time for that person, or when they were
+  last there. It looks back as far as the daily summaries go, says how far that
+  is, and stays blank in a client's first month.
 - *Conditional Access coverage*: every policy in plain words, and for each
   account which enforced policy requires MFA, whether legacy sign-in is
   blocked, which policies exclude it (group membership expanded), and whether
@@ -1397,7 +1411,7 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   and the members of each unit by name. Each person's page shows the units
   they are in and administer.
 
-#### Alerts and activity
+#### Security and alerts
 
 - *People to look at first*: whose account would worry you most if it were
   stolen, for a review call. Each person has their reasons in words, never a
@@ -1426,57 +1440,18 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   an unfamiliar place) with how many are still open, how many accounts it
   touched and what to do about it, then every detection with its place, IP
   address and how it ended. Needs `IdentityRiskEvent.Read.All`, added in 2.8.
-- *Sign-in activity*: the last 7 days of interactive sign-ins from the
-  Entra ID sign-in log (Entra ID P1), summarised rather than stored: accounts
-  with repeated failures (wrong passwords, lockouts), addresses failing
-  against several accounts (password spraying), successful sign-ins from
-  countries the tenant rarely uses, successful sign-ins that needed only a
-  password, failure reasons in plain English (MFA and other prompts counted
-  apart from failures), and sign-ins by country, app and account. With
-  Entra ID P2, risky sign-ins too. Each run reads on from where the last
-  one stopped, into the activity history, and says which part is still to
-  read if it stops. Each account's page shows its own summary.
-  Beside each unusual country, *Seen before* says whether it's the first time
-  for anyone at the client, the first time for that person, or when they were
-  last there. It looks back as far as the daily summaries go, says how far that
-  is, and stays blank in a client's first month.
-- *Admin activity*: security-relevant changes from the Entra ID directory
-  audit log over the last 12 months of the activity history (Microsoft keeps
-  30 days, or 7 without Entra ID P1, so the history starts when Office Sentry
-  first read the tenant): admin roles granted or removed (including PIM), Conditional
-  Access policies added, changed or deleted, consents and app permissions,
-  secrets and certificates added to apps, domain and federation changes,
-  admin password resets, deleted users, security info changed by admins or
-  removed by its owner, and security defaults turned on or off. Federation
-  changes, new app credentials, powerful permissions approved for an app
-  across the whole organisation (Office Sentry's own aside), role grants,
-  Conditional Access policies deleted or switched off and security defaults
-  turned off are listed first, then every change and who made them.
-  Each row is one thing somebody did, though Microsoft logs one event for each
-  permission or role. Those made by the same person, to the same thing, within a
-  minute are one row, such as "Admin consent for everyone: 14 permissions,
-  including Mail.ReadWrite", which opens to list them. The counts are of rows.
-  A row is as serious as the worst event in it, and failed attempts and other
-  IP addresses stay apart.
-  An app that renewed its own certificate says so, and is still listed.
-  An approval that covers one person says who. It's worth a second look when
-  that person is an administrator, or when it reaches mail, files or accounts.
-  *We expected this*, beside each change to review, records that somebody
-  checked it and why, such as "Yearly renewal, ticket 4417". Anyone who can
-  accept risks can use it. The change moves to *Expected changes*, with why
-  and when, and is no longer counted as one to review. It stays
-  under *All admin changes* and on What changed, and findings and alerts
-  don't look at it. Its details say which of your staff confirmed it, and when
-  the same person made the change, where that can be told. Taking it back is recorded too, and
-  nothing said is ever edited. It's kept as long as the client's audit log.
-  Each confirmation is for that change alone: the next one like it is there to
-  review, and says when the last was confirmed. A client who can open the
-  report sees why, and that your company confirmed it (the name under Branding),
-  never which of your staff. So do reviews, emails, downloads and the API. All of this stays in Office
-  Sentry: nothing changes in the client's Microsoft 365. The HIPAA evidence pack
-  counts how many changes there were in the last 30 days, and how many were
-  confirmed.
-- *Files and mailbox access*, for clients with the [audit log add-on](docs/audit-log-addon.md): who deleted, downloaded and shared files, who opened someone else's mailbox, and the inbox rules, forwarding and mailbox permissions set up, from the client's Microsoft 365 audit log.
+- *Secure Score trend*: Secure Score over time and month by month, the
+  controls whose points changed in the last 30 days and what happened to each, and where the points
+  are: each control's points now against the most possible, with its user
+  impact and effort.
+- *Data protection*: whether anything stops sensitive data from leaving by
+  email, SharePoint, OneDrive, Teams or computers, and how long things are
+  kept there. Data loss policies, with the ones that are only testing
+  flagged, what each rule looks for and does, the sensitivity labels and who
+  can use each, retention policies and labels, and the alerts that are set
+  up. Read from Microsoft Purview (nine `Get-` commands); it reads the
+  rules, never the files, and can't say how many files carry a label. A part
+  that couldn't be read says *Not known*, never none.
 
 #### Sharing and outside access
 
@@ -1923,25 +1898,13 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   in 2.8; until a client approves it the report says it's waiting. Not
   offered in the US DoD cloud or in China.
 
-#### The whole tenant
+#### Settings and service health
 
-- *Secure Score trend*: Secure Score over time and month by month, the
-  controls whose points changed in the last 30 days and what happened to each, and where the points
-  are: each control's points now against the most possible, with its user
-  impact and effort.
 - *Tenant settings*: what users and guests can do without an admin
   (create tenants, register apps, join by verifying an email address,
   sign up for trials, guest directory access) against the recommended
   value, and the admin consent request workflow (reviewers, emails,
   expiry).
-- *Data protection*: whether anything stops sensitive data from leaving by
-  email, SharePoint, OneDrive, Teams or computers, and how long things are
-  kept there. Data loss policies, with the ones that are only testing
-  flagged, what each rule looks for and does, the sensitivity labels and who
-  can use each, retention policies and labels, and the alerts that are set
-  up. Read from Microsoft Purview (nine `Get-` commands); it reads the
-  rules, never the files, and can't say how many files carry a label. A part
-  that couldn't be read says *Not known*, never none.
 - *Domain names*, once you turn on [domain lookups](docs/domain-names.md): when each of the client's domain names runs out,
   who it's registered with, its name servers and the day those changed, from the public registries. A name the registry
   extended by itself is flagged, because its new date doesn't show that anybody paid. Where a registry gives no date, the
@@ -1971,6 +1934,46 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
 - *Azure backup and updates*, for clients with [Azure](docs/azure.md) switched on: every server in Azure with whether
   Azure Backup is really backing it up, when it last worked, the security and other updates waiting on it and whether it
   needs a restart; everything else that's backed up; and each backup vault with whether deleted backups are kept.
+
+#### Activity
+
+- *Admin activity*: security-relevant changes from the Entra ID directory
+  audit log over the last 12 months of the activity history (Microsoft keeps
+  30 days, or 7 without Entra ID P1, so the history starts when Office Sentry
+  first read the tenant): admin roles granted or removed (including PIM), Conditional
+  Access policies added, changed or deleted, consents and app permissions,
+  secrets and certificates added to apps, domain and federation changes,
+  admin password resets, deleted users, security info changed by admins or
+  removed by its owner, and security defaults turned on or off. Federation
+  changes, new app credentials, powerful permissions approved for an app
+  across the whole organisation (Office Sentry's own aside), role grants,
+  Conditional Access policies deleted or switched off and security defaults
+  turned off are listed first, then every change and who made them.
+  Each row is one thing somebody did, though Microsoft logs one event for each
+  permission or role. Those made by the same person, to the same thing, within a
+  minute are one row, such as "Admin consent for everyone: 14 permissions,
+  including Mail.ReadWrite", which opens to list them. The counts are of rows.
+  A row is as serious as the worst event in it, and failed attempts and other
+  IP addresses stay apart.
+  An app that renewed its own certificate says so, and is still listed.
+  An approval that covers one person says who. It's worth a second look when
+  that person is an administrator, or when it reaches mail, files or accounts.
+  *We expected this*, beside each change to review, records that somebody
+  checked it and why, such as "Yearly renewal, ticket 4417". Anyone who can
+  accept risks can use it. The change moves to *Expected changes*, with why
+  and when, and is no longer counted as one to review. It stays
+  under *All admin changes* and on What changed, and findings and alerts
+  don't look at it. Its details say which of your staff confirmed it, and when
+  the same person made the change, where that can be told. Taking it back is recorded too, and
+  nothing said is ever edited. It's kept as long as the client's audit log.
+  Each confirmation is for that change alone: the next one like it is there to
+  review, and says when the last was confirmed. A client who can open the
+  report sees why, and that your company confirmed it (the name under Branding),
+  never which of your staff. So do reviews, emails, downloads and the API. All of this stays in Office
+  Sentry: nothing changes in the client's Microsoft 365. The HIPAA evidence pack
+  counts how many changes there were in the last 30 days, and how many were
+  confirmed.
+- *Files and mailbox access*, for clients with the [audit log add-on](docs/audit-log-addon.md): who deleted, downloaded and shared files, who opened someone else's mailbox, and the inbox rules, forwarding and mailbox permissions set up, from the client's Microsoft 365 audit log.
 
 ### Checks
 

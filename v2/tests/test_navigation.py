@@ -183,7 +183,7 @@ def test_report_picker_lists_custom_reports_and_saved_views(client, db, seeded):
 
 
 def _directory(page: str) -> str:
-    return page.split('id="report-directory"')[1].split('class="report-about"')[0]
+    return page.split('id="report-directory"')[1].split("</main>")[0]
 
 
 def test_reports_tab_opens_on_the_catalogue(client, db, vault, seeded):
@@ -205,7 +205,8 @@ def test_reports_tab_opens_on_the_catalogue(client, db, vault, seeded):
         page = client.get(url).get_data(as_text=True)
         directory = _directory(page)
         hrefs = re.findall(r'href="(/tenants/[^"]+)"', directory)
-        assert hrefs[:3] == [f"/tenants/{alpha}/report", f"/tenants/{alpha}/evidence", f"/tenants/{alpha}/projects"]
+        first = hrefs.index(f"/tenants/{alpha}/report")
+        assert hrefs[first + 1 : first + 3] == [f"/tenants/{alpha}/evidence", f"/tenants/{alpha}/projects"]
         assert {f"/tenants/{alpha}/data/{k}" for k in data_reports.REPORTS if registry.main_of(k) == k} <= set(hrefs)
         assert f"/tenants/{alpha}/designs/{did}" in hrefs and f"/tenants/{alpha}/designs" in hrefs
         view = f"/tenants/{alpha}/data/mailboxes?f=forwarding%2Foutside-the-organisation%3AYes"
@@ -214,7 +215,7 @@ def test_reports_tab_opens_on_the_catalogue(client, db, vault, seeded):
         assert 'data-report-search="report-directory"' in page and ">Your views</h3>" in directory
     page = client.get(f"/tenants/{alpha}/data").get_data(as_text=True)
     assert _active(_tab_bar(page)) == ["Reports"] and '<nav class="report-menu"' not in page
-    assert re.search(r"\d+ reports on .*(?:'|&#39;)s data\. Pick one, or search", page)
+    assert re.search(r"\d+ reports on .*(?:'|&#39;)s data\.", page)
     # A client account gets its own areas, and neither custom reports nor anyone's views.
     make_user(db, "client", role="client", tenants=[alpha])
     client.post("/logout")

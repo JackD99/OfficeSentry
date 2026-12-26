@@ -340,9 +340,32 @@ table:has(.line-actions) .row-action { width: 1%; min-width: 0; padding-left: 0;
 :is(.searching, .one-by-one) .set-aside > ul { columns: auto; padding-top: 0; }
 .unread-tag { margin-left: var(--space-1); padding: 0 5px; border-radius: var(--radius-xs); background: var(--warn-soft); color: var(--warn); font-size: var(--fs-2xs); font-weight: 600; line-height: 18px; white-space: nowrap; }
 @media (max-width: 640px) { .set-aside > summary { min-height: 44px; align-items: center; } }
+.report-columns :is(h2, h3) .icon { flex: none; align-self: center; width: 15px; height: 15px; color: var(--accent); }
 .report-about { position: sticky; bottom: 0; min-height: 2.9em; margin: 0; padding: var(--space-2) 0; border-top: 1px solid var(--border); background: var(--surface); color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
 .report-about strong { color: var(--text); font-weight: 600; }
 .report-all:not(.card) { padding-top: var(--space-4); border-top: 1px solid var(--border); }
+
+/* A client's Reports tab: every report, and beside it (.lib-side) what to start on, what to send and the person's own,
+   each a line instead of a card or a button. */
+.report-tab .report-all { margin: 0; padding-bottom: 0; }
+.report-tab .report-columns { columns: 4 190px; }
+.report-tab .lib-side :is(.report-own, .report-links, .opts) { display: block; }
+.report-tab .lib-side .report-own { display: grid; gap: var(--space-4); }
+.report-tab .lib-side .report-group { margin: 0; }
+.report-tab .lib-side .report-group[hidden] { display: none; }
+.report-tab .lib-side h3 { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-1); }
+.report-tab .lib-side h3 .icon { width: 15px; height: 15px; color: var(--accent); }
+.report-tab .lib-side :is(.opt, .report-link) { display: flex; justify-content: space-between; gap: var(--space-2); max-width: none; padding: 4px 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: none; box-shadow: none; color: var(--text-2); font-size: var(--fs-sm); font-weight: 400; line-height: 1.4; }
+.report-tab .lib-side :is(.opt, .report-link):hover { color: var(--accent); }
+.report-tab .lib-side :is(.opt, .report-link)[hidden] { display: none; }
+.report-tab .lib-side .opt.new { justify-content: flex-start; color: var(--accent); }
+.report-tab .lib-side .report-link .title { color: inherit; font-size: inherit; font-weight: inherit; }
+.report-tab .lib-side .report-link :is(.desc, .icon) { display: none; }
+.report-tab .worth li a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-2); }
+.report-tab .worth li .why { grid-column: 1 / -1; color: var(--muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.report-tab.searching { display: block; }
+.report-tab.searching #worst { display: none; }
+.report-tab.searching .lib-side { display: block; margin-top: var(--space-4); }
 
 /* A search's results and a question's reports: a row each, with what it shows and the same report for every client. */
 :is(.searching, .one-by-one) .report-columns { columns: auto; }
@@ -384,7 +407,7 @@ table:has(.line-actions) .row-action { width: 1%; min-width: 0; padding-left: 0;
 @media (hover: none) { .report-about { display: none; } }
 @media (max-width: 640px) {
   .report-about { display: none; }
-  .report-all:not(.card) .report-columns { columns: 2 8rem; column-gap: var(--space-4); }
+  :is(.report-all:not(.card), .report-tab .report-all) .report-columns { columns: 2 8rem; column-gap: var(--space-4); }
   .searching .report-all .report-columns { columns: auto; }
   .library .report-own .report-group { display: block; margin-bottom: var(--space-3); }
   .library .report-own h3 { margin-bottom: var(--space-1); }
@@ -888,7 +911,7 @@ svg.in-place .unread { fill: var(--border); }
 :is(.fam-buttons, .fam-next) { margin-bottom: var(--space-4); }
 :is(.fam-buttons, .fam-next) .lead { display: block; margin-bottom: var(--space-1-5); color: var(--muted); font-size: var(--fs-sm); }
 [aria-busy="true"] > * { opacity: .6; }
-@media (max-width: 960px) { .lib-front { grid-template-columns: minmax(0, 1fr); } .lib-front { gap: var(--space-4); } .lib-side { display: contents; } .lib-side > :is(.pins, .worth) { order: -1; } .lib-area-page { display: block; } .lib-topics { position: static; display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin-bottom: var(--space-3); } }
+@media (max-width: 960px) { .lib-front { grid-template-columns: minmax(0, 1fr); } .lib-front { gap: var(--space-4); } .lib-side { display: contents; } .lib-side > :is(.pins, .worth, .featured) { order: -1; } .lib-area-page { display: block; } .lib-topics { position: static; display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin-bottom: var(--space-3); } }
 @media (max-width: 640px) {
   .fam { grid-template-columns: minmax(0, 1fr); }
   /* A category is one row to press: its topics are on its own page. */

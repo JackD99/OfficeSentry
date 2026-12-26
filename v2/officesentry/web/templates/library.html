@@ -71,7 +71,7 @@
   <div class="report-columns">
     {% for area in areas %}
     <section class="report-group lib-area{{ ' job' if use }}" id="area-{{ area.key }}"{% if by_question %} data-search-only hidden{% endif %}>
-      <h2>{{ area.title }}<span class="n">{{ area.entries|length }}</span></h2>
+      <h2>{% if section_icon(area.key) %}{{ icon(section_icon(area.key)) }}{% endif %}{{ area.title }}<span class="n">{{ area.entries|length }}</span></h2>
       <ul>{% for e in area.entries %}{{ report_item(e, e.href, tenant, e.across, group.name if group else '') }}{% endfor %}</ul>
     </section>
     {% endfor %}

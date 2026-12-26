@@ -179,5 +179,5 @@ def test_the_reports_tab_starts_with_those_behind_the_worst_findings(client, db,
     make_user(db, "admin")
     login(client, "admin")
     page = _text(client.get(f"/tenants/{alpha}/data"))
-    first = page.index(f"/tenants/{alpha}/data/{worst[0].key}")
-    assert page.index("Start here") < first < page.index("<h2>Reports</h2>")
+    listed = page[page.index("Start here") :].split("</section>")[0]
+    assert re.findall(rf"/tenants/{alpha}/data/([\w-]+)", listed) == [w.key for w in worst]
