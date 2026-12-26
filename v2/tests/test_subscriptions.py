@@ -333,3 +333,25 @@ def test_one_licence_stops_working(db, two_tenants):
     lapsed = ld.subscription("s-visio", "sku-visio", "VISIOCLIENT", total=1, ends_in=-3, status="Warning")
     results = _results(db, _licensing(db, alpha, subscriptions=[lapsed]))
     assert "1 licence stops working" in results["subscriptions_lapsing"].findings[0].detail
+
+
+def test_cost_by_department_adds_up_to_the_monthly_cost(db, two_tenants):
+    alpha, _ = two_tenants
+    ann = {**ld.USERS[0], "department": "Sales"}
+    tenant = _licensing(db, alpha, users=[ann, *ld.USERS[1:]])
+    _price(db, "SPB", 18.10)
+    report = data_reports.build(db, tenant, "subscriptions", opens=data_reports.everything)
+    section = next(s for s in report.sections if s.title == "Cost by department")
+    rows = {str(r[0]): r for r in section.rows}
+    monthly = next(h.value for h in report.highlights if h.label == "Monthly cost")
+    assert round(sum(float(r[3]) for r in section.rows if r[3] != "Not priced"), 2) == float(monthly)
+    assert "Sales" in rows and list(rows)[-1] == "Not assigned to anyone"
+    assert section.private  # never in an email
+
+
+def test_cost_by_department_is_for_whoever_opens_all_users(db, two_tenants):
+    alpha, _ = two_tenants
+    tenant = _licensing(db, alpha)
+    for opens in (None, lambda key: key != "all-users"):
+        report = data_reports.build(db, tenant, "subscriptions", opens=opens)
+        assert report.unavailable is None and "Cost by department" not in [s.title for s in report.sections]

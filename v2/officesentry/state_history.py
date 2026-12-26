@@ -78,6 +78,7 @@ VOLATILE: dict[str, tuple[str, ...]] = {
     "onedrive": ("reportDate", "lastActivityDate", "storageUsed", "files", "activeFiles"),
     "site": ("reportDate", "lastActivityDate", "storageUsed", "files", "activeFiles", "pageViews"),
     "mailbox_size": ("totalBytes", "itemCount", "deletedBytes"),
+    "group": ("lastActivity",),
     "team": ("lastActivity", "activeUsers", "messages", "meetings"),
     # Azure: what's spent so far, and when each server was last checked and backed up.
     "azure_budget": ("spent", "forecast"),

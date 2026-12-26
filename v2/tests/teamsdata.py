@@ -108,7 +108,72 @@ CONCEALED_ACTIVITY = [
 ]
 
 
-def mock_teams(rsps, *, channels=None, members=None, apps=None, activity=None, status=200, gone=()):
+def group_activity(gid, name, last) -> dict:
+    """One group in Microsoft's activity report (getOffice365GroupsActivityDetail)."""
+    return {
+        "reportRefreshDate": _ago(2),
+        "groupId": gid,
+        "groupDisplayName": name,
+        "isDeleted": False,
+        "ownerPrincipalName": "",
+        "lastActivityDate": last,
+        "groupType": "Private",
+        "memberCount": 3,
+        "exchangeReceivedEmailCount": 0,
+        "sharePointActiveFileCount": 0,
+        "reportPeriod": "90",
+    }
+
+
+GROUP_ACTIVITY = [
+    group_activity("g1", "Sales", _ago(3)),
+    group_activity("g2", "Project Phoenix", _ago(20)),
+    group_activity("g3", "Marketing", _ago(5)),
+    group_activity("g4", "Board", None),
+    group_activity("g5", "Provisioned", _ago(200)),
+]
+
+
+# What the recording of a real tenant lacks: a team's own settings, and the groups activity report where names are
+# hidden, as the teams one was.
+LIVE_STAND_INS = {
+    "/beta/reports/getOffice365GroupsActivityDetail(period='D90')": {
+        "value": [group_activity("00000000-0000-0000-0000-000000000000", f"{n:032X}", None) for n in range(1, 4)]
+    },
+}
+
+
+def settings(members=True, guests=False, archived=False) -> dict:
+    """GET /teams/{id}, as far as Office Sentry reads it: ``members`` may change anything, and so may ``guests``."""
+    return {
+        "isArchived": archived,
+        "memberSettings": dict.fromkeys(
+            (
+                "allowCreateUpdateChannels",
+                "allowCreatePrivateChannels",
+                "allowDeleteChannels",
+                "allowAddRemoveApps",
+                "allowCreateUpdateRemoveTabs",
+                "allowCreateUpdateRemoveConnectors",
+            ),
+            members,
+        ),
+        "guestSettings": {"allowCreateUpdateChannels": guests, "allowDeleteChannels": guests},
+        "messagingSettings": {
+            "allowUserEditMessages": True,
+            "allowUserDeleteMessages": True,
+            "allowOwnerDeleteMessages": True,
+        },
+    }
+
+
+LIVE_STAND_INS["/v1.0/teams/{id}"] = settings()
+SETTINGS = {"g2": settings(guests=True)}
+
+
+def mock_teams(
+    rsps, *, channels=None, members=None, apps=None, activity=None, status=200, gone=(), team_settings=None, groups=None
+):
     """Graph's Teams calls for the seeded teams. ``status`` answers every per-team call (403: not approved); teams and
     channels in ``gone`` answer 404, as one being deleted does."""
     channels = CHANNELS if channels is None else channels
@@ -135,6 +200,21 @@ def mock_teams(rsps, *, channels=None, members=None, apps=None, activity=None, s
         rsps.add_callback(
             responses.GET, re.compile(re.escape(V1) + pattern), callback=serve(table), content_type="application/json"
         )
+    rsps.get(
+        f"{BETA}/reports/getOffice365GroupsActivityDetail(period='D90')",
+        json={"value": GROUP_ACTIVITY if groups is None else groups},
+    )
+    given = SETTINGS if team_settings is None else team_settings
+
+    def team(request):  # Directory.Read.All is enough for this one, so ``status`` doesn't touch it
+        tid = request.path_url.split("?")[0].split("/")[-1]
+        if tid in gone:
+            return 404, {}, json.dumps({"error": {"code": "NotFound", "message": "No such team."}})
+        return 200, {}, json.dumps({"id": tid, **given.get(tid, settings())})
+
+    rsps.add_callback(
+        responses.GET, re.compile(re.escape(V1) + r"/teams/[^/?]+$"), callback=team, content_type="application/json"
+    )
     rsps.get(
         f"{BETA}/reports/getTeamsTeamActivityDetail(period='D90')",
         json={"value": ACTIVITY if activity is None else activity},
