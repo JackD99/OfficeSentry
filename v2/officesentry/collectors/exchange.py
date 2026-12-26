@@ -48,6 +48,7 @@ NEW_FIELDS = "RetainDeletedItemsFor"
 EXTRA_FIELDS = (
     NEW_FIELDS,
     "AutoExpandingArchiveEnabled",
+    "ArchiveQuota",
     # Whether the mailbox keeps a copy of what others send as it, or on its behalf.
     "MessageCopyForSentAsEnabled",
     "MessageCopyForSendOnBehalfEnabled",
@@ -67,7 +68,6 @@ EXTRA_FIELDS = (
     "StartDateForRetentionHold",
     "EndDateForRetentionHold",
     "ElcProcessingDisabled",
-    "AuditLogAgeLimit",
     "SharingPolicy",
 )
 ON_BY_DEFAULT = {"SingleItemRecoveryEnabled"}  # the one switch worth storing when it's off
