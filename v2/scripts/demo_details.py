@@ -14,7 +14,7 @@ from tests import autopilotdata, devicedata, graphdata, groupdata, intunedata, l
 from tests.intuneappsdata import app, to
 
 GRAPH_ID = "00000003-0000-0000-c000-000000000000"
-SCOPES = ("openid", "profile", "email", "offline_access", "User.Read", "Mail.Read", "Mail.Send", "Files.Read.All")
+SCOPES = ("openid", "profile", "email", "offline_access", "User.Read", "Mail.Read", "Mail.Send", "Calendars.Read")
 
 
 def _iso(days: float) -> str:
@@ -239,7 +239,7 @@ def _registrations(swaps: dict) -> None:
         "clientId": sid,
         "resourceId": "sp-graph",
         "consentType": "AllPrincipals",
-        "scope": "User.Read Files.Read.All",
+        "scope": "User.Read Calendars.Read",
     }
     _put(
         swaps,

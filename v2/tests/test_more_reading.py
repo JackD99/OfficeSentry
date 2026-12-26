@@ -17,6 +17,7 @@ from tests import graphdata as gd
 from tests import intuneappsdata as iad
 from tests import intunedata as idata
 from tests import laptopdata, seed
+from tests import weaknessdata as wkd
 
 SECRET = iad.SECRET
 ERROR = (500, {"error": {"code": "InternalServerError", "message": "x"}})
@@ -117,10 +118,43 @@ def test_defender_versions(db, two_tenants, monkeypatch):
     alpha, _ = two_tenants
     first = next(iter(laptopdata.ANTIVIRUS))
     answer = {**laptopdata.ANTIVIRUS[first], "engineVersion": "1.1.25080.5", "antiMalwareVersion": "4.18.25080.5"}
+    answer["signatureVersion"] = "1.435.1.0"
     monkeypatch.setitem(laptopdata.ANTIVIRUS, first, answer)
     seed.seed_tenant(db, alpha)
     row = _rows(db, alpha, "device_health", "antivirus_state")[first]
-    assert (row["engine"], row["app"]) == ("1.1.25080.5", "4.18.25080.5")
+    assert (row["engine"], row["app"], row["signatureVersion"]) == ("1.1.25080.5", "4.18.25080.5", "1.435.1.0")
+
+
+def test_risk_and_exposure_are_microsofts_own_words_or_nothing(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    levels = [("High", "Low"), ("Informational", "None"), ("Terrible", ""), (None, 3), ("None", "High")]
+    given = [{**d, "riskScore": r, "exposureLevel": e} for d, (r, e) in zip(wkd.DEVICES, levels, strict=True)]
+    monkeypatch.setattr(wkd, "DEVICES", given)
+    seed.seed_tenant(db, alpha)
+    rows = _rows(db, alpha, "software_weaknesses", "weakness_device")
+    assert [(rows[d["id"]]["riskScore"], rows[d["id"]]["exposureLevel"]) for d in given] == [
+        ("High", "Low"),
+        ("Informational", "None"),
+        (None, None),
+        (None, None),
+        ("None", "High"),
+    ]
+
+
+def test_every_weakness_once_and_the_worst_kept(db, two_tenants, monkeypatch):
+    alpha, beta = two_tenants
+    seed.seed_tenant(db, alpha)
+    rows = _rows(db, alpha, "software_weaknesses", "weakness_cve")
+    assert set(rows) == {"CVE-2026-1001", "CVE-2026-1002", "CVE-2026-1003", "CVE-2026-2001"}
+    worst = rows["CVE-2026-1001"]
+    assert (worst["severity"], worst["score"], worst["devices"]) == ("critical", 9.6, 2)
+    assert worst["software"] == ["va-_-google-_-chrome"]
+    assert worst["first"] == wkd._ago(40)[:10]  # the first of the two computers to have it
+    assert "m-ann" not in str(rows)  # how many devices, never which
+    monkeypatch.setattr("officesentry.collectors.software_weaknesses.CVE_LIMIT", 1)
+    seed.seed_tenant(db, beta)
+    assert set(_rows(db, beta, "software_weaknesses", "weakness_cve")) == {"CVE-2026-1001"}
+    assert _rows(db, beta, "software_weaknesses", "weakness_status")["status"]["cvesLeftOut"] == 3
 
 
 # -- Apps ------------------------------------------------------------------------------------------
