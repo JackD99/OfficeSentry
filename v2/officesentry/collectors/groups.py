@@ -3,6 +3,7 @@ them and whether unused ones expire."""
 
 from __future__ import annotations
 
+from .. import service_plans
 from ..devices import parse_day
 from ..graph import GraphError, PermissionMissing
 from ..outsiders import from_outside, is_outside_member, marked_guests
@@ -59,6 +60,7 @@ def _summary(group: dict) -> dict:
             for lic in group.get("assignedLicenses") or []
             if isinstance(lic, dict) and lic.get("skuId")
         ],
+        "servicesOff": service_plans.switched_off(group.get("assignedLicenses")),
         "examined": False,
     }
 

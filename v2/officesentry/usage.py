@@ -35,6 +35,17 @@ SERVICES = (
     ("sharepoint", "SharePoint"),
     ("office", "Office apps"),
 )
+# What somebody used Teams on, as ``user_usage_detail`` keeps it.
+TEAMS_DEVICES = (
+    ("windows", "Windows"),
+    ("mac", "Mac"),
+    ("linux", "Linux"),
+    ("chromeos", "Chromebook"),
+    ("web", "Web"),
+    ("iphone", "iPhone or iPad"),
+    ("android", "Android"),
+)
+TEAMS_PHONES = {"iphone", "android"}
 APPS = (
     ("outlook", "Outlook"),
     ("word", "Word"),

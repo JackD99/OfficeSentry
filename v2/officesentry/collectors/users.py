@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .. import service_plans
 from ..graph import LicenseRequired, PermissionMissing
 from ..outsiders import from_outside, is_guest
 from .base import Collector, RunContext, register
@@ -60,6 +61,7 @@ def summarise(user: dict, activity_available: bool) -> dict:
         "createdDateTime": user.get("createdDateTime"),
         "licensed": bool(user.get("assignedLicenses")),
         "skuIds": [lic.get("skuId") for lic in user.get("assignedLicenses") or []],
+        "servicesOff": service_plans.switched_off(user.get("assignedLicenses")),
         "lastPasswordChangeDateTime": user.get("lastPasswordChangeDateTime"),
         "passwordNeverExpires": "DisablePasswordExpiration" in (user.get("passwordPolicies") or ""),
         "onPremisesSyncEnabled": bool(user.get("onPremisesSyncEnabled")),
