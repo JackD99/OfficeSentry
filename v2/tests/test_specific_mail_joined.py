@@ -7,6 +7,7 @@ import pytest
 
 from officesentry import store
 from officesentry.reports import data_reports
+from officesentry.reports.registry import source_of
 from officesentry.reports.specific import ENTRIES
 from officesentry.reports.specific.judge import judge
 from officesentry.snapshot import TenantSnapshot
@@ -387,3 +388,8 @@ def test_mailboxes_are_counted_by_type_department_and_domain(db, two_tenants):
         ["y.com", "1", ""],
         ["z.com", "0", "No"],
     ]
+
+
+def test_who_is_attacked_and_who_clicks_is_for_staff_and_never_emailed():
+    source = source_of("mail-attacks-people")
+    assert source.staff_only and not source.sent
