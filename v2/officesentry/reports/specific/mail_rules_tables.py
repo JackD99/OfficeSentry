@@ -568,7 +568,7 @@ def _does(rule: dict) -> list[tuple[str, object]]:
     """(what a rule does, the detail of it) for each thing it does."""
     out: list[tuple[str, object]] = []
     named = {f: mp.text_list(rule.get(f)) for f, _ in RULE_NAMES}
-    scl = as_text(rule.get("SetSCL"))
+    scl = str(rule.get("SetSCL"))  # a number or text, as Exchange sends either
     if rule.get("RejectMessageReasonText"):
         out.append(("refuses", f"Says: {_plain(rule['RejectMessageReasonText'])}"))
     if rule.get("DeleteMessage"):

@@ -9,6 +9,7 @@ from officesentry import store
 from officesentry.reports import data_reports
 from officesentry.reports.specific import ENTRIES
 from officesentry.reports.specific.judge import judge
+from officesentry.reports.specific.mail_rules_tables import RULE_DOES
 from officesentry.snapshot import TenantSnapshot
 from tests.seed import seed_tenant
 from tests.test_specific_mail import BOX, LIST, NOW, USER, ago
@@ -352,3 +353,9 @@ def test_services_an_spf_record_names_are_recognised(db, two_tenants):
                   "Allowed to send", "Service")  # fmt: skip
     assert found == [["spf.protection.outlook.com", "Microsoft 365"], ["sendgrid.net", "SendGrid"],
                      ["notsendgrid.net", "Not recognised"], ["a.com", ""], ["1.2.3.4", ""]]  # fmt: skip
+
+
+@pytest.mark.parametrize("score", [-1, "-1"])
+def test_a_rule_that_skips_the_filter_is_known_however_the_score_is_sent(db, two_tenants, score):
+    found = cells(db, two_tenants[0], "flow-rules-do", {RULE: [flow("F", SetSCL=score)]}, "What it does")
+    assert found == [[RULE_DOES["skips"]]]
