@@ -287,7 +287,8 @@ def usage_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
     report.notes += _left_blank(said, COUNTS)
     report.sections = [by_service, last, apps, installs, counts]
     report.facts = {
-        "active": {r["_id"]: usage.any_activity(r) for r in licensed},
+        # Somebody who can't be told is left out, so nobody is said to have stopped because a report left them out.
+        "active": {r["_id"]: not idle for r in licensed if (idle := usage.used_nothing(r)) is not None},
         "hidden": bool(status.get("concealed")),
     }
 

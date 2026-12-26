@@ -190,6 +190,15 @@ def test_somebody_a_report_leaves_out_is_not_known(client, db, seed):
     assert page.status_code == 200 and b"Not known" in page.data
 
 
+def test_nobody_is_said_to_have_stopped_when_a_report_leaves_them_out(client, db, seed):
+    snap = seed(people=IDLE, left_out=True)
+    assert data_reports.build(db, snap.tenant, "usage").facts["active"] == {CAROL: True}  # her Office apps
+    make_user(db, "sam", all_tenants=True)
+    login(client, "sam")
+    user = next(u for u in snap.objects("users", "user") if u["userPrincipalName"].lower() == ANN)
+    assert b"No activity in 30 days" not in client.get(f"/tenants/{snap.tenant['id']}/users/{user['_id']}").data
+
+
 @pytest.mark.parametrize("report", ["apps", "EMAIL"])
 def test_no_licence_is_removed_when_one_report_leaves_somebody_out(db, seed, monkeypatch, report):
     """Neither used a thing. One report has nothing about Ann, so only Carol's licence is one to do without."""

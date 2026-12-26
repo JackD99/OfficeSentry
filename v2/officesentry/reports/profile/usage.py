@@ -137,6 +137,8 @@ def usage_part(p: Person) -> Part | None:
         result.tables.append(table)
     if used:
         result.summary = ", ".join(used)
+    elif usage.used_nothing(row) is None:
+        result.summary = NOT_KNOWN
     else:
         result.summary, result.tone = f"No activity in {days} days", "warn" if held else None
     result.note = "From Microsoft's usage reports, which run a couple of days behind" + (
