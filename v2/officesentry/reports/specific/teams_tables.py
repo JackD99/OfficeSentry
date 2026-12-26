@@ -7,7 +7,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 
-from ... import outsiders
+from ... import countries, outsiders
 from ... import phone_numbers as phones
 from ...checks.groups import m365_groups
 from ...devices import parse_day
@@ -344,6 +344,10 @@ def team_app_use(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
 # -- Phone numbers ---------------------------------------------------------------------------------
 
 
+def _country(code) -> str:
+    return countries.named(code).removeprefix("the ") or code or "Not given"
+
+
 @source(
     "phone-number-places",
     "Phone numbers by place and by person",
@@ -362,7 +366,7 @@ def phone_number_places(snap: TenantSnapshot, now: datetime, report: DataReport)
     places: dict[tuple[str, str], list] = defaultdict(list)
     owned: dict[str, list] = defaultdict(list)
     for n in held:
-        places[n.row.get("country") or "Not given", n.row.get("city") or "Not given"].append(n)
+        places[_country(n.row.get("country")), n.row.get("city") or "Not given"].append(n)
         if n.row.get("use") == phones.PERSON and n.user is not None:
             owned[n.user["_id"]].append(n)
     by_place = Section(

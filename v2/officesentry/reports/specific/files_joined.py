@@ -80,10 +80,6 @@ drives = topic("onedrive").family(
 )
 drives.add("onedrive-people", "All", "Everybody's OneDrive", "With their department and manager.", words="staff list")
 drives.add(
-    "onedrive-none", "None yet", "People with a licence but no OneDrive", "Their files may only be on their computer.",
-    only={"onedrive": "No", "account": "Can sign in"}, sort="department", words="never opened not set up backup",
-)  # fmt: skip
-drives.add(
     "onedrive-no-licence", "No licence", "OneDrives with no licence behind them",
     "Microsoft normally archives these after 93 days. Move what's needed first.",
     only={"onedrive": "Yes", "licence-for-it": "No"}, sort="-storage-used", words="unlicensed archive",

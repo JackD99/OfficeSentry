@@ -254,9 +254,11 @@ def test_the_only_owner_of_a_site_is_named(client):
     assert found(client, "site-owners-only") == {"ann@x.com"}
 
 
-def test_people_with_a_licence_and_no_onedrive_are_those_who_can_sign_in(client):
+def test_people_with_a_licence_and_no_onedrive_are_listed_too(client):
     client.put("now", "sharepoint_usage", "onedrive", lambda _: [filled(ONEDRIVE, "ann@x.com", {})])
-    assert found(client, "onedrive-none") == {"carol@x.com"}  # Bob is licensed too, and blocked
+    rows = _made(client, "onedrive-people").sections[0].rows
+    none = {str(r[0]): str(r[1]) for r in rows if r[4] == "No" and r[5] == "Yes"}
+    assert none == {"bob@x.com": "Blocked", "carol@x.com": "Can sign in"}
     client.put("now", "sharepoint_usage", "usage_status", lambda rows: [r | {"concealed": True} for r in rows])
     table = _made(client, "onedrive-people").sections[0]
     assert {row[4] for row in table.rows} == {"Not known"}
@@ -328,7 +330,7 @@ def test_people_with_more_than_one_number(client):
     client.put("now", "phone_numbers", "phone_number", lambda _: [filled(NUMBER, n, m) for n, m in held.items()])
     assert found(client, "phone-numbers-several") == {"ann@x.com"}
     place, people = _made(client, "phone-number-places").sections
-    assert [str(c) for c in place.rows[0]] == ["GB", "Leeds", "4", "3", "1", "0"]
+    assert [str(c) for c in place.rows[0]] == ["United Kingdom", "Leeds", "4", "3", "1", "0"]
     assert "+441632960001" not in str(people.rows)
 
 
@@ -374,6 +376,6 @@ def test_every_entry_of_these_reports_has_a_table(month):  # noqa: F811
 
 
 TESTED = {case[0] for case in FINDS} | {
-    "site-owners-only", "onedrive-none", "onedrive-leavers-shared", "sharing-domains-broken", "team-owners-only",
+    "site-owners-only", "onedrive-leavers-shared", "sharing-domains-broken", "team-owners-only",
     "team-owners-most", "staff-no-team", "team-guests-quiet", "team-apps-versions", "phone-numbers-several",
 }  # fmt: skip
