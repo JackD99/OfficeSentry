@@ -1069,6 +1069,7 @@ class World:
                     "ArchiveStatus": "None",
                     "LitigationHoldEnabled": False,
                     "InPlaceHolds": [],
+                    **dd.mailbox_limits(address.split("@")[0], kind),
                     **extra,
                 }
             )
@@ -2276,7 +2277,15 @@ class World:
                     gid, name, None if quiet else teamsdata._ago(2 + n), 0 if quiet else 3 + n, 30 + n * 9
                 )
             )
-        return {"channels": channels, "members": members, "apps": apps, "activity": activity}
+        return {
+            "channels": channels,
+            "members": members,
+            "apps": apps,
+            "activity": activity,
+            "groups": dd.groups_activity(self.groups["GROUPS"]),
+            # Guests may delete channels in the team that works with partners, and the last project is put away.
+            "team_settings": {"g2": teamsdata.settings(guests=True), "g4": teamsdata.settings(archived=True)},
+        }
 
     @cached_property
     def backup_product(self) -> tuple[str, str, str, int]:

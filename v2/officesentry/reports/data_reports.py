@@ -1977,11 +1977,11 @@ def _group_settings_section(snap: TenantSnapshot) -> Section:
 @report(
     "groups",
     "Groups and Teams",
-    "Who can create teams and groups, which have no owner, and the guests in each.",
+    "Who can create teams and groups, which have no owner, which nobody uses, and the guests in each.",
     ("groups",),
     group="files",
     order=50,
-    keywords="teams microsoft 365 groups owners ownerless",
+    keywords="teams microsoft 365 groups owners ownerless unused inactive stale groups clean up cleanup",
 )
 def group_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     rows = snap.objects("groups", "group")
@@ -2102,7 +2102,69 @@ def group_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
                     sum(bool(g.get("dynamic")) for g in of_kind),
                 ]
             )
-    report.sections = [_group_settings_section(snap), attention, every, outside, other]
+    unused, unused_tile = _unused_groups(snap, groups, now)
+    report.tiles.append(unused_tile)
+    report.sections = [_group_settings_section(snap), attention, unused, every, outside, other]
+
+
+UNUSED_GROUPS = "Unused Microsoft 365 groups"
+
+
+def _unused_groups(snap: TenantSnapshot, groups: list[dict], now: datetime) -> tuple[Section, Tile]:
+    """The groups that aren't teams and that nobody has used lately, by Microsoft's own activity report. Unused teams
+    are on the Teams channels report, by Teams' own."""
+    section = Section(
+        UNUSED_GROUPS,
+        ["Group", "Last activity", "Visibility", "Owners", "Members", "Created"],
+        empty="Every group was used, or is too new to tell.",
+        needs=("groups",),
+    )
+    status = (snap.objects("groups", "group_activity_status") or [{}])[0]
+    if not status.get("available") or status.get("concealed"):
+        hidden = bool(status.get("concealed"))
+        section.unread = tuple(section.columns)
+        section.empty = (
+            "Not checked: Microsoft hides names in this tenant's usage reports, so activity can't be matched to groups."
+            if hidden
+            else "Not checked: Microsoft's groups activity report hasn't been read."
+        )
+        foot = "Microsoft hides names in its usage reports" if hidden else "Needs Microsoft's activity report"
+        return section, Tile(UNUSED_GROUPS, NOT_CHECKED, foot)
+    days = status.get("days") or 90
+    cutoff = (snap.read_at("groups", now) - timedelta(days=days)).date()
+    unknown = 0
+    for g in groups:
+        created = devices.parse_ts(g.get("createdDateTime"))
+        if g.get("isTeam") or created is None or created.date() > cutoff:
+            continue
+        if not g.get("inActivityReport"):  # not in Microsoft's report, which isn't the same as unused
+            unknown += 1
+            continue
+        last = g.get("lastActivity")
+        if last and last > cutoff.isoformat():
+            continue
+        section.add(
+            [
+                g.get("displayName") or g["_id"],
+                _date(last) if last else "None recorded",
+                VISIBILITY.get(g.get("visibility"), g.get("visibility") or ""),
+                _owner_names(g),
+                g.get("memberCount") if g.get("examined") else "",
+                _date(g.get("createdDateTime")),
+            ],
+            "low",
+        )
+    n = len(section.rows)
+    section.intro = (
+        f"Microsoft 365 groups older than {days} days with no mail, files or posts in the last {days} days. Ask the "
+        "owners whether they're still needed. Unused teams are on Teams channels, guests and apps."
+    )
+    if unknown:
+        section.intro += f" Microsoft's report leaves out {plural(unknown, 'group')}, so {verb(unknown, 'it', 'they')} "
+        section.intro += f"{verb(unknown, 'is', 'are')} not judged."
+    return section, Tile(
+        UNUSED_GROUPS, n, f"No activity in {days} days", "warn" if n else "ok", rows=Rows(UNUSED_GROUPS)
+    )
 
 
 def _mta_sts_text(h: dnscheck.DomainHealth) -> str:

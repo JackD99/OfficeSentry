@@ -87,6 +87,7 @@ from tests import (  # noqa: E402
     quarantinedata,
     securitydata,
     sharepoint_data,
+    teamsdata,
     tenantsettingsdata,
     trustdata,
     usagedata,
@@ -742,6 +743,19 @@ DENTAL_SITES = [  # slug, title, share of the space used, recycle bin (GB), site
     ("old-projects", "Old Projects", 0.05, 0, "Site Page Publishing"),
     ("intranet", "Staff Intranet", 0.03, 0, "Site Page Publishing"),
 ]
+
+
+def mailbox_limits(alias: str, kind: str) -> dict:
+    """What a shared mailbox may receive, and from whom: accounts takes big attachments, rooms only bookings from
+    inside."""
+    limits = dict(exchangedata.LIMITS)
+    if alias == "accounts":
+        limits["MaxReceiveSize"] = "150 MB (157,286,400 bytes)"
+    if kind == "RoomMailbox":
+        limits["RequireSenderAuthenticationEnabled"] = True
+    return limits
+
+
 OFFICE_SITES = [
     ("clients", "Clients", 0.44, 4, "Group"),
     ("finance", "Finance", 0.22, 2, "Group"),
@@ -791,6 +805,7 @@ def exchange(t: dict, users: list[dict], first: bool, rng: random.Random) -> dic
             "Name": u["id"],
             "Alias": upn.split("@")[0],
             "RecipientTypeDetails": "UserMailbox",
+            **exchangedata.LIMITS,
             "GrantSendOnBehalfTo": [],
             "ProhibitSendQuota": quota,
             "ArchiveStatus": "Active" if i % 4 == 0 else "None",
@@ -853,6 +868,7 @@ def exchange(t: dict, users: list[dict], first: bool, rng: random.Random) -> dic
                 "GrantSendOnBehalfTo": [t["people"]["ann"]] if alias == "info" else [],
                 "LitigationHoldEnabled": alias == "accounts",
                 "InPlaceHolds": [],
+                **mailbox_limits(alias, kind),
             }
         )
         stats[guid] = [
@@ -2000,11 +2016,12 @@ def site_people(t: dict, users: list[dict], rng: random.Random) -> tuple[dict, d
     def rows_staff(rows):
         return [u for u in staff if any(r["fields"]["EMail"] == u["userPrincipalName"] for r in rows)][:4]
 
-    def library(lid, title, path, unique, count, base=1):
+    def library(lid, title, path, unique, count, base=1, kept=500):
         return {
             "Id": lid,
             "Title": title,
             "BaseType": base,
+            **sharepoint_data.versions(kept),
             "HasUniqueRoleAssignments": unique,
             "ItemCount": count,
             "RootFolder": {"ServerRelativeUrl": path},
@@ -2034,12 +2051,12 @@ def site_people(t: dict, users: list[dict], rng: random.Random) -> tuple[dict, d
         webs = []
         if slug == "finance":  # the outside accountant was made a site owner to fix a sharing problem
             sitegroups[0]["Users"].append(sp_guest(OUTSIDE_GUESTS[0]))
-            lists.append(library("l-payroll", "Payroll", f"{path}/Payroll", True, 64))
+            lists.append(library("l-payroll", "Payroll", f"{path}/Payroll", True, 64, kept=0))
             readers = sp_principal(7, "Payroll readers", "Payroll readers", 8)
             sitegroups.append(sp_site_group(readers, g_owners, [sp_person(finance_head)], hidden=True))
         if slug in ("clients", "patient-records"):
             shared = "Engagement letters" if slug == "clients" else "Lab referrals"
-            lists.append(library("l-contracts", shared, f"{path}/{shared}", True, 38))
+            lists.append(library("l-contracts", shared, f"{path}/{shared}", True, 38, kept=20))
             readers = sp_principal(7, f"{shared} readers", f"{shared} readers", 8)
             reader = sp_guest(OUTSIDE_GUESTS[3 if slug == "clients" else 2])
             sitegroups.append(sp_site_group(readers, g_owners, [reader]))
@@ -2457,6 +2474,17 @@ class Swapped:
             setattr(module, name, value)
 
 
+def groups_activity(groups: list[dict]) -> list[dict]:
+    """Microsoft's activity report on those groups: Marketing's hasn't been used for months."""
+    return [
+        teamsdata.group_activity(
+            g["id"], g["displayName"], teamsdata._ago(180) if g["displayName"] == "Marketing" else teamsdata._ago(3)
+        )
+        for g in groups
+        if "Unified" in g["groupTypes"]
+    ]
+
+
 def directory_groups(now: datetime) -> dict:
     """The group fixtures plus what the group clean-up report and Coming up show: a team expiring soon that
     its owner can renew, one nobody can renew, and a role-assignable group with a guest in it."""
@@ -2871,6 +2899,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 phones_kw={"numbers": demo_phones.numbers(t, everyone)},
                 calls_kw=demo_phones.calls(t, everyone, now),
                 security_kw=security_alerts(t),
+                teams_kw={"groups": groups_activity(directory["GROUPS"] + group_extras["GROUPS"])},
                 # Without the licence Microsoft returns no reviews.
                 access_reviews=None if t.get("p2") else {"reviews": []},
                 **ai,

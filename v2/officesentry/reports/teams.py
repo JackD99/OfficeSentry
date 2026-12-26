@@ -18,7 +18,7 @@ from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from ..usage import CONCEALED_NOTICE
 from ..values import as_text
-from .data_reports import DataReport, Rows, Section, Tile
+from .data_reports import NOT_CHECKED, DataReport, Rows, Section, Tile
 from .registry import report
 
 NOT_COLLECTED = "Teams haven't been collected yet. Refresh Teams on the client page."
@@ -30,6 +30,18 @@ EXTERNAL = "From another organisation"
 CUSTOM_UPLOAD = "Custom upload"
 
 EVERY = "Every team"
+SETTINGS = "What members and guests can change"
+# Each column of that table, and Microsoft's name for the setting behind it.
+MAY = {
+    "Members add channels": ("memberSettings", "allowCreateUpdateChannels"),
+    "Members add private channels": ("memberSettings", "allowCreatePrivateChannels"),
+    "Members delete channels": ("memberSettings", "allowDeleteChannels"),
+    "Members add apps": ("memberSettings", "allowAddRemoveApps"),
+    "Members change tabs": ("memberSettings", "allowCreateUpdateRemoveTabs"),
+    "Members change connectors": ("memberSettings", "allowCreateUpdateRemoveConnectors"),
+    "Guests add channels": ("guestSettings", "allowCreateUpdateChannels"),
+    "Guests delete channels": ("guestSettings", "allowDeleteChannels"),
+}
 INACTIVE = "Inactive teams"
 CHANNELS = "Private and shared channels"
 PEOPLE = "Guests and people from other organisations"
@@ -47,7 +59,7 @@ def _status(snap: TenantSnapshot) -> dict:
 
 def _inactive(team: dict, read_at: datetime, activity_read: bool) -> str | None:
     """Why a team counted as inactive when Teams was read (its last activity, in words), or None."""
-    if not activity_read:
+    if not activity_read or team.get("isArchived") is True:  # put away on purpose already
         return None
     created = parse_day(team.get("createdDateTime"))
     cutoff = (read_at - timedelta(days=INACTIVE_DAYS)).date()
@@ -63,12 +75,12 @@ def _inactive(team: dict, read_at: datetime, activity_read: bool) -> str | None:
     "teams",
     "Teams channels, guests and apps",
     "Each team's private and shared channels and who is in them, guests and people from other organisations, "
-    "the apps added to each team, and teams nobody has used lately.",
+    "the apps added to each team, what members and guests can change, and teams nobody has used lately.",
     ("teams",),
     group="files",
     order=55,
     keywords="teams channels private channels shared channels guests external people apps installed "
-    "inactive teams unused teams microsoft teams clean up cleanup",
+    "inactive teams unused teams microsoft teams clean up cleanup archived team settings",
     uses=("sharing",),
 )
 def teams_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
@@ -294,4 +306,39 @@ def teams_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             Rows(APPS, {"Source": CUSTOM_UPLOAD}),
         ),
     ]
-    out.sections = [inactive, channels, people, apps, every]
+    settings, archived = _settings(teams)
+    out.tiles.append(archived)
+    out.sections = [inactive, channels, people, apps, settings, every]
+
+
+def _settings(teams: list[dict]) -> tuple[Section, Tile]:
+    """Which teams are archived, and what each lets its members and guests change."""
+    section = Section(
+        SETTINGS,
+        ["Team", "Archived", *MAY],
+        intro="Each team's owners choose these in Teams, under Manage team, Settings. Teams where a guest can delete a "
+        "channel are flagged. An archived team is read-only, so nobody can change it until it's restored.",
+        empty="This tenant has no teams.",
+        optional=("Members add private channels", "Members change tabs", "Members change connectors"),
+        needs=("teams",),
+    )
+    archived = unread = 0
+    for team in sorted(teams, key=lambda t: as_text(t.get("displayName")).lower()):
+        name = as_text(team.get("displayName")) or "Unnamed team"
+        if team.get("settingsRead") is not True:
+            unread += 1
+            section.add([name, NOT_CHECKED, *[NOT_CHECKED] * len(MAY)])
+            continue
+        away = team.get("isArchived") is True
+        archived += away
+        may = [(team.get(part) or {}).get(setting) for part, setting in MAY.values()]
+        risky = (team.get("guestSettings") or {}).get("allowDeleteChannels") is True and not away
+        section.add([name, away, *(NOT_CHECKED if m is None else m for m in may)], "low" if risky else None)
+    if unread:
+        section.unread = tuple(section.columns[1:])
+    return section, Tile(
+        "Archived teams",
+        NOT_CHECKED if teams and unread == len(teams) else archived,
+        f"{plural(unread, 'team')} not checked" if unread else "Read-only, and not counted as inactive",
+        rows=Rows(SETTINGS, {"Archived": "Yes"}),
+    )

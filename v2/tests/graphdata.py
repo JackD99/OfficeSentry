@@ -694,6 +694,7 @@ EXCHANGE = {
             "ForwardingSmtpAddress": "smtp:ann@gmail.com",
             "DeliverToMailboxAndForward": True,
             "GrantSendOnBehalfTo": [],
+            **exchangedata.LIMITS,
         },
         {
             "ExternalDirectoryObjectId": "u7",
@@ -703,6 +704,10 @@ EXCHANGE = {
             "DisplayName": "Info",
             "RecipientTypeDetails": "SharedMailbox",
             "GrantSendOnBehalfTo": ["Ann"],
+            **exchangedata.LIMITS,
+            "MaxReceiveSize": "150 MB (157,286,400 bytes)",
+            "RequireSenderAuthenticationEnabled": True,
+            "AcceptMessagesOnlyFromSendersOrMembers": ["Ann"],
         },
     ],
     "Get-MailboxPermission": {

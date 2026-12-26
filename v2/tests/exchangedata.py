@@ -216,6 +216,16 @@ def _role_member(uid: str, name: str, address: str = "", kind: str = "UserMailbo
 
 # Exchange's own admin groups. Global Administrators are in the first through a group Exchange keeps itself; Ann was
 # put in Discovery Management and in one the client made.
+# What Exchange Online gives a new mailbox.
+LIMITS = {
+    "MaxSendSize": "35 MB (36,700,160 bytes)",
+    "MaxReceiveSize": "36 MB (37,748,736 bytes)",
+    "RecipientLimits": "500",
+    "RequireSenderAuthenticationEnabled": False,
+    "AcceptMessagesOnlyFromSendersOrMembers": [],
+    "RejectMessagesFromSendersOrMembers": [],
+}
+
 ROLE_GROUPS = [
     _role_group("rg-org", "Organization Management", ["TenantAdmins_-123456"], ["Mail Recipients", "Transport Rules"]),
     _role_group("rg-ta", "TenantAdmins_-123456", ["bg"], []),

@@ -1589,6 +1589,12 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   A file saved once has no older versions, and where SharePoint doesn't say
   how much of a file is older versions the report says so. Microsoft's own
   sites, such as the search centre, are left out.
+  <!-- since 2.27.0 -->
+  *Libraries that keep few older versions* lists document libraries with
+  version history off, or keeping fewer than the 100 versions Microsoft
+  advises, where an overwritten or encrypted file may not come back. It needs
+  the 2.2 SharePoint permission.
+  <!-- /since -->
 - *OneDrive*: the OneDrives of people who've left, what each person shares
   from their OneDrive with anyone, the whole organisation or people outside,
   and every OneDrive with its storage against its quota, files and last
@@ -1601,11 +1607,20 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   organisations, the apps added to each team (custom uploads flagged), and
   teams with no activity in 90 days. Channels and apps need the 2.2
   permissions; until a client approves them the report says it's waiting.
+  <!-- since 2.27.0 -->
+  *What members and guests can change* shows each team's settings, whether
+  it's archived, and which teams let a guest delete a channel. An archived
+  team isn't counted as inactive.
+  <!-- /since -->
 - *Groups and Teams*: who can create teams and groups, whether guests are
   allowed and unused groups expire, teams and Microsoft 365 groups with no
   enabled owner or a single one, every team and group with its owners,
   members and guests, every guest in a team or group, and counts of security
   groups and distribution lists.
+  <!-- since 2.27.0 -->
+  *Unused Microsoft 365 groups* are the ones that aren't teams, are older than
+  90 days and had no activity in the last 90 days.
+  <!-- /since -->
 - *Group membership*: who is in which team, Microsoft 365 group, security
   group and distribution list: each person's groups, each group's members,
   and every membership in one table. Members are the people added to a group
@@ -1698,6 +1713,10 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   `Get-OutboundConnector` and the policy and rule cmdlets of each kind).
   Rules that skip spam filtering or send mail outside, sender domains allowed
   past the spam filter and protection turned off come first.
+  <!-- since 2.27.0 -->
+  *Mailboxes with limits of their own* are the ones only some people can
+  write to, or whose size and recipient limits aren't what most here have.
+  <!-- /since -->
 - *Email domains*: SPF (with DNS lookup count), DMARC and DKIM for every
   verified domain, from public DNS. SPF checks also catch multiple records,
   +all/?all, the ptr mechanism and includes that publish no SPF record;

@@ -3,6 +3,7 @@ them and whether unused ones expire."""
 
 from __future__ import annotations
 
+from ..devices import parse_day
 from ..graph import GraphError, PermissionMissing
 from ..outsiders import from_outside, is_outside_member, marked_guests
 from .base import Collector, RunContext, register
@@ -17,6 +18,9 @@ GROUP_LIMIT = 1000  # Microsoft 365 groups whose owners and members are read (tw
 MEMBER_PAGES = 100  # 999 members a page
 OWNERS_KEPT = 20  # owner names stored per group; the counts are always complete
 GUESTS_KEPT = 50  # guest addresses stored per group
+ACTIVITY_DAYS = 90
+ACTIVITY = f"/reports/getOffice365GroupsActivityDetail(period='D{ACTIVITY_DAYS}')"
+JSON = {"$format": "application/json"}
 MEMBER_IDS_KEPT = 5000  # member object IDs stored per group, for each person's page
 
 # Microsoft's defaults when the tenant has never saved a Group.Unified setting.
@@ -83,9 +87,9 @@ class Groups(Collector):
     title = "Groups and Teams"
     description = (
         "Every group, the owners, members and guests of each team and Microsoft 365 group, "
-        "who can create them and whether unused ones expire."
+        "when each was last used, who can create them and whether unused ones expire."
     )
-    permissions = ("Directory.Read.All",)
+    permissions = ("Directory.Read.All", "Reports.Read.All")
 
     def collect(self, ctx: RunContext) -> None:
         groups = ctx.paged(ctx.graph.get_all("/groups", params={"$select": GROUP_FIELDS, "$top": "999"}))
@@ -108,6 +112,7 @@ class Groups(Collector):
             except GraphError as exc:  # e.g. deleted since the list was read
                 ctx.log(f"Could not read owners or members of {rows[gid]['displayName']}: {exc.message}", "warning")
                 ctx.missed("group", exc)
+        self._activity(ctx, rows)
         ctx.objects("group", list(rows.items()))
         self._settings(ctx, rows)
         self._expiration(ctx)
@@ -149,6 +154,31 @@ class Groups(Collector):
             "memberIds": [m["id"] for m in members[:MEMBER_IDS_KEPT] if m.get("id")],
             "memberIdsComplete": len(members) <= MEMBER_IDS_KEPT,
         }
+
+    @staticmethod
+    def _activity(ctx: RunContext, rows: dict) -> None:
+        """When each Microsoft 365 group was last used: its mail, files, Teams or Viva Engage. One request for all of
+        them. Where Microsoft hides names in usage reports the IDs are hidden too, so nothing can be matched."""
+        status = {"available": False, "concealed": False, "days": ACTIVITY_DAYS, "reportDate": None}
+        try:
+            found = ctx.paged(ctx.graph.get_all(ACTIVITY, JSON, version="beta"))
+        except GraphError as exc:
+            ctx.warn(f"The Microsoft 365 groups activity report wasn't available: {exc.message}")
+            ctx.objects("group_activity_status", [("status", status)])
+            return
+        used = {r["groupId"].lower(): r for r in found if isinstance(r.get("groupId"), str) and not r.get("isDeleted")}
+        matched = 0
+        for gid, row in rows.items():
+            if row["kind"] == "microsoft365" and (seen := used.get(gid.lower())):
+                matched += 1
+                row["inActivityReport"] = True
+                row["lastActivity"] = day.isoformat() if (day := parse_day(seen.get("lastActivityDate"))) else None
+        status |= {
+            "available": True,
+            "concealed": bool(used) and not matched,
+            "reportDate": max((str(r.get("reportRefreshDate") or "") for r in found), default="") or None,
+        }
+        ctx.objects("group_activity_status", [("status", status)])
 
     @staticmethod
     def _settings(ctx: RunContext, rows: dict) -> None:

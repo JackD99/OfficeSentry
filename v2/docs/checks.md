@@ -212,7 +212,7 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `email_threats` | Threats caught in email | Phishing, malware and spam caught each day, dangerous links people clicked, settings weaker than Microsoft's presets, and the allow and block list (needs Global Reader; link clicks also need Defender for Office 365). | `Exchange.ManageAsApp` |
 | `exchange_admins` | Exchange admin groups | Who is in Exchange's own admin groups, and what each group allows (needs Global Reader). | `Exchange.ManageAsApp` |
 | `group_nesting` | Group nesting | How many members each security group and distribution list has, the groups inside each, and dynamic membership rules. | `Directory.Read.All` |
-| `groups` | Groups and Teams | Every group, the owners, members and guests of each team and Microsoft 365 group, who can create them and whether unused ones expire. | `Directory.Read.All` |
+| `groups` | Groups and Teams | Every group, the owners, members and guests of each team and Microsoft 365 group, when each was last used, who can create them and whether unused ones expire. | `Directory.Read.All`, `Reports.Read.All` |
 | `inbox_rules` | Inbox rules | Every mailbox's inbox rules, to spot forwarding and rules that hide mail. | `MailboxSettings.Read` |
 | `intune_policies` | Intune policies | Intune compliance policies, configuration profiles and Windows update rings, settings catalog and endpoint security policies, and app protection for iOS and Android, with whom each is assigned to (needs Intune). | `DeviceManagementConfiguration.Read.All`, `DeviceManagementApps.Read.All` |
 | `intune_roles` | Intune admin roles | Who holds Intune's own admin roles, through which groups, and over which devices and people. | `DeviceManagementRBAC.Read.All`, `Directory.Read.All` |
@@ -243,7 +243,7 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `site_access` | Site access | Who owns, administers and can reach each SharePoint site: group owners and site admins, guests, what the default library grants, and sites open to everyone. Needs the Sites.Read.All permission. | `Sites.Read.All` |
 | `site_permissions` | Site permissions | Each SharePoint site's groups and their members, and the lists, libraries and subsites with permissions of their own. Needs Sites.Read.All on SharePoint (not Graph). | `SharePoint Sites.Read.All` |
 | `software_weaknesses` | Software weaknesses | Known weaknesses in the software on each device, the updates that fix them, and software that is out of support, from Microsoft Defender for Endpoint (needs Defender for Business or Defender for Endpoint Plan 2). | `Defender Machine.Read.All`, `Defender Software.Read.All`, `Defender Vulnerability.Read.All`, `Defender SecurityRecommendation.Read.All` |
-| `teams` | Teams | Each team's channels, the guests and people from other organisations in private and shared channels, the apps added to each team, and when each team was last used. | `Directory.Read.All`, `Reports.Read.All`, `Channel.ReadBasic.All`, `ChannelMember.Read.All`, `TeamsAppInstallation.ReadForTeam.All` |
+| `teams` | Teams | Each team's channels, the guests and people from other organisations in private and shared channels, the apps added to each team, what its members and guests may change, and when it was last used. | `Directory.Read.All`, `Reports.Read.All`, `Channel.ReadBasic.All`, `ChannelMember.Read.All`, `TeamsAppInstallation.ReadForTeam.All` |
 | `tenant_policies` | Sharing and consent settings | Guest invitations, user consent to apps, default user permissions, admin consent requests, cross-tenant access settings, and SharePoint external sharing. | `Policy.Read.All`, `SharePointTenantSettings.Read.All` |
 | `tenant_profile` | Tenant profile and licences | Organization details, verified domains, subscriptions with renewal dates and licence capabilities. | `Organization.Read.All`, `Directory.Read.All` |
 | `user_details` | Departments and managers | Each account's department, job title, office, company and manager. | `User.Read.All` |
@@ -279,7 +279,7 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `file-permissions` | File and folder permissions | Who can open each shared file or folder, how they got access, who shared it and when links expire. | `shared_files`, `users` |
 | `group-membership` | Group membership | Who is in which team, Microsoft 365 group, security group and distribution list: each person's groups, each group's members, and every membership in one table. | `group_nesting`, `groups`, `users` |
 | `group-structure` | Empty, nested and dynamic groups | Groups with no members, groups inside other groups, dynamic groups with their rules and whether they're paused, teams and groups about to expire, role-assignable groups, and blocked accounts still in groups. | `group_nesting`, `groups`, `users` |
-| `groups` | Groups and Teams | Who can create teams and groups, which have no owner, and the guests in each. | `groups` |
+| `groups` | Groups and Teams | Who can create teams and groups, which have no owner, which nobody uses, and the guests in each. | `groups` |
 | `guests` | Guests and sharing | Who can invite and share externally, and every guest account. | `tenant_policies`, `users` |
 | `hybrid` | Hybrid identity | Directory sync from on-premises AD, password hash sync, sync clashes, how each domain signs in, and admin accounts synced from AD. | `admin_roles`, `directory_sync`, `users` |
 | `inactive` | Inactive accounts | Members and guests who haven't signed in for a long time, and old invitations. | `admin_roles`, `mailbox_usage`, `mailboxes`, `tenant_profile`, `users` |
@@ -297,7 +297,7 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `licences` | Licence waste | Paid licences nobody uses, in money, and the accounts holding them. | `mailbox_usage`, `mailboxes`, `tenant_profile`, `users` |
 | `mail-apps` | Outlook and mail apps | Which Outlook versions people connect with, who is on one Microsoft no longer supports, and who uses POP, IMAP or SMTP apps. | `m365_usage` |
 | `mail-flow` | Mail flow by domain | How much mail each domain sends and receives, how much was delivered, sent to Junk, quarantined or failed, and who gets the most spam and phishing. | `mail_flow` |
-| `mail-protection` | Mail rules and protection | Mail flow rules and what each does, connectors, and the anti-spam, anti-phishing and anti-malware policies (Safe Links and Safe Attachments too) with whom each applies to. | `mail_protection`, `mailboxes` |
+| `mail-protection` | Mail rules and protection | Mail flow rules and what each does, connectors, and the anti-spam, anti-phishing and anti-malware policies (Safe Links and Safe Attachments too) with whom each applies to, and mailboxes with limits of their own. | `mail_protection`, `mailboxes` |
 | `mailbox-auditing` | Mailbox auditing | Compare the organisation default with the auditing flag returned for each mailbox. | `mailboxes` |
 | `mailbox-holds` | Mailbox holds and archiving | Which mailboxes are on litigation hold or have an archive, leavers' mailboxes that aren't held, and large mailboxes that need an archive. | `mailbox_usage`, `mailboxes`, `users` |
 | `mailbox-permissions` | Mailbox permissions | Who can open, send as or send on behalf of each mailbox, by person and by mailbox. | `mailboxes`, `users` |
@@ -323,13 +323,13 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `shared-files` | Shared files | Every file and folder shared with anyone, people outside, or the whole organisation. | `shared_files`, `sharepoint_usage` |
 | `shared-mailboxes` | Shared mailboxes | Shared, room and equipment mailboxes that can be signed in to, and who uses them. | `mailbox_usage`, `mailboxes`, `tenant_profile`, `users` |
 | `sharepoint` | SharePoint sites | Storage and growth, inactive sites, and which sites are shared outside. | `sharepoint_usage` |
-| `sharepoint-storage` | SharePoint storage | What fills the tenant's SharePoint storage and what to clean up: sites, folders, large and old files, version history and recycle bins. | `sharepoint_storage`, `sharepoint_usage`, `tenant_profile` |
+| `sharepoint-storage` | SharePoint storage | What fills the tenant's SharePoint storage and what to clean up: sites, folders, large and old files, version history and recycle bins. | `sharepoint_storage`, `sharepoint_usage`, `site_permissions`, `tenant_profile` |
 | `sign-ins` | Sign-in activity | Failed and successful sign-ins over the last week by account, country and app: password guessing, unusual countries, sign-ins without MFA and risky sign-ins. | `devices`, `sign_ins`, `tenant_profile` |
 | `site-access` | Site access | Who owns, administers and can reach each SharePoint site: ownerless sites, guests, and sites open to everyone in the organisation. | `groups`, `sharepoint_usage`, `site_access`, `users` |
 | `site-permissions` | Site permissions | Who is in each SharePoint site's owners, members, visitors and other groups, and the lists, libraries and subsites with permissions of their own. | `groups`, `site_permissions`, `users` |
 | `software-weaknesses` | Software weaknesses | Which updates would close the most known weaknesses, which have a published attack, and which software is no longer supported. | `devices`, `software_weaknesses` |
 | `subscriptions` | Licences and subscriptions | Every subscription with licences bought, assigned and available, its cost and renewal date, trials and lapsing subscriptions, and who has which licence, directly or by group. | `groups`, `tenant_profile`, `user_details`, `users` |
-| `teams` | Teams channels, guests and apps | Each team's private and shared channels and who is in them, guests and people from other organisations, the apps added to each team, and teams nobody has used lately. | `teams` |
+| `teams` | Teams channels, guests and apps | Each team's private and shared channels and who is in them, guests and people from other organisations, the apps added to each team, what members and guests can change, and teams nobody has used lately. | `teams` |
 | `tenant-settings` | Tenant settings | What users and guests can do by default, and whether users can ask an admin to approve apps. | `tenant_policies` |
 | `trusted-access` | Trusted organisations and locations | What other organisations' people can do here and whose MFA the tenant accepts (cross-tenant access), and the named locations Conditional Access trusts or blocks, with the policies using each. | `conditional_access`, `tenant_policies` |
 | `unused-apps` | Unused apps | Every app from outside Microsoft and every app registered in the tenant, with when it last signed in and what it can reach. Those unused for 90 days that could still get in come first. | `app_consents`, `app_sign_ins` |
@@ -372,7 +372,7 @@ Every application permission the app requests (all read-only) and the collectors
 | `PrivilegedEligibilitySchedule.Read.AzureADGroup` | Microsoft Graph | Who can activate membership of a privileged group (PIM) | `admin_roles` |
 | `Exchange.ManageAsApp` | Microsoft Exchange Online Protection | Data loss, sensitivity label, retention and alert rules in Microsoft Purview (read-only commands) | `data_protection` |
 | `ReportSettings.Read.All` | Microsoft Graph | Whether usage reports hide people's names | `m365_usage` |
-| `Reports.Read.All` | Microsoft Graph | Usage and MFA registration reports | `m365_usage`, `sharepoint_usage`, `teams` |
+| `Reports.Read.All` | Microsoft Graph | Usage and MFA registration reports | `groups`, `m365_usage`, `sharepoint_usage`, `teams` |
 | `RoleManagement.Read.Directory` | Microsoft Graph | Admin role holders and PIM | `admin_roles`, `connection`, `own_app` |
 | `SecurityAlert.Read.All` | Microsoft Graph | Microsoft Defender alerts | `security_alerts` |
 | `SecurityEvents.Read.All` | Microsoft Graph | Secure Score | `secure_score` |
