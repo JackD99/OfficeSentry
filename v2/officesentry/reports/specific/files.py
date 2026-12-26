@@ -365,6 +365,11 @@ bins.add(
     words="restore recover recent",
 )  # fmt: skip
 bins.add(
+    "recycled-files-going", "Going soonest", "Large deleted files that go for good soonest",
+    "93 days after they were deleted, nobody can get them back.", sort="deleted", top=25,
+    words="restore recover expire last chance",
+)  # fmt: skip
+bins.add(
     "recycled-sites", "Sites", "Sites with over 1 GB in the recycle bin", "Empty it to get the space back now.",
     table="sites-by-storage", least={"recycle-bin": "1 GB"}, sort="-recycle-bin", words="deleted space free up",
 )  # fmt: skip
