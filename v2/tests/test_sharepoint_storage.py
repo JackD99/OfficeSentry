@@ -244,11 +244,11 @@ def test_helpers():
     assert quota_row({"quota": {"used": 1, "deleted": 2, "total": 27487790694400}})["limit"] is None
     assert quota_row({"quota": {"used": "5", "total": 100, "state": "normal"}}) == {
         "used": 5,
-        "recycleBin": 0,
+        "recycleBin": None,
         "limit": 100,
         "state": "normal",
     }
-    assert quota_row(None)["used"] == 0
+    assert quota_row(None)["used"] is None
 
 
 def test_page_export_and_isolation(client, db, two_tenants):

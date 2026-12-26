@@ -708,7 +708,9 @@ def files_part(m: Group) -> Part | None:
     )
     if url:
         result.facts.append(("Site", Link(url, url, page_href=site_path(m.tenant_id, site_key(site)))))
-    used = (storage or {}).get("used") if storage else site.get("storageUsed")
+    used = (storage or {}).get("used")
+    if used is None:
+        used = site.get("storageUsed")
     if isinstance(used, int):
         limit = (storage or {}).get("limit")
         result.facts.append(

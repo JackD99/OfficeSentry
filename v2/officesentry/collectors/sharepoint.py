@@ -108,7 +108,7 @@ def _series(rows: list[dict]) -> list[list]:
     return [[d, points[d]] for d in sorted(points)]
 
 
-def _total(ctx: RunContext, metric: str, rows: list[dict], key: str) -> None:
+def record_total(ctx: RunContext, metric: str, rows: list[dict], key: str) -> None:
     """Record a day's total, unless Microsoft left part of it out: a gap in the history, not a drop."""
     if all(r[key] is not None for r in rows):
         ctx.metric(metric, sum(r[key] for r in rows))
@@ -163,14 +163,14 @@ class SharePointUsage(Collector):
 
         live = [r for r in site_rows if not r["deleted"]]
         ctx.metric("sharepoint.sites", len(live))
-        _total(ctx, "sharepoint.storage_bytes", live, "storageUsed")
-        _total(ctx, "sharepoint.files", live, "files")
-        _total(ctx, "sharepoint.links.anyone", live, "anyoneLinks")
-        _total(ctx, "sharepoint.links.company", live, "companyLinks")
-        _total(ctx, "sharepoint.links.guest", live, "guestLinks")
+        record_total(ctx, "sharepoint.storage_bytes", live, "storageUsed")
+        record_total(ctx, "sharepoint.files", live, "files")
+        record_total(ctx, "sharepoint.links.anyone", live, "anyoneLinks")
+        record_total(ctx, "sharepoint.links.company", live, "companyLinks")
+        record_total(ctx, "sharepoint.links.guest", live, "guestLinks")
         live_drives = [r for r in drive_rows if not r["deleted"]]
         ctx.metric("onedrive.accounts", len(live_drives))
-        _total(ctx, "onedrive.storage_bytes", live_drives, "storageUsed")
+        record_total(ctx, "onedrive.storage_bytes", live_drives, "storageUsed")
 
 
 # -- Shared files ------------------------------------------------------------------
