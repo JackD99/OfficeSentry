@@ -87,15 +87,15 @@ signed.add(
 
 teams = topic("managers").family("Managers", "Who reports to whom.", "all-users", "managers")
 teams.add(
-    "managers", "All", "Managers and their people", "Each manager, and who reports to them.", words="direct reports"
+    "managers",
+    "All",
+    "Managers and their people",
+    "Each manager, and who reports to them.",
+    words="direct reports span most people largest",
 )
 teams.add(
     "managers-blocked", "Blocked", "Managers who can't sign in",
     "Their people's requests go to an account nobody reads.", only={"sign-in": "Blocked"}, words="left disabled",
-)  # fmt: skip
-teams.add(
-    "managers-most-people", "Most people", "Managers with the most people", "The largest teams first.",
-    sort="-direct-reports", top=10, words="direct reports span",
 )  # fmt: skip
 units = topic("managers").family("Departments", "How many people each department has.", "all-users", "departments")
 units.add(
@@ -241,13 +241,13 @@ guest_access.add(
 guest_access.add(
     "groups-with-guests", "Groups with guests", "Teams and groups that have guests", "Most guests first.",
     table="teams-and-groups", least={"guests": 1}, sort="-guests", words="external members",
-    also=("groups",),
+    also=("groups", "team-people"),
 )  # fmt: skip
 guest_access.add(
     "public-groups-with-guests", "Public, with guests", "Public teams and groups that have guests",
     "Everything in them is open to all staff and these guests.", table="teams-and-groups",
     only={"visibility": "Public"}, least={"guests": 1}, words="external members",
-    also=("groups",),
+    also=("groups", "teams"),
 )  # fmt: skip
 rules = topic("guest-rules").family(
     "Rules for guests",
@@ -259,7 +259,7 @@ rules.add(
     "guest-settings",
     "Settings",
     "Settings for guests and sharing",
-    "What the tenant lets people from outside do.",
+    "What your settings let people from outside do.",
     words="invite policy external collaboration",
 )
 
@@ -545,19 +545,20 @@ every.add(
     words="biggest members",
 )
 owners = topic("group-owners").family(
-    "Group owners", "Groups with too few owners, or the wrong ones.", "groups", "needs-attention"
-)
+    "Group owners", "Teams and groups with too few owners, or the wrong ones.", "groups", "needs-attention",
+    also=("team-people",),
+)  # fmt: skip
 owners.add(
     "groups-owner-problems",
     "All",
-    "Groups with an owner problem",
+    "Teams and groups with an owner problem",
     "No owner, one owner, or one who has left.",
     words="ownerless orphaned",
 )
 owners.add(
     "groups-no-owner",
     "No owner",
-    "Groups with no owner",
+    "Teams and groups with no owner",
     "Nobody to ask, and nobody to approve.",
     only={"problem": "No owner"},
     words="ownerless orphaned",
@@ -565,10 +566,19 @@ owners.add(
 owners.add(
     "groups-one-owner",
     "One owner",
-    "Groups with only one owner",
+    "Teams and groups with only one owner",
     "One leaver away from having none.",
     only={"problem": "Single owner"},
     words="single",
+)
+owners.add(
+    "groups-owner-left",
+    "Owner has left",
+    "Teams and groups whose owners have all left",
+    "It looks owned, but nobody is there.",
+    has={"problem": "disabled"},
+    words="blocked owners leavers ownerless",
+    also=("leavers",),
 )
 owners.add(
     "groups-public",
@@ -577,6 +587,7 @@ owners.add(
     "Any member of staff can open what's in them.",
     table="teams-and-groups",
     only={"visibility": "Public"},
+    also=("teams",),
     words="visibility open",
 )
 members = topic("group-members").family("Group members", "Who is in what.", "group-membership", "every-membership")
@@ -598,9 +609,10 @@ members.add(
 members.add(
     "memberships-blocked",
     "Blocked accounts",
-    "Blocked accounts still in groups",
+    "Blocked accounts still in teams and groups",
     "Tidy up after leavers.",
     only={"account-status": "Disabled"},
+    also=("team-people",),
     words="disabled leavers",
 )
 members.add(
