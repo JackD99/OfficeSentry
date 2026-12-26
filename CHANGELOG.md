@@ -9,7 +9,7 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
-## [2.27.0] - Unreleased
+## [2.27.0] - 2026-12-26
 
 **Over 1,200 specific reports, and an install that takes minutes.** The new report library answers one question at a time, for
 one client or all of them. One command, or one form in Azure, takes a new server to the link for your admin account. No client
