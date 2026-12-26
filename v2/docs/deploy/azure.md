@@ -14,7 +14,6 @@ too.
 Azure Container Apps and App Service [aren't supported](README.md#not-supported-and-why), because they have no disk of
 their own for the database.
 
-<!-- since 2.27.0 -->
 ## The quick way: one form
 
 1. Open **[Deploy to Azure](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2FJackD99%2FOfficeSentry%2Fmain%2Fv2%2Fdeploy%2Fazure%2Fazuredeploy.json)**
@@ -55,8 +54,6 @@ those pages through.
 ## Step by step instead
 
 The rest of this page makes the same thing by hand. Used the form? Go to [step 5](#5-create-the-first-admin).
-
-<!-- /since -->
 
 ## 1. Get the start-up file ready
 
@@ -149,9 +146,7 @@ keep access to the vault as tight as access to the VM. For copies with another p
 Run commands with **Run command**, in `/opt/officesentry`. If you'd rather use SSH, open port 22 to your own address and
 sign in as `azureuser`.
 
-<!-- since 2.27.0 -->
 Made with the form? That account is locked, so stay with Run command.
-<!-- /since -->
 
 **Updating.** The easy way is to turn on the [Update button](../updating.md#the-update-button) once, then update from
 *Settings → Updates*. By hand:

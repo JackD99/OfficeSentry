@@ -52,7 +52,6 @@ start from there.
 Want only your team to be able to open it? Read [Keep it off the internet](docs/deploy/private.md) first: it changes a few of
 these steps.
 
-<!-- since 2.27.0 -->
 ### With one command
 
 On a new Ubuntu 24.04 server, or any Linux server that already has Docker with its Compose plugin:
@@ -75,8 +74,6 @@ the `docker compose` commands in these guides.
 - **Want to read it first?** Open `install.sh` between the two commands.
 
 ### Step by step
-
-<!-- /since -->
 
 1. Install Docker, if the server doesn't have it. On Ubuntu 24.04:
 

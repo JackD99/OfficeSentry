@@ -9,6 +9,86 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
+## [2.27.0] - Unreleased
+
+**Install in minutes, and more answers with no new permissions.** One command, or one form in Azure, takes a new server to the
+link for your admin account. The reports now say who is in Exchange's own admin groups, who signs in from unmanaged devices and
+who can use each app.
+
+### Action required
+
+None.
+
+### New Microsoft permissions
+
+None. No client has to approve anything again. Office Sentry reads a little more with the permissions they've already given: see
+[What Office Sentry reads](v2/docs/what-office-sentry-reads.md).
+
+### Database upgrade
+
+No.
+
+### Added
+
+- **Install with one command.** `install.sh`, attached to every release, takes a new Ubuntu 24.04 server, or any Linux
+  server that already has Docker, to the link that creates your admin account. It asks for the address, the timezone
+  and whether administrators may install updates from inside the portal, and says which DNS record to add if it's
+  missing.
+- **Deploy to Azure from one form.** It makes the server, its firewall and a fixed address, and installs Office Sentry
+  on it. With no domain of your own, it can use a free name from Azure.
+- `setup-link --wait 180` waits for the portal's certificate before it prints the link.
+- **Who's in security groups and distribution lists.** *Group membership*, each person's page, a security group's own
+  page and *Compare people* now have them beside teams and Microsoft 365 groups. Members are the people added to a
+  group itself: someone who's only in a group inside it isn't listed.
+- **Single sign-on certificates.** *Apps and consents* lists every app people sign in to through SAML and when its
+  certificate runs out, and *Coming up* warns you 90 days before.
+- **Cost by department.** *Licences and subscriptions* adds up what the licences people hold cost a month by
+  department, with what nobody has on a line of its own. It shows to people who can also open *All users*, and isn't
+  in emailed copies.
+- **When each password runs out**, in *Authentication methods*, by the policy of the account's domain.
+- **More about each account in *All users***: email address, company, office, city, country, employee ID and employee
+  type. Choose them under *Columns*. Downloads and emailed copies always have them, including emails you've already
+  scheduled. To leave them out, save a view without those columns and send that.
+- **Ways into each mailbox.** *Legacy sign-ins* can also show whether a mailbox opens in Outlook, on the web, in phone
+  mail apps and through EWS.
+- **Exchange's own admin groups.** *Admins and roles* lists who was added to a group such as Discovery Management or
+  Recipient Management in Exchange itself. They can do what the group allows, such as search everyone's mailbox,
+  without holding any role in Entra ID. Anyone there without MFA, or from outside, is flagged.
+- **Sign-ins from unmanaged devices.** *Sign-in activity* lists who signed in on a phone or computer that Intune
+  doesn't manage, on what and to which apps. Computers joined to an on-premises domain aren't counted, and clients
+  without Intune don't have it.
+- **Who can use each app.** *Apps and consents* says whether everyone can sign in to an app or only the people and
+  groups it was given to, and who they are.
+- **App owners.** *Apps and consents* names the owners of each app registered in the tenant and counts the ones with
+  none.
+- **Unused Microsoft 365 groups.** *Groups and Teams* lists groups older than 90 days with no activity in the last 90
+  days. Where a client hides names in Microsoft's usage reports, it says it can't tell.
+- **What members and guests can change in each team.** *Teams channels, guests and apps* shows each team's settings,
+  which teams are archived, and which let a guest delete a channel.
+- **Mailboxes with limits of their own.** *Mail rules and protection* lists mailboxes that only some people can write
+  to, or whose size and recipient limits aren't what most at the client have.
+- **Libraries that keep few older versions.** *SharePoint storage* lists document libraries with version history off
+  or keeping fewer than 100 versions, where an overwritten or encrypted file may not come back. It needs the
+  SharePoint permission from 2.2.
+
+### Changed
+
+- The start-up file for AWS, DigitalOcean, Hetzner and other clouds runs the same installer, and can turn on the
+  Update button. Servers already running aren't affected.
+- *Group membership* counts security groups and distribution lists too, so its figures go up. "Guests in teams" is now
+  "Guests in groups".
+- A blocked account in a group that a rule fills is no longer flagged in *Group membership*, since nobody can take it
+  out by hand.
+- An archived team is no longer counted under *Inactive teams*.
+- **The audit log add-on stores less of each event.** It keeps the details its reports use, and only the names of any
+  other settings that changed. Its alerts work as before. In *Files and mailbox access*, a change to audit settings
+  now shows those other settings as "changed", without their values.
+
+### Security
+
+- Office Sentry runs two more read-only Exchange commands, `Get-RoleGroup` and `Get-RoleGroupMember`. They need no new
+  permission.
+
 ## [2.26.0] - 2026-12-26
 
 **From a new install to the first reports, with a guide beside you.** A pop-up walkthrough takes a new install through setup, for
@@ -4738,6 +4818,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
+[2.27.0]: https://github.com/JackD99/OfficeSentry/compare/v2.26.0...v2.27.0
 [2.26.0]: https://github.com/JackD99/OfficeSentry/compare/v2.25.0...v2.26.0
 [2.25.0]: https://github.com/JackD99/OfficeSentry/compare/v2.18.0...v2.25.0
 [2.18.0]: https://github.com/JackD99/OfficeSentry/compare/v2.15.0...v2.18.0
