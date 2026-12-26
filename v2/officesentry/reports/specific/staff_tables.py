@@ -189,6 +189,8 @@ def phone_number_calls(snap: TenantSnapshot, now: datetime, report: DataReport) 
 
 SITE_MOST, CLIENT_MOST = 10, 100  # names that look like passwords, on one page
 _CAMEL = re.compile(r"(?<=[a-z])(?=[A-Z])")
+# As well, "Payroll2026" and "HRPasswords". Tried beside the name as it's written, where "P45" is one word.
+_JOINED = re.compile(r"(?<=[^\W\d_])(?=\d)|(?<=\d)(?=[^\W\d_])|(?<=[A-Z])(?=[A-Z][a-z])")
 _WORDS = re.compile(r"[^\W_]+")
 # Each kind's words, whole and in order. A name says what a file may be, never what's in it.
 SECRET = (
@@ -219,8 +221,12 @@ TELLING = {
 
 
 def _spoken(name: str) -> str:
-    """A file's name as words with a space either side of each: "HR_PayrollMay.xlsx" is " hr payroll may xlsx "."""
-    return f" {' '.join(_WORDS.findall(_CAMEL.sub(' ', name))).casefold()} "
+    """A file's name as words with a space either side of each: "HR_PayrollMay.xlsx" is " hr payroll may xlsx ".
+    One with a number or capitals run together is there twice, the second time with those apart."""
+    parted = _CAMEL.sub(" ", name)
+    return " | ".join(
+        f" {' '.join(_WORDS.findall(text))} ".casefold() for text in dict.fromkeys((parted, _JOINED.sub(" ", parted)))
+    )
 
 
 def _word_in(name: str, words: tuple[str, ...]) -> str:

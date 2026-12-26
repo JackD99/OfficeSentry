@@ -113,6 +113,9 @@ NAMES = {
     "wifi_pwd.txt": "secret",
     "Vault.KDBX": "secret",
     "server.pfx": "secret",
+    "Payroll_Password2025.xlsx": "secret",
+    "ADPasswords.xlsx": "secret",
+    "Payroll2026.xlsx": "Pay",
     "Quarterly talk.key": "",  # Apple's slides
     "Secret Santa.docx": "",
 }
@@ -135,7 +138,11 @@ def test_a_name_like_a_password_is_only_in_the_list_for_staff(month):  # noqa: F
     assert secret == {n for n, kind in NAMES.items() if kind == "secret"}
     assert found(month, "shared-telling-anyone") == {"Old passport.pdf"}
     assert found(month, "shared-telling-identity") == {"Old passport.pdf", "JohnSmithPassport.pdf"}
-    assert found(month, "shared-telling-pay") == {"HR Payroll May.xlsx", "sort-code_acme.docx"}
+    assert found(month, "shared-telling-pay") == {
+        "HR Payroll May.xlsx",
+        "Payroll2026.xlsx",
+        "sort-code_acme.docx",
+    }
 
 
 def test_the_list_of_password_names_is_cut_and_says_so(month):  # noqa: F811
