@@ -8,8 +8,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from officesentry import deadlines, domain_names, store
-from officesentry.reports import azure_backup, azure_security, data_reports
-from officesentry.reports.specific import ENTRIES
+from officesentry.reports import azure_backup, azure_security, data_reports, registry
+from officesentry.reports.specific import ENTRIES, security_tables
 from officesentry.reports.specific.judge import judge
 from officesentry.snapshot import TenantSnapshot
 from tests import azuredata as az
@@ -30,6 +30,7 @@ OURS = {
     "trusted-access",
     "azure-security",
     "azure-backup",
+    *(k for k, s in registry.SOURCES.items() if s.builder.__module__ == security_tables.__name__),
 }
 ELSEWHERE = {"posts-date-moved", "posts-removed"}  # they need two nights: the last test
 
@@ -158,24 +159,42 @@ def _profile(name, impact, effort):
 
 
 MADE_UP = {
-    ("secure_score", "secure_score_control"): [_control("Easy", 0), _control("Noticed", 2), _control("Dropped", 1)],
+    ("secure_score", "secure_score_control"): [
+        _control("Easy", 0),
+        _control("Noticed", 2),
+        _control("Dropped", 1),
+        _control("Finished", 5),
+    ],
     ("secure_score", "secure_score_control_profile"): [
         _profile("Easy", "Low", "Low"),
         _profile("Noticed", "High", "Low"),
         _profile("Dropped", "Low", "High"),
+        _profile("Finished", "Low", "Low"),
     ],
     ("secure_score", "secure_score_control_past"): [
         {"_id": name, "controlName": name, "score": score, "date": days_ago(30)[:10]}
         for name, score in (("Noticed", 1), ("Dropped", 3), ("Easy", 0), ("Gone", 2))
     ],
     ("security_alerts", "security_alert"): [
-        _alert("Six weeks old", 42),
+        _alert("Six weeks old", 42, users=["ann@x.com"], devices=["NOT-OURS"]),
+        _alert("Six weeks old", 9, users=["ann@x.com"], devices=["not-ours"], incident="901"),
+        _alert("Took a month", 33, status="resolved", resolved=days_ago(2)),
+        _alert("Shared a file", 2, users=["ann@x.com", "dlp@x.com"], source="dataLossPrevention"),
         _alert("Really was one", 3, status="resolved", classification="truePositive", determination="phishing"),
         _alert("Wasn't one", 3, status="resolved", classification="falsePositive"),
         _alert("Nobody said", 3, status="resolved", classification="unknown"),
     ],
     ("security_alerts", "security_incident"): [
-        {"_id": "900", "name": "Six weeks old", "severity": "low", "status": "active", "created": days_ago(42)}
+        {"_id": "900", "name": "Six weeks old", "severity": "low", "status": "active", "created": days_ago(42)},
+        {"_id": "901", "name": "Over", "severity": "low", "status": "resolved", "classification": "truePositive"},
+    ],
+    ("service_health", "service_message"): [
+        {"_id": "MC90", "title": "Late", "actBy": days_ago(3), "start": days_ago(50), "tags": ["Retirement"]},
+        {"_id": "MC91", "title": "New look", "start": days_ago(5), "tags": ["User impact"]},
+    ],
+    ("secure_score", "secure_score_daily"): [
+        {"_id": f"d{n}", "date": days_ago(n)[:10], "currentScore": score, "maxScore": 100}
+        for n, score in ((300, 50), (299, 40), (298, 45))
     ],
     ("service_health", "service_issue"): [
         {"_id": "EX1", "title": "Slow", "classification": "advisory", "start": days_ago(42), "resolved": False},
@@ -191,6 +210,7 @@ MADE_UP = {
     ("data_protection", "dlp_rule"): [
         _loss_rule("Warning", "Only warns", tells=True),
         _loss_rule("Silent", "Only warns"),
+        _loss_rule("Idle", "Off", kinds=["Passport"], tells=True),
         _loss_rule("Blocking", "Blocks", blocks="outside", tells=True),
         _loss_rule("Switched off", "Blocks", on=False, alerts=True),
         _loss_rule("From Copilot", "Blocks", blocksCopilot=True, alerts=True),
@@ -204,11 +224,19 @@ MADE_UP = {
         _keep("All but one", place=_place(leaving_out=["boss@x.com"])),
         _keep("Three people", place=_place("a@x.com", "b@x.com", "c@x.com")),
     ],
-    ("data_protection", "retention_rule"): [_keep_rule("All but one", "keep"), _keep_rule("Three people", "delete")],
-    ("data_protection", "retention_label"): [
-        {"_id": "plain", "name": "Keep a year", "action": "keep", "days": 365, "record": False}
+    ("data_protection", "retention_rule"): [
+        _keep_rule("All but one", "keep"),
+        _keep_rule("Three people", "delete"),
+        {**_keep_rule("All but one", "keep"), "publishes": "Given out"},
     ],
-    ("data_protection", "alert_rule"): [{"_id": "quiet", "name": "Quiet", "on": True, "severity": "low", "tells": []}],
+    ("data_protection", "retention_label"): [
+        {"_id": "given", "name": "Given out", "action": "keep", "days": 365, "record": False},
+        {"_id": "plain", "name": "Keep a year", "action": "keep", "days": 365, "record": False},
+    ],
+    ("data_protection", "alert_rule"): [
+        {"_id": "quiet", "name": "Quiet", "on": True, "severity": "low", "tells": []},
+        {"_id": "to", "name": "To a few", "on": True, "tells": ["bob@x.com", "gone@x.com", "ann@x.com"]},
+    ],
     ("directory_sync", "domain"): [
         {"_id": "half.example", "authenticationType": "Managed", "isVerified": False, "supportedServices": ["Email"]},
         {"_id": "adfs.example", "authenticationType": "Federated", "isVerified": True, "supportedServices": ["Email"]},
@@ -237,6 +265,21 @@ MADE_UP = {
 }
 # What each has to find among them, by the first column. Every other filter has rows on both sides in the test tenant.
 FINDS = {
+    "alert-people-admins": {"ann@x.com"},
+    "alert-people-again": {"ann@x.com"},
+    "alert-devices-again": {"NOT-OURS"},
+    "alert-devices-unmanaged": {"NOT-OURS"},
+    "alerts-time-slow": {"Took a month"},
+    "incidents-closed": {"Over"},
+    "score-controls-done": {"Finished"},
+    "dlp-kinds-idle": {"Passport"},
+    "retention-labels-unused": {"Keep a year"},
+    "alert-recipients-blocked": {"bob@x.com"},
+    "alert-recipients-others": {"gone@x.com"},
+    "domain-people-none": {"half.example"},
+    "posts-late": {"MC90"},
+    "posts-retiring": {"MC90"},
+    "posts-people-notice": {"MC91"},
     "score-quick-wins": {"Easy"},
     "score-people-notice": {"Noticed"},
     "score-half-done": {"Noticed", "Dropped"},
@@ -256,7 +299,7 @@ FINDS = {
     "dlp-policies-block-nothing": {"Only warns"},
     "dlp-policies-some-left-out": {"All but one"},
     "dlp-policies-only-chosen": {"Three people"},
-    "dlp-rules-only-watch": {"Warning", "Silent"},
+    "dlp-rules-only-watch": {"Warning", "Silent", "Idle"},
     "dlp-rules-tell-nobody": {"Silent"},
     "dlp-rules-off": {"Switched off"},
     "dlp-rules-copilot": {"From Copilot"},
@@ -297,11 +340,14 @@ def made_up(db, seeded, monkeypatch):
     return alpha
 
 
+ANN = deadlines.Affected("ann@x.com", "Person", "Because")
+
+
 def _deadlines():
     today = datetime.now(UTC).date()
     for title, days, state in (("Went last week", -7, deadlines.AFFECTED), ("Look at it", 200, deadlines.CHECK)):
         what = deadlines.Deadline(title, title, today + timedelta(days=days), "It stops.", "Move.", "https://x", None)
-        yield deadlines.Result(what, deadlines.Match(state, "1 thing"))
+        yield deadlines.Result(what, deadlines.Match(state, "1 person", (ANN,)))
 
 
 def _names():
@@ -330,6 +376,29 @@ def test_every_filter_finds_some_rows_and_leaves_some(db, made_up):
     assert not wrong, "\n".join(f"{k}: {v}" for k, v in wrong.items())
 
 
+def test_a_person_is_counted_for_attacks_not_for_what_staff_did(db, made_up):
+    """Data loss and insider risk alerts are about conduct, so nobody is listed or counted for one."""
+    rows = {r[0]: r for r in _report(db, made_up, "alert-people").sections[0].rows}
+    assert "dlp@x.com" not in rows
+    assert rows["ann@x.com"][1:3] == [3, 3]  # the seeded one and two made up here
+
+
+def test_what_a_source_shows_needs_everything_its_rows_are_from():
+    needs = {k: set(s.needs) for k, s in registry.SOURCES.items() if k in OURS}
+    assert needs["alert-people"] == needs["alert-recipients"] == {"reports.tenant", "reports.identity"}
+    assert needs["alert-devices"] == {"reports.tenant", "reports.devices"}
+    for key, held in needs.items():
+        reads = registry.SOURCES[key].collectors
+        assert "users" not in reads or "reports.identity" in held, key
+        assert "devices" not in reads or key == "deadline-people" or "reports.devices" in held, key
+
+
+def test_nothing_read_is_never_an_empty_table(db, two_tenants):
+    for key in OURS & registry.SOURCES.keys():
+        report = _report(db, two_tenants[0], key)
+        assert report.unavailable, key
+
+
 def test_posts_that_moved_and_went(db, two_tenants):
     alpha, _ = two_tenants
     dated = {"title": "Moved", "actBy": "2027-01-01"}
@@ -346,3 +415,18 @@ def test_posts_that_moved_and_went(db, two_tenants):
     for key, ids in (("posts-changed", {"MC1", "MC2"}), ("posts-date-moved", {"MC1"}), ("posts-removed", {"MC3"})):
         found = judge(report, ENTRIES[key])
         assert {str(found.section.rows[r][1]) for r in found.rows} == ids, key
+
+
+@pytest.mark.parametrize(
+    ("server", "company"),
+    [
+        ("ada.ns.cloudflare.com", "cloudflare"),
+        ("ns-1536.awsdns-00.co.uk", "awsdns"),
+        ("ns-12.awsdns-01.com", "awsdns"),
+        ("ns1-07.azure-dns.com", "azure-dns"),
+        ("ns1.dns.example", "dns"),
+        ("localhost", "localhost"),
+    ],
+)
+def test_one_company_is_one_line_however_many_name_servers_it_has(server, company):
+    assert security_tables._who_runs(server) == company

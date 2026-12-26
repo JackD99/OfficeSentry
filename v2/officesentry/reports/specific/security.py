@@ -3,6 +3,7 @@ Microsoft's changes, settings, other organisations and Azure."""
 
 from __future__ import annotations
 
+from . import security_tables  # noqa: F401  (the rows of the families at the end)
 from .categories import topic
 
 # -- Secure Score --------------------------------------------------------------------------------
@@ -1209,4 +1210,358 @@ saved.add(
     table="where-backups-are-kept",
     only={"locked-against-changes": ["No", "Yes, but it can be undone"]},
     words="recovery services immutable ransomware",
+)
+
+# -- Rows put together for the library (security_tables.py) ----------------------------------------
+
+named = topic("alerts").family(
+    "People in alerts", "Everybody Defender's alerts name.", "alert-people", "people-in-alerts"
+)
+named.add(
+    "alert-people",
+    "All",
+    "People named in security alerts",
+    "The most open alerts first.",
+    words="defender users accounts targeted attacked",
+)
+named.add(
+    "alert-people-admins",
+    "Admins",
+    "Admins named in security alerts",
+    "An attacker with one of these accounts could do anything. Start here.",
+    but={"admin-roles": ""},
+    words="defender privileged global administrator",
+    also=("admins",),
+)
+named.add(
+    "alert-people-again",
+    "More than once",
+    "People named in more than one alert",
+    "Check their MFA methods, and whether they need training.",
+    least={"alerts": 2},
+    words="defender repeat targeted",
+)
+named.add(
+    "alert-people-high",
+    "High severity",
+    "People named in a high severity alert",
+    "Including alerts already resolved.",
+    only={"highest-severity": "High"},
+    words="defender serious",
+)
+named.add(
+    "alert-people-strangers",
+    "Not an account here",
+    "Names in alerts that aren't an account here",
+    "A computer's own account, or one that's been deleted.",
+    only={"account-now": "Not an account here"},
+    words="defender local deleted unknown",
+)
+machines_named = topic("alerts").family(
+    "Devices in alerts", "Every device Defender's alerts name.", "alert-devices", "devices-in-alerts"
+)
+machines_named.add(
+    "alert-devices",
+    "All",
+    "Devices named in security alerts",
+    "The most open alerts first.",
+    words="defender computers laptops endpoint",
+    also=("protection",),
+)
+machines_named.add(
+    "alert-devices-again",
+    "More than once",
+    "Devices named in more than one alert",
+    "If it keeps happening, wipe it and start again.",
+    least={"alerts": 2},
+    words="defender repeat infected",
+)
+machines_named.add(
+    "alert-devices-unmanaged",
+    "Not in Intune",
+    "Devices in alerts that aren't in Intune",
+    "You can't set rules for these, or wipe them, from here.",
+    only={"in-intune": "No"},
+    words="defender unmanaged unenrolled",
+)
+machines_named.add(
+    "alert-devices-failing",
+    "Not compliant",
+    "Devices in alerts that don't meet your rules",
+    "Fix what they fail before closing the alert.",
+    only={"compliant": "Not compliant"},
+    words="defender compliance",
+)
+
+patterns = topic("alerts").family(
+    "Where alerts come from", "Counts by source and by kind.", "alert-patterns", "alerts-by-source"
+)
+patterns.add(
+    "alerts-by-source",
+    "By source",
+    "Security alerts by source",
+    "Which Microsoft product raised them.",
+    words="defender office endpoint identity count",
+)
+patterns.add(
+    "alerts-by-kind",
+    "By kind",
+    "Security alerts by kind",
+    "Phishing, malware, stolen accounts and the rest.",
+    table="alerts-by-kind",
+    words="defender category type count",
+)
+patterns.add(
+    "alerts-repeated",
+    "Keep coming",
+    "Security alerts that keep coming back",
+    "Fix the cause, or tune the alert.",
+    table="alerts-raised-again",
+    words="defender recurring repeated noise",
+)
+speed = topic("past-alerts").family(
+    "How long alerts took", "From raised to resolved.", "alert-patterns", "how-long-alerts-took"
+)
+speed.add(
+    "alerts-time",
+    "All",
+    "How long each alert took to resolve",
+    "The slowest first.",
+    words="defender response time mttr sla days",
+)
+speed.add(
+    "alerts-time-slow",
+    "Over a week",
+    "Alerts that took over a week to resolve",
+    "Were they seen late, or hard to fix?",
+    least={"days": 7},
+    words="defender response time slow sla",
+)
+held = topic("incidents").family(
+    "What's in each incident",
+    "Its alerts, people and devices, and how it ended.",
+    "incident-contents",
+    "every-incident",
+)
+held.add(
+    "incidents-inside",
+    "All",
+    "Every incident and what's in it",
+    "Open ones first.",
+    words="defender xdr alerts accounts devices",
+)
+held.add(
+    "incidents-closed",
+    "Closed",
+    "Incidents closed in the last 30 days",
+    "How each one ended.",
+    only={"status": "Resolved"},
+    words="defender xdr resolved outcome history",
+)
+
+controls = topic("secure-score").family(
+    "Secure Score controls", "Everything Microsoft scores, done or not.", "score-detail", "every-control"
+)
+controls.add(
+    "score-controls", "All", "Every Secure Score control", "What isn't in place comes first.", words="list microsoft"
+)
+controls.add(
+    "score-controls-done",
+    "In place",
+    "Secure Score controls fully in place",
+    "What this client already does well.",
+    only={"in-place": "Yes"},
+    words="complete finished done",
+)
+controls.add(
+    "score-controls-none",
+    "Not started",
+    "Secure Score controls with no points at all",
+    "Nothing has been done about these yet.",
+    only={"in-place": "No"},
+    words="zero missing",
+)
+controls.add(
+    "score-areas",
+    "By area",
+    "Secure Score by area",
+    "Accounts, devices, apps and data, one line each.",
+    table="points-by-area",
+    words="category identity device data apps",
+)
+daily = topic("secure-score").family("Secure Score by day", "Every day on record.", "score-detail", "day-by-day")
+daily.add("score-days", "All", "Secure Score by day", "The newest first.", words="history daily trend")
+daily.add(
+    "score-days-down",
+    "It fell",
+    "Days the Secure Score fell",
+    "Then look at what moved the score.",
+    most={"change": -0.1},
+    words="history drop dropped decrease",
+)
+
+looked = topic("data-loss").family(
+    "What rules look for",
+    "Each kind of information, and the rules that spot it.",
+    "protection-detail",
+    "what-rules-look-for",
+)
+looked.add(
+    "dlp-kinds",
+    "All",
+    "What data loss rules look for",
+    "Card numbers, passports and the rest.",
+    words="dlp purview sensitive information types",
+)
+looked.add(
+    "dlp-kinds-idle",
+    "No working rule",
+    "Information no working rule looks for",
+    "Each has a rule, but it or its policy is off or testing.",
+    only={"working-rules": "0"},
+    words="dlp purview disabled testing",
+)
+placed = topic("retention").family(
+    "Where retention labels are used",
+    "Which policies offer each label, or put it on.",
+    "protection-detail",
+    "where-retention-labels-are-used",
+)
+placed.add(
+    "retention-labels-used",
+    "All",
+    "Where each retention label is used",
+    "And what it does.",
+    words="purview published policy",
+)
+placed.add(
+    "retention-labels-unused",
+    "Nobody has it",
+    "Retention labels nobody can use",
+    "No working policy offers them or puts them on.",
+    only={"offered-or-put-on-by": "Nobody"},
+    words="purview unpublished",
+)
+told = topic("compliance-alerts").family(
+    "Who gets the emails", "Every address the alert rules email.", "alert-recipients", "who-gets-the-emails"
+)
+told.add(
+    "alert-recipients",
+    "All",
+    "Who Microsoft 365's alerts go to",
+    "The most rules first.",
+    words="purview notification recipients email",
+)
+told.add(
+    "alert-recipients-blocked",
+    "Blocked accounts",
+    "Alerts that go to a blocked account",
+    "A shared mailbox is fine. A leaver isn't.",
+    only={"account": "Blocked"},
+    words="purview notification leaver",
+    also=("leavers",),
+)
+told.add(
+    "alert-recipients-others",
+    "Not a person here",
+    "Alerts that go to an address with no account here",
+    "A group, a supplier, or somebody who left.",
+    only={"account": "Not a person here"},
+    words="purview notification external deleted",
+)
+
+companies = topic("domains").family(
+    "Who looks after the names",
+    "Where they're registered, and who runs their name servers.",
+    "domain-companies",
+    "by-company",
+)
+companies.add(
+    "domain-registrars",
+    "Registered with",
+    "Domain names by who they're registered with",
+    "Where you'd sign in to renew them.",
+    words="registrar company godaddy",
+)
+companies.add(
+    "domain-hosts",
+    "Name servers",
+    "Domain names by who runs their name servers",
+    "Where you'd go to change a DNS record.",
+    table="by-name-servers",
+    words="dns host nameserver cloudflare",
+)
+used = topic("domains").family(
+    "People on each domain",
+    "Who signs in with it or has their email on it.",
+    "domain-people",
+    "people-on-each-domain",
+)
+used.add(
+    "domain-people", "All", "How many people use each domain", "The most used first.", words="users upn addresses count"
+)
+used.add(
+    "domain-people-none",
+    "Nobody",
+    "Domains nobody signs in with or has as their main address",
+    "Second addresses aren't counted, so check for those too.",
+    only={"sign-in-with-it": "0", "main-address-on-it": "0"},
+    words="unused remove empty upn",
+)
+used.add(
+    "domain-passwords-end",
+    "Passwords run out",
+    "Domains where passwords run out",
+    "Microsoft now says to leave them alone, and use MFA.",
+    but={"passwords-run-out-after": ["Never", "Set elsewhere", "Not known"]},
+    words="password expiry expire policy",
+    also=("passwords",),
+)
+
+posts = topic("microsoft-changes").family(
+    "Every post", "The message centre, with Microsoft's own tags.", "message-posts", "every-post"
+)
+posts.add("posts", "All", "Every Microsoft post", "The newest first.", words="message center centre announcement")
+posts.add(
+    "posts-late",
+    "Date has passed",
+    "Microsoft posts whose act-by date has passed",
+    "Was it done?",
+    only={"date-passed": "Yes"},
+    sort="act-by",
+    words="message center centre missed overdue late",
+)
+posts.add(
+    "posts-retiring",
+    "Being retired",
+    "What Microsoft is retiring",
+    "Check whether anybody uses it.",
+    only={"tags": "Retirement"},
+    words="message center centre removed ending deprecated",
+)
+posts.add(
+    "posts-people-notice",
+    "People will notice",
+    "Microsoft changes people will notice",
+    "Expect calls about these.",
+    only={"tags": "User impact"},
+    words="message center centre helpdesk users",
+)
+once = topic("deadlines").family(
+    "People, once each", "Every deadline that affects each person.", "deadline-people", "people-affected"
+)
+once.add(
+    "deadline-people",
+    "All",
+    "People and the Microsoft deadlines that affect them",
+    "The most deadlines first.",
+    words="users retirement impact",
+)
+once.add(
+    "deadline-people-several",
+    "More than one",
+    "People affected by more than one Microsoft deadline",
+    "Sort it all out in one call.",
+    least={"changes": 2},
+    words="users retirement several",
 )
