@@ -837,6 +837,163 @@ def alert_recipients(snap: TenantSnapshot, now: datetime, out: DataReport) -> No
     out.sections = [table]
 
 
+# -- Who Microsoft writes to -----------------------------------------------------------------------
+
+TECHNICAL, SECURITY, PRIVACY = "Technical contact", "Security contact", "Privacy contact"
+PERSON, BLOCKED, DELETED = "Somebody here", "Blocked account", "Deleted account"
+NOBODY, ELSEWHERE = "Nobody found", "Another company"
+CHECK = (BLOCKED, DELETED, NOBODY)  # who may never read what Microsoft sends
+
+
+def _contacts(org: dict) -> dict[str, list[str] | None]:
+    """The addresses set for each kind of notice, or None for one Microsoft didn't send."""
+    privacy = org.get("privacyProfile")
+    contact = privacy.get("contactEmail") if isinstance(privacy, dict) else None
+    kept = {
+        TECHNICAL: org.get("technicalNotificationMails"),
+        SECURITY: org.get("securityComplianceNotificationMails"),
+        PRIVACY: [contact] if contact else [],
+    }
+    sent = {
+        TECHNICAL: isinstance(kept[TECHNICAL], list),
+        SECURITY: isinstance(kept[SECURITY], list),
+        PRIVACY: "privacyProfile" in org,
+    }
+    return {
+        what: [a.strip() for a in dict.fromkeys(kept[what]) if isinstance(a, str) and a.strip()] if sent[what] else None
+        for what in kept
+    }
+
+
+def _whose(snap: TenantSnapshot) -> dict[str, str]:
+    """What each address in the client is, in lower case. A shared mailbox's account is blocked by design, so what the
+    mailbox is counts first, and a deleted account last."""
+    whose: dict[str, str] = {}
+    for m in snap.objects("mailboxes", "mailbox") or []:
+        if m.get("RecipientTypeDetails") == "SharedMailbox":
+            whose[str(m.get("PrimarySmtpAddress") or "").lower()] = "Shared mailbox"
+    for g in snap.objects("groups", "group") or []:
+        whose.setdefault(str(g.get("mail") or "").lower(), "Group")
+    for u in snap.objects("users", "user") or []:
+        for address in (u.get("mail"), u.get("userPrincipalName")):
+            whose.setdefault(str(address or "").lower(), BLOCKED if u.get("accountEnabled") is False else PERSON)
+    for m in snap.objects("mailboxes", "mailbox") or []:
+        whose.setdefault(str(m.get("PrimarySmtpAddress") or "").lower(), "Mailbox")
+    for u in snap.objects("deleted_items", "deleted_user") or []:
+        # Microsoft puts the account's ID, 32 letters and digits, in front of the name of one that's been deleted.
+        for address in (u.get("mail"), re.sub(r"^[0-9a-fA-F]{32}(?=.)", "", str(u.get("userPrincipalName") or ""))):
+            whose.setdefault(str(address or "").lower(), DELETED)
+    return whose
+
+
+@source(
+    "microsoft-contacts",
+    "Who Microsoft writes to",
+    "The addresses Microsoft has for technical, security and privacy matters, and whether each is still somebody's.",
+    ("tenant_profile", "users", "mailboxes", "groups", "deleted_items"),
+    needs=(TENANT, IDENTITY, "reports.email", "reports.files"),
+)
+def microsoft_contacts(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
+    org = next(iter(snap.objects("tenant_profile", "organization") or []), None)
+    if org is None:
+        out.unavailable = "The organisation's details haven't been collected yet."
+        return
+    contacts = _contacts(org)
+    if all(found is None for found in contacts.values()):
+        out.unavailable = "Who Microsoft writes to hasn't been collected yet. It comes with the next collection."
+        return
+    whose, ours = _whose(snap), {str(d.get("name")).lower() for d in org.get("verifiedDomains") or []}
+    places = ("users", "mailboxes", "groups", "deleted_items")
+    everywhere = all(snap.has(c) for c in places)
+    unread = [what.lower() for what, found in contacts.items() if found is None]
+    table = Section(
+        "Addresses",
+        ["Address", "Whose it is", "Used for"],
+        intro="Whether an address is still somebody's is worked out from accounts, mailboxes and groups.",
+        empty=f"Some of it couldn't be read: {', '.join(unread)}." if unread else "No address is set.",
+        needs=("tenant_profile", *places),
+        unread=() if everywhere else ("Whose it is",),
+        filter_columns=("Whose it is", "Used for"),
+        meanings={
+            "Whose it is": {
+                BLOCKED: "Nobody can sign in to it. Its mail may still arrive, or be forwarded.",
+                DELETED: "In the recycle bin. Mail sent to it usually bounces.",
+                NOBODY: "On one of the client's domains, but no account, mailbox or group has it as its address.",
+                ELSEWHERE: "On a domain that isn't the client's. It may be you.",
+            }
+        },
+    )
+    used: dict[str, tuple[str, list[str]]] = {}
+    for what, addresses in contacts.items():
+        for address in addresses or []:
+            used.setdefault(address.lower(), (address, []))[1].append(what)
+    rows = []
+    for key, (address, uses) in used.items():
+        state = whose.get(key)
+        if state is None:
+            state = ELSEWHERE if key.rpartition("@")[2] not in ours else NOBODY if everywhere else "Not known"
+        rows.append((state not in CHECK, key, [address, state, uses]))
+    for fine, _, row in sorted(rows, key=lambda r: r[:2]):
+        table.add(row, "" if fine else "medium")
+    out.sections = [table, _filled_in(org, contacts)]
+    if any(row[1] == NOBODY for *_, row in rows):
+        out.notes.append(
+            f'"{NOBODY}" may still work: extra addresses (aliases), mail contacts and public folders aren\'t '
+            "looked at. Send it a test before you change it."
+        )
+    if unread and table.rows:
+        out.notes.append(f"Microsoft didn't send everything: {', '.join(unread)} may be missing.")
+
+
+def _filled_in(org: dict, contacts: dict[str, list[str] | None]) -> Section:
+    """Each contact detail Microsoft asks a client for, and whether it's there."""
+    table = Section(
+        "What's filled in",
+        ["Detail", "Filled in", "Set to", "What it's for"],
+        intro="Most are set in the Microsoft Entra admin center, under Overview, Properties.",
+        empty="Nothing has been read.",
+        filter_columns=("Filled in",),
+        about=("Detail", "What it's for"),
+    )
+    privacy = org.get("privacyProfile")
+    page = privacy.get("statementUrl") if isinstance(privacy, dict) else None
+    details: list[tuple[str, object, object, str]] = [
+        (
+            TECHNICAL,
+            None if contacts[TECHNICAL] is None else bool(contacts[TECHNICAL]),
+            contacts[TECHNICAL] or [],
+            "Microsoft emails it, and the global admins, about security problems with the tenant.",
+        ),
+        (
+            SECURITY,
+            None if contacts[SECURITY] is None else bool(contacts[SECURITY]),
+            contacts[SECURITY] or [],
+            "Who to email about security and compliance.",
+        ),
+        (
+            "Security phone number",
+            org.get("securityPhoneSet"),
+            "",
+            "Who to ring about security. The number isn't kept.",
+        ),
+        (
+            PRIVACY,
+            None if contacts[PRIVACY] is None else bool(contacts[PRIVACY]),
+            contacts[PRIVACY] or [],
+            "Who Microsoft tells about a leak of personal data. If it's empty, it tells the global admins.",
+        ),
+        (
+            "Privacy statement",
+            bool(page) if "privacyProfile" in org else None,
+            page if isinstance(page, str) else "",
+            "Guests are asked to read it when they accept an invitation.",
+        ),
+    ]
+    for name, there, value, why in details:
+        table.add([name, "Not known" if there is None else "Yes" if there else "No", value, why])
+    return table
+
+
 # -- Domains -------------------------------------------------------------------------------------
 
 

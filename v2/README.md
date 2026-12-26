@@ -1967,6 +1967,9 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   country, with groups of under five people put together with others. Also
   who sold each subscription and which services are switched off inside
   somebody's licence. No extra permission.
+- *Who Microsoft writes to, in the report library*: the technical, security
+  and privacy contacts Microsoft has for the client, which of them have left,
+  and which were never filled in. No extra permission.
 <!-- /since -->
 - *Windows 365 Cloud PCs*: every Cloud PC with its user, plan, state, when
   it was last used and what its licence costs at your prices; and the ones

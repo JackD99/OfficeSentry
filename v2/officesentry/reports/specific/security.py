@@ -1801,3 +1801,63 @@ marks.add(
     age={"when-utc": "gt365"},
     words="stale review ignored exception",
 )
+
+writes_to = topic("tenant-settings").family(
+    "Who Microsoft writes to",
+    "The addresses it has for this client, and whose they are.",
+    "microsoft-contacts",
+    "addresses",
+)
+writes_to.add(
+    "microsoft-contacts",
+    "All",
+    "Who Microsoft writes to about this client",
+    "The ones to check come first.",
+    words="technical contact notification email security privacy dpo",
+)
+writes_to.add(
+    "microsoft-contacts-left",
+    "To check",
+    "Microsoft contacts who may have left",
+    "The account is blocked or deleted, or nobody here has the address.",
+    only={"whose-it-is": list(security_tables.CHECK)},
+    words="technical contact leaver former blocked deleted notification",
+    also=("leavers",),
+)
+writes_to.add(
+    "microsoft-contacts-elsewhere",
+    "Another company",
+    "Microsoft contacts at another company",
+    "Is it you, or the support company they had before?",
+    only={"whose-it-is": security_tables.ELSEWHERE},
+    words="technical contact partner msp supplier external",
+)
+filled = topic("tenant-settings").family(
+    "Contact details Microsoft asks for",
+    "Technical, security and privacy, and which are filled in.",
+    "microsoft-contacts",
+    "what-s-filled-in",
+)
+filled.add(
+    "contact-details",
+    "All",
+    "Contact details Microsoft asks for",
+    "What each is for, and what it's set to.",
+    words="technical security privacy contact statement phone",
+)
+filled.add(
+    "contact-details-missing",
+    "Not filled in",
+    "Contact details nobody has filled in",
+    "With no privacy contact, Microsoft tells the global admins instead.",
+    only={"filled-in": "No"},
+    words="technical security privacy contact missing empty",
+)
+filled.add(
+    "privacy-contact",
+    "Privacy",
+    "Privacy contact and statement",
+    "GDPR audits often ask for both.",
+    only={"detail": [security_tables.PRIVACY, "Privacy statement"]},
+    words="gdpr dpo data protection officer url policy",
+)
