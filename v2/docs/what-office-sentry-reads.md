@@ -377,8 +377,8 @@ message or a calendar.
 What it does read about mailboxes is settings: forwarding addresses, who can
 open or send from a mailbox, and inbox rules. An inbox rule includes its name,
 its conditions (for example "subject contains *invoice*" or "from
-*someone@example.com*") and what it does (for example "move to folder" or
-"forward to"). For rules that move mail, it also reads the name of the
+*someone@example.com*"), any exceptions to them, and what it does (for example
+"move to folder" or "forward to"). For rules that move mail, it also reads the name of the
 destination folder from the rule in Exchange (`Get-InboxRule`). It never opens
 the folder. For a mailbox with an automatic reply (out of office) turned on or
 scheduled, it keeps when the reply runs, whether it also answers people outside
