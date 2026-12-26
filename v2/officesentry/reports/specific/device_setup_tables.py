@@ -436,6 +436,10 @@ def device_risk(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         "goes by the security fixes it still needs. No data means Defender hasn't heard from it for a while, or can't "
         "check its system.",
         empty="Defender for Endpoint knows no devices.",
+        meanings={
+            "Risk": {"None": "No alerts are open on it. That doesn't mean it's safe."},
+            "Exposure": {"No data": "Defender hasn't heard from it for a while, or can't check its system."},
+        },
     )
     by_id, by_name = {}, defaultdict(list)
     for d in r.managed:

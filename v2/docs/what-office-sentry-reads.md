@@ -259,6 +259,17 @@ From Office Sentry 2.25, `AuditLog.Read.All` keeps two more things, so a setting
 
 It also keeps, for the last 30 days, who signed in without the MFA, managed device or device code policy that's meant for them.
 
+<!-- since 2.28.0 -->
+From Office Sentry 2.28, permissions you've already approved read a little more, for the report library's reports on devices and apps. No new permission.
+
+- `DeviceManagementManagedDevices.Read.All`: how each device was enrolled, its category and enrolment profile, whether an iPhone or iPad is supervised, a phone's mobile network and security patch, whether a phone security app says it's at risk, and which version of Microsoft Defender Antivirus each computer has. **Never** what an admin last did to a device, which can include a phone's new passcode: Office Sentry names the fields it wants, and that isn't one.
+- `DeviceManagementApps.Read.All`: the apps your Intune sends out, who each is installed for, offered to or removed from, how many Apple licences were bought and used, and which phone apps each app protection policy covers. For settings pushed into apps, what each setting is called, **not** what it's set to.
+- `DeviceManagementServiceConfig.Read.All`: how many devices each person may enrol, what a new computer waits for while it sets itself up, and your Windows Hello rules, with who gets each.
+- `DeviceManagementConfiguration.Read.All`: what each setting written by hand in a custom profile is called and its path, **not** its value.
+- `Application.Read.All`: how people sign in to each connected app, the name of the site it's on, whether Microsoft has blocked it, whether it's hidden from people, who Microsoft emails before its certificate ends, and which certificate is in use. For apps registered in your Microsoft 365, the permissions each asks for and the addresses it sends people to after signing in. Anything after a `?` or `#` in an address is **not** kept.
+- `Machine.Read.All` and `Vulnerability.Read.All`, if you approved the Defender app: how risky and how exposed Defender says each device is, and each known weakness once, with how many devices have it.
+<!-- /since -->
+
 From Office Sentry 2.10, *Software weaknesses* reads four lists from Microsoft Defender for Endpoint, if you have it: your devices (name, system, when each last reported and whether it's set up with Defender), the software on each one and when support for it ends, the known weaknesses in that software, and what Microsoft recommends. Defender for Endpoint has its own Microsoft service address and its own read-only permissions, and Office Sentry can only make "GET" (read) requests to it. Defender's lists also say where each program is installed, which can include a person's name; Office Sentry **doesn't keep** that, nor your devices' network addresses.
 
 From Office Sentry 2.13, two permissions you've already approved read a little more, for *Routes to admin*, the report on who could end up with admin rights. `Application.Read.All` also reads who owns each app that holds an admin role or could give someone one, and who owns the apps among those owners (their name and sign-in name). `PrivilegedEligibilitySchedule.Read.AzureADGroup` also keeps who can make themselves an owner of a group that holds an admin role, not only a member.

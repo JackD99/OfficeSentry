@@ -81,7 +81,8 @@ risk = topic("protection").family(
     "Risk of each device", "What Defender for Endpoint makes of each device.", "device-risk", "risk-of-each-device"
 )
 risk.add(
-    "device-risk", "All", "How risky and exposed each device is", "Start at the top: those are the worst.",
+    "device-risk", "All", "How risky and exposed each device is",
+    "The worst come first. A risk of None means no alerts are open, not that the device is safe.",
     words="risk level score exposure level defender endpoint machine alerts vulnerable",
 )  # fmt: skip
 risk.add(
