@@ -215,7 +215,7 @@ RISKY_FILES = {
     "ace": "An old kind of archive, used to hide malware",
     "chm": "A help file that can run programs",
 }
-TYPES_KEPT = 50  # of a policy's file types (``collectors.mail_protection.LIST_LIMIT``)
+TYPES_KEPT = 50  # of a policy's file types before 2.28: a list of just that many may have been cut short
 
 
 def _file_types(snap: TenantSnapshot, found: list[dict], parts: dict[str, str]) -> Section:
@@ -236,7 +236,7 @@ def _file_types(snap: TenantSnapshot, found: list[dict], parts: dict[str, str]) 
         id(p): {t.lower().lstrip(".") for t in mp.text_list(p.get("FileTypes"))} if p.get("EnableFileFilter") else set()
         for p, _ in using
     }
-    cut = {id(p) for p, _ in using if p.get("EnableFileFilter") and len(mp.text_list(p.get("FileTypes"))) >= TYPES_KEPT}
+    cut = {id(p) for p, _ in using if p.get("EnableFileFilter") and len(mp.text_list(p.get("FileTypes"))) == TYPES_KEPT}
     for kind in sorted({*RISKY_FILES, *(t for types in lists.values() for t in types)}):
         block = [mp.policy_name(p) for p, _ in using if kind in lists[id(p)]]
         lets = [mp.policy_name(p) for p, _ in using if kind not in lists[id(p)] and id(p) not in cut]

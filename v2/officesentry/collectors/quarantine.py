@@ -5,7 +5,8 @@ Microsoft goes), one row per message and recipient. Global Reader can list the q
 delete anything in it.
 
 What's kept is counts per recipient, day and kind (``quarantine_person``), and a row for each message that needs
-a look (``quarantine_message``): one somebody asked to have released, or phishing or malware that was released.
+a look (``quarantine_message``): one somebody asked to have released (still waiting, or refused), or phishing or
+malware that was released.
 Those rows carry the sender, so a technician can recognise the message; no subject is ever kept. Mail leaves the
 quarantine when its policy's retention is up (15 days for some), so each run's counts are laid over the last
 run's and the larger one stays: a day doesn't shrink as its messages expire.
@@ -137,7 +138,7 @@ class Quarantine(Collector):
             state = STATES.get(_letters(row.get("ReleaseStatus")))
             if state:
                 states[state] += 1
-            if state == REQUESTED or (state == RELEASED and kind in THREATS):
+            if state in (REQUESTED, DENIED) or (state == RELEASED and kind in THREATS):
                 expires = parse_ts(row.get("Expires"))
                 sender = row.get("SenderAddress")
                 message = messages.setdefault(  # one row, even when Microsoft lists each recipient separately
@@ -168,7 +169,7 @@ class Quarantine(Collector):
         ctx.objects("quarantine_person", sorted(kept.items()))
         newest = sorted(messages.items(), key=lambda m: m[1]["received"], reverse=True)
         stored = []
-        for state in (REQUESTED, RELEASED):
+        for state in (REQUESTED, RELEASED, DENIED):
             stored += [m for m in newest if m[1]["state"] == state][:MAX_MESSAGES]
         ctx.objects("quarantine_message", stored)
         ctx.objects("quarantine_status", [("status", status | {"states": states})])

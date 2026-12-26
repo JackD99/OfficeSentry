@@ -226,6 +226,12 @@ MAIL_APPS = [
 ]
 
 
+MAILBOXES = [  # when each mailbox was last used: one of a person's, one shared
+    {"userPrincipalName": upn, "isDeleted": False, "lastActivityDate": last, "reportRefreshDate": REFRESHED}
+    for upn, last in (("ann@x.com", REFRESHED), ("info@x.com", None))
+]
+
+
 def copilot_by_date(upn, actions, active=True):
     """A row of Copilot's per-person report for one day (Microsoft's preview): ``actions`` that day."""
     return {
@@ -253,6 +259,8 @@ def mock_usage(
     trend_status=200,
     mail_apps=None,
     mail_status=200,
+    mailboxes=None,
+    mailboxes_status=200,
     by_date=None,
     by_date_status=None,
 ):
@@ -265,6 +273,7 @@ def mock_usage(
     get("getOffice365ActivationsUserDetail", ACTIVATIONS)
     get("getEmailActivityUserDetail(period='D30')", EMAIL)
     get("getTeamsUserActivityUserDetail(period='D30')", TEAMS)
+    get("getMailboxUsageDetail(period='D30')", MAILBOXES if mailboxes is None else mailboxes, mailboxes_status)
     get("getEmailAppUsageUserDetail(period='D30')", MAIL_APPS if mail_apps is None else mail_apps, mail_status)
     rsps.get(
         f"{GRAPH_ROOT}/v1.0/admin/reportSettings",

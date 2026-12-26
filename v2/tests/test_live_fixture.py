@@ -30,7 +30,16 @@ from officesentry.reports.monthly_review import build
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
 from officesentry.worker import execute_run
-from tests import adminroutesdata, baselinedata, emailthreatsdata, laptopdata, replay, teamsdata, weaknessdata
+from tests import (
+    adminroutesdata,
+    baselinedata,
+    emailthreatsdata,
+    laptopdata,
+    mailpoliciesdata,
+    replay,
+    teamsdata,
+    weaknessdata,
+)
 from tests.conftest import had_reports, login, make_user
 
 FIXTURE = replay.load()
@@ -190,6 +199,7 @@ STAND_INS: dict[str, dict] = {
     **adminroutesdata.LIVE_STAND_INS,
     **laptopdata.LIVE_STAND_INS,
     **emailthreatsdata.LIVE_STAND_INS,
+    **mailpoliciesdata.LIVE_STAND_INS,
     **baselinedata.LIVE_STAND_INS,
     **teamsdata.LIVE_STAND_INS,
     # Why devices aren't compliant (collectors/compliance_reasons.py), and sync clashes (collectors/directory_sync.py).
