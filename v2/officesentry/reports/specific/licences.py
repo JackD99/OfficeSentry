@@ -392,25 +392,6 @@ moves.add(
     words="security downgrade risk business premium",
 )  # fmt: skip
 
-cloud = topic("waste").family(
-    "Cloud PCs nobody uses", "Windows 365 PCs that are paid for and idle.", "cloud-pcs", "cloud-pcs-nobody-uses",
-    also=("cloud-pcs",),
-)  # fmt: skip
-cloud.add(
-    "cloud-pcs-unused", "All", "Cloud PCs nobody uses", "Taking the licence back deletes the PC and what's on it.",
-    words="windows 365 idle unused cost virtual desktop",
-)  # fmt: skip
-cloud.add(
-    "cloud-pcs-unused-quiet", "Not used lately", "Cloud PCs not used for 30 days or more",
-    "The person is still here. Ask whether they need it.", has={"why": "Not used since"}, sort="last-used",
-    words="windows 365 idle inactive",
-)  # fmt: skip
-cloud.add(
-    "cloud-pcs-unused-left", "Person has gone", "Cloud PCs whose person is blocked or gone",
-    "Save anything that's needed first.", has={"why": "Its user's account"},
-    words="windows 365 leaver disabled deleted",
-)  # fmt: skip
-
 calling = topic("waste").family(
     "Calling Plans with no number", "Paid for every month, and no number to use it with.", "phone-numbers",
     "calling-plans-without-a-number", also=("phone-numbers",),

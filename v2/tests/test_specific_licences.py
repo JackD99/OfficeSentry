@@ -262,9 +262,6 @@ FINDS = {
     "cheaper-licences-desktop": "pat",
     "cheaper-licences-still-mail": "ned",
     "cheaper-licences-protection": "mia",
-    "cloud-pcs-unused": "Finance archive PC, Old starter PC, Shift desk 1",
-    "cloud-pcs-unused-quiet": "Finance archive PC, Shift desk 1",
-    "cloud-pcs-unused-left": "Old starter PC",
     "calling-plans-no-number": "kim",
     "licence-features": (
         "Defender for Office 365 P1, Defender for Office 365 P2, Entra ID P1, Entra ID P2, Exchange Online, "
