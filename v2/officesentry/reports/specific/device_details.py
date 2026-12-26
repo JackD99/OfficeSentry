@@ -125,7 +125,7 @@ worst = topic("devices").family(
 )
 worst.add(
     "device-problems-two", "Two or more", "Devices with two problems or more", "Fix these before the rest.",
-    least={"how-many-problems": 2}, sort="-how-many-problems", show=("how-many-problems",), words="worst rebuild several",
+    least={"how-many-problems": 2}, sort="-how-many-problems", show=("how-many-problems",), words="worst rebuild",
 )  # fmt: skip
 worst.add(
     "device-problems-none", "None", "Devices with nothing wrong", "Everything we check is fine on these.",
