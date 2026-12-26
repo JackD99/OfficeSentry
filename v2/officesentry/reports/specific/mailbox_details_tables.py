@@ -539,8 +539,11 @@ def mailboxes_gone(snap: TenantSnapshot, now: datetime, out: DataReport) -> None
             words
             for words, is_so in (
                 ("Legal hold", m.get("LitigationHoldEnabled") is True),
-                ("Retention policy", any(h.startswith(("mbx", "skp", "grp")) for h in holds)),
-                ("eDiscovery case", any(h.startswith("UniH") for h in holds)),
+                # Said together, as "Mailbox holds and archiving" does: this list can be sent.
+                (
+                    "Retention policy or eDiscovery hold",
+                    any(h.startswith(("mbx", "skp", "grp", "UniH")) for h in holds),
+                ),
                 ("Retention label", m.get("ComplianceTagHoldApplied") is True),
                 ("A hold just taken off", m.get("DelayHoldApplied") is True),
             )

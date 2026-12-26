@@ -8,7 +8,7 @@ from functools import cache
 
 from . import permissions
 from .reports import data_reports, designs, findings_report
-from .reports.registry import DECLARED, source_of
+from .reports.registry import DECLARED, SOURCES, source_of
 
 
 def report_capability(key: str) -> str:
@@ -45,9 +45,14 @@ ONLY_IN_REPORTS = frozenset(
 @cache
 def collector_capabilities(collector: str) -> tuple[str, ...]:
     """What the stored rows of a collector need, any one of these: what the reports made mostly from it need, or those
-    that read it at all when there are none. One no report reads feeds the checks."""
+    that read it at all when there are none. One only the report library reads needs what all of the library's rows made
+    mostly from it need. One nothing reads feeds the checks."""
     reads = [(r.collectors, report_capability(key)) for key, r in DECLARED.items() if collector in r.collectors]
     mostly = {c for collectors, c in reads if collectors[0] == collector}
+    if not reads:
+        source_of("")  # loads the library's rows
+        made = [set(m.needs) for m in SOURCES.values() if m.collectors[0] == collector]
+        mostly = set.intersection(*made) if made else set()
     return tuple(sorted(mostly or {c for _, c in reads})) or ("reports.security",)
 
 

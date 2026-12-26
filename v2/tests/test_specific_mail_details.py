@@ -282,7 +282,7 @@ WHOLE = [
                                       "RecipientTypeDetails": "UserMailbox"}]}, ["Cat", "cat@x.com", "User"]),
     ("mailboxes-inactive",
      {INACTIVE: [{"DisplayName": "Cat", "InPlaceHolds": ["UniH123"], "LitigationHoldEnabled": True}]},
-     ["Cat", "", "", "Not known", "Legal hold, eDiscovery case"]),
+     ["Cat", "", "", "Not known", "Legal hold, Retention policy or eDiscovery hold"]),
     ("mailbox-access-deleted", {LEFT: [{"mailbox": "ann@x.com", "mailboxId": "ann", "account": "S-1-5-21-9",
                                         "rights": ["FullAccess"]}]}, ["ann@x.com", "User", "Open it", "S-1-5-21-9"]),
     ("shared-mailboxes-last-used", {BOX: [shared("info")], USED: [{"_id": "info", "lastActivity": ago(2)}]},

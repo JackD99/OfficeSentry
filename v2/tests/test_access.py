@@ -315,3 +315,10 @@ def test_a_report_this_version_doesnt_know_needs_managing_settings():
 
     assert report_capability("mfa") == "reports.identity"
     assert report_capability("made-by-a-newer-version") == "settings.manage"
+
+
+def test_what_only_the_report_library_reads_needs_what_the_library_needs():
+    from officesentry import report_access
+
+    assert report_access.collector_capabilities("mail_policies") == ("reports.email",)
+    assert report_access.collector_capabilities("intune_apps") == ("reports.devices",)
