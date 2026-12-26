@@ -49,7 +49,10 @@ made from it, and are kept by the engine, not by whoever writes the entry:
 * ``staff_only``: never for a client's own people, whatever their role or portal choice. Never sent either.
 * ``sent=False``: on screen and as a download only. No email, issued file or schedule has its rows.
 * ``across=False``: one client at a time, never a table of every client's.
-* ``recorded``: who opened or downloaded it, for which client and with which filters, is logged first.
+* ``dated=False``: only ever as things stand now. Any source that stops at some number of days has to say so, or
+  opening it as it was on an earlier day goes further back.
+* ``recorded``: who opened or downloaded it, for which client and with which filters, is logged first. It has to have
+  the three marks above, since only its own page and files write the log.
 * ``kept=False``: its rows and numbers are never stored ready-made, only built when they're asked for.
 
 ``compared=False`` is for a report of events, histories or figures that move by themselves: every table in it is
@@ -247,6 +250,7 @@ class Source(Declaration):
     staff_only: bool = False
     sent: bool = True
     across: bool = True
+    dated: bool = True
     recorded: bool = False
     kept: bool = True
 
@@ -341,12 +345,16 @@ def source(
     staff_only: bool = False,
     sent: bool = True,
     across: bool = True,
+    dated: bool = True,
     recorded: bool = False,
     kept: bool = True,
 ):
     """Declare rows for the report library; see the module docstring. The builder is written as a report's is."""
     if not needs or not set(needs) <= permissions.BY_KEY.keys():
         raise ValueError(f"Source {key!r} has to name the permissions its reader needs")
+    sent = sent and not staff_only
+    if recorded and (sent or across or dated):
+        raise ValueError(f"Source {key!r} can't be recorded unless it's never sent, across clients or as it was")
 
     def decorator(builder):
         if key in DECLARED or key in SOURCES:
@@ -366,8 +374,9 @@ def source(
             compared=False,
             needs=tuple(needs),
             staff_only=staff_only,
-            sent=sent and not staff_only,
+            sent=sent,
             across=across,
+            dated=dated,
             recorded=recorded,
             kept=kept,
         )
