@@ -501,6 +501,12 @@ costs no extra work for the disk (`secure_delete = FAST`).
   months comes to about 2 GB. Updating from a version without it fills it from your snapshots: 40 days of them took 12
   minutes and 0.07 GB. `python -m officesentry history --dry-run` estimates it for your own data, and `history` shows how
   far it has got.
+<!-- since 2.28.0 -->
+- **A few long lists aren't in the daily history**, because no report needs them for a day in between. Some are only ever in
+  the client's latest collection, such as each known weakness on its devices, and the daily pass takes them out of older
+  snapshots. Others stay in snapshots for as long as those are kept, such as each library's files by kind and age. A
+  report opened for a day whose list has gone says there's no data for it, not that there was nothing.
+<!-- /since -->
 - **Activity history** is each client's sign-in and directory audit logs, kept beyond the 30 days Microsoft keeps them (7
   days for audit events without Entra ID P1). It's in monthly files in `/data/events`, outside the database, and a month
   older than its period is deleted as a whole file. Deleting a client deletes its rows from every file.

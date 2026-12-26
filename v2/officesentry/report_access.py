@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from functools import cache
 
 from . import permissions
 from .reports import data_reports, designs, findings_report
@@ -24,6 +25,30 @@ def report_capabilities(key: str) -> tuple[str, ...]:
     report library name (``registry.source``)."""
     made = source_of(key)
     return made.needs if made else (report_capability(key),)
+
+
+# Lists about people that are only ever shown as a library report shows them: cut short, added up or with each opening
+# written down. Nobody gets their stored rows. Add a list like that here before its collector is written.
+ONLY_IN_REPORTS = frozenset(
+    {
+        "device_apps",
+        "protected_app",
+        "named_file",
+        "noted_file",
+        "site_editors",
+        "user_usage_detail",
+        "mail_contact",
+    }
+)
+
+
+@cache
+def collector_capabilities(collector: str) -> tuple[str, ...]:
+    """What the stored rows of a collector need, any one of these: what the reports made mostly from it need, or those
+    that read it at all when there are none. One no report reads feeds the checks."""
+    reads = [(r.collectors, report_capability(key)) for key, r in DECLARED.items() if collector in r.collectors]
+    mostly = {c for collectors, c in reads if collectors[0] == collector}
+    return tuple(sorted(mostly or {c for _, c in reads})) or ("reports.security",)
 
 
 def whole_report_capabilities(key: str) -> set[str]:

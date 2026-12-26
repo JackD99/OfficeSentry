@@ -25,7 +25,9 @@ needs without writing anything.
 
 Sign-in detail (``retention.SIGNIN_KINDS``) isn't recorded: the activity history (events.py) keeps sign-ins,
 under its own retention. Neither are phone call totals about people (``retention.CALL_KINDS``), which only the latest
-collection keeps. Reading falls back to the snapshot for those kinds, and for runs not recorded yet.
+collection keeps, or the report library's lists that are kept once or in snapshots alone (``retention.LATEST_ONLY``,
+``retention.SNAPSHOT_ONLY``). Reading falls back to the snapshot for those kinds, and for runs not recorded yet.
+``gone`` says when there's no longer one to fall back to.
 
 Read through ``run_objects``, ``find_object``, ``object_copies`` and ``matching_objects``, which answer like
 their namesakes in store.py.
@@ -68,18 +70,28 @@ VOLATILE: dict[str, tuple[str, ...]] = {
     "user": ("lastSignInDateTime", "lastNonInteractiveSignInDateTime", "lastSuccessfulSignInDateTime"),
     "entra_device": ("approximateLastSignInDateTime",),
     "managed_device": ("lastSyncDateTime", "freeStorageSpaceInBytes"),
-    "antivirus_state": ("lastQuickScan", "lastFullScan", "lastReported"),
+    "antivirus_state": ("lastQuickScan", "lastFullScan", "lastReported", "signatureVersion"),
     "device_performance": ("bootMs", "loginMs", "restarts", "blueScreens"),
     "autopilot_device": ("lastContact",),
-    "weakness_device": ("lastSeen",),
+    "weakness_device": ("lastSeen", "riskScore", "exposureLevel"),
     "cloud_pc": ("lastLogin", "lastLogoff"),
     # Usage reports: a new report date every day, and the activity and sizes that move with it.
     "user_usage": ("reportDate", "lastActive", "active", "teamsCounts", "copilotActive", "copilotLastActive"),
     "onedrive": ("reportDate", "lastActivityDate", "storageUsed", "files", "activeFiles"),
     "site": ("reportDate", "lastActivityDate", "storageUsed", "files", "activeFiles", "pageViews"),
     "mailbox_size": ("totalBytes", "itemCount", "deletedBytes"),
+    "archive_size": ("totalBytes", "itemCount", "deletedBytes"),
     "group": ("lastActivity",),
-    "team": ("lastActivity", "activeUsers", "messages", "meetings"),
+    "team": (
+        "lastActivity",
+        "activeUsers",
+        "messages",
+        "meetings",
+        "activeChannels",
+        "activeSharedChannels",
+        "reportedGuests",
+        "activeExternalUsers",
+    ),
     # Azure: what's spent so far, and when each server was last checked and backed up.
     "azure_budget": ("spent", "forecast"),
     "azure_server": ("checked",),
@@ -113,7 +125,19 @@ def whole(conn, run):
 
 
 def _skipped() -> frozenset[str]:
-    return frozenset((*retention.SIGNIN_KINDS, *retention.CALL_KINDS))
+    return retention.UNRECORDED
+
+
+def gone(conn, run, kind: str) -> bool:
+    """Whether a run's rows of a kind aren't kept any more, so that finding none says nothing about that day."""
+    if not run["object_count"]:
+        return False  # it found nothing at all
+    if kind in retention.LATEST_ONLY:
+        latest = store.latest_run(conn, run["tenant_id"], run["collector"])
+        return latest is not None and latest["id"] != run["id"]
+    if kind in retention.SNAPSHOT_ONLY:
+        return not conn.execute(f"SELECT 1 FROM runs WHERE id = ? AND {HOLDS_OBJECTS}", (run["id"],)).fetchone()
+    return False
 
 
 # -- Versions --------------------------------------------------------------------------------------

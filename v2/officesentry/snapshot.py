@@ -32,7 +32,8 @@ class TenantSnapshot:
     read found: ``runs`` still names the run it came after, and ``objects`` and ``metric`` give what it holds now.
 
     ``objects(collector, kind)`` returns ``None`` when the collector has never
-    run successfully, so callers can tell "no data" from "nothing found".
+    run successfully, so callers can tell "no data" from "nothing found". It does too for an earlier day whose
+    rows of that kind aren't kept (``state_history.gone``).
     """
 
     def __init__(self, conn, tenant, as_of: datetime | None = None, whole: bool = False):
@@ -155,6 +156,8 @@ class TenantSnapshot:
         if key not in self._objects:
             from . import state_history
 
+            if (self.as_of or self.whole) and state_history.gone(self.conn, run, kind):
+                return None
             read = state_history.objects_of if self.as_of or self.whole else store.run_objects
             rows = read(self.conn, run["id"], kind)
             if key == ("groups", "group"):
