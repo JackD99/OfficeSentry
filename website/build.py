@@ -563,13 +563,51 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
     {
-        "version": "2.27.0",
-        "title": "Over a thousand answers",  # the band's heading
+        "version": "2.28.0",
+        "title": "Over 1,600 answers",  # the band's heading
         # a sentence under it
+        "summary": "Over 300 more reports in the library, about email, devices, files, Teams, alerts and what changed "
+        "overnight. No new permissions to approve.",
+        "chip": "Over 1,600 reports",  # a few words for the link at the top of the page
+        "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
+            {
+                "icon": "search",
+                "title": "What changed overnight",
+                "text": "Mailboxes, forwarding, inbox rules, sharing and mail protection, compared with the night before, "
+                "and who makes the changes.",
+                "href": "/docs/report-library/",
+                "link": "The report library",
+            },
+            {
+                "icon": "shield",
+                "title": "Email, setting by setting",
+                "text": "Who is let past the filter, which policies do nothing, who placed each legal hold, and who fell "
+                "for a phishing test.",
+                "href": "/docs/report-library/",
+                "link": "The report library",
+            },
+            {
+                "icon": "review",
+                "title": "More read, nothing new to approve",
+                "text": "What Intune sends out, what kinds of file fill each site, and how Defender rates each device.",
+                "href": "/docs/what-it-reads/",
+                "link": "What it reads",
+            },
+        ],
+        "also": [  # smaller changes, a few words each
+            "Who Microsoft writes to",
+            "Secure Score beside similar companies",
+            "Phone numbers with no emergency address",
+            "Teams meetings by department",
+        ],
+    },
+    {
+        "version": "2.27.0",
+        "title": "Over a thousand answers",
         "summary": "A library of over a thousand specific reports, each the answer to one question. And one command, or "
         "one form in Azure, to your own Office Sentry. No new permissions to approve.",
-        "chip": "The report library",  # a few words for the link at the top of the page
-        "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
+        "chip": "The report library",
+        "items": [
             {
                 "icon": "search",
                 "title": "The report library",

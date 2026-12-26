@@ -7,16 +7,21 @@ Ideas and questions are welcome in
 
 What has already shipped is in the [changelog](CHANGELOG.md).
 
-## Now: 2.27
+## Now: 2.28
 
-2.27 is the current release. It makes installing quicker and answers far more questions:
+2.28 is the current release. It adds to the report library, still with no new permissions:
 
-- **The report library**: over 1,200 specific reports, each the answer to one question, for one client or all of them.
+- **Over 1,600 reports**, with new ones about email, devices, files, Teams, alerts and licences.
+- **What changed overnight** in mailboxes, forwarding, inbox rules, sharing and more, and who makes the changes.
+
+2.27, just before it, makes installing quicker and answers far more questions:
+
+- **The report library**: specific reports, each the answer to one question, for one client or all of them.
 - **Install with one command**, or from one form in Azure.
 - **More answers with no new permissions**: Exchange's own admin groups, sign-ins from unmanaged devices, who can use each app,
   unused groups, cost by department and more.
 
-2.26, just before it, makes starting easier:
+2.26 makes starting easier:
 
 - **A setup guide for new installs**, from the first sign-in to the first reports, for your own company or for clients you look
   after.

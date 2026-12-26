@@ -53,7 +53,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   forms people type, such as CA sessions, PIM or EXO, and takes a whole question:
   "who hasn't used their licence" finds *Licence waste*. When no report has every
   word, it shows the closest ones and says so.
-- **Report library** (`/library`, staff, `g l`): over a thousand specific reports, each one question asked of rows
+- **Report library** (`/library`, staff, `g l`): over 1,600 specific reports, each one question asked of rows
   Office Sentry already has ([how it works](docs/report-library.md)). An entry is a named set of filters on a detail
   report's table, or on a *source*: a table built only for the library (`reports/specific/*_tables.py`). It has the
   permissions of what its rows come from, and a source can be kept to staff, to one client at a time or out of emails.
@@ -1959,7 +1959,6 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   was last active in each service, Office apps by platform (Windows, Mac,
   mobile, web), Office installs per person, and email and Teams activity
   counts. From Microsoft's usage reports (`Reports.Read.All`).
-<!-- since 2.28.0 -->
 - *What people do, in the report library*: what each person uses Teams on,
   how many files they open, sync and share in OneDrive and SharePoint, who
   uses Viva Engage, and how many people use each service each day. Meetings
@@ -1970,7 +1969,6 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
 - *Who Microsoft writes to, in the report library*: the technical, security
   and privacy contacts Microsoft has for the client, which of them have left,
   and which were never filled in. No extra permission.
-<!-- /since -->
 - *Windows 365 Cloud PCs*: every Cloud PC with its user, plan, state, when
   it was last used and what its licence costs at your prices; and the ones
   nobody uses, with no sign-in for 30 days or an account that's blocked or

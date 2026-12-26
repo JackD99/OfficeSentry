@@ -183,9 +183,16 @@ people without MFA with their last sign-in.
 | **AI tools** | which AI tools people have connected or installed, what each can reach, who approved it |
 | **Alerts and awareness** | Microsoft Defender's incidents and alerts, service health, the message centre, Secure Score, phishing simulations and training |
 
+New in 2.28:
+
+- **Over 1,600 reports in the library**, with new ones about email, devices, files, Teams, phones, alerts and licences.
+- **What changed overnight** in mailboxes, forwarding, inbox rules, sharing and mail protection, and who makes the changes.
+- **More read, with nothing new to approve**: what Intune sends out, what kinds of file fill each site, how Defender rates each
+  device, and what each email policy does.
+
 New in 2.27:
 
-- **The report library**: over 1,200 specific reports, each the answer to one question, found by search, by category or by the job
+- **The report library**: specific reports, each the answer to one question, found by search, by category or by the job
   you're doing.
 - **Install with one command**, or from one form in Azure, down to the link that creates your admin account.
 - **Who's in Exchange's own admin groups**, such as Discovery Management, without holding any role in Entra ID.

@@ -9,6 +9,78 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
+## [2.28.0] - 2026-12-26
+
+**Over 1,600 reports in the library.** 338 new ones cover email, devices, files, Teams, phones, alerts and licences, and what
+changed from one night to the next. No client has to approve anything again.
+
+### Action required
+
+None. Most of the new reports fill in after the first nightly collection.
+
+### New Microsoft permissions
+
+None. Office Sentry reads more with the permissions clients have already given, including 26 more read-only Exchange commands.
+[What Office Sentry reads](v2/docs/what-office-sentry-reads.md) lists what is kept and what is thrown away.
+
+### Database upgrade
+
+No.
+
+### Added
+
+- **What changed overnight.** Mailboxes, forwarding, inbox rules, shared files, sites, Teams, devices, mail protection, email
+  records and sharing rules, each compared with the night before. Microsoft's directory log doesn't have these.
+- **Who makes the changes.** Each admin, app and IT partner, with changes made out of hours, from a new address, from an
+  unusual country, or many at once. Also access packages, access reviews, joiner and leaver workflows, and risky accounts
+  somebody dismissed.
+- **Email protection, setting by setting.** What each spam, phishing, malware, Safe Links and Safe Attachments policy does,
+  which do nothing, who is left out, and which senders and servers are let past the filter. Where each domain's mail goes, who
+  can send as it, and the size and age of each signing key.
+- **Mailboxes and lists.** Every email address and what it belongs to, who can write to each mailbox and list, approvers who
+  have left, and which apps can get into mailboxes by themselves. How long deleted mail can be got back, which archives are
+  nearly full, and what still depends on a mailbox before you delete it.
+- **Signs of a break-in, legal holds and calls** are for your own team, and can't be emailed: mailboxes with a risky rule or a
+  dangerous link clicked, who placed each hold and when, and phone calls by person and by number.
+- **Phishing tests.** Who fell for or reported each one, results by month and department, and people never tested.
+- **What Intune sends out.** Who each app is installed for, offered to or removed from, which nobody gets and which are still
+  sent in an old version. What each group gets, how each device was enrolled, and work apps on phones that nothing protects.
+- **How Defender rates each device**, its risk and exposure, for your own team only. Also the Defender version on each
+  computer, and every known weakness by its CVE number.
+- **How people sign in to each app**, with apps that keep a shared password, apps Microsoft has blocked, permissions nobody
+  agreed to, unsafe sign-in addresses, and who hears before a certificate ends.
+- **What's in the files.** Kinds of file on each site, such as video, old Office files, backups and databases, with how old and
+  how large they are. Paths too long for SharePoint, empty files, and the day each leaver's OneDrive is due to go.
+- **Shared files with telling names**, such as pay, health or identity papers. It goes by the name alone and never opens a
+  file. Names that suggest passwords or keys are for your own team only.
+- **Teams and phones.** Channels, guests and other companies that are active, channels with an email address, phone numbers
+  with no emergency address, and numbers on their way from another provider.
+- **More about alerts and Secure Score.** What Defender did by itself, which fixes wait for approval or failed, how long an
+  attack had been going on, incidents in Microsoft's order of priority, and Secure Score beside organisations of the same size.
+- **More about licences and use.** Who sold each subscription, services switched off inside a licence, what each person uses
+  Teams on, and Teams meetings by department, office or country. Meetings are never shown for one person: groups of under five
+  people are put together.
+- **Who Microsoft writes to about each client**: the technical, security and privacy contacts it has, which have left, and
+  which were never filled in.
+
+### Changed
+
+- **Long lists take less room, and less is kept about people.** Lists nobody needs by date are never put in the daily history,
+  and some, such as each known weakness on a client's devices, are only kept in that client's latest collection.
+  [DEPLOY.md](v2/DEPLOY.md), "What each kind of history is", explains it. There's nothing to set.
+- A report opened for an earlier day whose list is no longer kept says there's no data for it, not that there was nothing.
+- A collection's own page shows the stored rows to people who can open the reports made from them.
+- The storage scan counts the files in each library by kind, age and size, the next time it runs. It keeps counts, not names.
+- In the activity reports, an IT partner's staff are shown by their company's name instead of a long ID.
+- *Configuration profiles with custom settings* in the report library is now *Custom settings written by hand*, with a row for
+  each setting. Pins and schedules keep working.
+- *Email security and delivery* in the report library has a heading for what's allowed and blocked, and its long lists are
+  grouped into fewer lines.
+
+### Fixed
+
+- An anti-malware policy that blocks more than 50 file types showed 50. It now shows how many there are.
+
 ## [2.27.0] - 2026-12-26
 
 **Over 1,200 specific reports, and an install that takes minutes.** The new report library answers one question at a time, for
@@ -4855,6 +4927,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
+[2.28.0]: https://github.com/JackD99/OfficeSentry/compare/v2.27.0...v2.28.0
 [2.27.0]: https://github.com/JackD99/OfficeSentry/compare/v2.26.0...v2.27.0
 [2.26.0]: https://github.com/JackD99/OfficeSentry/compare/v2.25.0...v2.26.0
 [2.25.0]: https://github.com/JackD99/OfficeSentry/compare/v2.18.0...v2.25.0

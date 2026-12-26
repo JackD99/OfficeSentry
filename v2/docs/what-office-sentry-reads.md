@@ -76,7 +76,6 @@ Office Sentry is built so that it can't change anything in your tenant.
   From 2.27 also `Get-RoleGroup` and `Get-RoleGroupMember`, which return
   Exchange's own admin groups, what each allows and who is in it.
 
-  <!-- since 2.28.0 -->
   From 2.28 also `Get-ActiveSyncDeviceAccessRule`, `Get-ActiveSyncOrganizationSettings`,
   `Get-ApplicationAccessPolicy`, `Get-ArcConfig`, `Get-AuthenticationPolicy`,
   `Get-BlockedConnector`, `Get-BlockedSenderAddress`, `Get-DkimSigningConfig`,
@@ -93,7 +92,6 @@ Office Sentry is built so that it can't change anything in your tenant.
   signing key was made and how long it is; Office Sentry never keeps the key. The two reports are
   Microsoft's daily counts of mail and of how often each mail flow rule was used, with no sender or
   recipient.
-  <!-- /since -->
 
   None of these return the contents of any email. `Get-MailboxStatistics`
   returns a mailbox's size and number of items, and `Get-CASMailbox` returns
@@ -278,7 +276,6 @@ From Office Sentry 2.25, `AuditLog.Read.All` keeps two more things, so a setting
 
 It also keeps, for the last 30 days, who signed in without the MFA, managed device or device code policy that's meant for them.
 
-<!-- since 2.28.0 -->
 From Office Sentry 2.28, permissions you've already approved read a little more, for the detailed reports in your MSP's report library. No new permission.
 
 - `Organization.Read.All`: which partner created each subscription, and the contacts your organisation has set for technical, security and privacy notices, with whether a security phone number is set (**never** the number).
@@ -298,7 +295,6 @@ From Office Sentry 2.28, permissions you've already approved read a little more,
 - `DeviceManagementConfiguration.Read.All`: what each setting written by hand in a custom profile is called and its path, **not** its value.
 - `Application.Read.All`: how people sign in to each connected app, the name of the site it's on, whether Microsoft has blocked it, whether it's hidden from people, who Microsoft emails before its certificate ends, and which certificate is in use. For apps registered in your Microsoft 365, the permissions each asks for and the addresses it sends people to after signing in. Anything after a `?` or `#` in an address is **not** kept.
 - `Machine.Read.All` and `Vulnerability.Read.All`, if you approved the Defender app: how risky and how exposed Defender says each device is, and each known weakness once, with how many devices have it.
-<!-- /since -->
 
 From Office Sentry 2.10, *Software weaknesses* reads four lists from Microsoft Defender for Endpoint, if you have it: your devices (name, system, when each last reported and whether it's set up with Defender), the software on each one and when support for it ends, the known weaknesses in that software, and what Microsoft recommends. Defender for Endpoint has its own Microsoft service address and its own read-only permissions, and Office Sentry can only make "GET" (read) requests to it. Defender's lists also say where each program is installed, which can include a person's name; Office Sentry **doesn't keep** that, nor your devices' network addresses.
 
@@ -426,7 +422,6 @@ scheduled, it keeps when the reply runs, whether it also answers people outside
 the organisation, and the first 300 characters of its message, so your MSP can
 see what it tells people.
 
-<!-- since 2.28.0 -->
 From 2.28 it also keeps, for each mailbox:
 
 - its other addresses, its time zone and language, and the note Outlook shows people who write to it;
@@ -440,7 +435,6 @@ It also lists mailboxes deleted in the last 30 days, mailboxes kept without a li
 left with deleted accounts. Three things Microsoft sends with these are thrown away: what is written in a
 custom field, the reason somebody gave for pausing a tidy-up (only that there is one), and anybody's
 working hours.
-<!-- /since -->
 
 ## The audit log add-on, if you approve it
 
@@ -557,10 +551,8 @@ your contract.
   kind is always kept, however old. **Daily history**, a compact record of
   how each of those items changed so any earlier day can be shown again, is
   kept for **25 months**.
-<!-- since 2.28.0 -->
 - **A few long lists** are kept for less time. They're never in the daily history, and some are only ever in the latest
   collection.
-<!-- /since -->
 - **What's read through the day** (changes your admins make, risky users, risk detections and Defender alerts) replaces
   itself each time and goes with the next night's collection. A risky change your MSP was alerted to is remembered for
   **45 days**, so nobody is told twice.

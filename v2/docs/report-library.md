@@ -1,6 +1,6 @@
 # The report library
 
-**Reports** has the pages you'd send to a client. The **Report library** has the detail behind them: over a thousand
+**Reports** has the pages you'd send to a client. The **Report library** has the detail behind them: over 1,600
 specific reports, each the answer to one question. "Who can search everybody's mail?" "Which leavers still have a
 licence?" "Which apps stop working this month?"
 
@@ -50,6 +50,6 @@ reports here, in a list, a count or a search, and nobody sees a client they have
 
 ## Where the rows come from
 
-Nothing new is read from Microsoft for the library, and it asks for no new permissions. Its reports use what Office Sentry
-collects each night: see [what Office Sentry reads](what-office-sentry-reads.md). The numbers are counted after each
-collection.
+The library asks for no new permissions. Its reports use what Office Sentry collects each night, some of it read only for
+the library: see [what Office Sentry reads](what-office-sentry-reads.md). The numbers are counted after each collection, so a
+report that a new version adds may stay empty until the next one.
