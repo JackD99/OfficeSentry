@@ -29,8 +29,10 @@ from officesentry import (
     upcoming,
     worker,
 )
-from officesentry.reports import data_reports, month_changes, monthly_review, precomputed, rollups
+from officesentry.reports import data_reports, kept_rows, month_changes, monthly_review, precomputed, rollups
 from officesentry.reports.identity_reports import Money
+from officesentry.reports.specific import ENTRIES
+from officesentry.reports.specific import counts as specific_counts
 from officesentry.snapshot import TenantSnapshot
 from tests import deadlinesdata as dld
 from tests import devicedata as dd
@@ -254,7 +256,13 @@ def test_one_clients_own_margin_rebuilds_only_its_rows(db, history):
     kinds = {r[0] for r in db.execute("SELECT kind FROM summary_cache WHERE kind NOT IN ('search', 'peers', 'places')")}
     assert kinds >= {"changes:30", "changes-detail:30", "projects", "upcoming", "rollup:licences"}
     db.execute("UPDATE tenants SET price_margin = 40 WHERE id = ?", (alpha,))
+    counted = specific_counts._Stored(db, _tenants(db))
     for kind in kinds:
+        if kind.startswith(precomputed.SPECIFIC):
+            rows = counted.rows(kind.removeprefix(precomputed.SPECIFIC))
+            current = {t["id"]: rows.get(t, counted.stamp(rows, t)) is not None for t in _tenants(db)}
+            assert current == {alpha: False, bravo: True}, kind
+            continue
         rows = precomputed.Rows(db, kind, _tenants(db), datetime.now(UTC))
         days = int(kind.rpartition(":")[2]) if kind.startswith("changes") else None
         since = datetime.now(UTC) - timedelta(days=days) if days else None
@@ -571,6 +579,8 @@ def test_refresh_builds_every_kind_and_the_search_index(db, history):
     expected |= {"about", "about:marks", "baseline", "upcoming", "microsoft", "places", "renewals"}
     expected |= {f"seats:{this}", f"seats:{seats.shift(this, -1)}"}
     expected |= {f"changes-detail:{days}" for days in month_changes.PERIODS}
+    asked = {e.report for e in ENTRIES.values() if kept_rows.keeps(e.report)}
+    expected |= {f"{precomputed.SPECIFIC}{key}" for key in asked}
     assert kinds == expected
     assert db.execute("SELECT COUNT(*) FROM search_index WHERE tenant_id = ?", (alpha,)).fetchone()[0] > 0
     assert alpha in search_index.current(db, _tenants(db))

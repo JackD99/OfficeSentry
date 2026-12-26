@@ -97,6 +97,7 @@ from .reports import (
     schemes_uk_gdpr,  # noqa: F401
     summary,
     tables,
+    unsure,
     views,
     workbook,
 )
@@ -464,7 +465,8 @@ def view_files(app, conn, report, v: ScheduledView, stem: str, brand=None) -> li
             slugs = views.table_slugs(report)
             if table in slugs:
                 section = report.sections[slugs.index(table)]
-                files.append((filename, CSV, tables.to_csv(data_reports.section_table(section))))
+                table = data_reports.section_table(section)
+                files.append((filename, CSV, tables.to_csv(table, notice=unsure.why_empty(report, section))))
     return files
 
 

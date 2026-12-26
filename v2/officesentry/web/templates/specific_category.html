@@ -4,7 +4,7 @@
 {% block title %}{{ category.title }} · Report library · Office Sentry{% endblock %}
 {% block content %}
 {% set tid = tenant.id if tenant else none %}
-<div class="page-head"><div>{{ crumbs(tid) }}<h1>{{ category.title }}</h1><div class="sub">{{ count|plural('report') }}. {{ category.about|ours }}</div></div></div>
+<div class="page-head"><div>{{ crumbs(tid) }}<h1 class="lib-title">{{ icon(category.icon) }}{{ category.title }}</h1><div class="sub">{{ count|plural('report') }}. {{ category.about|ours }}</div></div></div>
 {{ finder(tenant, tenants, compares, here=request.path) }}
 <div id="specific-results">
 <div class="lib-area-page">
