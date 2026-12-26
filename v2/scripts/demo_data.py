@@ -485,7 +485,9 @@ def staff(t: dict, rng: random.Random, now: datetime, mfa_share: float, joined_r
                 "mail": upn,
                 "userType": "Member",
                 "accountEnabled": True,
-                "assignedLicenses": [{"skuId": sku}],
+                "assignedLicenses": [
+                    {"skuId": sku, "disabledPlans": OFF_FOR_SOME if sku == "sku-bp" and i % 17 == 6 else []}
+                ],
                 "jobTitle": JOB_TITLES[department] if head else f"Head of {department}",
                 "department": department,
                 "manager": manager,
@@ -536,6 +538,40 @@ def staff(t: dict, rng: random.Random, now: datetime, mfa_share: float, joined_r
     return users, registration, active, apps
 
 
+# Services somebody can have switched off in Business Premium, by ID.
+SWITCHES = {
+    "57ff2da0-773e-42df-b2af-ffb7a2317929": "TEAMS1",
+    "159f4cd6-e380-449f-a816-af1a9ef76344": "FORMS_PLAN_E1",
+    "7547a3fe-08ee-4ccb-b430-5077c5041653": "YAMMER_ENTERPRISE",
+}
+OFF_FOR_SOME = [i for i, n in SWITCHES.items() if n != "FORMS_PLAN_E1"]
+
+
+def counts(active: list[dict]) -> dict[str, list[dict]]:
+    """How many emails and Teams messages, calls and meetings each person had, by index so no other figure moves."""
+    email, teams = [*usagedata.EMAIL], [*usagedata.TEAMS]
+    on, onedrive, sharepoint = [*usagedata.TEAMS_ON], [*usagedata.ONEDRIVE], [*usagedata.SHAREPOINT]
+    for i, row in enumerate(active):
+        upn, n = row["userPrincipalName"], i * 37 % 100
+        mail = (10 + n * 2, 90 + n * 7, 80 + n * 6) if row["exchangeLastActivityDate"] else ()
+        email.append({**usagedata.email_user(upn, *mail), "displayName": row["displayName"]})
+        did = usagedata.did(i, n, *(bool(row[f"{s}LastActivityDate"]) for s in ("teams", "oneDrive", "sharePoint")))
+        teams.append(
+            usagedata.teams_user(upn, *((n, n * 3, 1, n // 6) if row["teamsLastActivityDate"] else ()), **did[0])
+        )
+        on.append(usagedata.teams_device_user(upn, *did[1]))
+        onedrive.append(usagedata.files_user(upn, *did[2]))
+        sharepoint.append(usagedata.files_user(upn, *did[3], pages=n if row["sharePointLastActivityDate"] else 0))
+    return {
+        "EMAIL": email,
+        "TEAMS": teams,
+        "TEAMS_ON": on,
+        "ONEDRIVE": onedrive,
+        "SHAREPOINT": sharepoint,
+        "DAY_COUNTS": usagedata.by_day(sum(1 for r in active if r["exchangeLastActivityDate"])),
+    }
+
+
 def mail_apps(active: list[dict]) -> list[dict]:
     """The mail apps each active person connects with, by index so no other figure moves: Microsoft 365's Outlook
     for most on Business Premium, a few still on Outlook 2016 or 2019, phones and the web, one IMAP app and a
@@ -573,6 +609,7 @@ def skus(
     bp["servicePlans"] = [
         *bp["servicePlans"],
         *({"servicePlanName": p, "provisioningStatus": "Success"} for p in more_plans),
+        *({"servicePlanName": n, "servicePlanId": i, "provisioningStatus": "Success"} for i, n in SWITCHES.items()),
     ]
     basic = {
         "skuId": "sku-basic",
@@ -2838,6 +2875,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
             },
             # The first collection was five weeks ago, so it read the months up to then.
             phone_calls: {"_now": lambda: now - timedelta(days=35 if first else 0)},
+            usagedata: counts(active),
             answers: {"PAGE": 1000},  # as many to a page as Microsoft sends, not the tests' two
             autopilotdata: autopilot(t, managed),
             baselinedata: demo_baseline.answers(

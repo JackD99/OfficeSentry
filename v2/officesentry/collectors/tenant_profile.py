@@ -27,7 +27,34 @@ SUBSCRIPTION_FIELDS = (
     "totalLicenses",
     "createdDateTime",
     "nextLifecycleDateTime",
+    # The partner that created the subscription, by its tenant ID, when one did: it can be a distributor.
+    "ownerTenantId",
 )
+ORGANIZATION_FIELDS = (
+    "id",
+    "displayName",
+    "verifiedDomains",
+    "countryLetterCode",
+    "createdDateTime",
+    "onPremisesSyncEnabled",
+    # Who Microsoft writes to about the tenant, and the privacy statement its sign-in pages link to.
+    "technicalNotificationMails",
+    "securityComplianceNotificationMails",
+    "securityComplianceNotificationPhones",
+    "privacyProfile",
+)
+PHONES = "securityComplianceNotificationPhones"
+
+
+def organization(o: dict) -> dict:
+    """An organisation as it's stored. Whether it has phone numbers for security news is kept as yes or no, and the
+    numbers never are. A field Microsoft didn't send is left out, which isn't the same as one it sent empty."""
+    kept = {k: v for k, v in o.items() if k != PHONES}
+    if PHONES in o:
+        kept["securityPhoneSet"] = None if o[PHONES] is None else bool(o[PHONES])
+    if isinstance(profile := o.get("privacyProfile"), dict):
+        kept["privacyProfile"] = {k: profile[k] for k in ("contactEmail", "statementUrl") if k in profile}
+    return kept
 
 
 @register
@@ -40,11 +67,9 @@ class TenantProfile(Collector):
     def collect(self, ctx: RunContext) -> None:
         orgs = ctx.graph.get(
             "/organization",
-            params={
-                "$select": "id,displayName,verifiedDomains,countryLetterCode,createdDateTime,onPremisesSyncEnabled",
-            },
+            params={"$select": ",".join(ORGANIZATION_FIELDS)},
         ).get("value", [])
-        ctx.objects("organization", [(o["id"], o) for o in orgs])
+        ctx.objects("organization", [(o["id"], organization(o)) for o in orgs])
 
         skus = ctx.paged(ctx.graph.get_all("/subscribedSkus"))
         ctx.objects("subscribed_sku", [(s["skuId"], s) for s in skus])

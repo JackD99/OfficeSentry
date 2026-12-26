@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from .. import clouds, copilot_charges, usage
-from ..devices import parse_day, parse_ts
+from ..devices import parse_day
 from ..licences import last_sign_in, load_prices, never_signed_in, sku_name, trial_seats
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
@@ -28,7 +28,7 @@ from .sharepoint import known as count_cell
 from .sharepoint import known_total
 from .usage_reports import _load, _product, _share
 
-NEW_DAYS = 14  # a Copilot licence given this recently isn't called unused yet
+NEW_DAYS = usage.NEW_LICENCE_DAYS
 NEXT_PEOPLE = 25  # how many people "Who could use Copilot next" lists
 UNUSED = "Unused Copilot licences"
 UNUSED_COST = "Unused cost / month"
@@ -72,17 +72,6 @@ class Holder:
 def _recent(value, ref: date) -> bool:
     day = parse_day(value) if isinstance(value, str) and value else None
     return bool(day and day > ref - timedelta(days=ACTIVE_DAYS))
-
-
-def _given(user: dict | None, sku_id: str | None, read: datetime) -> int | None:
-    """Days from the Copilot licence being given (its assignment last changed) to when Users was read, when
-    Microsoft says."""
-    for state in (user or {}).get("licenceStates") or []:
-        if isinstance(state, dict) and state.get("skuId") == sku_id:
-            when = parse_ts(state.get("updated"))
-            if when:
-                return max((read - when).days, 0)
-    return None
 
 
 def _holders(snap: TenantSnapshot, rows: dict[str, dict], skus: dict[str, dict], hidden: bool) -> list[Holder]:
@@ -144,13 +133,16 @@ def copilot_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
     currency = setting(snap.conn, "currency", "GBP")
     trials = trial_seats(snap.objects("tenant_profile", "company_subscription"))
 
-    unused, new = [], 0
+    unused, new, left_out = [], 0, 0
     for h in holders:
         if h.active or not known:
             continue
-        given = _given(h.user, (h.sku or {}).get("skuId"), snap.read_at("users", now))
+        given = usage.given(h.user, (h.sku or {}).get("skuId"), snap.read_at("users", now))
         if given is not None and given < NEW_DAYS and not h.blocked:
             new += 1
+        elif not h.blocked and not (h.row or {}).get("copilotLicensed"):
+            # Microsoft says its report has everyone with a licence, used or not, so being left out isn't no use.
+            left_out += 1
         else:
             unused.append(h)
 
@@ -170,6 +162,11 @@ def copilot_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         report.notes.append(
             f"{plural(new, 'Copilot licence')} given in the last {NEW_DAYS} days {verb(new, 'is', 'are')}n't counted "
             "as unused yet."
+        )
+    if left_out:
+        report.notes.append(
+            f"{plural(left_out, 'person', 'people')} with Copilot {verb(left_out, 'is', 'are')}n't in Microsoft's "
+            "Copilot report yet, so whether they use it isn't known and their licences aren't counted as unused."
         )
     if any(trials.get(s) for s in skus):
         report.notes.append(
@@ -290,8 +287,6 @@ def _unused(
             signed_in = _day(when) if when else never_signed_in(h.user)
         if h.blocked:
             why = "Account blocked from sign-in"
-        elif not (h.row or {}).get("copilotLicensed"):
-            why = "Not in Microsoft's Copilot report yet"
         else:
             why = f"Not used in the last {ACTIVE_DAYS} days" if last else "Never used"
         section.add(
@@ -436,10 +431,8 @@ def _next(snap: TenantSnapshot, rows: dict[str, dict], holders: list[Holder]) ->
             continue
         if not usage.any_activity(r) or not usage.office_licensed(r):
             continue
-        teams = r.get("teamsCounts") if isinstance(r.get("teamsCounts"), dict) else {}
-        email = r.get("email") if isinstance(r.get("email"), dict) else {}
-        # Somebody missing from a report did nothing there. A number it leaves blank isn't known, and moves nobody up.
-        cells = [teams.get("meetings", 0), teams.get("messages", 0), email.get("sent", 0)]
+        teams, email = usage.counts(r, "teamsCounts"), usage.counts(r, "email")
+        cells = [teams["meetings"], teams["messages"], email["sent"]]  # one that isn't known moves nobody up
         meetings, messages, sent = (int_or_none(n) or 0 for n in cells)
         apps = r.get("apps") if isinstance(r.get("apps"), dict) else {}
         office = [name for key, name in APPS if apps.get(key) and key != "teams"]
@@ -458,7 +451,7 @@ def _next(snap: TenantSnapshot, rows: dict[str, dict], holders: list[Holder]) ->
 def _week_figures(listed: list[Holder], known: bool, week: dict | None, status: dict) -> tuple[object, str]:
     """The Copilot actions tile's figure and its line."""
     if week:
-        counts = [{"n": (h.row.get("copilotWeek") or {}).get("actions", 0)} for h in listed]
+        counts = [{"n": (h.row.get("copilotWeek") or {}).get("actions")} for h in listed]
         return known_total(counts, "n")[0], f"In every app, the {plural(week['days'], 'day')} to {_day(week['to'])}"
     if not known:
         return "Not known", "Microsoft's Copilot report couldn't be read"

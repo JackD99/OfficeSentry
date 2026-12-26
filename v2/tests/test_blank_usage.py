@@ -1,6 +1,6 @@
-"""Microsoft's usage reports can leave a number blank: emails, Teams messages, calls, meetings, Office installs and
-Copilot use. That isn't 0, so nobody's licence looks unused for it. Microsoft is simulated at the HTTP level
-(``tests.seed``)."""
+"""Microsoft's usage reports can leave a number blank (emails, Teams messages, calls, meetings, Office installs and
+Copilot use) or leave somebody out altogether. Neither is 0, so nobody's licence looks unused for it. Microsoft is
+simulated at the HTTP level (``tests.seed``)."""
 
 from __future__ import annotations
 
@@ -12,9 +12,11 @@ from officesentry.reports import data_reports
 from officesentry.reports.sharepoint import NOT_KNOWN
 from officesentry.snapshot import TenantSnapshot
 from officesentry.values import sum_or_none
+from tests import licencedata as ld
 from tests import usagedata as ud
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
+from tests.test_collectors import SKUS
 
 STANDARD, COPILOT = "MICROSOFT 365 BUSINESS STANDARD", "MICROSOFT 365 COPILOT"
 ANN, CAROL = "ann@x.com", "carol@x.com"
@@ -53,13 +55,15 @@ def _apps(upn, says):
 
 @pytest.fixture
 def seed(db, two_tenants, monkeypatch):
-    """Ann's numbers are left blank and Carol's are 5, unless said otherwise."""
+    """Ann's numbers are left blank and Carol's are 5, unless said otherwise. With ``left_out`` Ann is only in the
+    active users report. ``tenant`` is anything else ``seed_tenant`` takes."""
 
-    def run(blank=None, other=5, people=PEOPLE, **more):
+    def run(blank=None, other=5, people=PEOPLE, left_out=False, tenant=None, **more):
         for name, row in (("EMAIL", _email), ("TEAMS", _teams), ("ACTIVATIONS", _installs)):
-            monkeypatch.setattr(ud, name, [row(ANN, blank), row(CAROL, other)])
-        use = {"active": people, "apps": [_apps(ANN, None), _apps(CAROL, False)], **more}
-        seed_tenant(db, two_tenants[0], usage_kw=use)
+            monkeypatch.setattr(ud, name, [] if left_out else [row(ANN, blank)])
+            getattr(ud, name).append(row(CAROL, other))
+        apps = [_apps(ANN, None), _apps(CAROL, False)][left_out:]
+        seed_tenant(db, two_tenants[0], usage_kw={"active": people, "apps": apps, **more}, **(tenant or {}))
         return TenantSnapshot(db, store.get_tenant(db, two_tenants[0]))
 
     return run
@@ -122,8 +126,7 @@ def test_not_knowing_about_the_desktop_apps_is_not_a_saving(db, seed):
 
 def test_a_licence_is_not_taken_from_a_mailbox_that_may_still_get_email():
     row = {"licensed": {"exchange": True}, "active": {}, "email": {"received": None}}
-    (found,) = usage.rightsize(row, ["O365_BUSINESS_PREMIUM"])
-    assert found.action == "Convert to a shared mailbox" and "didn't say" in found.why
+    assert usage.rightsize(row, ["O365_BUSINESS_PREMIUM"]) == []
     (found,) = usage.rightsize({**row, "email": {"received": 0}}, ["O365_BUSINESS_PREMIUM"])
     assert found.action == "Remove the licence"
 
@@ -161,3 +164,81 @@ def test_a_persons_and_a_mailboxs_page_say_not_known(client, db, seed):
     box = next(b for b in snap.objects("mailboxes", "mailbox") if b["PrimarySmtpAddress"].lower() == ANN)
     page = client.get(f"/tenants/{snap.tenant['id']}/mailboxes/{box['_id']}")
     assert page.status_code == 200 and page.data.count(b"Not known") >= 3
+
+
+IDLE = [ud.active_user(u, [STANDARD], exchange=90) for u in (ANN, CAROL)]  # neither used anything in 30 days
+MOVES = "Could move to a cheaper licence"
+
+
+def test_somebody_a_report_leaves_out_is_not_known(client, db, seed):
+    snap = seed(left_out=True)
+    report, counts = _table(db, snap, "usage", "Activity counts")
+    assert list(counts[ANN].values())[1:] == [NOT_KNOWN] * 5
+    _, last = _table(db, snap, "usage", "Last active in each service")
+    assert (last[ANN]["Last Office apps"], last[ANN]["Office apps on"]) == (NOT_KNOWN, NOT_KNOWN)
+    _, services = _table(db, snap, "usage", "Usage by service")
+    office = services["Office apps"]
+    assert (office["Licensed"], office["Active"], office["Not active"]) == ("2", "1", "0")
+    assert any("Office apps report says nothing about 1 person" in n for n in report.notes)
+    # Microsoft's report on installs is of people who have some, so being left out of it is none.
+    _, installs = _table(db, snap, "usage", "Office installs")
+    assert list(installs) == [CAROL]
+    make_user(db, "sam", all_tenants=True)
+    login(client, "sam")
+    user = next(u for u in snap.objects("users", "user") if u["userPrincipalName"].lower() == ANN)
+    page = client.get(f"/tenants/{snap.tenant['id']}/users/{user['_id']}")
+    assert page.status_code == 200 and b"Not known" in page.data
+
+
+def test_nobody_is_said_to_have_stopped_when_a_report_leaves_them_out(client, db, seed):
+    snap = seed(people=IDLE, left_out=True)
+    assert data_reports.build(db, snap.tenant, "usage").facts["active"] == {CAROL: True}  # her Office apps
+    make_user(db, "sam", all_tenants=True)
+    login(client, "sam")
+    user = next(u for u in snap.objects("users", "user") if u["userPrincipalName"].lower() == ANN)
+    assert b"No activity in 30 days" not in client.get(f"/tenants/{snap.tenant['id']}/users/{user['_id']}").data
+
+
+@pytest.mark.parametrize("report", ["apps", "EMAIL"])
+def test_no_licence_is_removed_when_one_report_leaves_somebody_out(db, seed, monkeypatch, report):
+    """Neither used a thing. One report has nothing about Ann, so only Carol's licence is one to do without."""
+    used_none = [ud.app_user(u) for u in (ANN, CAROL)]
+    kept = _table(db, seed(blank=0, other=0, people=IDLE, apps=used_none), "licence-rightsizing", MOVES)[1]
+    assert {u: kept[u]["Could move to"] for u in kept} == dict.fromkeys((ANN, CAROL), "Remove the licence")
+    if report == "apps":
+        snap = seed(blank=0, other=0, people=IDLE, apps=used_none[1:])
+    else:
+        snap = seed(left_out=True, other=0, people=IDLE, apps=used_none)
+    found, moves = _table(db, snap, "licence-rightsizing", MOVES)
+    assert list(moves) == [CAROL]
+    assert any("leave something out about 1 person" in n for n in found.notes)
+
+
+def test_a_licence_newer_than_the_reports_is_not_one_to_do_without(db, seed):
+    new = {**ld.state("sku-bp"), "lastUpdatedDateTime": ld.days_from_now(-3)}
+    users = [ld.user("u1", "Ann", [new]), ld.user("u4", "Carol", [ld.state("sku-bp")])]
+    apps = [ud.app_user(u) for u in (ANN, CAROL)]
+    snap = seed(blank=0, other=0, people=IDLE, apps=apps, tenant={"users": users})
+    assert list(_table(db, snap, "licence-rightsizing", MOVES)[1]) == [CAROL]
+
+
+def test_somebody_copilots_report_leaves_out_is_not_called_unused(db, seed):
+    users = [ld.user(i, n, [ld.state("sku-bp"), ld.state("sku-cop")]) for i, n in (("u1", "Ann"), ("u4", "Carol"))]
+    sku = {
+        "skuId": "sku-cop",
+        "skuPartNumber": "Microsoft_365_Copilot",
+        "consumedUnits": 2,
+        "capabilityStatus": "Enabled",
+    }
+    sku |= {"prepaidUnits": {"enabled": 2}, "servicePlans": [{"servicePlanName": usage.COPILOT_PLAN}]}
+    snap = seed(copilot=[ud.copilot_user(CAROL)], tenant={"users": users, "skus": [*SKUS, sku]})
+    report, unused = _table(db, snap, "copilot", "Unused Copilot licences")
+    assert list(unused) == [CAROL]
+    assert any("1 person with Copilot isn't in Microsoft's Copilot report yet" in n for n in report.notes)
+
+
+def test_somebody_missing_from_copilots_daily_report_who_used_it_that_week_is_not_known(db, seed):
+    held = [ud.copilot_user(ANN, 3, word=3), ud.copilot_user(CAROL, 60, word=60)]
+    _, people = _table(db, seed(copilot=held, by_date={}), "copilot", "People with Copilot")
+    actions = "Copilot actions, last 7 days"
+    assert (people[ANN][actions], people[CAROL][actions]) == (NOT_KNOWN, "0")

@@ -310,6 +310,8 @@ def licences_by_group(snap: TenantSnapshot, now: datetime, report: DataReport) -
         intro="Share is how many of the licensed people there have that licence. Free licences aren't counted.",
         empty="Nobody has a paid licence.",
         about=("Name", "Group by", "Licence"),
+        group="Group by",
+        ask="Group by",
     )
     for label, name, people in grouped(t, [u for u in t.users if t.paid(u)]):
         counts = Counter(s for u in people for s in set(t.paid(u)))
@@ -680,6 +682,7 @@ def costs_by_group(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
     if bill is None or needs_details(snap, report):
         return
     t = bill.t
+    paid = [u for u in t.users if t.paid(u)]
     section = Section(
         "What each department costs",
         [
@@ -697,8 +700,12 @@ def costs_by_group(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         "each of a kind counts at its full price even when some are on trial, so the bill can be a little different.",
         empty="Nobody has a paid licence.",
         about=("Name", "Group by"),
+        group="Group by",
+        ask="Group by",
     )
-    for label, name, people in grouped(t, [u for u in t.users if t.paid(u)]):
+    parts = [(label, name, us, bill.of(s for u in us for s in t.paid(u))[0]) for label, name, us in grouped(t, paid)]
+    ways = {label: at for at, (label, *_) in enumerate(parts)}
+    for label, name, people, _ in sorted(parts, key=lambda p: (ways[p[0]], -(p[3] or 0))):
         held = [s for u in people for s in t.paid(u)]
         cost, missing = bill.of(held)
         off, _ = bill.of(s for u in people if signs_in(u) == BLOCKED for s in t.paid(u))

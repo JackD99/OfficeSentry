@@ -2651,6 +2651,7 @@ class World:
     def usage(self) -> dict:
         """Who uses what, from Microsoft's usage reports."""
         active, apps, mail_apps, mail, teams, activations = [], [], [], [], [], []
+        on, onedrive, sharepoint = [], [], []
         copilot, by_date = [], {}
         for p in self.staff:
             plans = self.licences.get(p.uid)
@@ -2677,6 +2678,11 @@ class World:
             desk = ("Mac",) if mac else ("Windows",)
             if quiet:
                 apps.append(usagedata.app_user(p.address))
+                mail.append({**usagedata.email_user(p.address), "displayName": p.name})
+                teams.append(usagedata.teams_user(p.address))
+                on.append(usagedata.teams_device_user(p.address))
+                onedrive.append(usagedata.files_user(p.address))
+                sharepoint.append(usagedata.files_user(p.address, pages=0))
                 continue
             if mail_only or web_only or not p.desk:
                 word = () if mail_only else ("Web",)
@@ -2693,15 +2699,12 @@ class World:
             if n % 23 == 11 and self.c.level_at(self.age) < 82:
                 used |= {"otherForMobile": ["Undetermined"], "imap4App": ["Undetermined"]}
             mail_apps.append(usagedata.mail_app_user(p.address, **(used or {"outlookForWeb": ["Undetermined"]})))
-            mail.append(
-                {**usagedata.EMAIL[0], "userPrincipalName": p.address, "displayName": p.name}
-                | {"sendCount": 10 + n * 2, "receiveCount": 90 + n * 7, "readCount": 80 + n * 6}
-            )
-            if not mail_only:
-                teams.append(
-                    {**usagedata.TEAMS[0], "userPrincipalName": p.address}
-                    | {"teamChatMessageCount": n, "privateChatMessageCount": n * 3, "meetingCount": n // 6}
-                )
+            mail.append({**usagedata.email_user(p.address, 10 + n * 2, 90 + n * 7, 80 + n * 6), "displayName": p.name})
+            did = usagedata.did(n, n, not mail_only, not mail_only, not mail_only)
+            teams.append(usagedata.teams_user(p.address, *(() if mail_only else (n, n * 3, 1, n // 6)), **did[0]))
+            on.append(usagedata.teams_device_user(p.address, *did[1]))
+            onedrive.append(usagedata.files_user(p.address, *did[2]))
+            sharepoint.append(usagedata.files_user(p.address, *did[3], pages=0 if mail_only else n))
             if p.desk and not mail_only and not web_only:
                 row = copy.deepcopy(usagedata.ACTIVATIONS[0])
                 row |= {"userPrincipalName": p.address, "displayName": p.name}
@@ -2724,7 +2727,13 @@ class World:
         if copilot:
             trend = [round(enabled * min(0.85, 0.35 + d / 150)) if (d % 7) < 5 else enabled // 6 for d in range(85)]
             kw |= {"copilot": copilot, "trend": usagedata.copilot_trend(trend, enabled), "by_date": by_date}
-        return {"kw": kw, "EMAIL": mail, "TEAMS": teams, "ACTIVATIONS": activations}
+        did = {
+            "TEAMS_ON": on,
+            "ONEDRIVE": onedrive,
+            "SHAREPOINT": sharepoint,
+            "DAY_COUNTS": usagedata.by_day(len(mail_apps)),
+        }
+        return {"kw": kw, "EMAIL": mail, "TEAMS": teams, "ACTIVATIONS": activations, **did}
 
     # -- Activity ----------------------------------------------------------------------------
 
@@ -3112,7 +3121,7 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
         identitydata: w.intune_roles,
         groupdata: groups,
         sharepoint_data: w.sites["answers"],
-        usagedata: {k: usage[k] for k in ("EMAIL", "TEAMS", "ACTIVATIONS")},
+        usagedata: {k: v for k, v in usage.items() if k != "kw"},
     }
     if client.staff > 110:
         swaps[graphdata] |= _admin_units(w)

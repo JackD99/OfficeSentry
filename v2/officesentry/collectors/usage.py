@@ -13,6 +13,7 @@ as 32-character codes; the codes match across reports, so the merge still works.
 
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 
 from .. import clouds
@@ -26,6 +27,7 @@ from ..usage import (
     COPILOT,
     COPILOT_APPS,
     COPILOT_WEEK,
+    DETAIL,
     PLATFORMS,
     SERVICES,
     blocked,
@@ -45,6 +47,12 @@ APP_USERS = f"/reports/getM365AppUserDetail(period='{PERIOD}')"
 ACTIVATIONS = "/reports/getOffice365ActivationsUserDetail"
 EMAIL = f"/reports/getEmailActivityUserDetail(period='{PERIOD}')"
 TEAMS = f"/reports/getTeamsUserActivityUserDetail(period='{PERIOD}')"
+# What each person does in a service, for the report library. Kept apart from the rows above (``DETAIL``).
+DEVICES = f"/reports/getTeamsDeviceUsageUserDetail(period='{PERIOD}')"
+ONEDRIVE = f"/reports/getOneDriveActivityUserDetail(period='{PERIOD}')"
+SHAREPOINT = f"/reports/getSharePointActivityUserDetail(period='{PERIOD}')"
+# How many people used each service on each day of the period.
+BY_DAY = f"/reports/getOffice365ActiveUserCounts(period='{PERIOD}')"
 # Which mail apps each person connected with, and the Outlook versions.
 MAIL_APPS = f"/reports/getEmailAppUsageUserDetail(period='{PERIOD}')"
 # Copilot's report doesn't accept D30; D90 still gives each person's last activity date.
@@ -74,6 +82,34 @@ MAIL_FIELDS = {
 
 
 OLD_PHONES = "windows10Mobile"
+DAY = "service_day"  # moves every night, as usage.DETAIL does: in snapshots, never in the daily history
+# TeamsDeviceUsageUserDetail field per device (``usage.TEAMS_DEVICES``).
+DEVICE_FIELDS = {
+    "windows": "usedWindows",
+    "mac": "usedMac",
+    "linux": "usedLinux",
+    "chromeos": "usedChromeOS",
+    "web": "usedWeb",
+    "iphone": "usediOS",
+    "android": "usedAndroidPhone",
+}
+MEETING_FIELDS = {"organised": "meetingsOrganizedCount", "attended": "meetingsAttendedCount"}
+TIME_FIELDS = {"audio": "audioDuration", "video": "videoDuration", "screen": "screenShareDuration"}
+FILE_FIELDS = {
+    "files": "viewedOrEditedFileCount",
+    "synced": "syncedFileCount",
+    "sharedInside": "sharedInternallyFileCount",
+    "sharedOutside": "sharedExternallyFileCount",
+}
+DAY_FIELDS = {
+    "any": "office365",
+    "exchange": "exchange",
+    "teams": "teams",
+    "onedrive": "oneDrive",
+    "sharepoint": "sharePoint",
+    "engage": "yammer",
+}
+_DURATION = re.compile(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)(?:\.\d+)?S)?)?")
 
 
 def _day(value) -> str | None:
@@ -243,6 +279,86 @@ def merge_copilot(rows: dict[str, dict], items: list[dict]) -> str | None:
     return refreshed
 
 
+def seconds(value) -> int | None:
+    """A length of time as Microsoft writes it, "PT1H2M3S" or "01:02:03", in seconds. None for a blank and anything
+    else: not known, which isn't none."""
+    text = value.strip() if isinstance(value, str) else ""
+    if (found := _DURATION.fullmatch(text)) and any(found.groups()):
+        return sum(int(n or 0) * size for n, size in zip(found.groups(), (86400, 3600, 60, 1), strict=True))
+    if found := re.fullmatch(r"(\d+):(\d\d):(\d\d)(?:\.\d+)?", text):
+        return sum(int(n) * size for n, size in zip(found.groups(), (3600, 60, 1), strict=True))
+    return None
+
+
+def _detail(rows: dict[str, dict], details: dict[str, dict], r: dict) -> dict | None:
+    """Somebody's detail row, made the first time. As for the rest, only for people the active users report has."""
+    if _row(rows, r) is None:
+        return None
+    upn = r["userPrincipalName"]
+    empty = {"upn": upn, "engage": None, "teams": None, "devices": None, "onedrive": None, "sharepoint": None}
+    return details.setdefault(upn.lower(), empty)
+
+
+def detail_engage(rows: dict[str, dict], details: dict[str, dict], items: list[dict]) -> None:
+    """Viva Engage, which Microsoft's reports still call Yammer, from the active users report."""
+    for r in items:
+        row = _detail(rows, details, r)
+        if row is not None and "hasYammerLicense" in r:
+            row["engage"] = {"licensed": bool(r["hasYammerLicense"]), "last": _day(r.get("yammerLastActivityDate"))}
+
+
+def detail_teams(rows: dict[str, dict], details: dict[str, dict], items: list[dict]) -> None:
+    """Meetings and time in calls from the Teams report, and who their shared channels are shared with."""
+    for r in items:
+        row = None if r.get("isExternal") else _detail(rows, details, r)
+        if row is not None:
+            names = r.get("sharedChannelTenantDisplayNames")
+            names = names if isinstance(names, list) else re.split(r"[;,]", names) if isinstance(names, str) else []
+            row["teams"] = {
+                **{key: int_or_none(r.get(field)) for key, field in MEETING_FIELDS.items()},
+                **{key: seconds(r.get(field)) for key, field in TIME_FIELDS.items()},
+                "sharedWith": sorted({n.strip() for n in names if isinstance(n, str) and n.strip()}),
+            }
+
+
+def detail_devices(rows: dict[str, dict], details: dict[str, dict], items: list[dict]) -> None:
+    for r in items:
+        row = _detail(rows, details, r)
+        if row is not None:
+            said = {key: r.get(field) for key, field in DEVICE_FIELDS.items()}
+            row["devices"] = {
+                "last": _day(r.get("lastActivityDate")),
+                "used": [key for key, used in said.items() if used is True],
+                "known": all(isinstance(used, bool) for used in said.values()),
+            }
+
+
+def _detail_files(service: str):
+    def merge(rows: dict[str, dict], details: dict[str, dict], items: list[dict]) -> None:
+        for r in items:
+            row = _detail(rows, details, r)
+            if row is not None:
+                row[service] = {
+                    "last": _day(r.get("lastActivityDate")),
+                    **{key: int_or_none(r.get(field)) for key, field in FILE_FIELDS.items()},
+                    **({"pages": int_or_none(r.get("visitedPageCount"))} if service == "sharepoint" else {}),
+                }
+
+    return merge
+
+
+detail_onedrive, detail_sharepoint = _detail_files("onedrive"), _detail_files("sharepoint")
+
+
+def service_days(items: list[dict]) -> list[tuple[str, dict]]:
+    """One object a day: how many people used each service. Not known for one this cloud doesn't have."""
+    days = {}
+    for r in items:
+        if day := _day(r.get("reportDate")):
+            days[day] = {"date": day, **{key: int_or_none(r.get(field)) for key, field in DAY_FIELDS.items()}}
+    return sorted(days.items())
+
+
 def copilot_days(items: list[dict]) -> list[tuple[str, dict]]:
     """One object per day from Copilot's daily counts: people with Copilot, how many used it, and in each app."""
     days: dict[str, dict] = {}
@@ -288,20 +404,36 @@ class Usage(Collector):
     permissions = ("Reports.Read.All", REPORT_SETTINGS)
 
     def collect(self, ctx: RunContext) -> None:
+        details: dict[str, dict] = {}
         try:
-            rows = merge_active_users(ctx.paged(ctx.graph.get_all(ACTIVE_USERS, JSON, version="beta")))
+            people = ctx.paged(ctx.graph.get_all(ACTIVE_USERS, JSON, version="beta"))
+            rows = merge_active_users(people)
         except PermissionMissing as exc:
             ctx.warn(f"Microsoft 365 usage reports aren't available: {exc.message}")
             ctx.objects("usage_status", [("status", {"available": False, "reason": "permission"})])
             return
         read = {}
         cloud = clouds.of(ctx.tenant)
+        if not clouds.missing(cloud, "usage.engage"):
+            detail_engage(rows, details, people)
+
+        def teams(rows: dict[str, dict], items: list[dict]) -> None:
+            merge_teams(rows, items)
+            detail_teams(rows, details, items)
+
+        def detail(merge):
+            return lambda rows, items: merge(rows, details, items)
+
         for name, path, merge in (
             ("apps", APP_USERS, merge_apps),
             ("activations", ACTIVATIONS, merge_activations),
             ("email", EMAIL, merge_email),
-            ("teams", TEAMS, merge_teams),
+            ("teams", TEAMS, teams),
             ("mail_apps", MAIL_APPS, merge_mail_apps),
+            ("devices", DEVICES, detail(detail_devices)),
+            ("onedrive_use", ONEDRIVE, detail(detail_onedrive)),
+            ("sharepoint_use", SHAREPOINT, detail(detail_sharepoint)),
+            ("by_day", BY_DAY, lambda _, items: ctx.objects(DAY, service_days(items))),
         ):
             if why := clouds.missing(cloud, f"usage.{name}"):
                 read[name] = False
@@ -358,6 +490,7 @@ class Usage(Collector):
         if hidden:
             ctx.log("Microsoft is concealing names in usage reports; people show as codes", "warning")
         ctx.objects("user_usage", list(rows.items()))
+        ctx.objects(DETAIL, sorted(details.items()))
 
         # As the usage report counts them: accounts blocked from sign-in can't use anything, so they're left out.
         disabled = blocked(TenantSnapshot(ctx.conn, ctx.tenant))
@@ -371,7 +504,7 @@ class Usage(Collector):
             ctx.metric("copilot.licensed", len(holders))
             ctx.metric("copilot.active", sum(bool(r["copilotActive"]) for r in holders))
             # A day's total with part of it missing is left out: a gap in the history, not a drop.
-            actions = sum_or_none((r["copilotWeek"] or {"actions": 0})["actions"] for r in holders)
+            actions = sum_or_none((r["copilotWeek"] or {"actions": None})["actions"] for r in holders)
             if week and actions is not None:
                 ctx.metric("copilot.actions_7d", actions)
         if read["apps"]:
@@ -416,7 +549,10 @@ class Usage(Collector):
             if not read:
                 r["copilotWeek"] = None
             elif r["copilotLicensed"] and r["copilotWeek"] is None:
-                r["copilotWeek"] = {"actions": 0, "days": 0}
+                # Microsoft doesn't say the daily report leaves out people who did nothing. Its main one has every
+                # holder and when they last used Copilot: before these days, or never, is none.
+                none = 0 if (r["copilotLastActive"] or "") < min(read) else None
+                r["copilotWeek"] = {"actions": none, "days": none}
         return {"from": min(read), "to": max(read), "days": len(read)} if read else None
 
     @staticmethod
