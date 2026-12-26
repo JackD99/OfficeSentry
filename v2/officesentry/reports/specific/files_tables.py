@@ -660,7 +660,7 @@ def blocked_file_access(snap: TenantSnapshot, now: datetime, report: DataReport)
     "sharing-places",
     "Where sharing happens",
     "How much is shared from each library, and which sites allow outside sharing without using it.",
-    ("shared_files", "sharepoint_usage", "site_access"),
+    ("shared_files", "sharepoint_usage", "site_access", "sharepoint_storage"),
     needs=(FILES,),
 )
 def sharing_places(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:

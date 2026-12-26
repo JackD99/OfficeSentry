@@ -180,6 +180,10 @@ MADE_UP = {
         {"_id": name, "controlName": name, "score": score, "date": days_ago(30)[:10]}
         for name, score in (("Noticed", 1), ("Dropped", 3), ("Easy", 0), ("Gone", 2))
     ],
+    ("conditional_access", "named_location"): [{"_id": "loc-used", "name": "In a policy", "kind": "ip"}],
+    ("conditional_access", "ca_policy"): [
+        {"_id": "uses", "displayName": "Uses a place", "conditions": {"locations": {"includeLocations": ["loc-used"]}}}
+    ],
     ("security_alerts", "security_alert"): [
         _alert("Six weeks old", 42, users=["ann@x.com"], devices=["NOT-OURS"]),
         _alert("Six weeks old", 9, users=["ann@x.com"], devices=["not-ours"], incident="901"),
