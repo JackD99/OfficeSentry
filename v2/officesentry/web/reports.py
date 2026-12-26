@@ -451,8 +451,9 @@ def evidence_download(tenant_id: int, ext: str):
 def data_index(tenant_id: int):
     """The Reports tab: without ``?key=`` the client's report catalogue (every report the person opens there,
     with a search box), with one (the picker on phones, links from elsewhere) that report. A key can also name
-    a summary, a custom report (``design:<id>``) or one of the person's saved views (``view:<id>``), as the
-    picker lists them; one that isn't there, or isn't theirs to open, shows the catalogue."""
+    a summary, a custom report (``design:<id>``), one of the person's saved views (``view:<id>``) or a report of the
+    library (``library:<key>``), as the picker lists them; one that isn't there, or isn't theirs to open,
+    shows the catalogue."""
     t = tenant_or_404(tenant_id)
     key = request.args.get("key", "")
     if key == "review":
@@ -470,6 +471,8 @@ def data_index(tenant_id: int):
         if view is None:
             abort(404)
         return redirect(view["href"])
+    if key.startswith("library:"):  # recent.SPECIFIC
+        return redirect(url_for("specific.report", tenant_id=t["id"], key=key.removeprefix("library:")))
     if not report_groups(t["id"]):
         abort(403)
     if key and exists(key, t["id"]) and can(report_capability(key), t["id"]):

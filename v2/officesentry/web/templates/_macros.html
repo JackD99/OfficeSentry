@@ -337,7 +337,7 @@
         <div class="report-group lead">
           <p class="picker-label" id="picker-recent">Recently viewed</p>
           <ul aria-labelledby="picker-recent">
-            {% for r in recents %}<li data-name="{{ r.search }} recent"><a href="{{ r.href if r.kind == 'design' else picker_href(tenant, r, on, carry) }}" title="{{ r.description if r.kind == 'design' else r.description|ours }}">{{ r.title }}</a></li>
+            {% for r in recents %}<li data-name="{{ r.search }} recent"><a href="{{ r.href if r.kind in ('design', 'specific') else picker_href(tenant, r, on, carry) }}" title="{{ r.description if r.kind == 'design' else r.description|ours }}">{{ r.title }}</a></li>
             {% endfor %}
           </ul>
         </div>
