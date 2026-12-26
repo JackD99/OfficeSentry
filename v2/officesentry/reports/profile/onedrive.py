@@ -5,6 +5,7 @@ from __future__ import annotations
 from ...collectors.sharepoint import anyone_can_edit, org_can_edit, outside_can_edit
 from ...item_access import shared_items
 from ...text import plural as _plural
+from ...values import int_or_none
 from ..data_reports import Link, Section
 from .base import CLOSED, NOT_KNOWN, Part, Person, _day, part
 
@@ -37,12 +38,16 @@ def onedrive_part(p: Person) -> Part:
         )
     drive = next((r for r in drives or [] if not r.get("deleted") and p.named(r.get("ownerPrincipalName"))), None)
     if drive:
-        used, quota = drive.get("storageUsed") or 0, drive.get("storageAllocated") or 0
-        result.facts.append(("Storage used", _size_text(used) + (f" of {_size_text(quota)}" if quota else "")))
-        result.facts.append(("Files", f"{drive.get('files') or 0:,}"))
-        result.facts.append(("Files active in the last 30 days", f"{drive.get('activeFiles') or 0:,}"))
+        used, quota = int_or_none(drive.get("storageUsed")), int_or_none(drive.get("storageAllocated"))
+        stored = NOT_KNOWN if used is None else _size_text(used)
+        result.facts.append(
+            ("Storage used", stored + (f" of {_size_text(quota)}" if quota and used is not None else ""))
+        )
+        for label, key in (("Files", "files"), ("Files active in the last 30 days", "activeFiles")):
+            n = int_or_none(drive.get(key))
+            result.facts.append((label, NOT_KNOWN if n is None else f"{n:,}"))
         result.facts.append(("Last activity, by anyone", _day(drive.get("lastActivityDate")) or "None recorded"))
-        result.summary = _size_text(used)
+        result.summary = stored
         if not p.enabled and used:
             p.flag(
                 "low",

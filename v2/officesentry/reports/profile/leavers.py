@@ -20,6 +20,7 @@ from ...mailflow import inbox_rule_risk, is_external, mailbox_forwarding, tenant
 from ...snapshot import TenantSnapshot
 from ...text import listed
 from ...text import plural as _plural
+from ...values import int_or_none
 from ..data_reports import Opens, Section, _type, everything
 from ..distribution_lists import _Owners
 from ..identity_reports import Money, _roles
@@ -364,11 +365,12 @@ def reclaim(
             )
 
     drive = next((d for k in sorted(p.keys) for d in (stored.drives or {}).get(k, ())), None)
-    if may("onedrive") and drive and (drive.get("storageUsed") or drive.get("files")):
+    # A size or count Microsoft left blank may be something, so only one that's 0 says there's nothing in it.
+    if may("onedrive") and drive and (drive.get("storageUsed") != 0 or drive.get("files") != 0):
         add(
             ReclaimItem(
                 "OneDrive",
-                f"{_size_text(drive.get('storageUsed') or 0)} in {_plural(drive.get('files') or 0, 'file')}",
+                _drive_holds(drive),
                 "Give their manager access or move what's needed elsewhere. Microsoft deletes the OneDrive "
                 "some time after the account is deleted (30 days unless the tenant has changed it).",
                 "medium",
@@ -501,6 +503,14 @@ def _reclaim_access(stored: Stored, p: Person, box: dict | None, add) -> None:
                 "medium",
             )
         )
+
+
+def _drive_holds(drive: dict) -> str:
+    """What's in an OneDrive, as far as Microsoft's usage report says."""
+    used, files = int_or_none(drive.get("storageUsed")), int_or_none(drive.get("files"))
+    said = [_size_text(used)] if used is not None else []
+    said += [_plural(files, "file")] if files is not None else []
+    return " in ".join(said) or "Microsoft doesn't say how much is in it"
 
 
 def _reclaim_shared(stored: Stored, p: Person, add) -> None:

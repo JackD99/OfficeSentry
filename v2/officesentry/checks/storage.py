@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from ..snapshot import TenantSnapshot
-from ..text import plural
+from ..text import plural, verb
 from ..usage import owner_label
 from .base import Finding, _absent, _unavailable, rule
 
@@ -74,6 +74,10 @@ def mailbox_quota(snap: TenantSnapshot, now: datetime):
     )
 
 
+def _sized(row: dict, key: str) -> bool:
+    return isinstance(row.get(key), int | float)
+
+
 @rule(
     "onedrive_quota",
     "No OneDrive is nearly full",
@@ -90,16 +94,14 @@ def onedrive_quota(snap: TenantSnapshot, now: datetime):
         return _unavailable("SharePoint and OneDrive usage hasn't been collected yet")
     if not status.get("available"):
         return _absent("The tenant has no SharePoint licence")
-    rows = [
-        r
-        for r in snap.objects("sharepoint_usage", "onedrive") or []
-        if not r.get("deleted")
-        and isinstance(r.get("storageUsed"), int | float)
-        and isinstance(r.get("storageAllocated"), int | float)
-        and r["storageAllocated"] > 0
-    ]
-    if not rows:
+    live = [r for r in snap.objects("sharepoint_usage", "onedrive") or [] if not r.get("deleted")]
+    if not live:
         return _unavailable("Nobody has a OneDrive yet")
+    # Microsoft can leave a size or a limit blank: whether that OneDrive is full isn't known.
+    unread = [r["_id"] for r in live if not (_sized(r, "storageUsed") and _sized(r, "storageAllocated"))]
+    rows = [r for r in live if r["_id"] not in unread and r["storageAllocated"] > 0]
+    if not rows:
+        return _unavailable("Microsoft didn't say how full any OneDrive is")
     findings = []
     for r in sorted(rows, key=lambda r: -r["storageUsed"] / r["storageAllocated"]):
         share = r["storageUsed"] / r["storageAllocated"]
@@ -114,8 +116,8 @@ def onedrive_quota(snap: TenantSnapshot, now: datetime):
                 r["_id"],
             )
         )
-    return (
-        ("fail", f"{plural(len(findings), 'OneDrive')} at or over {NEAR:.0%} of quota", findings)
-        if findings
-        else ("pass", f"None of {plural(len(rows), 'OneDrive')} is over {NEAR:.0%} of its quota", [])
-    )
+    short = f"; Microsoft didn't say how full {len(unread):,} more {verb(len(unread), 'is', 'are')}" if unread else ""
+    if findings:
+        said = f"{plural(len(findings), 'OneDrive')} at or over {NEAR:.0%} of quota{short}"
+        return ("fail", said, findings, None, unread)
+    return ("pass", f"None of {plural(len(rows), 'OneDrive')} is over {NEAR:.0%} of its quota{short}", [], None, unread)

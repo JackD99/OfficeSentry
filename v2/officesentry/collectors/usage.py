@@ -4,6 +4,8 @@ Reads Microsoft's per-person usage reports (Reports.Read.All, GET only) and
 merges them into one row per person. The licence right-sizing and usage
 reports, and any page about one account, read that row through ``usage.py``.
 
+A number Microsoft leaves blank is stored as None: not known, which isn't 0 and doesn't make anyone's licence unused.
+
 Microsoft's usage reports run a couple of days behind. When the tenant's
 "Display concealed user, group, and site names" setting is on, names come back
 as 32-character codes; the codes match across reports, so the merge still works.
@@ -28,10 +30,11 @@ from ..usage import (
     SERVICES,
     blocked,
     concealed,
+    desktop_use,
     part_for_product,
 )
 from ..usage import licensed as is_licensed
-from ..values import to_int
+from ..values import int_or_none, sum_or_none, to_int
 from .base import Collector, RunContext, register
 from .connection import awaiting
 
@@ -68,6 +71,9 @@ MAIL_FIELDS = {
     "imap": "imap4App",
     "smtp": "smtpApp",
 }
+
+
+OLD_PHONES = "windows10Mobile"
 
 
 def _day(value) -> str | None:
@@ -147,7 +153,8 @@ def merge_apps(rows: dict[str, dict], items: list[dict]) -> None:
             (d for d in r.get("details") or [] if to_int(d.get("reportPeriod")) == ACTIVE_DAYS),
             (r.get("details") or [{}])[0],
         )
-        row["platforms"] = {k: bool(details.get(k)) for k, _ in PLATFORMS}
+        # True, False, or None where Microsoft doesn't say.
+        row["platforms"] = {k: None if details.get(k) in (None, "") else bool(details[k]) for k, _ in PLATFORMS}
         row["apps"] = {app: [p for p, _ in PLATFORMS if details.get(f"{app}{p[0].upper()}{p[1:]}")] for app, _ in APPS}
         row["apps"] = {app: where for app, where in row["apps"].items() if where or details.get(app)}
         last = _day(r.get("lastActivityDate"))
@@ -164,10 +171,13 @@ def merge_activations(rows: dict[str, dict], items: list[dict]) -> None:
         row["activations"] = [
             {
                 "product": a.get("productType"),
-                "windows": to_int(a.get("windows")),
-                "mac": to_int(a.get("mac")),
-                "mobile": to_int(a.get("ios")) + to_int(a.get("android")) + to_int(a.get("windows10Mobile")),
-                "shared": bool(a.get("activatedOnSharedComputer")),
+                "windows": int_or_none(a.get("windows")),
+                "mac": int_or_none(a.get("mac")),
+                # Windows phones ended in 2019, so one left blank doesn't hide the others.
+                "mobile": sum_or_none(
+                    [*(int_or_none(a.get(k)) for k in ("ios", "android")), to_int(a.get(OLD_PHONES))]
+                ),
+                "shared": None if a.get("activatedOnSharedComputer") is None else bool(a["activatedOnSharedComputer"]),
                 "lastActivated": _day(a.get("lastActivatedDate")),
             }
             for a in r.get("userActivationCounts") or []
@@ -179,9 +189,9 @@ def merge_email(rows: dict[str, dict], items: list[dict]) -> None:
         row = _row(rows, r)
         if row is not None:
             row["email"] = {
-                "sent": to_int(r.get("sendCount")),
-                "received": to_int(r.get("receiveCount")),
-                "read": to_int(r.get("readCount")),
+                "sent": int_or_none(r.get("sendCount")),
+                "received": int_or_none(r.get("receiveCount")),
+                "read": int_or_none(r.get("readCount")),
             }
             if not row["name"] and not row["concealed"]:
                 row["name"] = r.get("displayName")
@@ -211,9 +221,11 @@ def merge_teams(rows: dict[str, dict], items: list[dict]) -> None:
         row = _row(rows, r)
         if row is not None:
             row["teamsCounts"] = {
-                "messages": to_int(r.get("teamChatMessageCount")) + to_int(r.get("privateChatMessageCount")),
-                "calls": to_int(r.get("callCount")),
-                "meetings": to_int(r.get("meetingCount")),
+                "messages": sum_or_none(
+                    int_or_none(r.get(k)) for k in ("teamChatMessageCount", "privateChatMessageCount")
+                ),
+                "calls": int_or_none(r.get("callCount")),
+                "meetings": int_or_none(r.get("meetingCount")),
             }
 
 
@@ -240,9 +252,9 @@ def copilot_days(items: list[dict]) -> list[tuple[str, dict]]:
             if day:
                 days[day] = {
                     "date": day,
-                    "enabled": to_int(d.get("anyAppEnabledUsers")),
-                    "active": to_int(d.get("anyAppActiveUsers")),
-                    "apps": {key: to_int(d.get(f"{prefix}ActiveUsers")) for key, _, _, prefix in COPILOT_APPS},
+                    "enabled": int_or_none(d.get("anyAppEnabledUsers")),
+                    "active": int_or_none(d.get("anyAppActiveUsers")),
+                    "apps": {key: int_or_none(d.get(f"{prefix}ActiveUsers")) for key, _, _, prefix in COPILOT_APPS},
                 }
     return sorted(days.items())
 
@@ -254,9 +266,11 @@ def merge_copilot_day(rows: dict[str, dict], items: list[dict]) -> None:
         if row is None or not row["copilotLicensed"]:
             continue
         week = row["copilotWeek"] or {"actions": 0, "days": 0}
-        week["actions"] += to_int(r.get("allAppsCopilotActionCount"))
-        week["days"] += r.get("isActive") is True
-        row["copilotWeek"] = week
+        used = r.get("isActive")
+        row["copilotWeek"] = {
+            "actions": sum_or_none((week["actions"], int_or_none(r.get("allAppsCopilotActionCount")))),
+            "days": sum_or_none((week["days"], int(used) if isinstance(used, bool) else None)),
+        }
 
 
 def _has_copilot(rows: dict[str, dict]) -> bool:
@@ -356,16 +370,14 @@ class Usage(Collector):
             holders = [r for upn, r in rows.items() if r["copilotLicensed"] and upn not in disabled]
             ctx.metric("copilot.licensed", len(holders))
             ctx.metric("copilot.active", sum(bool(r["copilotActive"]) for r in holders))
-            if week:
-                ctx.metric("copilot.actions_7d", sum((r["copilotWeek"] or {}).get("actions", 0) for r in holders))
+            # A day's total with part of it missing is left out: a gap in the history, not a drop.
+            actions = sum_or_none((r["copilotWeek"] or {"actions": None})["actions"] for r in holders)
+            if week and actions is not None:
+                ctx.metric("copilot.actions_7d", actions)
         if read["apps"]:
-            ctx.metric(
-                "usage.desktop_apps",
-                sum(
-                    bool((r["platforms"] or {}).get("windows") or (r["platforms"] or {}).get("mac"))
-                    for r in rows.values()
-                ),
-            )
+            desktop = [desktop_use(r) for r in rows.values() if r["platforms"] is not None]
+            if None not in desktop:
+                ctx.metric("usage.desktop_apps", sum(desktop))
 
     @staticmethod
     def _copilot_trend(ctx: RunContext) -> bool:
@@ -404,7 +416,10 @@ class Usage(Collector):
             if not read:
                 r["copilotWeek"] = None
             elif r["copilotLicensed"] and r["copilotWeek"] is None:
-                r["copilotWeek"] = {"actions": 0, "days": 0}
+                # Microsoft doesn't say the daily report leaves out people who did nothing. Its main one has every
+                # holder and when they last used Copilot: before these days, or never, is none.
+                none = 0 if (r["copilotLastActive"] or "") < min(read) else None
+                r["copilotWeek"] = {"actions": none, "days": none}
         return {"from": min(read), "to": max(read), "days": len(read)} if read else None
 
     @staticmethod

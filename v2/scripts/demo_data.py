@@ -74,6 +74,7 @@ from tests import (  # noqa: E402
     deadlinesdata,
     devicedata,
     emailthreatsdata,
+    exchangedata,
     graphdata,
     groupdata,
     hybriddata,
@@ -86,6 +87,7 @@ from tests import (  # noqa: E402
     quarantinedata,
     securitydata,
     sharepoint_data,
+    teamsdata,
     tenantsettingsdata,
     trustdata,
     usagedata,
@@ -534,6 +536,17 @@ def staff(t: dict, rng: random.Random, now: datetime, mfa_share: float, joined_r
     return users, registration, active, apps
 
 
+def counts(active: list[dict]) -> dict[str, list[dict]]:
+    """How many emails and Teams messages, calls and meetings each person had, by index so no other figure moves."""
+    email, teams = [*usagedata.EMAIL], [*usagedata.TEAMS]
+    for i, row in enumerate(active):
+        upn, n = row["userPrincipalName"], i * 37 % 100
+        mail = (10 + n * 2, 90 + n * 7, 80 + n * 6) if row["exchangeLastActivityDate"] else ()
+        email.append({**usagedata.email_user(upn, *mail), "displayName": row["displayName"]})
+        teams.append(usagedata.teams_user(upn, *((n, n * 3, 1, n // 6) if row["teamsLastActivityDate"] else ())))
+    return {"EMAIL": email, "TEAMS": teams}
+
+
 def mail_apps(active: list[dict]) -> list[dict]:
     """The mail apps each active person connects with, by index so no other figure moves: Microsoft 365's Outlook
     for most on Business Premium, a few still on Outlook 2016 or 2019, phones and the web, one IMAP app and a
@@ -741,6 +754,19 @@ DENTAL_SITES = [  # slug, title, share of the space used, recycle bin (GB), site
     ("old-projects", "Old Projects", 0.05, 0, "Site Page Publishing"),
     ("intranet", "Staff Intranet", 0.03, 0, "Site Page Publishing"),
 ]
+
+
+def mailbox_limits(alias: str, kind: str) -> dict:
+    """What a shared mailbox may receive, and from whom: accounts takes big attachments, rooms only bookings from
+    inside."""
+    limits = dict(exchangedata.LIMITS)
+    if alias == "accounts":
+        limits["MaxReceiveSize"] = "150 MB (157,286,400 bytes)"
+    if kind == "RoomMailbox":
+        limits["RequireSenderAuthenticationEnabled"] = True
+    return limits
+
+
 OFFICE_SITES = [
     ("clients", "Clients", 0.44, 4, "Group"),
     ("finance", "Finance", 0.22, 2, "Group"),
@@ -790,6 +816,7 @@ def exchange(t: dict, users: list[dict], first: bool, rng: random.Random) -> dic
             "Name": u["id"],
             "Alias": upn.split("@")[0],
             "RecipientTypeDetails": "UserMailbox",
+            **exchangedata.LIMITS,
             "GrantSendOnBehalfTo": [],
             "ProhibitSendQuota": quota,
             "ArchiveStatus": "Active" if i % 4 == 0 else "None",
@@ -829,6 +856,10 @@ def exchange(t: dict, users: list[dict], first: bool, rng: random.Random) -> dic
                 "SmtpClientAuthenticationDisabled": None if i % 8 == 1 else True,
                 "PopEnabled": i % 10 == 3,
                 "ImapEnabled": i % 5 == 2,
+                "MAPIEnabled": True,
+                "OWAEnabled": True,
+                "ActiveSyncEnabled": i % 6 != 4,
+                "EwsEnabled": True,
             }
         )
     staff_upns = [u["userPrincipalName"] for u in people if u["id"].startswith("d") and u["accountEnabled"]]
@@ -848,6 +879,7 @@ def exchange(t: dict, users: list[dict], first: bool, rng: random.Random) -> dic
                 "GrantSendOnBehalfTo": [t["people"]["ann"]] if alias == "info" else [],
                 "LitigationHoldEnabled": alias == "accounts",
                 "InPlaceHolds": [],
+                **mailbox_limits(alias, kind),
             }
         )
         stats[guid] = [
@@ -872,6 +904,10 @@ def exchange(t: dict, users: list[dict], first: bool, rng: random.Random) -> dic
                 "SmtpClientAuthenticationDisabled": None if alias == "reception" else True,
                 "PopEnabled": alias == "info",
                 "ImapEnabled": alias == "info",
+                "MAPIEnabled": True,
+                "OWAEnabled": True,
+                "ActiveSyncEnabled": False,
+                "EwsEnabled": True,
             }
         )
     return {
@@ -1057,10 +1093,44 @@ def mail_extras(t: dict, users: list[dict], now: datetime, rng: random.Random) -
         "Get-MobileDeviceStatistics": stats,
         "Get-DistributionGroup": groups,
         "Get-DistributionGroupMember": members,
+        **exchange_admins(
+            {
+                group: [(u["id"], u["displayName"], u["userPrincipalName"]) for u in people[a:b]]
+                for group, a, b in (("Discovery Management", 0, 1), ("Recipient Management", 3, 5))
+                if t.get("forwards")
+            }
+        ),
         "Get-MessageTraceV2": mailflowdata.message_trace(trace, flow),
         "Get-MailTrafficSummaryReport": mailflowdata.traffic_summary(top),
         "Get-QuarantineMessage": quarantinedata.quarantine(quarantined(t, staff, targets)),
         **threats(t, staff, now),
+    }
+
+
+def exchange_admins(added: dict[str, list[tuple[str, str, str]]]) -> dict:
+    """Exchange's own admin groups. ``added`` is who was put in each of them there, as (ID, name, address): the rest
+    are empty, and Organization Management holds only what Exchange takes from Entra ID."""
+    in_step = "TenantAdmins_-318204417"
+    roles = {
+        "Organization Management": ["Mail Recipients", "Transport Rules", "Role Management"],
+        "Recipient Management": ["Mail Recipients", "Distribution Groups", "Move Mailboxes"],
+        "Discovery Management": ["Legal Hold", "Mailbox Search"],
+        "Compliance Management": ["Data Loss Prevention", "Retention Management"],
+        "Help Desk": ["User Options", "View-Only Recipients"],
+        "View-Only Organization Management": ["View-Only Configuration", "View-Only Recipients"],
+    }
+    members = {
+        f"rg-{name}": [exchangedata._role_member(uid, who, address) for uid, who, address in added.get(name, [])]
+        for name in roles
+    }
+    members["rg-Organization Management"].append(exchangedata._role_member("", in_step, kind="RoleGroup"))
+    return {
+        "Get-RoleGroup": [
+            exchangedata._role_group(f"rg-{name}", name, [m["Name"] for m in members[f"rg-{name}"]], allowed)
+            for name, allowed in roles.items()
+        ]
+        + [exchangedata._role_group("rg-entra", in_step, ["bg"], [])],
+        "Get-RoleGroupMember": members,
     }
 
 
@@ -1957,11 +2027,12 @@ def site_people(t: dict, users: list[dict], rng: random.Random) -> tuple[dict, d
     def rows_staff(rows):
         return [u for u in staff if any(r["fields"]["EMail"] == u["userPrincipalName"] for r in rows)][:4]
 
-    def library(lid, title, path, unique, count, base=1):
+    def library(lid, title, path, unique, count, base=1, kept=500):
         return {
             "Id": lid,
             "Title": title,
             "BaseType": base,
+            **sharepoint_data.versions(kept),
             "HasUniqueRoleAssignments": unique,
             "ItemCount": count,
             "RootFolder": {"ServerRelativeUrl": path},
@@ -1991,12 +2062,12 @@ def site_people(t: dict, users: list[dict], rng: random.Random) -> tuple[dict, d
         webs = []
         if slug == "finance":  # the outside accountant was made a site owner to fix a sharing problem
             sitegroups[0]["Users"].append(sp_guest(OUTSIDE_GUESTS[0]))
-            lists.append(library("l-payroll", "Payroll", f"{path}/Payroll", True, 64))
+            lists.append(library("l-payroll", "Payroll", f"{path}/Payroll", True, 64, kept=0))
             readers = sp_principal(7, "Payroll readers", "Payroll readers", 8)
             sitegroups.append(sp_site_group(readers, g_owners, [sp_person(finance_head)], hidden=True))
         if slug in ("clients", "patient-records"):
             shared = "Engagement letters" if slug == "clients" else "Lab referrals"
-            lists.append(library("l-contracts", shared, f"{path}/{shared}", True, 38))
+            lists.append(library("l-contracts", shared, f"{path}/{shared}", True, 38, kept=20))
             readers = sp_principal(7, f"{shared} readers", f"{shared} readers", 8)
             reader = sp_guest(OUTSIDE_GUESTS[3 if slug == "clients" else 2])
             sitegroups.append(sp_site_group(readers, g_owners, [reader]))
@@ -2414,6 +2485,17 @@ class Swapped:
             setattr(module, name, value)
 
 
+def groups_activity(groups: list[dict]) -> list[dict]:
+    """Microsoft's activity report on those groups: Marketing's hasn't been used for months."""
+    return [
+        teamsdata.group_activity(
+            g["id"], g["displayName"], teamsdata._ago(180) if g["displayName"] == "Marketing" else teamsdata._ago(3)
+        )
+        for g in groups
+        if "Unified" in g["groupTypes"]
+    ]
+
+
 def directory_groups(now: datetime) -> dict:
     """The group fixtures plus what the group clean-up report and Coming up show: a team expiring soon that
     its owner can renew, one nobody can renew, and a role-assignable group with a guest in it."""
@@ -2767,6 +2849,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
             },
             # The first collection was five weeks ago, so it read the months up to then.
             phone_calls: {"_now": lambda: now - timedelta(days=35 if first else 0)},
+            usagedata: counts(active),
             answers: {"PAGE": 1000},  # as many to a page as Microsoft sends, not the tests' two
             autopilotdata: autopilot(t, managed),
             baselinedata: demo_baseline.answers(
@@ -2795,9 +2878,11 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
         ann, working = everyone[0], [u for u in users if u["accountEnabled"]]
         if t["base"] == "northwindtraders":
             demo_admin_routes.role_group(extras, ann, working[2])
+            demo_admin_routes.sign_on_apps(extras)
         if t["base"] != "contoso":
             demo_admin_routes.left_over_app(extras, working[5])
         demo_admin_routes.apps_with_roles(extras)
+        demo_admin_routes.people_of_apps(extras, working[6:9], "sp-roamly")
         demo_backups.connect(extras, t["base"])
         # More of them each month: one five weeks ago, and what somebody added since.
         tools = 1 if first else {"contoso": 3, "northwindtraders": 5}.get(t["base"], 2)
@@ -2826,6 +2911,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 phones_kw={"numbers": demo_phones.numbers(t, everyone)},
                 calls_kw=demo_phones.calls(t, everyone, now),
                 security_kw=security_alerts(t),
+                teams_kw={"groups": groups_activity(directory["GROUPS"] + group_extras["GROUPS"])},
                 # Without the licence Microsoft returns no reviews.
                 access_reviews=None if t.get("p2") else {"reviews": []},
                 **ai,

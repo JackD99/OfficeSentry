@@ -52,6 +52,7 @@ POLICY_PAGES = 50  # and pages of older sign-ins read again each night for the p
 DETAIL_PAGES = 200  # and for their details: Microsoft drops a day of them every night, so more at once
 LOG_DAYS = 30  # how long Microsoft keeps the sign-in log; the first run reads back this far
 FAILURE_IP_LIMIT = 200
+DEVICE_ID_LIMIT = 50  # unmanaged devices told apart for each account; the rest are counted together
 RISKY_LIMIT = 500
 QUERY_RETRIES = 1  # retries per sign-in log request on a timeout or server error (throttling gets the usual)
 FALLBACK_SECONDS = 600  # how long to keep trying smaller queries once the big one has failed
@@ -77,6 +78,7 @@ class Summary:
         self.total = 0
         self.risk_visible = risk_visible
         self.risk_seen = False
+        self.devices_known = False
         self.accounts: dict[str, dict] = {}
         self.locations: dict[tuple[str, str], dict] = {}
         self.countries: dict[str, dict] = {}
@@ -126,9 +128,11 @@ class Summary:
                 "lastFailure": None,
                 "lastFailureCode": None,
                 "lastFailureReason": None,
+                "onManaged": 0,
                 "_countries": Counter(),
                 "_apps": Counter(),
                 "_os": Counter(),
+                "_others": {},
                 "_failureIps": Counter(),
                 "_codes": Counter(),
             }
@@ -145,6 +149,7 @@ class Summary:
                 a["mfa"] += 1
             elif mfa is False:
                 a["singleFactor"] += 1
+            self._device(a, device, app, when)
             if ip:
                 self.success_ips[ip] += 1
         elif result == "interrupted":
@@ -221,6 +226,24 @@ class Summary:
 
         self._risk(s, user, ok, error, when, country, city, ip, app)
 
+    def _device(self, a: dict, device: dict, app: str, when: str) -> None:
+        """Whether Intune manages what somebody signed in on. Counted as neither when Microsoft didn't say."""
+        managed = device.get("isManaged")
+        if managed is True or device.get("isCompliant") is True:
+            self.devices_known = True
+            a["onManaged"] += 1
+        elif managed is False:
+            self.devices_known = True
+            others, key = a["_others"], as_text(device.get("deviceId")).lower()
+            if key not in others and len(others) >= DEVICE_ID_LIMIT:
+                key = ""
+            d = others.setdefault(key, {"signIns": 0, "last": "", "systems": Counter(), "apps": Counter()})
+            d["signIns"] += 1
+            d["last"] = max(d["last"], when)
+            d["apps"][app] += 1
+            if as_text(device.get("operatingSystem")):
+                d["systems"][device["operatingSystem"]] += 1
+
     @staticmethod
     def _mfa(s: dict) -> bool | None:
         """True when a successful sign-in used MFA, False when a password (or other single factor) was enough."""
@@ -290,6 +313,10 @@ class Summary:
             out["countries"] = _top(a["_countries"])
             out["apps"] = _top(a["_apps"], 10)
             out["operatingSystems"] = _top(a["_os"], 5)
+            out["others"] = [
+                {**d, "deviceId": key or None, "systems": _top(d["systems"], 5), "apps": _top(d["apps"], 10)}
+                for key, d in a["_others"].items()
+            ]
             out["failureIps"] = _top(a["_failureIps"], 5)
             out["failureIpCount"] = len(a["_failureIps"])
             out["failureCodes"] = dict(a["_codes"].most_common(10))
@@ -510,7 +537,7 @@ class SignIns(Collector):
         start = now - timedelta(days=signins.WINDOW_DAYS)
         p2 = ctx.capabilities.get("entra_p2")
         summary = Summary(risk_visible=p2 is not False)
-        for s in events.signins_between(ctx.conn, ctx.tenant["id"], start, now):
+        for s in events.signins_between(ctx.conn, ctx.tenant["id"], start, now, details=True):
             summary.add(s)
         # Without P2 Microsoft reports risk as "hidden". When the licence isn't known, trust what came back.
         risk_visible = p2 is True or (p2 is None and summary.risk_seen)
@@ -532,6 +559,7 @@ class SignIns(Collector):
                         "signIns": summary.total,
                         "truncated": truncated,
                         "riskVisible": risk_visible,
+                        "devicesKnown": summary.devices_known,
                         "historyFrom": from_unix(history) if history is not None else None,
                     },
                 )

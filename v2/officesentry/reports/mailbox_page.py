@@ -54,7 +54,7 @@ from .object_page import (
     sort_attention,
     sources_for,
 )
-from .profile.base import HISTORY_LIMIT, Part
+from .profile.base import HISTORY_LIMIT, NOT_KNOWN, Part
 from .profile.mailbox import PROTOCOLS
 from .sharepoint import storage_chart
 
@@ -495,9 +495,9 @@ def activity_part(m: Mailbox) -> Part | None:
     result.facts.append(("Last email activity", _when(last, m.now) if last else "None in the report period"))
     email = row.get("email") or {}
     if email:
-        result.facts.append(("Sent", f"{email.get('sent', 0):,}"))
-        result.facts.append(("Received", f"{email.get('received', 0):,}"))
-        result.facts.append(("Read", f"{email.get('read', 0):,}"))
+        for name, key in (("Sent", "sent"), ("Received", "received"), ("Read", "read")):
+            n = email.get(key)  # None where Microsoft left it blank
+            result.facts.append((name, NOT_KNOWN if n is None else f"{n:,}"))
         result.note = "Counts cover Microsoft's report period (the last 30 days)."
     result.summary = "Active" if (row.get("active") or {}).get("exchange") else "Inactive"
     result.tone = None if result.summary == "Active" else "warn"
