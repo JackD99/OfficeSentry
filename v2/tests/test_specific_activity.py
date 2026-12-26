@@ -739,3 +739,35 @@ def test_every_word_for_a_change_is_in_a_report():
     others = (objects.APPS, objects.APP_PEOPLE, objects.GROUPS, objects.MEMBERS, objects.GUESTS, objects.DEVICES)
     names = [n for some in (*listed, *others) for n in some]
     assert names == [changes.norm(n) for n in names]
+
+
+def test_a_number_or_address_in_microsofts_own_words_is_never_in_a_row():
+    def said(activity, reason, result="success"):
+        return {
+            "activityDateTime": "2026-12-01T09:00:00Z",
+            "activityDisplayName": activity,
+            "result": result,
+            "resultReason": reason,
+            "targetResources": [{"type": "User", "id": "u1", "userPrincipalName": "ann@contoso.com"}],
+        }
+
+    found = changes.methods(
+        [
+            said("User registered security info", "User registered phone +44 7700 900123"),
+            said("User changed default security info", "User changed the default security info to +44 7700900123"),
+            said("User deleted security info", "User deleted Mobile Phone SMS"),
+            said("User registered security info", "Code to ann@home.example or 07700 900123 failed: 50126", "failure"),
+        ],
+        {},
+    )
+    assert [c.what for c in found] == ["Phone", "", "Mobile Phone SMS", ""]
+    assert found[3].failed == "Code to not shown or not shown failed: 50126"
+
+
+def test_a_number_is_only_shown_beside_a_secrets_name_when_it_measures_something():
+    assert objects.shown("PasswordValidityPeriodInDays", 90) == "90"
+    assert objects.shown("PasswordValidityPeriodInDays", "90") == "90"
+    assert objects.shown("PasswordProtectionEnabled", True) == "Yes"
+    assert objects.shown("RolloutThreshold", 500) == "500"
+    for name, value in (("BypassCode", "493817"), ("PinCode", 493817), ("SharedKey", [493817]), ("ClientSecret", "x")):
+        assert objects.shown(name, value) == "", name

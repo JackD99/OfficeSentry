@@ -21,6 +21,10 @@ from .values import as_text
 
 _NOT_A_SETTING = re.compile(r"^(included updated properties|action client name|spn|targetid\..*|actorid\..*)$", re.I)
 _SECRET = re.compile(r"secret|key|token|credential|cert|pass|pin\b|code", re.I)
+# In a name like one of those, what says a number is a length or a limit and not the secret itself.
+_MEASURE = re.compile(
+    r"days|hours|minutes|seconds|period|length|lifetime|validity|threshold|history|attempts|count", re.I
+)
 LONGEST = 60  # letters of a value: more isn't one
 
 
@@ -33,10 +37,11 @@ def _said(name: str) -> str:
 def shown(name: str, value) -> str:
     """A setting's value, when it's a number, on or off, or a few plain words that can't be a secret. "" otherwise."""
     text = words(value)
-    plain = isinstance(value, bool | int) or (isinstance(value, list) and all(isinstance(v, bool | int) for v in value))
-    if plain or re.fullmatch(r"\d{1,10}", text):
+    if all(isinstance(v, bool) for v in (value if isinstance(value, list) else [value])):
         return text
-    return "" if _SECRET.search(name) or len(text) > LONGEST or text[:1] in "{[<" else text
+    if _SECRET.search(name) and not (_MEASURE.search(name) and re.fullmatch(r"[\d, ]{1,30}", text)):
+        return ""
+    return "" if len(text) > LONGEST or text[:1] in "{[<" else text
 
 
 def _settings(event: dict) -> tuple[list[str], list[str], list[str]]:
