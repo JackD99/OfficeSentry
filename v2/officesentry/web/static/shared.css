@@ -86,7 +86,7 @@ tr.is-selected td .pill.accent { background: var(--surface); }
   .report-side .date-pick .long { display: none; }
   .report-side .date-pick .short { display: inline; }
   .report-side .toolbar-actions { width: 100%; }
-  .report-side .toolbar-actions .btn { min-height: 44px; }
+  .report-side .toolbar-actions :is(.btn, button) { min-height: 44px; }
   /* Used less often: behind one labelled button. */
   .report-side .on-wide { display: none; }
   .more-actions { display: inline-block; }
