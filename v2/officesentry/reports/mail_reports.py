@@ -108,7 +108,7 @@ def inbox_rules(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
                 r.get("displayName"),
                 r.get("isEnabled", True),
                 "; ".join(k.reasons),
-                f"{_describe_conditions(r.get('conditions') or {})}: {_describe_actions(r)}",
+                f"{_describe_conditions(r)}: {_describe_actions(r)}",
             ],
             k.severity,
         )
@@ -139,10 +139,14 @@ def inbox_rules(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
                 r.get("mailbox"),
                 r.get("displayName"),
                 r.get("isEnabled", True),
-                _describe_conditions(r.get("conditions") or {}),
+                _describe_conditions(r),
                 _describe_actions(r),
             ],
             k.severity,
+        )
+    if any("exceptions" not in r for r in rules):  # an earlier version read them
+        report.notes.append(
+            "Some rules were last read before Office Sentry kept exceptions, so the mail they leave alone isn't known."
         )
     high = sum(1 for _, k in flagged if k.severity == "high")
     report.highlights = [

@@ -274,7 +274,7 @@ def forwarding_part(m: Mailbox) -> Part:
                 [
                     r.get("displayName"),
                     r.get("isEnabled", True),
-                    f"{_describe_conditions(r.get('conditions') or {})}: {_describe_actions(r)}",
+                    f"{_describe_conditions(r)}: {_describe_actions(r)}",
                     "; ".join(risk.reasons),
                 ],
                 risk.severity,
