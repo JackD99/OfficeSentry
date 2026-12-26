@@ -227,7 +227,7 @@ def _people(snap: TenantSnapshot, report: DataReport, *parts: str) -> tuple[Tena
     t = tenant_of(snap, report) if loaded else None
     if t is None:
         return None
-    details = snap.objects("m365_usage", "user_usage_detail")
+    details = snap.objects("m365_usage", usage.DETAIL)
     if details is None:
         report.unavailable = "This hasn't been read yet. Refresh Microsoft 365 usage on the client page."
         return None

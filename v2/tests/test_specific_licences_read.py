@@ -16,6 +16,7 @@ from officesentry.snapshot import TenantSnapshot
 from tests import graphdata as gd
 from tests import licencedata as ld
 from tests import usagedata as ud
+from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.test_specific_licences import _found, _sku, _wrong
 from tests.test_specific_licences_joined import _made, _person, _rows
@@ -190,6 +191,18 @@ def test_services_switched_off_are_kept_by_licence():
 )
 def test_a_length_of_time_is_read_or_not_known(said, kept):
     assert collector.seconds(said) == kept
+
+
+def test_nobodys_own_hours_in_meetings_are_shown(db, everything, client):
+    """The collection's own page shows staff its raw rows, but not these: 50 meetings are Gus's alone."""
+    make_user(db, "boss", all_tenants=True)
+    db.commit()
+    login(client, "boss")
+    run = store.latest_run(db, everything, "m365_usage")["id"]
+    raw = client.get(f"/runs/{run}?kind=user_usage").get_data(as_text=True)
+    page = client.get(f"/runs/{run}?kind=user_usage_detail").get_data(as_text=True)
+    assert "Raw data" in raw
+    assert "about single people" in page and "gus@x.com" not in page and "Raw data" not in page
 
 
 def test_what_each_person_does_is_kept_apart_from_the_rows_with_history(db, everything):

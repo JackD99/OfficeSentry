@@ -27,6 +27,7 @@ from ..usage import (
     COPILOT,
     COPILOT_APPS,
     COPILOT_WEEK,
+    DETAIL,
     PLATFORMS,
     SERVICES,
     blocked,
@@ -81,8 +82,7 @@ MAIL_FIELDS = {
 
 
 OLD_PHONES = "windows10Mobile"
-# Stored kinds that move every night, so they stay in snapshots and out of the daily history.
-DETAIL, DAY = "user_usage_detail", "service_day"
+DAY = "service_day"  # moves every night, as usage.DETAIL does: in snapshots, never in the daily history
 # TeamsDeviceUsageUserDetail field per device (``usage.TEAMS_DEVICES``).
 DEVICE_FIELDS = {
     "windows": "usedWindows",

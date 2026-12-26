@@ -25,6 +25,7 @@ from .. import (
     store,
     tenant_groups,
     tenant_health,
+    usage,
 )
 from ..collectors import REGISTRY, core, for_tenant
 from ..db import audit, transaction, utcnow
@@ -661,7 +662,11 @@ def run(run_id: int):
     metrics = g.db.execute("SELECT key, value FROM metrics WHERE run_id = ? ORDER BY key", (run_id,)).fetchall()
     kind = request.args.get("kind")
     # Phone call totals say who rang how much, which this page's own access doesn't cover.
-    withheld = kind in phone_calls.CALL_KINDS and not can("reports.calls", t["id"])
+    withheld = ""
+    if kind in phone_calls.CALL_KINDS and not can("reports.calls", t["id"]):
+        withheld = "These totals say who made calls. You need access to Phone calls to see them."
+    elif kind == usage.DETAIL:  # nobody is shown one person's hours in meetings: reports add up a department
+        withheld = "These figures are about single people, and are only used to make reports. See the report library."
     sample = store.run_objects(g.db, run_id, kind=kind, limit=200) if kind and not withheld else []
     if kind == "phone_number":
         full = phone_numbers.show_full(g.db)
