@@ -11,9 +11,9 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 
 ## [2.27.0] - Unreleased
 
-**Install in minutes, and more answers with no new permissions.** One command, or one form in Azure, takes a new server to the
-link for your admin account. The reports now say who is in Exchange's own admin groups, who signs in from unmanaged devices and
-who can use each app.
+**Over 1,200 specific reports, and an install that takes minutes.** The new report library answers one question at a time, for
+one client or all of them. One command, or one form in Azure, takes a new server to the link for your admin account. No client
+has to approve anything again.
 
 ### Action required
 
@@ -30,6 +30,19 @@ No.
 
 ### Added
 
+- **A report library, with over 1,200 specific reports.** *Report library* in the menu is a second section beside
+  *Reports*, for your team. *Reports* still has the pages you'd send to a client. The library answers one question at
+  a time: who can search everybody's mail, which leavers still have a licence, which app secrets end this month.
+  Search it in your own words, browse 15 categories, or start from a job such as *Someone is leaving* or *A renewal is
+  coming*. Nothing new is read from Microsoft. [How it works](v2/docs/report-library.md)
+- **Every report in the library has its number**, for one client or all of them, and can be filtered, pinned and
+  downloaded. Most can also be emailed or scheduled. If something it needs couldn't be read, or the client doesn't
+  have the licence for it, the page says so and never says "none".
+- **What's in the library.** People, sign-ins and admin rights, including everybody with admin rights in Entra ID,
+  Exchange and Intune listed once each. Security alerts, sharing, sites, Teams and phone numbers. Mailboxes, who can
+  open them, forwarding and mail protection. Computers and phones, apps and Copilot. Licences, use and cost by
+  department, with the ones that show money kept to your team. Azure. And who changed what: accounts, passwords, admin
+  roles, policies, apps and groups, from the directory audit log Office Sentry already keeps.
 - **Install with one command.** `install.sh`, attached to every release, takes a new Ubuntu 24.04 server, or any Linux
   server that already has Docker, to the link that creates your admin account. It asks for the address, the timezone
   and whether administrators may install updates from inside the portal, and says which DNS record to add if it's

@@ -564,12 +564,20 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 WHATS_NEW = [
     {
         "version": "2.27.0",
-        "title": "Installed in minutes",  # the band's heading
+        "title": "Over a thousand answers",  # the band's heading
         # a sentence under it
-        "summary": "One command, or one form in Azure, to your own Office Sentry. And more answers about each client, "
-        "with no new permissions to approve.",
-        "chip": "Install with one command",  # a few words for the link at the top of the page
+        "summary": "A library of over a thousand specific reports, each the answer to one question. And one command, or "
+        "one form in Azure, to your own Office Sentry. No new permissions to approve.",
+        "chip": "The report library",  # a few words for the link at the top of the page
         "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
+            {
+                "icon": "search",
+                "title": "The report library",
+                "text": "Who can search everybody's mail? Which leavers still have a licence? Ask in your own words, or "
+                "start from the job in front of you.",
+                "href": "/docs/report-library/",
+                "link": "The report library",
+            },
             {
                 "icon": "review",
                 "title": "Install with one command",
