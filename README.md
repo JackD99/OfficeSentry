@@ -160,6 +160,8 @@ categories, or start from a job such as *Someone is leaving*, *Suspected break-i
 shows its number for one client or all of them, and says so when it can't tell. It's for your team, so what clients see
 stays short. [How it works](v2/docs/report-library.md)
 
+![The report library: a search box, 15 categories with their topics, and a list of jobs](docs/screenshots/report-library.png)
+
 ### Detail reports you can filter, save and export
 
 There are 79 detail reports. Filter, sort and hide columns in any table, and the PDF, XLSX and CSV downloads contain exactly
