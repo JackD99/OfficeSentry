@@ -45,6 +45,7 @@ MANAGED_BY = {
     "easmdm": "Intune",
     "intuneclient": "Intune",
     "easintuneclient": "Intune",
+    "intuneaosp": "Intune",
     "eas": "Exchange only",
     "configurationmanagerclient": "Configuration Manager",
     "configurationmanagerclientmdm": "Intune and Configuration Manager",
