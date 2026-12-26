@@ -21,21 +21,16 @@ bought.add(
     words="licenses skus products subscriptions seats available owned",
 )  # fmt: skip
 bought.add(
-    "licences-none-left", "None left", "Licences with none left",
-    "The next starter can't have one until more are bought.",
-    only={"status": LIVE}, most={"available": 0}, sort="available", words="run out full exhausted all assigned",
+    "licences-none-left", "None or few left", "Licences with none or hardly any left",
+    "Two or fewer. Buy more before the next starter.",
+    only={"status": LIVE}, most={"available": 2}, sort="available",
+    words="run out full exhausted all assigned running low almost out one two",
 )  # fmt: skip
 bought.add(
     "licences-short", "Too many given out", "More licences given out than bought",
     "Somebody's licence has stopped working, or soon will.", only={"status": LIVE}, most={"available": -1},
     sort="available",
     words="over assigned overallocated short negative more people than licences",
-)  # fmt: skip
-bought.add(
-    "licences-nearly-gone", "One or two left", "Licences with only one or two left",
-    "Buy more before the next starter.",
-    only={"status": LIVE}, least={"available": 1}, most={"available": 2}, sort="available",
-    words="running low almost out few left",
 )  # fmt: skip
 bought.add(
     "licences-spare", "Spare", "Paid licences nobody has", "Give them out, or drop them at the next renewal.",
@@ -60,21 +55,12 @@ months = topic("bought").family(
 months.add(
     "licences-by-month", "All", "Licences bought and given out by month",
     "This month is so far. History starts when Office Sentry first read this client.",
-    words="history trend growth licence count over time billing",
-)  # fmt: skip
-months.add(
-    "licences-month-up", "More given out", "Months when more licences were given out",
-    "Compare these with the starters you know about.", least={"change-in-assigned": 1}, words="increase growth history",
+    words="history trend growth licence count over time billing more given out first seen added",
 )  # fmt: skip
 months.add(
     "licences-month-down", "Fewer given out", "Months when fewer licences were given out",
     "Check the number bought came down too.", most={"change-in-assigned": -1},
     words="decrease reduction history leavers",
-)  # fmt: skip
-months.add(
-    "licences-month-new", "First seen", "Licences that were new that month",
-    "Bought or started since the month before.",
-    only={"change-in-assigned": "New"}, words="added product first time history",
 )  # fmt: skip
 months.add(
     "licences-month-full", "None spare", "Months with no spare licences", "How often this client runs out.",
@@ -92,14 +78,9 @@ renewals.add(
     sort="next-renewal-or-end", words="expiry expiring renewal date billing calendar subscriptions list",
 )  # fmt: skip
 renewals.add(
-    "renewals-30", "Next 30 days", "Subscriptions with a date in the next 30 days",
-    "Change the number of licences before the date, not after.", only={"ends-within": "30 days"},
-    sort="next-renewal-or-end", words="expiring soon due this month renew",
-)  # fmt: skip
-renewals.add(
     "renewals-90", "Next 90 days", "Subscriptions with a date in the next 90 days", "Time to plan any changes.",
     only={"ends-within": ["30 days", "60 days", "90 days"]}, sort="next-renewal-or-end",
-    words="upcoming renewals quarter due",
+    words="upcoming renewals quarter due 30 days month",
 )  # fmt: skip
 renewals.add(
     "renewals-passed", "Date has passed", "Subscriptions whose date has passed",
@@ -108,11 +89,7 @@ renewals.add(
 )  # fmt: skip
 renewals.add(
     "trials-running", "Trials", "Trials running now", "Buy it before the date, or people lose what it gave them.",
-    only={"status": "Trial"}, sort="next-renewal-or-end", words="trial evaluation free test",
-)  # fmt: skip
-renewals.add(
-    "trials-ending", "Trials ending soon", "Trials that end in the next 30 days", "Decide on each one now.",
-    only={"status": "Trial", "ends-within": "30 days"}, sort="next-renewal-or-end", words="trial expiring evaluation",
+    only={"status": "Trial"}, sort="next-renewal-or-end", words="trial evaluation free test ending soon expiring",
 )  # fmt: skip
 renewals.add(
     "subscriptions-grace", "Grace period", "Subscriptions that lapsed but still work",
@@ -133,11 +110,6 @@ renewals.add(
     age={"started": "lt30"}, sort="-started", words="new purchase bought recently added",
 )  # fmt: skip
 renewals.add(
-    "subscriptions-old", "Over a year old", "Active subscriptions started over a year ago",
-    "Renewed at least once. Check the number still fits.", only={"status": "Active"}, age={"started": "gt365"},
-    sort="started", words="long running review old renewed",
-)  # fmt: skip
-renewals.add(
     "subscriptions-no-date", "No date", "Subscriptions with no renewal date",
     "Microsoft gives no date for these. Look in the billing pages or Partner Center.",
     but={"status": "Ended"}, age={"next-renewal-or-end": "none"}, words="missing unknown date perpetual",
@@ -150,7 +122,7 @@ holders = topic("holders").family(
 )
 holders.add(
     "licence-holders", "All", "Who has which licence", "Pick a licence in the filter to see everyone who has it.",
-    words="users with license assigned list holders sku", also=("given-out",),
+    words="users with license assigned list holders sku group based licensing inherited by hand", also=("given-out",),
 )  # fmt: skip
 holders.add(
     "licence-holders-direct", "Given by hand", "Licences given by hand",
@@ -158,13 +130,9 @@ holders.add(
     words="direct assignment manual individually", also=("given-out",),
 )  # fmt: skip
 holders.add(
-    "licence-holders-group", "Given by a group", "Licences that come from a group",
-    "To take one away, take the person out of the group.", only={"assigned": "By group"},
-    words="group based licensing inherited", also=("given-out",),
-)  # fmt: skip
-holders.add(
     "licence-holders-no-teams", "Without Teams", "People on a plan sold without Teams",
-    "They need a Teams licence as well to use it.", has={"licence": "(no Teams)"}, words="eea europe no teams edition",
+    "They need a Teams licence as well to use it.", has={"licence": "(no Teams)"},
+    words="eea europe no teams edition",
 )  # fmt: skip
 holders.add(
     "licence-holders-stopped", "Stopped working", "People whose licence has stopped working",
@@ -178,22 +146,6 @@ gaps = topic("holders").family(
 gaps.add(
     "licensed-guests", "Guests", "Guests with a licence", "Guests rarely need one. Check who asked for it.",
     only={"type": "Guest"}, but={"licences": ""}, words="external b2b waste", also=("waste", "guests"),
-)  # fmt: skip
-gaps.add(
-    "licensed-no-department", "No department", "Licensed people with no department",
-    "Their licence can't be charged to a part of the business.", only={"type": "Member", "department": ""},
-    but={"licences": ""}, words="cost centre recharge missing blank", also=("missing-details",),
-)  # fmt: skip
-gaps.add(
-    "licensed-no-manager", "No manager", "Licensed people with no manager",
-    "Nobody to ask whether the licence is still needed.", only={"type": "Member", "manager": ""},
-    but={"licences": ""}, words="missing blank approver",
-)  # fmt: skip
-gaps.add(
-    "licensed-new", "New this month", "Licensed accounts created in the last 30 days",
-    "Starters who are ready to work.",
-    age={"created": "lt30"}, but={"licences": ""}, show=("created",), sort="-created",
-    words="joiners starters new users", also=("starters",),
 )  # fmt: skip
 
 # -- How they're given out -------------------------------------------------------------------------
@@ -254,7 +206,7 @@ givers = topic("given-out").family(
 )
 givers.add(
     "licence-groups", "All", "Groups that give out licences", "Whoever can add people to these can spend money.",
-    words="group based licensing", also=("special-groups",),
+    words="group based licensing dynamic rule synced active directory on-premises hybrid", also=("special-groups",),
 )  # fmt: skip
 givers.add(
     "licence-groups-errors", "With errors", "Groups that couldn't give everyone a licence",
@@ -265,15 +217,6 @@ givers.add(
     "licence-groups-nobody", "Nobody licensed", "Licence groups that give nobody a licence",
     "Left over, or not working. Check before removing one.", most={"people-licensed-through-it": 0},
     words="empty unused group",
-)  # fmt: skip
-givers.add(
-    "licence-groups-rule", "By a rule", "Licence groups that fill themselves by a rule",
-    "A wrong department on an account can cost a licence.", only={"membership": "Dynamic"}, words="dynamic membership",
-)  # fmt: skip
-givers.add(
-    "licence-groups-ad", "From Active Directory", "Licence groups run from Active Directory",
-    "Who gets a licence is decided on the client's own server.", only={"membership": "Synced from AD"},
-    words="synced on-premises hybrid", also=("directory-sync",),
 )  # fmt: skip
 givers.add(
     "licence-groups-by-hand", "Filled by hand", "Licence groups filled by hand",
@@ -304,35 +247,8 @@ waste = topic("waste").family(
 )
 waste.add(
     "waste", "All", "Waste for each paid licence", "Spares, and those on blocked or quiet accounts.",
-    words="unused licenses saving money cost", also=("costs",),
-)  # fmt: skip
-waste.add(
-    "waste-some", "Some waste", "Licences with some going to waste", "The most costly first.",
-    only={"flag": ["medium", "low"]}, sort="-waste-month", words="unused saving money",
-)  # fmt: skip
-waste.add(
-    "waste-spare", "Nobody has them", "Licences paid for and given to nobody",
-    "The safest to drop at the next renewal.",
-    least={"unassigned": 1}, sort="-unassigned", words="unassigned spare surplus",
-)  # fmt: skip
-waste.add(
-    "waste-blocked", "On blocked accounts", "Licences with some on blocked accounts",
-    "Check each mailbox and OneDrive is kept before you take one back.", least={"on-disabled-accounts": 1},
-    sort="-on-disabled-accounts", words="disabled leavers",
-)  # fmt: skip
-waste.add(
-    "waste-quiet", "On quiet accounts", "Licences with some on accounts nobody uses",
-    "Nobody has signed in for 90 days. Ask before you take one back.", least={"on-inactive-accounts": 1},
-    sort="-on-inactive-accounts", words="inactive stale",
-)  # fmt: skip
-waste.add(
-    "waste-no-price", "No price", "Wasted licences with no price", "Add a price to see what they cost.",
-    only={"flag": "low"}, words="unpriced not counted",
-)  # fmt: skip
-waste.add(
-    "waste-none", "Fully used", "Paid licences with no waste", "Every one is given to somebody who uses it.",
-    least={"purchased": 1},
-    most={"unassigned": 0, "on-disabled-accounts": 0, "on-inactive-accounts": 0}, words="efficient all used",
+    words="unused licenses saving money cost unassigned spare blocked quiet unpriced no price fully used",
+    also=("costs",),
 )  # fmt: skip
 
 review = topic("waste").family(
@@ -340,15 +256,8 @@ review = topic("waste").family(
 )
 review.add(
     "waste-accounts", "All", "Accounts holding a licence nobody uses",
-    "Shared mailboxes that need their licence are left out.", words="disabled inactive reclaim cost waste",
-)  # fmt: skip
-review.add(
-    "waste-accounts-never", "Never used", "Licensed accounts nobody has ever signed in to",
-    "Paid for since the day it was given.", only={"status": "Never signed in"}, words="unused new never logged in",
-)  # fmt: skip
-review.add(
-    "waste-accounts-year", "Over a year", "Licensed accounts not used for over a year",
-    "The longest waits first.", age={"last-sign-in": "gt365"}, sort="last-sign-in", words="stale dormant long",
+    "Shared mailboxes that need their licence are left out.",
+    words="disabled inactive reclaim cost waste never signed in stale year",
 )  # fmt: skip
 
 overlaps = topic("waste").family(
@@ -365,12 +274,7 @@ moves = topic("waste").family(
 )  # fmt: skip
 moves.add(
     "cheaper-licences", "All", "People who could have a cheaper licence", "The biggest savings first.",
-    words="cheaper plan rightsizing downgrade optimise saving", also=("costs",),
-)  # fmt: skip
-moves.add(
-    "cheaper-licences-nothing", "Uses nothing", "People who sign in but use nothing they're paid for",
-    "Ask what the account is for before you take the licence back.", has={"why": "No activity in"},
-    words="remove licence inactive unused zero use",
+    words="cheaper plan rightsizing downgrade optimise saving uses nothing remove unused", also=("costs",),
 )  # fmt: skip
 moves.add(
     "cheaper-licences-email", "Only email", "People who only use email", "A mailbox-only licence may be enough.",
@@ -428,11 +332,7 @@ inside = topic("covers").family(
 )  # fmt: skip
 inside.add(
     "licence-contents", "All", "What each licence includes", "Find the licence to change when a feature is missing.",
-    words="service plans features inside compare",
-)  # fmt: skip
-inside.add(
-    "licence-contents-nobody", "Nobody has it", "Licences with features and nobody using them",
-    "Bought for a feature, and not given to anyone.", most={"assigned": 0}, words="unassigned unused",
+    words="service plans features inside compare nobody unassigned",
 )  # fmt: skip
 
 without = topic("covers").family(
@@ -441,34 +341,10 @@ without = topic("covers").family(
 )  # fmt: skip
 without.add(
     "licence-gaps", "All", "Reports and checks the licences leave out",
-    "Useful when you're making the case to upgrade.",
-    words="missing blocked unavailable needs upgrade", also=("what-we-read",),
-)  # fmt: skip
-without.add(
-    "licence-gaps-reports", "Reports", "Reports that need a bigger licence", "They stay empty until it's bought.",
-    only={"kind": "Report"}, words="missing blocked unavailable",
-)  # fmt: skip
-without.add(
-    "licence-gaps-checks", "Checks", "Checks that need a bigger licence", "They count as unknown, not as passed.",
-    only={"kind": "Check"}, words="missing blocked unavailable security",
-)  # fmt: skip
-without.add(
-    "licence-gaps-p1", "Entra ID P1", "What Entra ID P1 would let you see", "It comes with Business Premium.",
-    only={"needs": "Entra ID P1"}, words="azure ad premium conditional access upgrade",
-)  # fmt: skip
-without.add(
-    "licence-gaps-p2", "Entra ID P2", "What Entra ID P2 would let you see",
-    "Risky sign-ins and admin roles on request.",
-    only={"needs": "Entra ID P2"}, words="azure ad premium pim identity protection upgrade",
-)  # fmt: skip
-without.add(
-    "licence-gaps-intune", "Intune", "What Intune would let you see", "Computers, phones and how they're set up.",
-    only={"needs": "Intune"}, words="devices mdm endpoint upgrade",
-)  # fmt: skip
-without.add(
-    "licence-gaps-defender", "Defender", "What Defender for Office 365 would let you see",
-    "Dangerous links and files in email, and phishing tests.", has={"needs": "Defender for Office 365"},
-    words="atp safe links attachments upgrade",
+    "Filter it by licence when you're making the case for one.",
+    words="missing blocked unavailable needs upgrade entra id p1 p2 azure ad premium intune defender "
+    "for office 365 pim security checks",
+    also=("what-we-read",),
 )  # fmt: skip
 
 # -- Microsoft 365 use -----------------------------------------------------------------------------
@@ -478,12 +354,7 @@ services = topic("usage").family(
 )
 services.add(
     "service-use", "All", "How many people use each service", "Email, Teams, OneDrive, SharePoint and Office apps.",
-    words="adoption active users share percentage",
-)  # fmt: skip
-services.add(
-    "service-use-low", "Used by under half", "Services used by half the people or fewer",
-    "Where some training would go furthest.", most={"active-share": "50%"}, sort="active-share",
-    words="low adoption underused training",
+    words="adoption active users share percentage low underused training",
 )  # fmt: skip
 
 last = topic("usage").family(
@@ -500,17 +371,16 @@ last.add(
     "Away, or no longer needing it. Ask before you take a licence back.", only={"flag": "low"},
     words="inactive idle unused no activity", also=("waste",),
 )  # fmt: skip
-for _key, _name, _column, _never, _stopped, _words in (
+for _key, _name, _column, _never, _words in (
     ("email", "Email", "last-email", "Check it's a person's mailbox, not one for a shared address.",
-     "They may have moved to another mailbox.", "exchange outlook mailbox"),
-    ("teams", "Teams", "last-teams", "They may be missing messages meant for them.",
-     "Messages sent to them may go unread.", "chat meetings"),
+     "exchange outlook mailbox"),
+    ("teams", "Teams", "last-teams", "They may be missing messages meant for them.", "chat meetings"),
     ("onedrive", "OneDrive", "last-onedrive", "Their files may only be on their computer, with no copy.",
-     "Check their files are still being saved somewhere safe.", "files backup sync"),
+     "files backup sync"),
     ("sharepoint", "SharePoint", "last-sharepoint", "They may not know where the shared files are.",
-     "They may be working from old copies of files.", "sites files intranet"),
+     "sites files intranet"),
     ("office", "Office apps", "last-office-apps", "Check they have the apps, and know they can use them.",
-     "They may have changed how they work, or what they work on.", "word excel powerpoint"),
+     "word excel powerpoint"),
 ):  # fmt: skip
     last.add(
         f"{_key}-never-used", f"Never: {_name}", f"People who have never used {_name}" if _key != "email"
@@ -518,36 +388,16 @@ for _key, _name, _column, _never, _stopped, _words in (
         words=f"not using no activity adoption {_words}",
         also={"onedrive": ("onedrive",), "office": ("office-apps",)}.get(_key, ()),
     )  # fmt: skip
-    last.add(
-        f"{_key}-stopped", f"Stopped: {_name}", f"People who haven't used {_name} for 90 days" if _key != "email"
-        else "People who haven't used their email for 90 days", _stopped, age={_column: "gt90"}, sort=_column,
-        words=f"stopped using dropped off inactive {_words}",
-    )  # fmt: skip
 
 some = topic("usage").family(
     "Services people have and don't use", "Active people, and what they left alone in the last 30 days.",
     "licence-rightsizing", "licensed-but-not-used",
 )  # fmt: skip
 some.add(
-    "services-unused", "All", "Active people who don't use every service", "Who to show what else they have.",
-    words="adoption training unused features",
+    "services-unused", "All", "Active people who don't use every service",
+    "Pick a service in the filter to see who leaves it alone.",
+    words="adoption training unused features email teams onedrive sharepoint office not using single service",
 )  # fmt: skip
-some.add(
-    "services-unused-one", "Uses one only", "People who use only one service", "They have several, and use one.",
-    only={"uses": ["Email", "Teams", "OneDrive", "SharePoint", "Office apps"]}, words="single service just email",
-    also=("waste",),
-)  # fmt: skip
-for _key, _name, _about in (
-    ("email", "Email", "They use something else here, and not their mailbox."),
-    ("teams", "Teams", "Colleagues may think they've seen a message."),
-    ("onedrive", "OneDrive", "Their files may only be on their computer."),
-    ("sharepoint", "SharePoint", "They may not be using the shared files."),
-    ("office", "Office apps", "Their licence includes Word, Excel and the rest."),
-):
-    some.add(
-        f"services-unused-{_key}", f"Not {_name}", f"Active people who didn't use {_name} in the last 30 days", _about,
-        only={"not-used-in-the-last-30-days": _name}, words="adoption training not using",
-    )  # fmt: skip
 
 counts = topic("usage").family(
     "Mailboxes nobody answers from", "Email comes in, and none goes out.", "usage", "activity-counts"
@@ -576,56 +426,33 @@ where = topic("office-apps").family(
     "usage", "last-active-in-each-service",
 )  # fmt: skip
 where.add(
-    "office-used", "Anywhere", "Where each person uses Office", "Everyone who used an Office app, and on what.",
-    but={"office-apps-on": ["None", "Not known"]}, words="platform windows mac mobile web",
-)  # fmt: skip
-where.add(
-    "office-web-only", "Web only", "People who only use Office on the web", "A web-only licence may be enough.",
-    only={"office-apps-on": "Web"}, words="browser online downgrade", also=("waste",),
+    "office-used", "Anywhere", "Where each person uses Office",
+    "Filter it for Macs or the web, before a change that affects them.",
+    but={"office-apps-on": ["None", "Not known"]},
+    words="platform windows mac mobile web pc desktop apple macos browser online",
 )  # fmt: skip
 where.add(
     "office-phone-only", "Phone only", "People who only use Office on a phone or tablet",
     "Often staff who are out on the road.", only={"office-apps-on": "Mobile"}, words="mobile tablet frontline",
 )  # fmt: skip
 where.add(
-    "office-on-mac", "On a Mac", "People who use Office on a Mac", "Useful before a change that differs on Macs.",
-    has={"office-apps-on": "Mac"}, words="apple macos",
-)  # fmt: skip
-where.add(
-    "office-on-windows", "On Windows", "People who use Office on Windows", "Useful before an Office or Windows change.",
-    has={"office-apps-on": "Windows"}, words="pc desktop",
-)  # fmt: skip
-where.add(
     "office-on-phone", "On a phone", "People who use Office on a phone or tablet",
     "Work files are open on these, so check the phones are protected.", has={"office-apps-on": "Mobile"},
     words="mobile ios android tablet byod",
-)  # fmt: skip
-where.add(
-    "office-on-web", "On the web", "People who use Office on the web", "In a browser, on any computer.",
-    has={"office-apps-on": "Web"}, words="browser online",
 )  # fmt: skip
 
 installs = topic("office-apps").family(
     "Where Office is installed", "Computers and phones each person has put Office on.", "usage", "office-installs"
 )
 installs.add(
-    "office-installs", "All", "Where each person has installed Office", "Microsoft allows five of each kind.",
-    words="activations devices microsoft 365 apps",
+    "office-installs", "All", "Where each person has installed Office",
+    "Filter it for Visio or Project. Sort by Macs or phones to see who is near five.",
+    words="activations devices microsoft 365 apps visio project planner diagram limit too many apple mobile",
 )  # fmt: skip
 installs.add(
     "office-installs-pcs", "Four or more PCs", "People near the limit for PCs",
     "Microsoft allows five. Sign out of the old ones.",
     least={"pcs": 4}, sort="-pcs", words="activation limit too many windows",
-)  # fmt: skip
-installs.add(
-    "office-installs-macs", "Four or more Macs", "People near the limit for Macs",
-    "Microsoft allows five. Sign out of the old ones.",
-    least={"macs": 4}, sort="-macs", words="activation limit too many apple",
-)  # fmt: skip
-installs.add(
-    "office-installs-phones", "Four or more phones", "People near the limit for phones and tablets",
-    "Microsoft allows five. Sign out of the old ones.", least={"phones-and-tablets": 4}, sort="-phones-and-tablets",
-    words="activation limit too many mobile",
 )  # fmt: skip
 installs.add(
     "office-installs-old", "Over a year ago", "People who last installed Office over a year ago",
@@ -636,14 +463,6 @@ installs.add(
     "office-installs-shared", "Shared computers", "People using Office on a shared computer",
     "Remote desktops and front desks. These don't count towards the five.", only={"shared-computer": "Yes"},
     words="shared computer activation rds terminal server avd",
-)  # fmt: skip
-installs.add(
-    "office-installs-visio", "Visio", "Who has installed Visio", "Compare with who has the licence.",
-    has={"product": "Visio"}, words="diagram activation", also=("other-software",),
-)  # fmt: skip
-installs.add(
-    "office-installs-project", "Project", "Who has installed Project", "Compare with who has the licence.",
-    has={"product": "Project"}, words="planner activation", also=("other-software",),
 )  # fmt: skip
 
 # -- Copilot ---------------------------------------------------------------------------------------
@@ -665,10 +484,6 @@ copilot.add(
     age={"last-used-copilot": "gt30"}, sort="last-used-copilot", words="gave up inactive ai dropped",
 )  # fmt: skip
 copilot.add(
-    "copilot-week-none", "Not this week", "People who haven't used Copilot for a week",
-    "They may need a reminder of what it can do.", most={"days-used-last-7-days": 0}, words="inactive ai idle",
-)  # fmt: skip
-copilot.add(
     "copilot-not-reported", "Not reported yet", "People Microsoft's Copilot report doesn't list yet",
     "Usually a new licence. Look again in a few days.", only={"last-used-copilot": "Not in Microsoft's report yet"},
     words="new missing unknown ai",
@@ -680,17 +495,7 @@ idle = topic("copilot").family(
 )  # fmt: skip
 idle.add(
     "copilot-unused", "All", "Copilot licences nobody uses", "Those given in the last 14 days are left out.",
-    words="waste cost ai reassign",
-)  # fmt: skip
-idle.add(
-    "copilot-unused-never", "Never used", "Copilot licences never used once",
-    "Show them how, or give it to someone else.",
-    only={"why": "Never used"}, words="waste ai",
-)  # fmt: skip
-idle.add(
-    "copilot-unused-blocked", "Blocked accounts", "Copilot licences on blocked accounts",
-    "Nobody can use these. Move them.",
-    only={"why": "Account blocked from sign-in"}, words="waste ai leavers disabled",
+    words="waste cost ai reassign never used blocked leavers",
 )  # fmt: skip
 
 by_app = topic("copilot").family(
@@ -698,11 +503,7 @@ by_app = topic("copilot").family(
 )
 by_app.add(
     "copilot-apps", "All", "Which apps Copilot is used in", "In the last 30 days.",
-    words="word excel teams outlook chat ai adoption",
-)  # fmt: skip
-by_app.add(
-    "copilot-apps-none", "Used by nobody", "Apps where nobody uses Copilot", "Something to show people next.",
-    most={"people-who-used-it": 0}, words="unused ai training",
+    words="word excel teams outlook chat ai adoption unused nobody training",
 )  # fmt: skip
 
 following = topic("copilot").family(
@@ -710,7 +511,8 @@ following = topic("copilot").family(
 )
 following.add(
     "copilot-next", "All", "People who'd get the most from Copilot",
-    "Who to offer an unused licence. It isn't a score of anyone's work.", words="candidates pilot rollout ai recommend",
+    "Who to offer an unused licence. It isn't a score of anyone's work.",
+    words="candidates pilot rollout ai recommend",
 )  # fmt: skip
 
 plans = topic("copilot").family(
@@ -718,11 +520,7 @@ plans = topic("copilot").family(
 )
 plans.add(
     "copilot-licences", "All", "Copilot licences bought and used", "And what the unused ones cost a month.",
-    words="cost price ai seats",
-)  # fmt: skip
-plans.add(
-    "copilot-licences-spare", "Spare", "Copilot licences given to nobody", "Give them out, or drop them at renewal.",
-    least={"not-assigned": 1}, sort="-not-assigned", words="unassigned ai waste",
+    words="cost price ai seats spare unassigned not given out",
 )  # fmt: skip
 
 charges = topic("copilot").family(
@@ -732,12 +530,7 @@ charges = topic("copilot").family(
 charges.add(
     "copilot-charges", "All", "Copilot licences that could cost extra",
     "The most it could be, not what's been spent. Check it in Microsoft's Cost Management.",
-    words="credits pay as you go usage based billing limit ai",
-)  # fmt: skip
-charges.add(
-    "copilot-charges-may-be-on", "May be on now", "Copilot licences whose extra charges may be on",
-    "Bought since the change, or we can't tell when.", only={"flag": "medium"},
-    words="credits pay as you go billing ai",
+    words="credits pay as you go usage based billing limit ai may be on now",
 )  # fmt: skip
 
 # -- Azure spending --------------------------------------------------------------------------------
@@ -775,12 +568,7 @@ budgets.add(
 budgets.add(
     "azure-budgets-heading-over", "Heading over", "Azure budgets on course to be passed",
     "There's still time to change something.", only={"state": "On course to go over"},
-    words="forecast exceed overspend",
-)  # fmt: skip
-budgets.add(
-    "azure-budgets-nearly", "Mostly spent", "Azure budgets at least 80% spent",
-    "Fine at the end of a month, not at the start.",
-    least={"used": "80%"}, sort="-used", words="nearly close limit",
+    words="forecast exceed overspend nearly close mostly spent limit",
 )  # fmt: skip
 
 savings = topic("azure-spending").family(

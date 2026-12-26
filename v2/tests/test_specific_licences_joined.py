@@ -9,7 +9,7 @@ import pytest
 
 from officesentry import store
 from officesentry.collectors.base import REGISTRY
-from officesentry.reports import data_reports, registry
+from officesentry.reports import data_reports, registry, views
 from officesentry.reports.identity_reports import Money
 from officesentry.reports.specific import ENTRIES, Family, licences_joined
 from tests import devicedata as dd
@@ -161,14 +161,8 @@ FINDS = {
     "licensed-people-several": "ann, cat, hal, ivy, lou",
     "licensed-people-no-main": "dan, eve, fay, hub, info, joe, kept",
     "licensed-admins": "ann, cat",
-    "licensed-outsiders": "fay",
     "licensed-country-differs": "cat",
     "licences-by-department": "Finance, Not set, Ops, Sales",
-    "licences-by-office": "Leeds, London, Not set",
-    "licences-by-company": "Acme, Beta, Not set",
-    "licences-by-job-title": "Clerk, Not set, Rep",
-    "licences-by-manager": "Ann, Cat",
-    "licences-by-country": "United Kingdom, United States",
     "licences-odd-one-out": (
         "DYN365_ENTERPRISE_SALES, Domestic Calling Plan, Exchange Online (Plan 1), Microsoft 365 Copilot, "
         "Microsoft Entra ID P2, POWERAPPS_PER_USER"
@@ -178,28 +172,16 @@ FINDS = {
     "rooms-with-licence": "den, van",
     "rooms-with-room-licence": "hub",
     "cost-people": "ann, bob, cat, dan, den, eve, fay, hal, hub, info, ivy, joe, kept, lou, van",
-    "cost-admins": "ann, cat",
-    "cost-blocked": "bob, den, van",
     "cost-starters": "hal",
     "cost-extras": "ann, lou",
-    "cost-calling": "ann",
-    "cost-people-not-priced": "cat, dan, eve, fay, hal, hub, info, ivy, joe, kept",
     "cost-by-department": "Finance, Not set, Ops, Sales",
-    "cost-by-office": "Leeds, London, Not set",
-    "cost-by-company": "Acme, Beta, Not set",
-    "cost-by-job-title": "Clerk, Not set, Rep",
-    "cost-by-manager": "Ann, Cat",
-    "cost-by-country": "United Kingdom, United States",
     "price-sources": (
         "DYN365_ENTERPRISE_SALES, Domestic Calling Plan, Exchange Online (Plan 1), Microsoft 365 Business Premium, "
         "Microsoft 365 Copilot, Microsoft 365 E5, Microsoft Entra ID P2, Microsoft_Teams_Rooms_Pro, "
         "POWERAPPS_PER_USER, Power BI Pro, Project Plan 3, Visio Plan 2"
     ),
-    "price-sources-yours": "Domestic Calling Plan, Microsoft 365 Business Premium, Visio Plan 2",
     "renewal-costs": "Exchange Online (Plan 1), Microsoft 365 Business Premium, Microsoft 365 E5",
-    "renewal-costs-90": "Microsoft 365 Business Premium, Microsoft 365 E5",
     "renewals-fewer": "Microsoft 365 Business Premium",
-    "renewals-more": "Exchange Online (Plan 1)",
     "renewals-split": "Microsoft 365 Business Premium",
     "cost-of-use": "Microsoft 365 Business Premium, Microsoft 365 E5",
     "covered-people": "ann, cat, dan, eve, gus, hal, ivy, joe, kim, lou",
@@ -207,71 +189,39 @@ FINDS = {
     "covered-admins-no-p2": "ann",
     "covered-no-intune": "dan, eve, gus, joe, kim",
     "covered-no-defender": "ann, dan, hal, ivy, lou",
-    "covered-no-mailbox": "eve, gus, joe, kim",
     "covered-departments": "Finance, Ops, Sales",
     "covered-departments-mixed": "Finance, Sales",
-    "covered-departments-nobody": "Ops, Sales",
     "intune-no-device": "bob, den, hal, ivy, lou, van",
     "device-no-intune": "dan",
     "windows-licence-no-pc": "cat",
     "extras": "ann, cat, dan, eve, fay, gus, hal, hub, info, ivy, joe, kept, lou",
-    "extras-visio": "ann, lou",
-    "extras-project": "fay",
-    "extras-power-bi": "eve",
-    "extras-power-platform": "gus, hal",
-    "extras-dynamics": "hal",
-    "extras-calling": "ann",
-    "extras-security": "hal",
     "extras-free": "gus",
-    "extras-blocked": "hub, info, kept",
     "use-by-department": "Finance, Ops, Sales",
-    "use-by-office": "Leeds, London",
-    "use-by-company": "Acme, Beta",
-    "use-by-country": "United Kingdom, United States",
     "use-by-department-none": "SharePoint",
     "apps-by-department": "Excel, OneNote, Outlook, PowerPoint, Teams, Word",
     "where-by-department": "Mac, Mobile, Web, Windows",
     "copilot-by-department": "Finance, Sales",
     "use-last": "ann, bob, cat, dan, den, eve, fay, gus, hal, hub, info, ivy, joe, kept, kim, lou, van",
-    "use-quiet-30": "dan, kim",
-    "use-quiet-90": "ivy",
-    "use-quiet-180": "joe",
     "use-never": "eve, fay",
     "use-starters": "hal",
     "use-blocked": "bob",
     "use-no-licence": "gus",
     "use-missing": "den, hub, info, kept, lou, van",
-    "never-installed-office": "bob, cat, hal, ivy",
-    "never-installed-visio": "ann",
-    "never-installed-project": "fay",
+    "never-installed": "ann, bob, cat, fay, hal, ivy",
     "installed-no-licence": "ivy, kim",
-    "copilot-around": "cat, ivy, joe",
     "copilot-one-app": "cat",
     "copilot-no-main-plan": "joe",
     "copilot-old-outlook": "cat",
-    "copilot-90-never": "ivy",
 }
 # The same, from three months of history.
 HISTORY = {
     "licence-numbers": "Exchange Online (Plan 1), Microsoft 365 Business Premium, Power BI Pro",
-    "licence-numbers-up": "Exchange Online (Plan 1), Power BI Pro",
     "licence-numbers-down": "Microsoft 365 Business Premium",
-    "licence-numbers-month": "Microsoft 365 Business Premium, Power BI Pro",
     "licence-swaps": "cat, gus",
-    "licence-swaps-month": "gus",
     "spare-since": "Exchange Online (Plan 1), Microsoft 365 Business Premium, Power BI Pro, Visio Plan 2",
     "spare-never-needed": "Visio Plan 2",
-    "spare-long": "Visio Plan 2",
     "spare-running-out": "Visio Plan 2",
     "waste-by-month": "Exchange Online (Plan 1), Microsoft 365 Business Premium, Power BI Pro, Visio Plan 2",
-    "waste-by-month-up": "Microsoft 365 Business Premium",
-    "waste-by-month-down": "Microsoft 365 Business Premium, Visio Plan 2",
-}
-LISTED = {
-    "price-sources-list": (
-        "Exchange Online (Plan 1), Microsoft 365 Copilot, Microsoft 365 E5, Microsoft Entra ID P2, Power BI Pro, "
-        "Project Plan 3"
-    )
 }
 SECOND = {"licence-number-changes", "licence-swaps", "waste-by-month"}
 COLUMN = {"licences-odd-one-out": 2, "use-by-department-none": 3, "apps-by-department": 3, "where-by-department": 3}
@@ -318,7 +268,7 @@ def everything(db, two_tenants, monkeypatch):
 
 def test_every_entry_is_seen_finding_something():
     """One nobody has seen work could say "none" for ever."""
-    seen = {**FINDS, **HISTORY, **LISTED}
+    seen = {**FINDS, **HISTORY}
     assert all(seen.values())
     assert {e.key for e in _mine()} == seen.keys()
 
@@ -348,7 +298,13 @@ def test_every_way_of_splitting_the_business_counts_each_person_once(db, everyth
 
 def test_microsofts_list_price_is_told_from_your_own(db, everything):
     db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('currency', 'USD')")  # what they're built in for
-    assert _lists(db, everything, LISTED | {"price-sources-yours": FINDS["price-sources-yours"]}) == {}
+    rows = _made(db, everything, "licence-price-sources").sections[0]
+    at = views.column_slugs(rows).index("price-is-from")
+    said = {}
+    for row in rows.rows:
+        said.setdefault(str(row[at]), set()).add(str(row[0]))
+    assert said["Your price"] == {"Domestic Calling Plan", "Microsoft 365 Business Premium", "Visio Plan 2"}
+    assert {"Microsoft 365 E5", "Power BI Pro"} <= said["List price"]
 
 
 def test_what_changed_comes_from_the_kept_history(db, two_tenants):
@@ -433,3 +389,15 @@ def test_money_is_for_staff_and_each_table_asks_for_the_area_of_everything_in_it
 
 
 IN_LICENCE_REPORTS = {"licensed-mailboxes", "licence-swaps", "spare-licences", "waste-by-month"}
+
+
+def test_each_way_to_split_the_business_can_be_picked_in_one_report(db, everything):
+    ways = {"Department", "Office", "Company", "Job title", "Manager", "Country"}
+    for key, needs in (
+        ("licences-by-group", ways),
+        ("costs-by-group", ways),
+        ("use-by-department", ways - {"Job title", "Manager"}),
+    ):
+        section = _made(db, everything, key).sections[0]
+        at = views.column_slugs(section).index("group-by")
+        assert {str(row[at]) for row in section.rows} == needs, key

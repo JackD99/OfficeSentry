@@ -168,10 +168,9 @@ FINDS = {
     ),
     "licences-none-left": (
         "Microsoft 365 Business Premium, Microsoft 365 Business Standard, Microsoft 365 Copilot, Power BI "
-        "Pro, Visio Plan 2"
+        "Pro, Project Plan 3, Visio Plan 2"
     ),
     "licences-short": "Power BI Pro",
-    "licences-nearly-gone": "Project Plan 3",
     "licences-spare": (
         "Domestic Calling Plan, Exchange Online (Plan 1), Microsoft 365 Copilot Business, Microsoft Entra ID "
         "P2, Office 365 E3 (no Teams), Project Plan 3"
@@ -183,31 +182,22 @@ FINDS = {
         "Entra ID P2, Microsoft Intune Plan 1, Office 365 E3 (no Teams), PROJECT_P1, Power BI Pro, Project "
         "Plan 3, Visio Plan 2"
     ),
-    "renewals-30": "Power BI Pro, Visio Plan 2",
     "renewals-90": "PROJECT_P1, Power BI Pro, Project Plan 3, Visio Plan 2",
     "renewals-passed": "Exchange Online (Plan 1)",
     "trials-running": "Power BI Pro",
-    "trials-ending": "Power BI Pro",
     "subscriptions-grace": "Visio Plan 2",
     "subscriptions-suspended": "PROJECT_P1",
     "subscriptions-ended": "Microsoft Intune Plan 1",
     "subscriptions-new": "Office 365 E3 (no Teams)",
-    "subscriptions-old": (
-        "Exchange Online (Plan 1), Microsoft 365 Business Premium, Microsoft Entra ID P2, Project Plan 3"
-    ),
     "subscriptions-no-date": "Microsoft Entra ID P2",
     "licence-holders": (
         "ann, ann, bob, bob, carol, carol, carol, dan, eve, eve, fay, gus, hal, ivy, joe, joe, kim, kim, lee,"
         " mia, mia, ned, pat"
     ),
     "licence-holders-direct": "ann, bob, bob, carol, carol, carol, eve, joe, joe, kim, kim, lee, mia, mia, ned, pat",
-    "licence-holders-group": "dan, eve, fay, gus, hal, ivy",
     "licence-holders-no-teams": "kim",
     "licence-holders-stopped": "eve",
     "licensed-guests": "lee",
-    "licensed-no-department": "ann, bob, carol, eve, joe, mia, ned, pat",
-    "licensed-no-manager": "ann, bob, carol, eve, joe, mia, ned, pat",
-    "licensed-new": "lee",
     "licence-problems": "ann, dan, eve, fay, gus, hal, ivy",
     "licence-errors": "dan, fay, gus, hal, ivy",
     "licence-errors-none-left": "dan",
@@ -220,8 +210,6 @@ FINDS = {
     "licence-groups": "By hand, By rule, Synced",
     "licence-groups-errors": "Synced",
     "licence-groups-nobody": "By rule, Synced",
-    "licence-groups-rule": "By rule",
-    "licence-groups-ad": "Synced",
     "licence-groups-by-hand": "By hand",
     "licence-costs": "Microsoft 365 Business Premium",
     "licence-costs-no-price": (
@@ -234,30 +222,9 @@ FINDS = {
         "Business Standard, Microsoft 365 Copilot, Microsoft 365 Copilot Business, Microsoft Entra ID P2, "
         "Office 365 E3 (no Teams), PROJECT_P1, Power BI Pro, Project Plan 3, Visio Plan 2"
     ),
-    "waste-some": (
-        "Domestic Calling Plan, Exchange Online (Plan 1), Microsoft 365 Business Premium, Microsoft 365 "
-        "Copilot, Microsoft 365 Copilot Business, Microsoft Entra ID P2, Office 365 E3 (no Teams), Project "
-        "Plan 3"
-    ),
-    "waste-spare": (
-        "Domestic Calling Plan, Exchange Online (Plan 1), Microsoft 365 Copilot Business, Microsoft Entra ID "
-        "P2, Office 365 E3 (no Teams), Project Plan 3"
-    ),
-    "waste-blocked": "Microsoft 365 Business Premium, Microsoft 365 Copilot",
-    "waste-quiet": (
-        "Domestic Calling Plan, Microsoft 365 Business Premium, Microsoft 365 Copilot, Office 365 E3 (no Teams)"
-    ),
-    "waste-no-price": (
-        "Domestic Calling Plan, Exchange Online (Plan 1), Microsoft 365 Copilot, Microsoft 365 Copilot "
-        "Business, Microsoft Entra ID P2, Office 365 E3 (no Teams), Project Plan 3"
-    ),
-    "waste-none": "Microsoft 365 Business Standard, Power BI Pro",
     "waste-accounts": "bob, joe, kim",
-    "waste-accounts-never": "kim",
-    "waste-accounts-year": "joe",
     "licence-overlaps": "carol",
     "cheaper-licences": "carol, mia, mia, ned, pat",
-    "cheaper-licences-nothing": "ned",
     "cheaper-licences-email": "mia",
     "cheaper-licences-desktop": "pat",
     "cheaper-licences-still-mail": "ned",
@@ -270,81 +237,41 @@ FINDS = {
     "licence-features-missing": "Defender for Office 365 P1, Defender for Office 365 P2",
     "licence-features-nobody": "Entra ID P2",
     "licence-contents": "Exchange Online (Plan 1), Microsoft 365 Business Premium, Microsoft Entra ID P2",
-    "licence-contents-nobody": "Microsoft Entra ID P2",
     "licence-gaps": (
         "People who fell for a phishing simulation finished their training, Phishing simulations and training"
     ),
-    "licence-gaps-reports": "Phishing simulations and training",
-    "licence-gaps-checks": "People who fell for a phishing simulation finished their training",
-    "licence-gaps-defender": (
-        "People who fell for a phishing simulation finished their training, Phishing simulations and training"
-    ),
     "service-use": "Email, Office apps, OneDrive, SharePoint, Teams",
-    "service-use-low": "Email, OneDrive, SharePoint, Teams",
     "last-used-services": "ann, carol, eve, joe, kim, mia, ned, pat",
     "last-used-nothing": "joe, ned",
     "email-never-used": "joe, kim, ned",
-    "email-stopped": "eve",
     "teams-never-used": "ann, joe, mia, ned",
-    "teams-stopped": "eve",
     "onedrive-never-used": "ann, joe, kim, mia, ned, pat",
-    "onedrive-stopped": "carol",
     "sharepoint-never-used": "ann, joe, kim, mia, ned, pat",
-    "sharepoint-stopped": "eve",
     "office-never-used": "joe, ned",
-    "office-stopped": "eve",
     "services-unused": "ann, carol, eve, mia, pat",
-    "services-unused-one": "ann, eve, mia",
-    "services-unused-email": "eve",
-    "services-unused-teams": "ann, eve, mia",
-    "services-unused-onedrive": "ann, carol, mia, pat",
-    "services-unused-sharepoint": "ann, eve, mia, pat",
-    "services-unused-office": "eve",
     "email-in-none-out": "ann, ned",
     "office-apps": "Outlook, Teams, Word",
     "office-used": "ann, carol, kim, mia, pat",
-    "office-web-only": "ann, pat",
     "office-phone-only": "carol",
-    "office-on-mac": "kim",
-    "office-on-windows": "kim",
     "office-on-phone": "carol, mia",
-    "office-on-web": "ann, kim, mia, pat",
     "office-installs": "ann, carol, eve, kim",
     "office-installs-pcs": "ann",
-    "office-installs-macs": "carol",
-    "office-installs-phones": "eve",
     "office-installs-old": "eve",
     "office-installs-shared": "kim",
-    "office-installs-visio": "carol",
-    "office-installs-project": "eve",
     "copilot-people": "ann, bob, carol, joe, mia",
     "copilot-used": "ann",
     "copilot-stopped": "carol",
-    "copilot-week-none": "bob, carol, mia",
     "copilot-not-reported": "joe",
     "copilot-unused": "bob, carol, joe, mia",
-    "copilot-unused-never": "mia",
-    "copilot-unused-blocked": "bob",
     "copilot-apps": "Copilot Chat, Excel, Loop, OneNote, Outlook, PowerPoint, Teams, Word",
-    "copilot-apps-none": "Copilot Chat, Excel, Loop, OneNote, Outlook, PowerPoint, Teams",
     "copilot-next": "eve, kim, pat",
     "copilot-licences": "Microsoft 365 Copilot, Microsoft 365 Copilot Business",
-    "copilot-licences-spare": "Microsoft 365 Copilot Business",
     "copilot-charges": "Microsoft 365 Copilot Business",
 }
-# The same, for what that client can't show: a month later, a client on small plans, and Azure.
+# The same, for what that client can't show: a month later, and Azure.
 A_MONTH_ON = {
-    "licences-month-up": "Microsoft 365 Business Premium",
     "licences-month-down": "Visio Plan 2",
-    "licences-month-new": "Power BI Pro",
     "licences-month-full": "Microsoft 365 Business Premium",
-}
-SMALL = {
-    "licence-gaps-p1": "Entra ID P1",
-    "licence-gaps-p2": "Entra ID P2",
-    "licence-gaps-intune": "Intune",
-    "licence-gaps-defender": "Defender for Office 365 P2",
-    "copilot-charges-may-be-on": "Microsoft 365 Copilot Business",
 }
 AZURE = {
     "azure-spending": "Late, Live, Off",
@@ -354,7 +281,6 @@ AZURE = {
     "azure-budgets": "fine, heading, nearly, over",
     "azure-budgets-over": "over",
     "azure-budgets-heading-over": "heading",
-    "azure-budgets-nearly": "nearly, over",
     "azure-savings": "Buy a savings plan, Delete a disk, Shut down a server",
     "azure-savings-stop": "Shut down a server",
     "azure-savings-ahead": "Buy a savings plan",
@@ -397,7 +323,7 @@ def _wrong(found, wanted):
 
 def test_every_entry_is_seen_finding_something():
     """One nobody has seen work could say "none" for ever."""
-    seen = {**FINDS, **A_MONTH_ON, **SMALL, **AZURE}
+    seen = {**FINDS, **A_MONTH_ON, **AZURE}
     assert all(seen.values())
     assert {e.key for e in _mine()} - seen.keys() == {"licences-by-month"}  # the whole table, so nothing to get wrong
 
@@ -414,16 +340,6 @@ def test_months_are_compared_with_the_one_before(db, two_tenants):
     changed = [_sku("sku-bp", "SPB", 10, 10), _sku("sku-visio", "VISIOCLIENT", 5, 1)]
     _collect(db, alpha, "tenant_profile", skus=[*changed, _sku("sku-pbi", "POWER_BI_PRO", 2, 1)])
     assert _wrong(_found(db, alpha, A_MONTH_ON, column=1), A_MONTH_ON) == {}
-
-
-def test_a_client_on_small_plans_is_told_what_each_bigger_one_adds(db, two_tenants):
-    _, bravo = two_tenants
-    small = _sku("sku-exo", "EXCHANGESTANDARD", 5, 1, plans=("EXCHANGE_S_STANDARD",))
-    seed_tenant(db, bravo, skus=[small, copilot_business()], subscriptions=[_bought("2027-01-05")])
-    gaps = [k for k in SMALL if k.startswith("licence-gaps")]
-    needs = {k: sorted(set(v)) for k, v in _found(db, bravo, gaps, column=2).items()}
-    assert _wrong(needs, SMALL) == {}
-    assert _wrong(_found(db, bravo, ["copilot-charges-may-be-on"]), SMALL) == {}
 
 
 def test_azure_spending(db, two_tenants):
@@ -449,3 +365,26 @@ def test_azure_spending(db, two_tenants):
     )
     az.collect(db, alpha, answers)
     assert _wrong(_found(db, alpha, AZURE), AZURE) == {}
+
+
+# What stands for a report of its own, as something to pick in the filter of one report.
+FILTERED = {
+    "licence-holders": ("licence", "Project Plan 3"),
+    "licence-groups": ("membership", "Dynamic"),
+    "licence-gaps": ("needs", "Defender for Office 365 P2"),
+    "services-unused": ("not-used-in-the-last-30-days", "OneDrive"),
+    "office-used": ("office-apps-on", "Web"),
+    "office-installs": ("product", "Visio Plan 2"),
+    "copilot-unused": ("why", "Never used"),
+}
+
+
+def test_one_report_with_a_filter_stands_for_one_for_each_licence_or_service(db, two_tenants, monkeypatch):
+    _everything(db, two_tenants[0], monkeypatch)
+    tenant, now = store.get_tenant(db, two_tenants[0]), datetime.now(UTC)
+    for key, (column, value) in FILTERED.items():
+        e = ENTRIES[key]
+        section = judge(data_reports.build(db, tenant, e.report, now, opens=data_reports.everything), e).section
+        at = views.column_slugs(section).index(column)
+        values = {v for row in section.rows for v in views.values_of(row[at])}
+        assert value in values and len(values) <= views.MAX_VALUES, (key, values)

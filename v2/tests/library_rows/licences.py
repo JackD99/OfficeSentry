@@ -2,6 +2,6 @@
 clients, whole."""
 
 from tests import test_specific_licences_joined as joined
-from tests.test_specific_licences import A_MONTH_ON, AZURE, FINDS, SMALL
+from tests.test_specific_licences import A_MONTH_ON, AZURE, FINDS
 
-TESTED = {*FINDS, *A_MONTH_ON, *SMALL, *AZURE, *joined.FINDS, *joined.HISTORY, *joined.LISTED}
+TESTED = {*FINDS, *A_MONTH_ON, *AZURE, *joined.FINDS, *joined.HISTORY}
