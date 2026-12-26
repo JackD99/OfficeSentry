@@ -125,6 +125,8 @@ APPS = [
     ud.app_user("mia@x.com", 1, outlook=("Mobile", "Web")),
     ud.app_user("carol@x.com", 3, word=("Mobile",)),
     ud.app_user("eve@x.com", 100),
+    ud.app_user("joe@x.com"),
+    ud.app_user("ned@x.com"),
     ud.app_user("pat@x.com", 1, word=("Web",)),
     ud.app_user("kim@x.com", 1, word=("Windows", "Mac"), teams=("Web",)),
 ]
@@ -146,9 +148,9 @@ INSTALLS = [
 ]
 # Ann reads her email and sends none, and Ned's arrives with nobody there.
 EMAIL = [
-    {**ud.EMAIL[0], "sendCount": 0},
-    ud.EMAIL[1],
-    {**ud.EMAIL[0], "userPrincipalName": "ned@x.com", "sendCount": 0, "receiveCount": 7},
+    ud.email_user("ann@x.com", 0, 300),
+    ud.email_user("carol@x.com", 12, 80),
+    ud.email_user("ned@x.com", 0, 7),
 ]
 COPILOT_USE = [
     ud.copilot_user("ann@x.com", 1, word=1),
@@ -262,7 +264,7 @@ FINDS = {
     "copilot-used": "ann",
     "copilot-stopped": "carol",
     "copilot-not-reported": "joe",
-    "copilot-unused": "bob, carol, joe, mia",
+    "copilot-unused": "bob, carol, mia",
     "copilot-apps": "Copilot Chat, Excel, Loop, OneNote, Outlook, PowerPoint, Teams, Word",
     "copilot-next": "eve, kim, pat",
     "copilot-licences": "Microsoft 365 Copilot, Microsoft 365 Copilot Business",
