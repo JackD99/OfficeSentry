@@ -165,8 +165,8 @@ reach.add(
     show=("people-in-the-group",), words="security distribution list permissions",
 )  # fmt: skip
 reach.add(
-    "mailbox-access-odd-rights", "Unusual rights", "People who can change a mailbox's owner or access",
-    "Hardly anybody needs these. Remove any you can't explain.", but={"other-rights": ""}, show=("other-rights",),
+    "mailbox-access-odd-rights", "Unusual rights", "People who can change or delete a mailbox they don't own",
+    "Changing its access or owner lets them open it. Remove any you can't explain.", but={"other-rights": ""}, show=("other-rights",),
     words="changeowner changepermission permissions",
 )  # fmt: skip
 reach.add(

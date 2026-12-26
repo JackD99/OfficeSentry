@@ -33,7 +33,7 @@ from ..data_reports import DataReport, Section, _describe_actions, _describe_con
 from ..distribution_lists import MEMBER_TYPES, _Owners
 from ..email_threats import CLICKED, OUTCOMES, _threat_days, email_threats
 from ..email_threats import NOT_COLLECTED as NO_THREATS
-from ..mail_reports import NOT_COLLECTED, OPEN, RIGHTS, _Directory, _no_exchange, _size, mailbox_rights
+from ..mail_reports import NO_WAY_IN, NOT_COLLECTED, OPEN, RIGHTS, _Directory, _no_exchange, _size, mailbox_rights
 from ..mobile_devices import APPS, _device
 from ..mobile_devices import NOT_COLLECTED as NO_PHONES
 from ..quarantine import _people, quarantine
@@ -181,8 +181,8 @@ class _Access:
         find = known.names.mailbox
         for p in snap.objects("mailboxes", "mailbox_permission") or []:
             box = find(p.get("mailboxId")) or find(p.get("mailbox"))
-            given = mailbox_rights(p)
-            if box is None:
+            given = [r for r in mailbox_rights(p) if r not in NO_WAY_IN]
+            if box is None or not given:
                 continue
             held = self._held(self.by_box.setdefault(box["_id"], {}), p.get("User"))
             if OPEN in given:
