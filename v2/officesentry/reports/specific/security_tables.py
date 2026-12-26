@@ -295,6 +295,7 @@ def incident_contents(snap: TenantSnapshot, now: datetime, out: DataReport) -> N
         intro="Incidents still open, and those closed in the last 30 days. Priority is Microsoft's own order, from 0 "
         "to 100: over 85 is top, under 15 is low. It doesn't give one to every client.",
         empty="No incidents.",
+        optional=("Outcome",),
         filter_columns=("Status", "Severity"),
     )
     for i in d.ordered(d.incidents(snap), d.incident_open):
@@ -531,7 +532,7 @@ def _threats(profile: dict) -> list[str]:
 def _compared(averages: list[dict], areas: dict[str, list[float]], detailed: bool) -> Section:
     by = {a.get("basis"): a for a in averages}
     size, trade = by.get("TotalSeats") or {}, by.get("IndustryTypes")
-    seats = f" This size means {size['from']} to {size['to']} seats." if size.get("from") and size.get("to") else ""
+    seats = f" This size means {size['from']} up to {size['to']} seats." if size.get("from") and size.get("to") else ""
     table = Section(
         "Compared with other organisations",
         ["Area", "This client", "This size", "Everyone", *(["This industry"] if trade else []), "Compared", "Gap"],
@@ -680,7 +681,7 @@ def score_detail(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
                 _level(profile.get("implementationCost")),
                 _threats(profile),
                 TIERS.get(tier := d.words(profile.get("tier")), tier),
-                Link("Where it's set", profile["actionUrl"]) if profile.get("actionUrl") else "",
+                Link("Open", profile["actionUrl"]) if profile.get("actionUrl") else "",
             ]
         )
     for row in sorted(rows, key=lambda r: (order[r[2]], str(r[0]).lower())):
@@ -712,7 +713,9 @@ def score_detail(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         if detailed or not rows
         else f"{NOT_CHECKED}: this comes with tonight's collection.",
     )
-    for threat, (left, total, points_left) in sorted(against.items(), key=lambda t: -t[1][2]) if detailed else ():
+    for threat, (left, total, points_left) in (
+        sorted(against.items(), key=lambda t: (t[0] == "Not given", -t[1][2])) if detailed else ()
+    ):
         by_threat.add([threat, _num(points_left), int(left), int(total)])
     averages = snap.objects("secure_score", "secure_score_average") or []
     out.sections = [every, by_area, days, by_threat, _compared(averages, areas, detailed)]

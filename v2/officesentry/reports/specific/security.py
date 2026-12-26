@@ -1356,6 +1356,7 @@ held.add(
     "Incidents closed in the last 30 days",
     "How each one ended.",
     only={"status": "Resolved"},
+    show=("outcome",),
     words="defender xdr resolved outcome history",
 )
 
@@ -1713,7 +1714,7 @@ guards.add(
     "score-threats",
     "Each threat",
     "Secure Score points left by threat",
-    "Where this client is most open to attack, by Microsoft's scoring.",
+    "One control can guard against several of these, so don't add them up.",
     table="points-by-threat",
     words="risk category attack",
 )
