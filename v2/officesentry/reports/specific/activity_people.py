@@ -59,8 +59,8 @@ who.add(
     "changes-who-apps",
     "Apps",
     "Apps that make changes",
-    "Not Microsoft's own. Each has a permission that lets it write here.",
-    only={"who-they-are": people.APP},
+    "Each has a permission to write here. An unidentified one may be Microsoft's, or gone since.",
+    only={"who-they-are": (people.APP, people.UNLISTED)},
     words="automation scripts service principals third-party",
 )
 who.add(
@@ -140,6 +140,7 @@ stand_out.add(
     "Changes made with an emergency account",
     "These accounts are for when nobody else can get in. Each use needs a reason.",
     only={"who-they-are": people.EMERGENCY},
+    hide=("time", "address", "place", "first-change"),
     words="break-glass break glass",
 )
 stand_out.add(
@@ -148,6 +149,7 @@ stand_out.add(
     "Changes by accounts that are blocked now",
     "What somebody changed before their account was switched off.",
     only={"who-they-are": people.BLOCKED},
+    hide=("time", "address", "place", "first-change"),
     words="leavers former disabled",
 )
 stand_out.add(
@@ -156,6 +158,7 @@ stand_out.add(
     "Changes by accounts that aren't there any more",
     "What somebody changed before their account was deleted.",
     only={"who-they-are": people.GONE},
+    hide=("time", "address", "place", "first-change"),
     words="leavers former deleted",
 )
 stand_out.add(
@@ -164,6 +167,7 @@ stand_out.add(
     "What guests changed",
     "Everything somebody from outside changed in this directory.",
     only={"who-they-are": people.GUEST},
+    hide=("time", "address", "place", "first-change"),
     words="external outsiders b2b",
 )
 stand_out.add(
@@ -172,6 +176,7 @@ stand_out.add(
     "What IT partners changed",
     "Our own staff's work here, and anybody else's who manages this client.",
     only={"who-they-are": people.PARTNER},
+    hide=("time", "address", "place", "first-change"),
     words="msp gdap technician delegated what we did",
 )
 stand_out.add(
@@ -180,14 +185,15 @@ stand_out.add(
     "Changes by people with no admin role",
     "Group owners can do some of this. Anybody else had a role and lost it.",
     only={"who-they-are": people.NO_ROLE},
+    hide=("time", "address", "place", "first-change"),
     words="former admins ordinary users",
 )
 stand_out.add(
     "changes-by-apps",
     "By apps",
     "What apps changed",
-    "Everything changed by an app that isn't Microsoft's.",
-    only={"who-they-are": people.APP},
+    "Everything changed by an app that isn't known to be Microsoft's.",
+    only={"who-they-are": (people.APP, people.UNLISTED)},
     hide=("time", "address", "place", "first-change"),
     words="automation scripts service principals third-party",
 )
@@ -250,7 +256,7 @@ failed.add(
     "By apps",
     "Changes apps tried and couldn't make",
     "The app may have lost a permission it needs.",
-    only={"who-they-are": people.APP},
+    only={"who-they-are": (people.APP, people.UNLISTED)},
     words="automation broken permission",
 )
 

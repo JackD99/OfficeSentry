@@ -20,6 +20,7 @@ from .values import as_text
 
 MICROSOFT, GUEST = "Microsoft", "Guest"
 EMERGENCY, BLOCKED, GONE = "Emergency account", "Blocked now", "Not in the directory now"
+UNLISTED = "Unidentified app"  # not among the apps this client has now
 ADMIN, NO_ROLE = "Admin", "No admin role"
 PEOPLE = (PERSON, PARTNER)
 
@@ -103,9 +104,7 @@ class Known:
             return [c.by_type]
         if c.by_type == APP:
             # Microsoft's own services often come with no ID. A name alone proves nothing: any app can have it.
-            if not c.by_id:
-                return [NOT_KNOWN]
-            return [MICROSOFT if c.by_id in self.microsoft else APP if c.by_id in self.apps else NOT_KNOWN]
+            return [MICROSOFT if c.by_id in self.microsoft else APP if c.by_id in self.apps else UNLISTED]
         if c.by_type != PERSON:
             return [NOT_KNOWN]
         out = [EMERGENCY] if c.by_id in self.emergency else []

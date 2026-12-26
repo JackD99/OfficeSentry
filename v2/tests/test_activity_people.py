@@ -148,9 +148,9 @@ def test_each_is_called_what_it_is(client):
     assert who["Sync_DC1_abc@x.onmicrosoft.com"] == "Directory sync"
     assert who["HR Joiner"] == people.APP
     assert who["Microsoft Teams Services"] == people.MICROSOFT
-    assert who["Microsoft Something"] == "Not known"  # any app can be called that
+    assert who["Microsoft Something"] == people.UNLISTED  # any app can be called that
     rest = client.column("changes-by-apps", "By")
-    assert rest == ["HR Joiner"]
+    assert set(rest) == {"HR Joiner", "Microsoft Something"}
     every = [str(r[-3]) for r in client.found("changes-late").section.rows]
     assert "Sync_DC1_abc@x.onmicrosoft.com" not in every and "Microsoft Teams Services" not in every
 
