@@ -21,6 +21,16 @@ MISSING = re.compile(
     r"|until .* (collected|read|approve[sd]?)|the first \d[\d,]*|cut short|are missing|may be missing)\b",
     re.IGNORECASE,
 )
+# A table's own words for having no rows, when they don't mean there are none.
+UNTOLD = re.compile(
+    r"^(not (known|checked|read|collected)|unavailable)\b"
+    r"|\b(couldn't|can't|wasn't|weren't|hasn't been|haven't been|isn't known|aren't known|aren't shown|aren't collected"
+    r"|doesn't (let|say|have)|didn't (list|return|say)|will show once|shows once|only one day of"
+    r"|needs? (defender|entra|privileged)|(alerts|incidents|nothing) to give"
+    r"|may not include|(was|were|could be) read|may be more|isn't proof"
+    r"|doesn't mean there are no|(compare|counted) yet|been able to)\b",
+    re.IGNORECASE,
+)
 
 
 def on_it(section: Section, table: str, view: views.View, today: date) -> tuple[list[int], int]:

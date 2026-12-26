@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass, field, replace
 
 from .. import unsure, views
-from ..data_reports import NOT_CHECKED, DataReport, Section
+from ..data_reports import DataReport, Section
 from .entry import Entry
 
 # A table's own words that say it isn't the whole of it.
@@ -46,7 +46,7 @@ def judge(report: DataReport, entry: Entry) -> Found:
     if section is None:
         why = report.notice or report.gaps or next(iter(report.notes), "")
         return Found(problem=why or f"{report.title} has nothing to read this from for this client.")
-    if not section.rows and section.empty.startswith(NOT_CHECKED):
+    if not section.rows and unsure.UNTOLD.search(section.empty):
         return Found(section, problem=section.empty)
     names = dict(zip(views.column_slugs(section), section.columns, strict=True))
     reads = [c for _, c in entry.view.reads if c != views.FLAG]
@@ -73,7 +73,8 @@ def cut(section: Section, rows: list[int], entry: Entry) -> Section:
     reads = {slugs[c] for _, c in entry.view.reads if c in slugs}
     hidden = {slugs[c] for _, c in entry.view.hidden if c in slugs}
     out.optional = tuple(dict.fromkeys([c for c in section.optional if c not in shown | reads] + sorted(hidden)))
-    out.empty = "None found."
+    if entry.view.fewer_rows:
+        out.empty = "None found."  # the table's own words are about all of it
     if not LIMIT.search(section.intro):
         out.intro = ""  # it introduces the whole table, and the entry has a line of its own
     if entry.view.sorts:
