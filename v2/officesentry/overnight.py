@@ -1,4 +1,4 @@
-"""What differed from one night's read to the next, from the state history (``state_history.steps``).
+"""What differed from one night's read to the next, from the state history (``state_steps.steps``).
 
 These are changes nobody wrote down: Office Sentry read something one night, read it again the next, and it wasn't the
 same. So each says when it was noticed and when it was last read before that, and never who did it, or whether it
@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from . import data_protection as dp
-from . import domain_names, mailprotection, phone_numbers, state_history
+from . import domain_names, mailprotection, phone_numbers, state_steps
 from .authmethods import mfa_set_up, short_names
 from .checks.sharing import SHARING_LEVELS
 from .mailflow import inbox_rule_risk, is_external, mailbox_forwarding
@@ -85,7 +85,7 @@ class Noticed:
 
 def nights(conn, tenant_id: int, collector: str, makes: dict[str, Callable], since: str, until: str) -> Iterator[Night]:
     held: dict[str, dict] = {kind: {} for kind in makes}
-    for step in state_history.steps(conn, tenant_id, collector, makes, since, until):
+    for step in state_steps.steps(conn, tenant_id, collector, makes, since, until):
         for kind, changed in step.changed.items():
             for object_id, made in changed.items():
                 if made is None:

@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from officesentry import data_protection as dp
-from officesentry import state_history, store
+from officesentry import state_history, state_steps, store
 from officesentry.reports import data_reports
 from officesentry.reports.specific import ENTRIES
 from officesentry.reports.specific.judge import judge
@@ -532,7 +532,7 @@ def test_stepping_through_the_history_gives_what_each_night_held(nights, db, see
         nights.read("teams", n, recorded=n > 3, team=held[-1])
     got, now = [], {}
     keep = {"team": lambda object_id, data: data["v"]}
-    for step in state_history.steps(db, nights.tenant_id, "teams", keep, iso(9.5), iso(0)):
+    for step in state_steps.steps(db, nights.tenant_id, "teams", keep, iso(9.5), iso(0)):
         for object_id, value in step.changed["team"].items():
             assert now.get(object_id) != value  # only what differs
             now[object_id] = value
