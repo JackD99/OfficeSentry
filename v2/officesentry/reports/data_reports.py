@@ -847,43 +847,112 @@ def _type(value: str | None) -> str:
     }.get(value or "", value or "")
 
 
-def _describe_conditions(c: dict) -> str:
-    parts = []
-    for key, label in (("fromAddresses", "from"), ("sentToAddresses", "sent to")):
-        addrs = [((a or {}).get("emailAddress") or {}).get("address") for a in c.get(key) or []]
-        if addrs:
-            parts.append(f"{label} {', '.join(a for a in addrs if a)}")
-    for key, label in (
-        ("subjectContains", "subject has"),
-        ("bodyContains", "body has"),
-        ("bodyOrSubjectContains", "subject or body has"),
-        ("senderContains", "sender has"),
-    ):
+# What Microsoft can say a rule looks for (messageRulePredicates in Graph), in words: a list of words or people,
+# or yes. A rule only ever says "All messages" when it has none of these, nor any we don't know.
+RULE_PEOPLE = {"fromAddresses": "from", "sentToAddresses": "sent to"}
+RULE_WORDS = {
+    "subjectContains": "subject has",
+    "bodyContains": "body has",
+    "bodyOrSubjectContains": "subject or body has",
+    "senderContains": "sender has",
+    "recipientContains": "recipient has",
+    "headerContains": "header has",
+    "categories": "category is",
+}
+RULE_IS = {
+    "sentToMe": "sent to this mailbox",
+    "sentOnlyToMe": "sent only to this mailbox",
+    "sentCcMe": "copied to this mailbox",
+    "sentToOrCcMe": "sent or copied to this mailbox",
+    "notSentToMe": "not sent to this mailbox",
+    "hasAttachments": "has an attachment",
+    "isApprovalRequest": "is an approval request",
+    "isAutomaticForward": "was forwarded automatically",
+    "isAutomaticReply": "is an automatic reply",
+    "isEncrypted": "is encrypted",
+    "isMeetingRequest": "is a meeting request",
+    "isMeetingResponse": "is a reply to a meeting request",
+    "isNonDeliveryReport": "is a failed delivery notice",
+    "isPermissionControlled": "has restricted permissions",
+    "isReadReceipt": "is a read receipt",
+    "isSigned": "is digitally signed",
+    "isVoicemail": "is a voicemail",
+}
+RULE_VALUES = {"importance": "{} importance", "sensitivity": "marked {}", "messageActionFlag": "flagged for {}"}
+RULE_SENDS = {
+    "forwardTo": "forward to",
+    "redirectTo": "redirect to",
+    "forwardAsAttachmentTo": "forward as attachment to",
+}
+RULE_DOES = {"markAsRead": "mark as read", "stopProcessingRules": "stop processing rules"}
+RULE_ACTIONS = {"moveToFolder", "copyToFolder", "delete", "permanentDelete", "assignCategories", "markImportance"}
+DESCRIBED = {*RULE_PEOPLE, *RULE_WORDS, *RULE_IS, *RULE_VALUES, "withinSizeRange", *RULE_SENDS, *RULE_DOES}
+DESCRIBED |= RULE_ACTIONS
+UNDESCRIBED = "ther conditions we can't describe"  # "Other" or "other", by where it falls
+
+
+def _rule_people(recipients) -> str:
+    """Who a rule names: their address, or the name when Exchange gives no address, as for somebody deleted."""
+    given = [(r or {}).get("emailAddress") or {} for r in recipients]
+    return ", ".join(a.get("address") or a.get("name") or "somebody we can't name" for a in given)
+
+
+def _undescribed(found: dict) -> bool:
+    return any(v not in (None, False, "", [], {}) for k, v in found.items() if k not in DESCRIBED and "@odata" not in k)
+
+
+def _mail(c: dict) -> list[str]:
+    """What a set of conditions, or of exceptions, looks for."""
+    parts = [f"{label} {_rule_people(c[key])}" for key, label in RULE_PEOPLE.items() if c.get(key)]
+    parts += [f"{label} {', '.join(map(str, c[key]))}" for key, label in RULE_WORDS.items() if c.get(key)]
+    parts += [label for key, label in RULE_IS.items() if c.get(key)]
+    for key, label in RULE_VALUES.items():
         if c.get(key):
-            parts.append(f"{label} {', '.join(c[key])}")
-    return "; ".join(parts) or "All messages"
+            parts.append(
+                label.format(re.sub(r"(?=[A-Z])", " ", str(c[key])).lower()).replace("for any", "for anything")
+            )
+    if size := c.get("withinSizeRange"):
+        least, most = size.get("minimumSize"), size.get("maximumSize")
+        parts.append(
+            f"between {least:,} and {most:,} KB"
+            if least and most
+            else f"over {least:,} KB"
+            if least
+            else f"under {most:,} KB"
+            if most
+            else "of a certain size"
+        )
+    return [*parts, "o" + UNDESCRIBED] if _undescribed(c) else parts
+
+
+def _describe_conditions(r: dict) -> str:
+    """The mail an inbox rule acts on, and what it leaves alone."""
+    parts = _mail(r.get("conditions") or {})
+    if parts and parts[0] == "o" + UNDESCRIBED:
+        parts[0] = "O" + UNDESCRIBED
+    spared = _mail(r.get("exceptions") or {})
+    return ("; ".join(parts) or "All messages") + (f", except if {' or '.join(spared)}" if spared else "")
 
 
 def _describe_actions(r: dict) -> str:
     a = r.get("actions") or {}
-    parts = []
-    for key, label in (
-        ("forwardTo", "forward to"),
-        ("redirectTo", "redirect to"),
-        ("forwardAsAttachmentTo", "forward as attachment to"),
-    ):
-        addrs = [((x or {}).get("emailAddress") or {}).get("address") for x in a.get(key) or []]
-        if addrs:
-            parts.append(f"{label} {', '.join(x for x in addrs if x)}")
+    parts = [f"{label} {_rule_people(a[key])}" for key, label in RULE_SENDS.items() if a.get(key)]
     if a.get("moveToFolder"):
         parts.append(f"move to {r.get('moveToFolderName') or 'a folder'}")
-    if a.get("delete") or a.get("permanentDelete"):
+    if a.get("copyToFolder"):
+        parts.append("copy to a folder")
+    if a.get("permanentDelete"):
+        parts.append("delete for good")
+    elif a.get("delete"):
         parts.append("delete")
-    if a.get("markAsRead"):
-        parts.append("mark as read")
-    if a.get("stopProcessingRules"):
-        parts.append("stop processing rules")
-    return "; ".join(parts) or "Other"
+    if a.get("assignCategories"):
+        parts.append(f"give category {', '.join(map(str, a['assignCategories']))}")
+    if a.get("markImportance"):
+        parts.append(f"set importance to {a['markImportance']}")
+    parts += [label for key, label in RULE_DOES.items() if a.get(key)]
+    if _undescribed(a):
+        parts.append(f"{'o' if parts else 'O'}ther actions we can't describe")
+    return "; ".join(parts) or "Nothing"
 
 
 # -- Apps ----------------------------------------------------------------------------
