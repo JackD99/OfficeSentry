@@ -7,10 +7,12 @@ only (``clouds.CLOUDS``' ``missing``). A read that goes wrong fails the run, so 
 
 from __future__ import annotations
 
+import re
+
 from ..graph import GraphError, LicenseRequired, PermissionMissing
 from ..phone_numbers import NOBODY, PERMISSION
 from ..text import plural
-from ..values import trimmed_or_none
+from ..values import trimmed, trimmed_or_none
 from .base import Collector, RunContext, register
 from .batch_reads import READ, UNLICENSED, WAITING
 from .connection import awaiting, granted
@@ -19,6 +21,14 @@ PATH = "/admin/teams/telephoneNumberManagement/numberAssignments"
 PAGE = 1000  # Microsoft's most; without $top it gives 500
 MAX_PAGES = 100
 REFUSED = "refused"  # the permission is approved, and Microsoft still said no
+
+
+def _has_address(n: dict) -> bool | None:
+    """Whether the number has an emergency address, by either ID Microsoft gives for one. Not the address, and None
+    when the answer says nothing of it. An ID of nothing but noughts is Microsoft's way of saying there's none."""
+    if not {"locationId", "civicAddressId"} & n.keys():
+        return None
+    return any(re.search(r"[1-9a-f]", trimmed(n.get(k)).lower()) for k in ("locationId", "civicAddressId"))
 
 
 def phone_number(n: dict) -> dict:
@@ -31,6 +41,9 @@ def phone_number(n: dict) -> dict:
         "state": trimmed_or_none(n.get("activationState")),
         "country": trimmed_or_none(n.get("isoCountryCode")),
         "city": trimmed_or_none(n.get("city")),
+        "moving": trimmed_or_none(n.get("portInStatus")),
+        "can": sorted(c for c in n.get("capabilities") or [] if isinstance(c, str)) if "capabilities" in n else None,
+        "emergencyAddress": _has_address(n),
     }
 
 

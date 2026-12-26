@@ -14,7 +14,7 @@ from ..devices import parse_day
 from ..graph import GraphError, PermissionMissing
 from ..permission_batch import BATCH_OF
 from ..usage import concealed
-from ..values import int_or_none, to_int
+from ..values import int_or_none, to_int, trimmed
 from .base import Collector, RunContext, register
 from .connection import awaiting, granted
 from .groups import GROUP_FIELDS
@@ -25,7 +25,7 @@ MEMBERS = "ChannelMember.Read.All"
 APPS = "TeamsAppInstallation.ReadForTeam.All"
 PARTS = {"channels": CHANNELS, "members": MEMBERS, "apps": APPS}
 
-CHANNEL_FIELDS = "id,displayName,membershipType,createdDateTime,tenantId"
+CHANNEL_FIELDS = "id,displayName,membershipType,createdDateTime,tenantId,isArchived,email"
 # What a team lets its members and guests do, by Microsoft's names for each.
 SETTINGS = {
     "guestSettings": ("allowCreateUpdateChannels", "allowDeleteChannels"),
@@ -41,6 +41,8 @@ SETTINGS = {
 }
 ACTIVITY_DAYS = 90
 ACTIVITY = f"/reports/getTeamsTeamActivityDetail(period='D{ACTIVITY_DAYS}')"
+# What the activity report says of how a team is used, besides its people, messages and meetings.
+USE = ("activeChannels", "activeSharedChannels", "reportedGuests", "activeExternalUsers")
 TEAM_LIMIT = 500  # teams whose settings, channels and apps are read (a few calls each)
 MEMBERS_KEPT = 200  # people stored per private or shared channel; the counts are always complete
 MEMBER_PAGES = 20
@@ -98,6 +100,9 @@ def activity_rows(items: list[dict]) -> dict[str, dict]:
             "reportDate": _day(r.get("reportRefreshDate")),
             "activeUsers": int_or_none(details.get("activeUsers")),
             "activeChannels": int_or_none(details.get("activeChannels")),
+            "activeSharedChannels": int_or_none(details.get("activeSharedChannels")),
+            "reportedGuests": int_or_none(details.get("guests")),  # guests who did something, not all there are
+            "activeExternalUsers": int_or_none(details.get("activeExternalUsers")),
             "messages": None if None in posts else sum(posts),
             "meetings": int_or_none(details.get("meetingsOrganized")),
             "concealed": concealed(r.get("teamName")),
@@ -143,6 +148,7 @@ class Teams(Collector):
                 "activeUsers": seen.get("activeUsers"),
                 "messages": seen.get("messages"),
                 "meetings": seen.get("meetings"),
+                **{k: seen.get(k) for k in USE},
                 "inActivityReport": bool(seen),
                 "channels": None,
                 "apps": None,
@@ -240,6 +246,9 @@ class Teams(Collector):
                 "name": c.get("displayName"),
                 "type": kind,
                 "createdDateTime": c.get("createdDateTime"),
+                "archived": c.get("isArchived"),
+                # Never the address: whoever has it may be able to post in the channel.
+                "takesEmail": bool(trimmed(c.get("email"))) if "email" in c else None,
                 "membersRead": False,
             }
             if kind in LISTED and parts["members"] == "read":
