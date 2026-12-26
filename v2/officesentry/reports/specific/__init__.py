@@ -22,7 +22,7 @@ from .categories import topic
 from .entry import CATEGORIES, ENTRIES, TOPICS, Category, Entry, Family, Topic
 from .jobs import JOBS, Job
 
-_ENGINE = frozenset({"entry", "categories", "jobs", "judge", "counts", "across", "find"})
+_ENGINE = frozenset({"entry", "categories", "jobs", "judge", "counts", "across", "find", "said"})
 
 for _module in sorted(m.name for m in iter_modules(__path__)):
     if _module not in _ENGINE:

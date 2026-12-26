@@ -170,6 +170,8 @@ class Family:
             raise ValueError(f"The name of {key!r} is over {TITLE_MOST} letters")
         if len(label) > LABEL_MOST or len(self.entries) == FAMILY_MOST or any(e.label == label for e in self.entries):
             raise ValueError(f"The button of {key!r} is too long, there already, or one too many for {self.title}")
+        if "" in ([flags] if isinstance(flags := only.get(views.FLAG, ()), str) else flags):
+            raise ValueError(f"Specific report {key!r} looks for rows without a flag, which is flag: none")
         table = table or self.table
         asked: list[tuple[str, str]] = []
         for name, wanted in (("f", only), ("x", but), ("age", age), ("min", least), ("max", most), ("has", has)):

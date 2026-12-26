@@ -3,7 +3,7 @@
 {% from "_macros.html" import icon, ts, tenant_header, csrf, downloads with context %}
 {% from "_report_table.html" import report_table with context %}
 {% from "_last_read.html" import last_read with context %}
-{% from "_specific.html" import crumbs, pin_button, family_buttons, next_to with context %}
+{% from "_specific.html" import answer, crumbs, pin_button, family_buttons, next_to with context %}
 {% block title %}{{ entry.title }} · {{ tenant.name }}{% endblock %}
 {% block content %}
 {{ tenant_header(tenant, 'data', slim=true) }}
@@ -16,6 +16,7 @@
     <h1>{{ entry.title }}</h1>
     {% set read = report.sources|map(attribute=1)|select|sort %}
     {% if day.on or read %}<div class="report-scope"><span>{% if day.on %}As it was on {{ day.label }}{% else %}{{ last_read(read) }}{% endif %}</span></div>{% endif %}
+    {{ answer(said, urgent_query, found.rows|length) }}
     <p class="muted small m0">{{ entry.about|ours }}</p>
   </div>
   <div class="report-side"><div class="toolbar-actions">
