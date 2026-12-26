@@ -21,6 +21,9 @@ def groups_part(p: Person) -> Part:
     if groups is None:
         result.unavailable = "Groups haven't been collected yet. Refresh Groups and Teams on the client page."
         return result
+    nesting = p.snap.objects("group_nesting", "group")
+    # Everyone in security groups and distribution lists; Groups and Teams reads the rest.
+    inside = {g["_id"]: g.get("userIds") or [] for g in nesting or [] if g.get("examined")}
     ca = {g["_id"]: g for g in p.snap.objects("conditional_access", "ca_group") or []}
     rows, owned, orphaned = [], 0, []
     old_snapshot = any(g.get("examined") and "memberIds" not in g for g in groups)
@@ -29,7 +32,9 @@ def groups_part(p: Person) -> Part:
         if any(p.named(o.get("upn")) for o in g.get("owners") or []):
             role = "Owner"
             owned += 1
-        elif p.id in (g.get("memberIds") or []) or p.id in ((ca.get(g["_id"]) or {}).get("members") or []):
+        elif p.id in (g.get("memberIds") or []) or p.id in inside.get(g["_id"], []):
+            role = "Member"
+        elif p.id in ((ca.get(g["_id"]) or {}).get("members") or []):
             role = "Member"
         elif any(p.named(x) for x in g.get("guests") or []):
             role = "Guest member"
@@ -65,9 +70,12 @@ def groups_part(p: Person) -> Part:
             "Add a new owner.",
         )
     result.note = (
-        "Members are read for teams, Microsoft 365 groups and groups used by Conditional Access. "
-        "For other security groups and distribution lists only owners show."
+        "A group they're only in through another group shows when Conditional Access uses it. "
+        "Owners of security groups aren't read."
     )
+    if nesting is None:
+        result.partly = True
+        result.note += " Security groups and distribution lists show after the next Group nesting collection."
     if old_snapshot:
         result.partly = True
         result.note += " Team and group members show after the next Groups and Teams collection."

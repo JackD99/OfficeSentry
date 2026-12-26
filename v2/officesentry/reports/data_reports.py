@@ -27,7 +27,7 @@ from .. import (
     our_name,
     outsiders,
 )
-from ..app_access import keys_text
+from ..app_access import keys_text, sign_on_certificates
 from ..checks.apps import app_risks, custom_consent_policies, user_consent_level
 from ..checks.groups import group_owner_problem, group_type, m365_groups
 from ..checks.sharing import SHARING_LEVELS
@@ -895,6 +895,7 @@ REGISTERED = "App registrations and their credentials"
 OTHER_APPS = "Other apps"
 APP_ID = "App ID"  # each table's column for it, so a link can open one app's row
 KEYS_ADDED = "Secrets and certificates added here"
+SIGN_ON = "Single sign-on certificates"
 
 
 @report(
@@ -904,7 +905,8 @@ KEYS_ADDED = "Secrets and certificates added here"
     ("app_consents",),
     group="devices",
     order=20,
-    keywords="entra app registrations enterprise applications oauth consent secrets certificates expiry",
+    keywords="entra app registrations enterprise applications oauth consent secrets certificates expiry "
+    "saml sso single sign-on",
 )
 def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     risks = app_risks(snap)
@@ -997,7 +999,8 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             flag,
         )
         statuses.append(status)
-    report.sections = [third, regs, _other_apps(snap, {a["id"] for a in risks}, read)]
+    sign_on = _sign_on(snap, now)
+    report.sections = [third, regs, sign_on, _other_apps(snap, {a["id"] for a in risks}, read)]
     covered = statuses.count(ONE_EXPIRING)
     expiring, expired = statuses.count("Expiring soon") + covered, statuses.count("All expired")
     report.tiles = [
@@ -1031,6 +1034,62 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             Rows(regs.title, {"Status": "All expired"}),
         ),
     ]
+    if not sign_on.unread:
+        near = sum(row[3] in ("Expiring soon", ONE_EXPIRING) for row in sign_on.rows)
+        report.tiles.append(
+            Tile(
+                "Sign-on certificates expiring",
+                near,
+                "Within 30 days: people may not be able to sign in to these apps after that"
+                if near
+                else "Within 30 days",
+                "warn" if near else "ok",
+                Rows(SIGN_ON, {"Status": ["Expiring soon", ONE_EXPIRING]}),
+            )
+        )
+
+
+def _sign_on(snap: TenantSnapshot, now: datetime) -> Section:
+    """The certificate behind each app's single sign-on, which nobody hears about until people can't sign in."""
+    section = Section(
+        SIGN_ON,
+        ["App", "Certificate runs out", "Another lasts until", "Status", APP_ID],
+        intro="Apps people sign in to with their Microsoft 365 account through SAML, which relies on a certificate "
+        "that has to be replaced. Some apps refuse sign-ins once it runs out. Where another lasts longer, check in "
+        "Entra that it has been made active and that the app has it: Office Sentry can't see which one is in use.",
+        empty="No app signs people in with a certificate.",
+        optional=(APP_ID,),
+    )
+    found = sign_on_certificates(snap)
+    if found is None:
+        section.unread = tuple(section.columns)
+        section.empty = "Not read yet. This shows after the next collection of Apps and consents."
+        return section
+    soon = now + timedelta(days=30)
+    for sp, certificates in sorted(found, key=lambda f: (f[0].get("displayName") or "").lower()):
+        ends = [devices.parse_ts(c["endDateTime"]) for c in certificates]
+        left = [e for e in ends if e >= now]
+        if sp.get("accountEnabled") is False:
+            status, flag = "Switched off", None  # nobody can sign in to it anyway
+        elif not left:
+            status, flag = "Expired", "medium"
+        elif left[-1] < soon:
+            status, flag = "Expiring soon", "medium"
+        elif left[0] < soon:
+            status, flag = ONE_EXPIRING, "low"
+        else:
+            status, flag = "OK", None
+        section.add(
+            [
+                sp.get("displayName") or sp["_id"],
+                _date((left or ends[-1:])[0].isoformat()),
+                _date(left[-1].isoformat()) if status == ONE_EXPIRING else "",
+                status,
+                _app_page(sp),
+            ],
+            flag,
+        )
+    return section
 
 
 def _app_page(app: dict) -> str:

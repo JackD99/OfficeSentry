@@ -1,8 +1,8 @@
-"""Group membership: who is in which team and Microsoft 365 group.
+"""Group membership: who is in which group, of every kind.
 
-Built from data the Groups and Teams and Users collectors already store: each
-examined group's member object IDs (``memberIds``), owners and guest
-addresses, matched to the tenant's accounts. Nothing here calls Microsoft.
+Built from what's already stored, matched to the tenant's accounts: Groups and Teams has the member object IDs
+(``memberIds``), owners and guest addresses of teams and Microsoft 365 groups, and Group nesting the member IDs of
+security groups and distribution lists. Nothing here calls Microsoft.
 """
 
 from __future__ import annotations
@@ -10,7 +10,8 @@ from __future__ import annotations
 from datetime import datetime
 
 from .. import outsiders
-from ..checks.groups import m365_groups
+from ..checks.groups import m365_groups, other_groups
+from ..collectors import group_nesting
 from ..collectors.groups import GROUP_LIMIT, MEMBER_IDS_KEPT
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
@@ -23,9 +24,20 @@ BY_PERSON = "By person"
 BY_GROUP = "By team or group"
 EVERY = "Every membership"
 
-SCOPE_NOTE = (
-    "Only teams and Microsoft 365 groups are included. Security groups and distribution lists aren't, "
-    "because Office Sentry doesn't read their members."
+KINDS = {
+    "security": "Security group",
+    "mail_security": "Mail-enabled security group",
+    "distribution": "Distribution list",
+}
+NOT_READ = "Not read"  # who owns a security group or list, apart from those that can be given admin roles
+
+DIRECT_NOTE = (
+    "Members are the people added to each group itself. Somebody who's only in a group inside it isn't listed: "
+    "Empty, nested and dynamic groups shows which groups hold others."
+)
+OTHERS_MISSING = (
+    "Security groups and distribution lists show after the next collection of Group nesting. Until then only teams "
+    "and Microsoft 365 groups are included."
 )
 
 
@@ -33,6 +45,7 @@ class _Person:
     def __init__(self, account: str, name: str, kind: str, status: str):
         self.account, self.name, self.kind, self.status = account, name, kind, status
         self.groups: dict[str, str] = {}  # group id -> name
+        self.added = 0  # of those, the ones somebody put them in, not a rule
 
     @property
     def guest(self) -> bool:
@@ -51,15 +64,32 @@ def _sort_name(text: str) -> str:
     return (text or "").lower()
 
 
+def _kind(g: dict) -> str:
+    return "Team" if g.get("isTeam") else KINDS.get(g.get("kind"), "Microsoft 365 group")
+
+
+def _owners(g: dict) -> str:
+    if g.get("kind") in KINDS and not isinstance(g.get("owners"), list):
+        return NOT_READ
+    return _owner_names(g)
+
+
+def _not_checked(g: dict) -> str:
+    if g.get("kind") in KINDS:
+        limit = group_nesting.GROUP_LIMIT
+        return f"Not checked: past the first {limit:,} read, or Microsoft didn't answer for it"
+    return f"Not checked: members are read for the first {GROUP_LIMIT} teams and groups only"
+
+
 @report(
     "group-membership",
     "Group membership",
-    "Who is in which team and Microsoft 365 group: each person's teams and groups, each "
-    "group's members, and every membership in one table.",
-    ("groups", "users"),
+    "Who is in which team, Microsoft 365 group, security group and distribution list: each person's groups, "
+    "each group's members, and every membership in one table.",
+    ("groups", "users", "group_nesting"),
     group="files",
     order=60,
-    keywords="members membership teams groups who is in",
+    keywords="members membership teams groups who is in security groups distribution lists member of",
 )
 def membership(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     groups = m365_groups(snap)
@@ -85,7 +115,8 @@ def membership(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             if isinstance(u.get(key), str) and u[key]:
                 by_address.setdefault(u[key].lower(), u["_id"])
 
-    groups = sorted(groups, key=lambda g: _sort_name(g.get("displayName")))
+    others_read = other_groups(snap)
+    groups = sorted([*groups, *(others_read or [])], key=lambda g: _sort_name(g.get("displayName")))
     checked = [g for g in groups if g.get("examined")]
     truncated = [g for g in checked if g.get("memberIdsComplete") is False]
     members_of: dict[str, list[str]] = {}  # group id -> person keys
@@ -105,26 +136,30 @@ def membership(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                     unmatched -= 1  # its object ID was among the unmatched ones
             if key not in keys:
                 keys.append(key)
-        # What's left isn't an account: a nested group, a device or a contact.
+        # What's left isn't an account: a nested group, a device or a contact. Group nesting keeps only the IDs of
+        # people and groups, so there it's the rest of the count.
+        if g.get("kind") in KINDS and g.get("memberIdsComplete") is not False:
+            unmatched = (g.get("memberCount") or 0) - len(keys)
         others[gid] = max(unmatched, 0)
         for key in keys:
             people[key].groups[gid] = name
+            people[key].added += not g.get("dynamic")
         members_of[gid] = keys
 
     # -- By person
     person = Section(
         BY_PERSON,
         ["Account", "Name", "Type", "Account status", "Teams and groups", "Member of"],
-        intro="Every account and the teams and Microsoft 365 groups it's a member of. " + SCOPE_NOTE,
+        intro="Every account and the teams, groups and lists it's a member of. " + DIRECT_NOTE,
         empty="The tenant has no accounts.",
     )
     ordered = sorted(people.values(), key=lambda p: (_sort_name(p.name or p.account), _sort_name(p.account)))
     for p in ordered:
         count = len(p.groups)
         flag = None
-        if count and p.disabled:
+        if p.added and p.disabled:
             flag = "low"  # a leaver who still has access when the account is re-enabled
-        elif p.guest and count >= GUEST_MANY:
+        elif p.guest and p.added >= GUEST_MANY:
             flag = "low"
         person.add(
             [
@@ -141,16 +176,22 @@ def membership(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     # -- By team or group
     group = Section(
         BY_GROUP,
-        ["Name", "Team", "Visibility", "Owners", "Members", "Member list", "Guests", "Note"],
-        intro="Every team and Microsoft 365 group and the accounts in it.",
-        empty="The tenant has no teams or Microsoft 365 groups.",
+        ["Name", "Kind", "Team", "Visibility", "Owners", "Members", "Member list", "Guests", "Note"],
+        intro="Every team, Microsoft 365 group, security group and distribution list, and the accounts in it. "
+        "Owners of security groups and lists show only for groups that can hold admin roles; Distribution lists "
+        "has who manages each list.",
+        empty="The tenant has no groups.",
+        filter_columns=("Kind",),
+        optional=("Team", "Visibility"),
     )
     every = Section(
         EVERY,
-        ["Account", "Name", "Type", "Account status", "Team or group", "Team", "Owner"],
+        ["Account", "Name", "Type", "Account status", "Team or group", "Kind", "Team", "Owner"],
         intro="One row per person per team or group, to filter and pivot in Excel.",
-        empty="Nobody is a member of a team or Microsoft 365 group.",
+        empty="Nobody is a member of a group.",
         compare=False,
+        filter_columns=("Kind",),
+        optional=("Team",),
     )
     for g in groups:
         gid, name = g["_id"], g.get("displayName") or g["_id"]
@@ -159,13 +200,14 @@ def membership(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             group.add(
                 [
                     name,
+                    _kind(g),
                     g.get("isTeam"),
                     visibility,
-                    _owner_names(g),
+                    _owners(g),
                     "Not checked",
                     [],
                     [],
-                    f"Not checked: members are read for the first {GROUP_LIMIT} teams and groups only",
+                    _not_checked(g),
                 ]
             )
             continue
@@ -178,15 +220,19 @@ def membership(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             note.append(f"Member list cut at the first {MEMBER_IDS_KEPT:,}")
         if others.get(gid, 0) > 0:
             listed.append(plural(others[gid], "other member") + " (groups, devices or contacts)")
-        guests = list(g.get("guests") or [])
+        if g.get("kind") in KINDS:
+            guests = sorted((people[k].account for k in keys if people[k].outside), key=_sort_name)
+        else:
+            guests = list(g.get("guests") or [])
         if (g.get("guestCount") or 0) > len(guests):
             guests.append(plural(g["guestCount"] - len(guests), "more guest"))
         group.add(
             [
                 name,
+                _kind(g),
                 g.get("isTeam"),
                 visibility,
-                _owner_names(g),
+                _owners(g),
                 g.get("memberCount") or 0,
                 listed,
                 guests,
@@ -194,6 +240,7 @@ def membership(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             ]
         )
         owners = {(o.get("upn") or "").lower() for o in g.get("owners") or [] if o.get("upn")}
+        owners_read = _owners(g) != NOT_READ
         for k in keys:
             p = people[k]
             every.add(
@@ -203,8 +250,9 @@ def membership(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                     p.kind,
                     p.status,
                     name,
+                    _kind(g),
                     g.get("isTeam"),
-                    p.account.lower() in owners,
+                    p.account.lower() in owners if owners_read else NOT_READ,
                 ]
             )
     every_sorted = sorted(
@@ -219,11 +267,15 @@ def membership(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     guests_in = [p for p in in_some if p.outside]
     set_up = outsiders.as_members(sum(not p.guest for p in guests_in))
     disabled_in = sum(p.disabled for p in in_some)
+    guest_memberships = sum(
+        sum(people[k].outside for k in members_of[g["_id"]]) if g.get("kind") in KINDS else g.get("guestCount") or 0
+        for g in checked
+    )
     report.tiles = [
         Tile(
             "Teams and groups checked",
             len(checked),
-            f"of {plural(len(groups), 'team and Microsoft 365 group', 'teams and Microsoft 365 groups')}",
+            f"of {plural(len(groups), 'team, group or list', 'teams, groups and lists')}",
             "warn" if len(checked) < len(groups) else None,
             Rows(BY_GROUP),
         ),
@@ -237,24 +289,26 @@ def membership(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         Tile(
             "People in none",
             len(people) - len(in_some),
-            "Not a member of any team or Microsoft 365 group",
+            "Not a member of any team, group or list"
+            if others_read is not None
+            else "Not a member of any team or Microsoft 365 group",
             rows=Rows(BY_PERSON, {"Teams and groups": "0"}),
         ),
         Tile(
-            "Guests in teams",
+            "Guests in groups",
             len(guests_in),
-            (f"{set_up}, " if set_up else "")
-            + f"{plural(sum(g.get('guestCount') or 0 for g in checked), 'guest membership')} in all",
+            (f"{set_up}, " if set_up else "") + f"{plural(guest_memberships, 'guest membership')} in all",
             rows=Rows(BY_PERSON, {"Type": list(outsiders.OUTSIDE), "Teams and groups": counts}) if guests_in else None,
         ),
     ]
 
-    report.notes.append(SCOPE_NOTE)
+    if others_read is None:
+        report.notes.append(OTHERS_MISSING)
     if len(checked) < len(groups):
         report.notes.append(
-            f"Members were read for {len(checked)} of {len(groups)} teams and Microsoft 365 groups "
-            f"(the first {GROUP_LIMIT}, teams first). The rest show as Not checked, and their "
-            "members aren't counted."
+            f"Members were read for {len(checked):,} of {len(groups):,} teams, groups and lists. Office Sentry reads "
+            f"the first {GROUP_LIMIT:,} teams and Microsoft 365 groups and the first {group_nesting.GROUP_LIMIT:,} "
+            "security groups and distribution lists. The rest show as Not checked, and their members aren't counted."
         )
     if truncated:
         report.notes.append(

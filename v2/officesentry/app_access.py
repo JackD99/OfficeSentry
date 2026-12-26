@@ -96,6 +96,26 @@ def _one_each(credentials: list[dict]) -> list[dict]:
     ]
 
 
+def sign_on_certificates(snap) -> list[tuple[dict, list[dict]]] | None:
+    """Each app people sign in to with a certificate Microsoft 365 holds for it (SAML single sign-on), with those
+    certificates, the one that lasts longest last. Which of several is in use isn't something Office Sentry reads.
+    None when no app's certificates have been read. Office Sentry's own app and Microsoft's are left out."""
+    apps = [
+        sp
+        for sp in snap.objects("app_consents", "service_principal") or []
+        if sp.get("microsoft") is not True and str(sp.get("appId") or "").lower() not in snap.own_app_ids
+    ]
+    if apps and not any(isinstance(sp.get("credentials"), list) for sp in apps):
+        return None
+    out = []
+    for sp in apps:
+        held = [c for c in sp.get("credentials") or [] if isinstance(c, dict)]
+        signing = [c for c in held if c.get("usage") == "Sign" and parse_ts(c.get("endDateTime"))]
+        if signing:
+            out.append((sp, sorted(signing, key=lambda c: parse_ts(c["endDateTime"]))))
+    return out
+
+
 def keys_text(credentials: list[dict] | None, read) -> list[str] | str:
     """Each secret and certificate on an app in words, newest first: "Secret from 3 Oct 2026 to 3 Oct 2027". "None" when
     it has none and ``NOT_READ_YET`` when that isn't known. ``read`` is when it was read, to say what had expired."""

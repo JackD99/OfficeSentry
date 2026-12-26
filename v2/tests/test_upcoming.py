@@ -11,7 +11,7 @@ from openpyxl import load_workbook
 from officesentry import deadlines, delivery, dnscheck, lifecycle, store, upcoming
 from officesentry.db import utcnow
 from officesentry.findings import said
-from officesentry.reports import precomputed
+from officesentry.reports import data_reports, precomputed, views
 from officesentry.snapshot import TenantSnapshot
 from tests import azuredata as az
 from tests import graphdata as gd
@@ -542,3 +542,65 @@ def test_analyst_cannot_set_up_the_email(client, db, two_tenants):
     make_user(db, "analyst", role="analyst", tenants=[alpha])
     login(client, "analyst")
     assert client.get("/emails/coming-up/new").status_code == 403
+
+
+def _saml(name: str, *days: int, **fields) -> dict:
+    """An app people sign in to through SAML, with a certificate ending in each of ``days``, as Microsoft lists it."""
+    certs = [{"keyId": f"{name}-{n}", "startDateTime": _in(n - 1000), "endDateTime": _in(n)} for n in days]
+    return {
+        "id": f"sp-{name}",
+        "appId": f"app-{name}",
+        "displayName": name,
+        "servicePrincipalType": "Application",
+        "accountEnabled": True,
+        "appOwnerOrganizationId": "t-other",
+        "passwordCredentials": certs,
+        "keyCredentials": [
+            {**c, "type": "AsymmetricX509Cert", "usage": usage} for c in certs for usage in ("Sign", "Verify")
+        ],
+        **fields,
+    }
+
+
+def test_single_sign_on_certificates(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    apps = [
+        _saml("Payroll", 20),
+        _saml("Travel", 20, 900),
+        _saml("Quiet", -10),
+        _saml("Renewed", -10, 900),
+        _saml("Off", 5, accountEnabled=False),
+        _saml("Fine", 500),
+    ]
+    monkeypatch.setattr(gd, "SERVICE_PRINCIPALS", [*gd.SERVICE_PRINCIPALS, *apps])
+    seed_tenant(db, alpha)
+    tenant = store.get_tenant(db, alpha)
+    found = [i for i in upcoming.collect(db, [tenant]).items if i.type == upcoming.SIGN_ON]
+    assert {i.title.split(":")[0]: (i.days, i.severity) for i in found} == {
+        "Payroll": (20, "high"),
+        "Travel": (20, "low"),
+        "Quiet": (-10, "medium"),
+    }
+    report = data_reports.build(db, tenant, "apps")
+    section = next(s for s in report.sections if s.title == "Single sign-on certificates")
+    assert {r[0]: r[3] for r in section.rows} == {
+        "Payroll": "Expiring soon",
+        "Travel": "One expiring soon",
+        "Quiet": "Expired",
+        "Renewed": "OK",
+        "Off": "Switched off",
+        "Fine": "OK",
+    }
+    figure = next(t for t in report.tiles if t.label == "Sign-on certificates expiring")
+    view, _ = views.rows_view(report, figure.rows)
+    opened = next(s for s in views.apply(report, view).sections if s.title == section.title)
+    assert figure.value == len(opened.rows) == 2
+
+
+def test_apps_whose_certificates_were_not_read_are_not_an_all_clear(db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    report = data_reports.build(db, store.get_tenant(db, alpha), "apps")
+    section = next(s for s in report.sections if s.title == "Single sign-on certificates")
+    assert not section.rows and section.empty.startswith("Not read yet")
+    assert "Sign-on certificates expiring" not in [t.label for t in report.tiles]
