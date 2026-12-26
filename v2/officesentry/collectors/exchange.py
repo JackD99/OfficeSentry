@@ -32,6 +32,13 @@ MAILBOX_FIELDS = (
     "IssueWarningQuota",
     "ProhibitSendQuota",
     "ProhibitSendReceiveQuota",
+    # What it may send and receive, and who may write to it.
+    "MaxSendSize",
+    "MaxReceiveSize",
+    "RecipientLimits",
+    "RequireSenderAuthenticationEnabled",
+    "AcceptMessagesOnlyFromSendersOrMembers",
+    "RejectMessagesFromSendersOrMembers",
 )
 # Per-mailbox client access: which old protocols and SMTP AUTH each mailbox allows.
 CAS_FIELDS = (

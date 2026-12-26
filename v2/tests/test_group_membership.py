@@ -1,4 +1,4 @@
-"""The Group membership report: who is in which team and Microsoft 365 group."""
+"""The Group membership report: who is in which team, Microsoft 365 group, security group and distribution list."""
 
 from datetime import UTC, datetime
 from io import BytesIO
@@ -40,20 +40,23 @@ def test_seeded_report(db, two_tenants):
     assert report.unavailable is None
     tiles = {t.label: t.value for t in report.tiles}
     assert tiles == {
-        "Teams and groups checked": 5,
+        "Teams and groups checked": 10,
         "People in at least one": 4,
         "People in none": 1,
-        "Guests in teams": 2,
+        "Guests in groups": 2,
     }
 
     people, section = _table(report, "By person")
     by_account = {str(p["Account"]): p for p in people}
     ann = by_account["ann@x.com"]
-    assert ann["Teams and groups"] == 4 and list(ann["Member of"].parts) == [
+    assert ann["Teams and groups"] == 7 and list(ann["Member of"].parts) == [
+        "All Staff",
         "Board",
+        "Info",
         "Marketing",
         "Provisioned",
         "Sales",
+        "VPN Users",
     ]
     assert ann["Type"] == "Member" and ann["Account status"] == "Enabled"
     # A disabled leaver still in a team is flagged.
@@ -65,17 +68,42 @@ def test_seeded_report(db, two_tenants):
 
     groups, _ = _table(report, "By team or group")
     sales = next(g for g in groups if g["Name"] == "Sales")
-    assert sales["Team"] == "Yes" and sales["Members"] == 3
+    assert (sales["Kind"], sales["Team"], sales["Members"]) == ("Team", "Yes", 3)
     assert "ann@x.com" in sales["Member list"].parts
     assert "1 other member (groups, devices or contacts)" in sales["Member list"].parts
     assert list(sales["Guests"].parts) == ["pat@supplier.com"] and sales["Note"] == ""
 
     every, section = _table(report, "Every membership")
     assert section.compare is False
-    assert len(every) == 4 + 1 + 2 + 1  # Ann, Bob, Pat, Lee
+    assert len(every) == 7 + 1 + 2 + 1  # Ann, Bob, Pat, Lee
     ann_sales = next(r for r in every if str(r["Account"]) == "ann@x.com" and r["Team or group"] == "Sales")
     assert ann_sales["Owner"] == "Yes" and ann_sales["Team"] == "Yes"
-    assert any("Security groups and distribution lists" in n for n in report.notes)
+
+    # A group inside a group is counted, and nobody in it is listed as if they'd been added here.
+    info = next(g for g in groups if g["Name"] == "Info")
+    assert (info["Kind"], info["Members"], info["Owners"]) == ("Distribution list", 2, "Not read")
+    assert list(info["Member list"].parts) == ["ann@x.com", "1 other member (groups, devices or contacts)"]
+    vpn = next(r for r in every if r["Team or group"] == "VPN Users")
+    assert (vpn["Kind"], vpn["Owner"]) == ("Security group", "Not read")
+    assert not report.notes
+
+
+def test_a_leaver_in_a_group_a_rule_fills_is_nothing_to_do(db):
+    leaver = {"_id": "u1", "userPrincipalName": "bob@x.com", "userType": "Member", "accountEnabled": False}
+    group = {
+        "_id": "s1",
+        "displayName": "All Staff",
+        "kind": "security",
+        "dynamic": True,
+        "examined": True,
+        "memberCount": 1,
+        "userIds": ["u1"],
+        "userIdsComplete": True,
+    }
+    flags = [
+        _table(_build([], [leaver], [{**group, "dynamic": dynamic}]), "By person")[1].flags for dynamic in (True, False)
+    ]
+    assert flags == [[None], ["low"]]
 
 
 def test_headline_links_open_rows(client, db, two_tenants):
@@ -97,17 +125,17 @@ def test_headline_links_open_rows(client, db, two_tenants):
 
 
 class _Snap:
-    def __init__(self, groups, users):
-        self._data = {("groups", "group"): groups, ("users", "user"): users}
+    def __init__(self, groups, users, others=None):
+        self._data = {("groups", "group"): groups, ("users", "user"): users, ("group_nesting", "group"): others}
         self.capabilities = {}
 
     def objects(self, collector, kind):
         return self._data.get((collector, kind))
 
 
-def _build(groups, users):
+def _build(groups, users, others=None):
     report = DataReport("group-membership", "Group membership", "", {"id": 1, "name": "T"}, NOW)
-    group_membership.membership(_Snap(groups, users), NOW, report)
+    group_membership.membership(_Snap(groups, users, others), NOW, report)
     return report
 
 
@@ -142,7 +170,8 @@ def test_truncated_and_unexamined_groups_are_noted():
     ]
     report = _build(groups, users)
     rows, _ = _table(report, "By team or group")
-    assert [r["Name"] for r in rows] == ["Everyone", "Zeta"]  # security groups aren't included
+    assert [r["Name"] for r in rows] == ["Everyone", "Zeta"]  # and it says the security group isn't there yet
+    assert group_membership.OTHERS_MISSING in report.notes
     big, late = rows
     assert (
         "Member list cut" in big["Note"]
@@ -153,6 +182,11 @@ def test_truncated_and_unexamined_groups_are_noted():
     assert "Everyone" in notes and "1 of 2" in notes
     tiles = {t.label: (t.value, t.tone) for t in report.tiles}
     assert tiles["Teams and groups checked"] == (1, "warn")
+    unread = _build(groups, users, [groups[2]])
+    rows, _ = _table(unread, "By team or group")
+    vpn = next(r for r in rows if r["Name"] == "VPN")
+    assert vpn["Members"] == "Not checked" and "2,000" in vpn["Note"] and vpn["Owners"] == "Not read"
+    assert group_membership.OTHERS_MISSING not in unread.notes
 
 
 def test_guest_in_many_groups_is_flagged():

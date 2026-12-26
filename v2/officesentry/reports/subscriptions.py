@@ -11,12 +11,14 @@ in money) and Licence right-sizing (cheaper licences from usage) cover the rest.
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import datetime
 
 from ..devices import parse_ts
 from ..licences import Assignment, assignment_error, assignments, is_free, load_prices, paid_units, sku_name
 from ..snapshot import TenantSnapshot
-from ..text import plural
+from ..text import listed, plural
+from ..values import as_text
 from .data_reports import Chart, DataReport, Highlight, Rows, Section
 from .identity_reports import Money
 from .monthly_review import setting
@@ -50,6 +52,9 @@ RENEWALS = "Renewals and expiry"
 WHO = "Who has which licence"
 PROBLEMS = "Assignment problems"
 GROUPS = "Groups that assign licences"
+DEPARTMENTS = "Cost by department"
+NO_DEPARTMENT = "No department"
+UNASSIGNED = "Not assigned to anyone"
 NO_LOCATION = "No usage location"
 TWICE = "Directly and by group"
 ERROR = "Licence error"
@@ -87,11 +92,15 @@ def _label(u: dict) -> str:
     "Licences and subscriptions",
     "Every subscription with licences bought, assigned and available, its cost and renewal date, "
     "trials and lapsing subscriptions, and who has which licence, directly or by group.",
-    ("tenant_profile", "users", "groups"),
+    ("tenant_profile", "users", "user_details", "groups"),
     group="tenant",
     order=20,
+    # Who is in which department is All users' to show, so only somebody who can open that sees the cost of each.
+    draws_on=("all-users",),
+    unsent=("all-users",),
+    alone=True,
     keywords="licenses skus products renewal expiry expiring trial suspended grace period billing invoice "
-    "true-up group-based licensing assignment errors usage location csp partner center",
+    "true-up recharge cost by department group-based licensing assignment errors usage location csp partner center",
 )
 def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     skus = snap.objects("tenant_profile", "subscribed_sku")
@@ -139,6 +148,9 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     stopped = {sid for sid, s in by_sku.items() if s.get("capabilityStatus") in ("Suspended", "LockedOut")}
     who, problems, errors, by_group = _people(users or [], held, names, groups, stopped)
     report.sections = [subscriptions, renewals, who, problems, _groups(groups, by_group, names)]
+    if report.may_use("all-users"):
+        people = snap.objects("user_details", "person")
+        report.sections.insert(2, _departments(users or [], people, skus, subs, names, prices, currency))
 
     report.facts = {"known": known, "currency": currency, "bill": _bill(skus, subs, names, prices)}
     report.facts["subs"] = _facts(subs, by_sku, prices, now)
@@ -336,6 +348,63 @@ def _subscriptions(skus, subs, names, prices, currency, now):
     for _, row, flag, key in sorted(rows, key=lambda r: r[0]):
         section.add(row, flag, key=key)
     return section, round(cost, 2), priced, unpriced, assigned, bought
+
+
+def _departments(users, people, skus, subs, names, prices, currency) -> Section:
+    """What the licences people hold cost a month, by the department on their account. With the licences nobody holds,
+    it adds up to the monthly cost."""
+    section = Section(
+        DEPARTMENTS,
+        ["Department", "People with a paid licence", "Licences", "Cost / month", "Not priced"],
+        intro="The paid licences people hold, by the department set on their account, at your prices. The last line is "
+        "what's paid for and nobody has, so the lines add up to the monthly cost.",
+        empty="Nobody holds a paid licence."
+        if people is not None
+        else "Departments haven't been collected yet. Refresh Departments and managers on the client page.",
+        needs=("users",),
+        about=(),
+        private=True,
+    )
+    if people is None or not users:
+        return section
+    paid = {
+        s["skuId"]: paid_units(s, subs)
+        for s in skus
+        if not is_free(s) and _status(s.get("capabilityStatus")) != "Ended"
+    }
+    paid = {sid: n for sid, n in paid.items() if n > 0}
+    price = {s["skuId"]: prices.get(s.get("skuPartNumber")) for s in skus}
+    departments = {p["_id"]: p.get("department") for p in people}
+    held: dict[str, Counter] = {}
+    holders: Counter = Counter()
+    for u in users:
+        mine = {sid for sid in u.get("skuIds") or [] if isinstance(sid, str) and sid in paid}
+        if mine:
+            name = as_text(departments.get(u["_id"])) or NO_DEPARTMENT
+            held.setdefault(name, Counter()).update(mine)
+            holders[name] += 1
+
+    def add(name: str, count: int | str, licences: Counter) -> None:
+        known = {sid: n for sid, n in licences.items() if price[sid] is not None}
+        cost = sum(n * price[sid] for sid, n in known.items())
+        said = [f"{names[sid]}: {n}" for sid, n in sorted(licences.items(), key=lambda kv: names[kv[0]].lower())]
+        missing = sorted(names[sid] for sid in licences if sid not in known)
+        section.add([name, count, said, Money(round(cost, 2), currency) if known else "Not priced", missing])
+
+    for name in sorted(held, key=lambda n: (n == NO_DEPARTMENT, n.lower())):
+        add(name, holders[name], held[name])
+    given = sum(held.values(), Counter())
+    if spare := Counter({sid: n - given[sid] for sid, n in paid.items() if n > given[sid]}):
+        add(UNASSIGNED, "", spare)
+    if over := [names[sid] for sid, n in paid.items() if given[sid] > n]:
+        section.intro += (
+            f" More people have {listed(sorted(over))} than are paid for, so the lines come to more than that."
+        )
+    if not any(row[-1].parts for row in section.rows):  # every licence has a price
+        section.absent = (section.columns.pop(),)
+        for row in section.rows:
+            row.pop()
+    return section
 
 
 def _renewals(subs, by_sku, now, known):

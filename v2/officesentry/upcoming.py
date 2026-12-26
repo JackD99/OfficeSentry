@@ -11,6 +11,7 @@ emails use those words, and only the first two are on Today.
   (``Item.lapsing``). One that people have been cut off from needs someone now; the others go by their date.
 * **App secrets and certificates** on the client tenant's app registrations,
   including any that expired in the last 30 days.
+* **Single sign-on certificates**: the one behind each app people sign in to through SAML, the same way.
 * **Office Sentry's own certificates** (``cert_lifecycle``): each app connection's
   and the mail app's. Only for admins and the MSP team's email.
 * **Text and voice codes ending** (``phone_codes``): people with no other second factor when Microsoft stops
@@ -57,6 +58,7 @@ from . import (
     state_history,
     store,
 )
+from .app_access import sign_on_certificates
 from .checks import PROBLEM_NAMES
 from .devices import parse_ts
 from .findings import name_of, said
@@ -76,9 +78,9 @@ KIND = "upcoming"  # the summary_cache kind
 TITLE = "Coming up"
 DESCRIPTION = (
     "What will need doing in the next 90 days across your clients: renewals and trials, expiring app "
-    "secrets and certificates, domain names, Apple certificates and tokens in Intune, people whose text or voice "
-    "codes end, what Microsoft is switching off, teams and groups about to expire, mailboxes filling up, DMARC still "
-    "at p=none and accepted risks due for review."
+    "secrets and certificates, single sign-on certificates, domain names, Apple certificates and tokens in Intune, "
+    "people whose text or voice codes end, what Microsoft is switching off, teams and groups about to expire, "
+    "mailboxes filling up, DMARC still at p=none and accepted risks due for review."
 )
 HORIZON = 90  # days ahead
 EXPIRED_DAYS = 30  # app credentials that expired this recently are still listed
@@ -96,6 +98,7 @@ SUBSCRIPTION = "Subscription"
 TRIAL = "Trial"
 APP_KEY_TYPE = "App secret"  # (named so the linter doesn't take the label for a password)
 APP_CERTIFICATE = "App certificate"
+SIGN_ON = "Single sign-on certificate"
 OUR_CERTIFICATE = "Office Sentry certificate"
 QUOTA = "Mailbox quota"
 GROUP = "Team or group expiry"
@@ -116,6 +119,7 @@ TYPES = (
     TRIAL,
     APP_KEY_TYPE,
     APP_CERTIFICATE,
+    SIGN_ON,
     APPLE,
     CODES,
     MICROSOFT,
@@ -405,6 +409,47 @@ def _app_credentials(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
             out.append(
                 Item(tenant, kind, title, detail, end.date(), days, severity, href=href, ref=ref, finding=finding)
             )
+    return out
+
+
+def _sign_on(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
+    """The certificates apps rely on for single sign-on. Which of several is in use isn't collected, so where another
+    lasts longer somebody has to look."""
+    href = f"/tenants/{tenant['id']}/data/apps"
+    out = []
+    for sp, certificates in sign_on_certificates(snap) or []:
+        if sp.get("accountEnabled") is False:
+            continue  # nobody can sign in to it anyway
+        app = sp.get("displayName") or sp.get("appId") or "An app"
+        last = parse_ts(certificates[-1]["endDateTime"])
+        for c in certificates:
+            end = parse_ts(c["endDateTime"])
+            days = _days(end.date(), today)
+            if days > HORIZON or days < -EXPIRED_DAYS:
+                continue
+            if end < last:
+                if days < 0:
+                    continue  # replaced, and long enough ago that people would have said
+                detail = (
+                    f"A newer certificate lasts until {day(last.isoformat())}. Check in Entra that it has been made "
+                    "active and that the app has it, or people may not be able to sign in after this date."
+                )
+                severity = "low"
+            elif days < 0:
+                detail = (
+                    "Expired. Some apps refuse sign-ins from then and others carry on. Make a new certificate in "
+                    "Entra and give it to the app."
+                )
+                severity = "medium"
+            else:
+                detail = (
+                    "People may not be able to sign in to it after that. Make a new certificate in Entra, give it to "
+                    "the app, then make it active."
+                )
+                severity = "high" if days <= 30 else "medium"
+            ref = f"{sp.get('appId') or sp.get('_id')}:{c.get('keyId') or end.date().isoformat()}"
+            title = f"{app}: single sign-on certificate"
+            out.append(Item(tenant, SIGN_ON, title, detail, end.date(), days, severity, href=href, ref=ref))
     return out
 
 
@@ -816,6 +861,7 @@ def _leavers(snap: TenantSnapshot, tenant, now: datetime, accounts: dict[str, li
 COLLECTED = (
     ("Subscriptions", lambda snap, t, now, today: _subscriptions(snap, t, today)),
     ("App secrets and certificates", lambda snap, t, now, today: _app_credentials(snap, t, today)),
+    ("Single sign-on certificates", lambda snap, t, now, today: _sign_on(snap, t, today)),
     (APPLE_PART, lambda snap, t, now, today: _apple(snap, t, today)),
     ("Domain names", lambda snap, t, now, today: _domains(snap, t, today)),
     ("Teams and groups expiring", lambda snap, t, now, today: _group_expiry(snap, t, today)),

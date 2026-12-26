@@ -15,6 +15,7 @@ from officesentry.usage import COLLECTOR
 from officesentry.worker import execute_run
 from tests import teamsdata
 from tests.seed import graph_factory, mock_tenant, seed_tenant
+from tests.stored import unpack
 
 NOW = datetime.now(UTC)
 CHANNEL_PERMS = ("Channel.ReadBasic.All", "ChannelMember.Read.All", "TeamsAppInstallation.ReadForTeam.All")
@@ -69,6 +70,7 @@ def test_teams_report_lists_channels_outsiders_apps_and_inactive_teams(db, two_t
         "Private and shared channels": 2,
         "Guests and outsiders in channels": 2,
         "Custom uploaded apps": 1,
+        "Archived teams": 0,
     }
 
 
@@ -78,7 +80,8 @@ def test_a_client_that_has_not_approved_yet_gets_a_waiting_report_not_a_failed_r
     run = _run(db, alpha)
     assert run["status"] == "succeeded"  # waiting isn't partial
     calls = db.execute("SELECT endpoint FROM run_requests WHERE run_id = ?", (run["id"],)).fetchall()
-    assert not [c for c in calls if "/teams/" in c["endpoint"]]  # nothing asked of Teams while waiting
+    # Nothing that needs the approval is asked while waiting. A team's own settings don't need it.
+    assert {c["endpoint"] for c in calls if "/teams/" in c["endpoint"]} == {"v1.0 /teams/{id}"}
 
     report = _report(db, alpha)
     assert report.notice.startswith("Waiting for Alpha Ltd to approve the new read-only permissions this needs")
@@ -147,3 +150,41 @@ def test_hidden_names_dont_make_every_team_look_inactive(db, two_tenants):
     assert tiles["Inactive teams"] == ("Hidden", "Microsoft hides team names", None)
     assert {r["Last activity"] for r in _table(report, "Every team")} == {""}
     assert "Microsoft is hiding people's names" in report.notice
+
+
+def test_each_teams_settings_and_an_archived_team_isnt_called_inactive(db, two_tenants):
+    alpha, _ = two_tenants
+    given = {"g2": teamsdata.settings(members=False, guests=True), "g4": teamsdata.settings(archived=True)}
+    seed_tenant(db, alpha, teams_kw={"team_settings": given})
+    report = _report(db, alpha)
+    section = next(s for s in report.sections if s.title == "What members and guests can change")
+    rows = {r["Team"]: r for r in _table(report, section.title)}
+    assert (rows["Sales"]["Archived"], rows["Board"]["Archived"]) == ("No", "Yes")
+    assert rows["Sales"]["Members delete channels"] == "Yes" and rows["Sales"]["Guests delete channels"] == "No"
+    phoenix = rows["Project Phoenix"]
+    assert phoenix["Members add apps"] == "No" and phoenix["Guests delete channels"] == "Yes"
+    assert dict(zip([r[0] for r in section.rows], section.flags, strict=True)) == {
+        "Board": None,
+        "Project Phoenix": "low",
+        "Sales": None,
+    }
+    assert _table(report, "Inactive teams") == []  # Board is unused because it was put away
+    tile = next(t for t in report.tiles if t.label == "Archived teams")
+    assert tile.value == 1
+
+
+def test_a_team_whose_settings_werent_read_says_so(db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha, teams_kw={"gone": ("g4",)})
+    report = _report(db, alpha)
+    rows = {r["Team"]: r for r in _table(report, "What members and guests can change")}
+    assert set(rows["Board"].values()) == {"Board", "Not checked"}
+    assert rows["Sales"]["Archived"] == "No"
+    tile = next(t for t in report.tiles if t.label == "Archived teams")
+    assert (tile.value, tile.foot) == (0, "1 team not checked")
+
+    # A client last read before the settings were collected.
+    unpack(db, "team")
+    db.execute("UPDATE objects SET data = json_remove(data, '$.settingsRead') WHERE kind = 'team'")
+    tile = next(t for t in _report(db, alpha).tiles if t.label == "Archived teams")
+    assert tile.value == "Not checked"

@@ -1231,6 +1231,10 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   licences, source (cloud or synced) and last sign-in; each manager with
   their direct reports; member counts by department. Accounts reporting to
   a manager whose sign-in is blocked are flagged.
+  <!-- since 2.27.0 -->
+  *Columns* also has each account's email address, company, office, city,
+  country, employee ID and employee type, and downloads include them.
+  <!-- /since -->
 - *New starters, fully set up*: everyone whose account was added in the last 90
   days, and what's still missing: a licence, a second factor, a manager or
   department, the teams and groups most of their department is in, a device, or
@@ -1286,6 +1290,11 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   expire, accounts that never signed in with a password set long ago, and
   each domain's password expiry policy. Who hasn't set up MFA at all stays
   in *MFA coverage*.
+  <!-- since 2.27.0 -->
+  *Password age* also has the day each password runs out, by the policy of
+  the account's domain. On-premises Active Directory and other sign-in
+  services set their own, so those accounts say which one does.
+  <!-- /since -->
 
   Microsoft stops sending text and voice codes on 1 February 2027, and on
   1 July 2027 for Global Administrators and external users. The report starts
@@ -1322,6 +1331,10 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
 - *Legacy sign-ins*: SMTP AUTH, IMAP, POP and other basic-auth sign-ins from
   the last 30 days of the sign-in log (Entra ID P1), and which mailboxes
   still allow SMTP AUTH, POP and IMAP.
+  <!-- since 2.27.0 -->
+  *Columns* also shows whether each mailbox opens in Outlook, on the web, in
+  phone mail apps and through EWS.
+  <!-- /since -->
 - *Hybrid identity*: whether accounts are synced from on-premises Active
   Directory, when directory sync and password hash sync last ran, which
   domains are federated, admin accounts synced from AD, and synced versus
@@ -1341,6 +1354,11 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   activates it (approval, MFA, a reason) and how long it then lasts. If someone
   is eligible for a role that doesn't ask for MFA it's flagged, and so is
   Global Administrator without approval.
+  <!-- since 2.27.0 -->
+  *Exchange's own admin groups* lists who was added to a group such as
+  Discovery Management or Recipient Management in Exchange itself. They can do
+  what it allows without holding any role in Entra ID.
+  <!-- /since -->
 - *Routes to admin*: who could end up with admin rights they don't hold all
   the time, and by which route: owning a group that holds an admin role,
   owning an app that can hand out admin rights, holding a role that can do
@@ -1436,6 +1454,11 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   Entra ID P2, risky sign-ins too. Each run reads on from where the last
   one stopped, into the activity history, and says which part is still to
   read if it stops. Each account's page shows its own summary.
+  <!-- since 2.27.0 -->
+  *Sign-ins from unmanaged devices* lists who signed in on a phone or computer
+  that Intune doesn't manage, on what and to which apps. Computers joined to an
+  on-premises domain aren't counted. Clients without Intune don't have it.
+  <!-- /since -->
   Beside each unusual country, *Seen before* says whether it's the first time
   for anyone at the client, the first time for that person, or when they were
   last there. It looks back as far as the daily summaries go, says how far that
@@ -1566,6 +1589,12 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   A file saved once has no older versions, and where SharePoint doesn't say
   how much of a file is older versions the report says so. Microsoft's own
   sites, such as the search centre, are left out.
+  <!-- since 2.27.0 -->
+  *Libraries that keep few older versions* lists document libraries with
+  version history off, or keeping fewer than the 100 versions Microsoft
+  advises, where an overwritten or encrypted file may not come back. It needs
+  the 2.2 SharePoint permission.
+  <!-- /since -->
 - *OneDrive*: the OneDrives of people who've left, what each person shares
   from their OneDrive with anyone, the whole organisation or people outside,
   and every OneDrive with its storage against its quota, files and last
@@ -1578,14 +1607,24 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   organisations, the apps added to each team (custom uploads flagged), and
   teams with no activity in 90 days. Channels and apps need the 2.2
   permissions; until a client approves them the report says it's waiting.
+  <!-- since 2.27.0 -->
+  *What members and guests can change* shows each team's settings, whether
+  it's archived, and which teams let a guest delete a channel. An archived
+  team isn't counted as inactive.
+  <!-- /since -->
 - *Groups and Teams*: who can create teams and groups, whether guests are
   allowed and unused groups expire, teams and Microsoft 365 groups with no
   enabled owner or a single one, every team and group with its owners,
   members and guests, every guest in a team or group, and counts of security
   groups and distribution lists.
-- *Group membership*: who is in which team and Microsoft 365 group: each
-  person's teams and groups, each group's members, and every membership in
-  one table. Security groups and distribution lists aren't included.
+  <!-- since 2.27.0 -->
+  *Unused Microsoft 365 groups* are the ones that aren't teams, are older than
+  90 days and had no activity in the last 90 days.
+  <!-- /since -->
+- *Group membership*: who is in which team, Microsoft 365 group, security
+  group and distribution list: each person's groups, each group's members,
+  and every membership in one table. Members are the people added to a group
+  itself, not those in a group inside it.
 - *Empty, nested and dynamic groups*: groups with no members, security
   groups and distribution lists that contain other groups (and how many
   levels deep), dynamic groups with their rule, flagging paused ones, teams
@@ -1674,6 +1713,10 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   `Get-OutboundConnector` and the policy and rule cmdlets of each kind).
   Rules that skip spam filtering or send mail outside, sender domains allowed
   past the spam filter and protection turned off come first.
+  <!-- since 2.27.0 -->
+  *Mailboxes with limits of their own* are the ones only some people can
+  write to, or whose size and recipient limits aren't what most here have.
+  <!-- /since -->
 - *Email domains*: SPF (with DNS lookup count), DMARC and DKIM for every
   verified domain, from public DNS. SPF checks also catch multiple records,
   +all/?all, the ptr mechanism and includes that publish no SPF record;
@@ -1789,6 +1832,14 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
 - *Apps and consents*: third-party apps with what they were granted
   (application permissions, tenant-wide and per-user consent), and app
   registration secrets or certificates expiring.
+  <!-- since 2.27.0 -->
+  *Single sign-on certificates* lists each app people sign in to through SAML
+  and when its certificate runs out, with whether another lasts longer. Coming
+  up lists them too.
+  *Who can use each app* says whether everyone here can sign in to an app or
+  only the people and groups it was given to, and who they are. *Owners* says
+  whose name is on each app registered in the tenant.
+  <!-- /since -->
   It also has the secrets and certificates added to each app inside the client
   (their dates and IDs, never the secrets), each app's ID, which opens every
   client that has it, and a table of the apps that hold no permissions.
@@ -1887,6 +1938,12 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   conflicting or missing base licences, usage location) in plain words with
   what to do; licensed accounts without a usage location; licences assigned
   both directly and by a group; and the groups that hand licences out.
+  <!-- since 2.27.0 -->
+  *Cost by department* adds up what the licences people hold cost a month by
+  the department on their account, with what nobody has on a line of its own,
+  so it comes to the same as the monthly cost. It shows to whoever can also
+  open *All users*, and emailed copies leave it out.
+  <!-- /since -->
 - *Licence changes*: every paid licence given to or taken from an account,
   from Office Sentry's own kept collections (to the day for the last month,
   to the month before that), whether it came directly or from a group, and

@@ -400,3 +400,17 @@ def test_unknown_values_do_not_break_the_page(db, two_tenants):
         assert copy.deepcopy(page.as_report()).sections
     rows, _ = group_page.directory(db, tenant, NOW)
     assert len(rows) == 10
+
+
+def test_a_security_group_lists_the_people_in_it(client, db, two_tenants):
+    alpha, _ = two_tenants
+    _seed(db, alpha)
+    page = group_page.build(db, _tenant(db, alpha), "s2", NOW)
+    members = _parts(page)["members"]
+    assert members.summary.startswith("2 members")
+    table = next(t for t in members.tables if t.title == "Members")
+    assert [str(r[0]) for r in table.rows] == ["ann@x.com"]
+    assert members.note == "1 other member (groups, devices or contacts) not shown."
+    profile = user_profile.build(db, _tenant(db, alpha), "u1", NOW)
+    held = next(p for p in profile.parts if p.key == "groups").tables[0]
+    assert {"VPN Users", "All Staff", "Info", "Sales"} <= {str(r[0]) for r in held.rows}

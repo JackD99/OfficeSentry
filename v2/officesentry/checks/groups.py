@@ -17,6 +17,20 @@ def m365_groups(snap: TenantSnapshot) -> list[dict] | None:
     return None if rows is None else [g for g in rows if g.get("kind") == "microsoft365"]
 
 
+def other_groups(snap: TenantSnapshot) -> list[dict] | None:
+    """Security groups and distribution lists, as Group nesting read them, with their members under the names teams
+    and Microsoft 365 groups use. None when they've never been read. Everyone in them is direct: whoever is in a group
+    inside one isn't listed."""
+    groups = snap.objects("group_nesting", "group")
+    if groups is None:
+        return None
+    return [
+        {**g, "memberIds": g.get("userIds"), "memberIdsComplete": g.get("userIdsComplete")}
+        for g in groups
+        if g.get("kind") != "microsoft365"
+    ]
+
+
 def group_type(g: dict) -> str:
     return "Team" if g.get("isTeam") else "Microsoft 365 group"
 

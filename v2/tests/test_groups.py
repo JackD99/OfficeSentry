@@ -20,6 +20,7 @@ from officesentry.snapshot import TenantSnapshot
 from tests import groupdata as grp
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
+from tests.teamsdata import GROUP_ACTIVITY, group_activity
 from tests.test_collectors import SKUS, V1, _metrics, _run
 
 
@@ -58,6 +59,7 @@ def _mock(rsps, *, settings=None, lifecycle=None, page_size=999):
         callback=people,
         content_type="application/json",
     )
+    rsps.get(ACTIVITY, json={"value": GROUP_ACTIVITY})
     for path, value, default in (
         ("groupSettings", settings, grp.GROUP_SETTINGS),
         ("groupLifecyclePolicies", lifecycle, grp.LIFECYCLE_POLICIES),
@@ -68,6 +70,7 @@ def _mock(rsps, *, settings=None, lifecycle=None, page_size=999):
             rsps.get(f"{V1}/{path}", json={"value": default if value is None else value})
 
 
+ACTIVITY = "https://graph.microsoft.com/beta/reports/getOffice365GroupsActivityDetail(period='D90')"
 FORBIDDEN = {"status": 403, "json": {"error": {"code": "Authorization_RequestDenied", "message": "Insufficient"}}}
 
 
@@ -316,6 +319,7 @@ def test_groups_report(db, two_tenants):
     assert list(sections) == [
         "Settings",
         "Needs attention",
+        "Unused Microsoft 365 groups",
         "Teams and groups",
         "Guests in teams and groups",
         "Other groups",
@@ -361,6 +365,60 @@ def test_groups_report(db, two_tenants):
     ]
 
 
+def _unused(db, tenant_id):
+    report = data_reports.build(db, store.get_tenant(db, tenant_id), "groups", datetime.now(UTC))
+    title = "Unused Microsoft 365 groups"
+    section = next(s for s in report.sections if s.title == title)
+    return section, next(t for t in report.tiles if t.label == title)
+
+
+def _ago(days):
+    return (datetime.now(UTC) - timedelta(days=days)).strftime("%Y-%m-%dT09:00:00Z")
+
+
+def test_unused_groups_are_old_ones_that_arent_teams_with_no_activity(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    names = ("Quiet", "Never", "New", "Unlisted", "Busy")
+    created = {"New": _ago(30)}
+    groups = [grp._group(f"q-{n}", n, created=created.get(n, _ago(400))) for n in names]
+    team = grp._group("q-team", "Quiet team", team=True, created=_ago(400))
+    monkeypatch.setattr(grp, "GROUPS", [*groups, team])
+    activity = [
+        group_activity("Q-QUIET", "Quiet", _ago(120)[:10]),  # Microsoft's reports don't keep an ID's case
+        group_activity("q-Never", "Never", None),
+        group_activity("q-New", "New", None),
+        group_activity("q-Busy", "Busy", _ago(5)[:10]),
+        group_activity("q-team", "Quiet team", None),
+    ]
+    seed_tenant(db, alpha, teams_kw={"groups": activity})
+    section, tile = _unused(db, alpha)
+    assert [(r[0], r[1]) for r in section.rows if r[0] == "Never"] == [("Never", "None recorded")]
+    assert {r[0] for r in section.rows} == {"Quiet", "Never"} and tile.value == 2
+    assert "leaves out 1 group, so it is not judged" in section.intro
+
+
+def test_unused_groups_arent_called_none_when_names_are_hidden_or_the_report_wasnt_read(db, two_tenants):
+    alpha, bravo = two_tenants
+    zeros = "00000000-0000-0000-0000-000000000000"
+    seed_tenant(db, alpha, teams_kw={"groups": [group_activity(zeros, "0A", None)]})
+    section, tile = _unused(db, alpha)
+    assert not section.rows and "hides names" in section.empty and tile.value == "Not checked"
+    seed_tenant(db, bravo)
+    db.execute("DELETE FROM objects WHERE kind = 'group_activity_status'")  # read before 2.27
+    section, tile = _unused(db, bravo)
+    assert not section.rows and section.empty.startswith("Not checked") and tile.value == "Not checked"
+
+
+@responses.activate
+def test_a_refused_activity_report_leaves_the_groups_read(db, two_tenants, factory):
+    alpha, _ = two_tenants
+    responses.get(ACTIVITY, **FORBIDDEN)
+    _mock(responses)
+    run_id, status = _run(db, alpha, "groups", factory)
+    assert status == "partial" and len(_groups(db, run_id)) == 10
+    assert _one(db, run_id, "group_activity_status")["available"] is False
+
+
 def test_groups_report_with_microsoft_defaults(db, two_tenants, monkeypatch):
     alpha, _ = two_tenants
     monkeypatch.setattr(grp, "GROUP_SETTINGS", [])
@@ -396,6 +454,7 @@ def test_groups_page_and_xlsx(client, db, two_tenants):
         "Summary",
         "Settings",
         "Needs attention",
+        "Unused Microsoft 365 groups",
         "Teams and groups",
         "Guests in teams and groups",
         "Other groups",

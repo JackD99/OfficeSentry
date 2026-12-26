@@ -7,8 +7,9 @@ Online" resource, which comes with the bundled consent batch; until the client a
 stores that it's waiting, without making the run partial, and the report says so.
 
 For every team site (OneDrives are the File and folder permissions report's): its SharePoint groups and their
-members, which of them are the site's owners, members and visitors groups, the lists and libraries that don't
-inherit the site's permissions, and the subsites that don't. Everything here is GET only.
+members, which of them are the site's owners, members and visitors groups, how many older versions each library
+keeps, the lists and libraries that don't inherit the site's permissions, and the subsites that don't. Everything
+here is GET only.
 
 SharePoint refuses this app the list of a site's subsites (``/web/webs``), so Graph lists them (``/sites/{id}/sites``,
 which Graph's own Sites.Read.All allows). Graph doesn't say which have permissions of their own: each is asked.
@@ -48,7 +49,8 @@ GROUP_PARAMS = {
 GROUP_LIST_PARAMS = {"$select": "Id,Title,LoginName,OwnerTitle,OnlyAllowMembersViewMembership"}
 USER_PARAMS = {"$select": "Id,Title,LoginName,Email,PrincipalType"}
 LIST_PARAMS = {
-    "$select": "Id,Title,BaseType,Hidden,IsSystemList,HasUniqueRoleAssignments,ItemCount,RootFolder/ServerRelativeUrl",
+    "$select": "Id,Title,BaseType,Hidden,IsSystemList,HasUniqueRoleAssignments,ItemCount,EnableVersioning,"
+    "MajorVersionLimit,EnableMinorVersions,MajorWithMinorVersionsLimit,RootFolder/ServerRelativeUrl",
     "$expand": "RootFolder",
     "$filter": "Hidden eq false",
     "$top": "5000",
@@ -93,6 +95,20 @@ def principal(member: dict) -> dict | None:
     if kind == "everyone_but_guests":
         return {"name": "Everyone except external users", "kind": kind, "id": value, "outside": False}
     return {"name": title or value, "kind": kind, "id": value, "outside": False}
+
+
+def _library(url: str, x: dict) -> dict:
+    """A library, and how many older versions of each file it keeps. Not how many files are in it: that changes every
+    night, and the whole site would be stored again for it."""
+    return {
+        "id": x.get("Id"),
+        "title": x.get("Title") or "?",
+        "url": _absolute(url, (x.get("RootFolder") or {}).get("ServerRelativeUrl")),
+        "versioning": x.get("EnableVersioning"),
+        "majorLimit": x.get("MajorVersionLimit"),
+        "minorVersions": x.get("EnableMinorVersions"),
+        "minorLimit": x.get("MajorWithMinorVersionsLimit"),
+    }
 
 
 class _Budget:
@@ -291,6 +307,7 @@ class SitePermissions(Collector):
             "groupCount": len(groups),
             # None, not zero, for a part SharePoint wouldn't say.
             "lists": unique_lists[:LISTS_KEPT],
+            "libraries": None if lists is None else [_library(url, x) for x in shown if x.get("BaseType") == 1],
             "listCount": None if lists is None else len(shown),
             "uniqueListCount": None if lists is None else len(unique_lists),
             "subsites": sorted(subsites or [], key=lambda w: not w["unique"])[:SUBSITES_KEPT],

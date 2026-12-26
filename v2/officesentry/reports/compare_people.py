@@ -21,6 +21,7 @@ from datetime import UTC, date, datetime
 from functools import cached_property
 
 from .. import authmethods, capabilities, coverage, usage
+from ..checks.groups import other_groups
 from ..licences import assignment_error, assignments, base_plan, sku_name
 from ..mailflow import inbox_rule_risk, mailbox_forwarding, tenant_domains
 from ..snapshot import TenantSnapshot
@@ -41,8 +42,7 @@ UNREAD_SHOWN = 6  # things that couldn't be compared, named in one line
 # Said on every comparison, whoever opens it, so it can't tell them that something was left out.
 SCOPE = "This covers what you can open for this client."
 NEVER = [
-    "members of security groups that Conditional Access doesn't use",
-    "members of distribution lists",
+    "groups they're only in through another group, unless Conditional Access uses it",
     "files and SharePoint sites shared with one person",
 ]
 NEVER_FOR_TWO = "inbox rules, which are on each person's own page"
@@ -251,6 +251,11 @@ def _policies(s: Side) -> Reading:
 )
 def _groups(s: Side) -> Reading:
     groups = {g["_id"]: g for g in s.snap.objects("groups", "group") or []}
+    # Group nesting has who is in security groups and distribution lists.
+    for g in other_groups(s.snap) or []:
+        if g["_id"] in groups and g.get("examined"):
+            members = {k: g.get(k) for k in ("examined", "memberIds", "memberIdsComplete")}
+            groups[g["_id"]] = {**groups[g["_id"]], **members}
     # A group used by Conditional Access is read with everyone in it, through other groups too.
     policy_groups = s.snap.objects("conditional_access", "ca_group") if s.reader.day("conditional-access") else None
     through = {g["_id"]: g.get("members") for g in policy_groups or []}

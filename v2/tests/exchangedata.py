@@ -198,6 +198,50 @@ MESSAGE_TRACE = [
     _trace("sales@x.com", ago(days=6), 4),
 ]
 
+
+def _role_group(guid: str, name: str, members: list[str], roles: list[str], description: str = "") -> dict:
+    return {"Guid": guid, "Name": name, "Members": members, "Roles": roles, "Description": description}
+
+
+def _role_member(uid: str, name: str, address: str = "", kind: str = "UserMailbox") -> dict:
+    return {
+        "ExternalDirectoryObjectId": uid,
+        "Name": name,
+        "DisplayName": name,
+        "PrimarySmtpAddress": address,
+        "RecipientType": kind,
+        "RecipientTypeDetails": kind,
+    }
+
+
+# Exchange's own admin groups. Global Administrators are in the first through a group Exchange keeps itself; Ann was
+# put in Discovery Management and in one the client made.
+# What Exchange Online gives a new mailbox.
+LIMITS = {
+    "MaxSendSize": "35 MB (36,700,160 bytes)",
+    "MaxReceiveSize": "36 MB (37,748,736 bytes)",
+    "RecipientLimits": "500",
+    "RequireSenderAuthenticationEnabled": False,
+    "AcceptMessagesOnlyFromSendersOrMembers": [],
+    "RejectMessagesFromSendersOrMembers": [],
+}
+
+ROLE_GROUPS = [
+    _role_group("rg-org", "Organization Management", ["TenantAdmins_-123456"], ["Mail Recipients", "Transport Rules"]),
+    _role_group("rg-ta", "TenantAdmins_-123456", ["bg"], []),
+    _role_group("rg-disc", "Discovery Management", ["ann"], ["Legal Hold", "Mailbox Search"]),
+    _role_group("rg-help", "Help Desk", [], ["Reset Password"]),
+    _role_group("rg-own", "Branch managers", ["ann", "Finance alerts"], ["Mail Recipients", "Move Mailboxes"]),
+]
+ROLE_GROUP_MEMBERS = {
+    "rg-org": [_role_member("", "TenantAdmins_-123456", kind="RoleGroup")],
+    "rg-disc": [_role_member("u1", "Ann", "ann@x.com")],
+    "rg-own": [
+        _role_member("u1", "Ann", "ann@x.com"),
+        _role_member("m1", "Finance alerts", "m1@x.com", "MailUniversalSecurityGroup"),
+    ],
+}
+
 EXCHANGE = {
     "Get-MobileDevice": DEVICES,
     "Get-MobileDeviceStatistics": DEVICE_STATS,

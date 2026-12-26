@@ -1069,6 +1069,7 @@ class World:
                     "ArchiveStatus": "None",
                     "LitigationHoldEnabled": False,
                     "InPlaceHolds": [],
+                    **dd.mailbox_limits(address.split("@")[0], kind),
                     **extra,
                 }
             )
@@ -1090,6 +1091,10 @@ class World:
                     "SmtpClientAuthenticationDisabled": None if smtp else True,
                     "PopEnabled": pop,
                     "ImapEnabled": imap,
+                    "MAPIEnabled": True,
+                    "OWAEnabled": True,
+                    "ActiveSyncEnabled": self.c.chance("phone mail", uid) < 0.8,
+                    "EwsEnabled": True,
                 }
             )
 
@@ -1416,6 +1421,14 @@ class World:
             "Get-MobileDeviceStatistics": stats,
             "Get-DistributionGroup": groups,
             "Get-DistributionGroupMember": members,
+            **dd.exchange_admins(
+                {
+                    group: [(p.uid, p.name, p.address) for p in staff[a:b]]
+                    for group, a, b in (("Discovery Management", 4, 5), ("Recipient Management", 0, 2))
+                }
+                if self.has("too_many_admins")
+                else {"Recipient Management": [(p.uid, p.name, p.address) for p in staff[:1]]}
+            ),
             "Get-MessageTraceV2": mailflowdata.message_trace(trace, flow),
             "Get-MailTrafficSummaryReport": mailflowdata.traffic_summary(top),
             "Get-QuarantineMessage": quarantinedata.quarantine(held),
@@ -2264,7 +2277,15 @@ class World:
                     gid, name, None if quiet else teamsdata._ago(2 + n), 0 if quiet else 3 + n, 30 + n * 9
                 )
             )
-        return {"channels": channels, "members": members, "apps": apps, "activity": activity}
+        return {
+            "channels": channels,
+            "members": members,
+            "apps": apps,
+            "activity": activity,
+            "groups": dd.groups_activity(self.groups["GROUPS"]),
+            # Guests may delete channels in the team that works with partners, and the last project is put away.
+            "team_settings": {"g2": teamsdata.settings(guests=True), "g4": teamsdata.settings(archived=True)},
+        }
 
     @cached_property
     def backup_product(self) -> tuple[str, str, str, int]:
@@ -3101,6 +3122,7 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
     if heads and w.has("left_over_app"):
         demo_admin_routes.left_over_app(swaps, heads[0])
     demo_admin_routes.apps_with_roles(swaps)
+    demo_admin_routes.people_of_apps(swaps, [w.user(p) for p in w.staff[:3]], "sp-sign")
     ai = demo_ai.add(swaps, client.base, [w.user(p) for p in w.staff], w.devices["MANAGED_DEVICES"], w.ai_tools)
     partners = [trustdata.PARTNERS[0]] + ([trustdata.PARTNERS[1]] if client.chance("partner") < 0.3 else [])
     office, wide, uk, lab = trustdata.NAMED_LOCATIONS
