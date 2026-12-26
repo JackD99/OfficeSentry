@@ -8,11 +8,23 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from officesentry import directory_changes as changes
+from officesentry import directory_objects as objects
 from officesentry import events, store
 from officesentry.reports import data_reports
 from officesentry.reports.specific import ENTRIES
 from officesentry.reports.specific.judge import judge
-from tests.adminactivitydata import ADMIN, by_app, by_user, event, prop, target
+from tests.adminactivitydata import (
+    ADMIN,
+    APP_ROLE,
+    CA_ON,
+    CONSENT,
+    SECRET_ADDED,
+    by_app,
+    by_user,
+    event,
+    prop,
+    target,
+)
 
 DAY, HOUR, MINUTE = 1.0, 1 / 24, 1 / 1440
 OURS = [e for e in ENTRIES.values() if e.report.startswith("log-")]
@@ -241,6 +253,183 @@ def test_roles_given_to_whom_and_how(log):
     assert log.rows("changes-roles-failed", "Why it didn't work") == ["Not allowed"]
 
 
+# -- Everything else in the directory ------------------------------------------------------------
+
+
+def policy_event(when, new, old=None, activity="Update conditional access policy"):
+    said = prop("ConditionalAccessPolicy", new, old)
+    return event("p", "Policy", activity, ago(when), BOSS, [target("Policy", "MFA for all", props=[said], tid="ca1")])
+
+
+def test_policies_say_what_changed_and_how_long_they_were_off(log):
+    users = {"includeUsers": ["All"], "excludeUsers": ["u1"]}
+    more = CA_ON | {"conditions": {"users": users | {"excludeUsers": ["u1", "u2"]}}}
+    plain = CA_ON | {"conditions": {"users": users}}
+    off, watching = plain | {"state": "disabled"}, plain | {"state": "enabledForReportingButNotEnforced"}
+    log.write(
+        policy_event(30, plain, activity="Add conditional access policy"),
+        policy_event(20, off, plain),
+        policy_event(19, plain, off),
+        policy_event(10, more, plain),
+        policy_event(5, watching, more),
+        event("n", "Policy", "Update named location", ago(3), BOSS, [target("Policy", "Head office")]),
+    )
+    on = "Policy or place"
+    assert len(log.rows("changes-ca", on)) == 6
+    assert log.rows("changes-ca-added", on) == log.rows("changes-ca-off", on) == ["MFA for all"]
+    assert log.rows("changes-ca-off", "After") == ["State: Off"]
+    assert log.rows("changes-ca-on", "Before") == ["State: Off"]
+    assert len(log.rows("changes-ca-report-only", on)) == 1
+    assert log.rows("changes-ca-exceptions", "After") == ["Users excluded: u1, u2"]
+    assert log.rows("changes-ca-places", on) == ["Head office"]
+    assert log.rows("changes-ca-times-off", "Off for") == ["Still off", "24 hours"]
+    assert log.rows("changes-ca-still-off", "Off for") == ["Still off"]
+
+
+def test_a_setting_never_shows_what_could_be_a_secret(log):
+    def setting(when, activity, name, *props):
+        return event("s", "DirectoryManagement", activity, ago(when), BOSS, [target("Other", name, props=props)])
+
+    log.write(
+        setting(9, "Set password policy", "x.com", prop("PasswordValidityPeriodDays", ["2147483647"], ["90"])),
+        setting(8, "Set federation settings on domain", "x.com", prop("SigningCertificate", "MIIC-HIDE", "MIIC-HIDE2")),
+        setting(7, "Update company settings", "Settings", prop("SharedSecret", "HIDE-me"), prop("Mode", {"a": "HIDE"})),
+        setting(
+            6, "Update authorization policy", "Rules", prop("AllowInvitesFrom", "everyone", "adminsAndGuestInviters")
+        ),
+        setting(5, "Add unverified domain", "new.com"),
+        setting(4, "Add member to restricted management administrative unit", "Board"),
+        setting(3, "Set Company Information", "x", prop("Included Updated Properties", "")),
+    )
+    assert log.rows("changes-settings-passwords", "Before") == ["Password validity period days: 90"]
+    assert log.rows("changes-domains-sign-in", "Details changed") == ["Signing certificate"]
+    assert log.rows("changes-settings-people-may", "After") == ["Allow invites from: everyone"]
+    assert log.rows("changes-domains-added", "On") == ["new.com"]
+    assert log.rows("changes-role-rules-units", "On") == ["Board"]
+    assert log.rows("changes-settings-company", "On") == []  # Microsoft writes one of these when nothing changed
+    assert "HIDE" not in str([s.rows for s in log.report("log-settings").sections])
+
+
+def test_apps_approved_changed_and_given_out(log):
+    def app(when, activity, *props, kind="Application", name="Payroll", first=()):
+        found = [*first, target(kind, name, props=props, tid="app-1")]
+        return event("a", "ApplicationManagement", activity, ago(when), BOSS, found)
+
+    def address(url):
+        return [{"AddressType": 0, "Address": url}]
+
+    given = [prop("User.UPN", "ann@x.com")]
+    log.write(
+        CONSENT,
+        APP_ROLE,
+        SECRET_ADDED,
+        app(20, "Add application"),
+        app(19, "Update application", prop("AppAddress", address("https://b.example"), address("https://a.example"))),
+        app(18, "Update application", prop("SignInAudience", ["AzureADMultipleOrgs"], ["AzureADMyOrg"])),
+        app(17, "Update service principal", prop("AccountEnabled", [False], [True]), kind="ServicePrincipal"),
+        app(16, "Update service principal", prop("Included Updated Properties", ""), kind="ServicePrincipal"),
+        app(15, "Add owner to application", first=[person("ann")]),
+        event(
+            "g", "UserManagement", "Add app role assignment grant to user", ago(14), BOSS,
+            [target("ServicePrincipal", "Payroll", props=given), person("ann")],
+        ),
+        event(
+            "d", "ApplicationManagement", "Remove delegated permission grant", ago(13), BOSS,
+            [target("ServicePrincipal", "Microsoft Graph", props=[
+                prop("DelegatedPermissionGrant.Scope", "User.Read", "User.Read Mail.Read"),
+                prop("ServicePrincipal.DisplayName", "Mail Sync Pro"),
+            ])],
+        ),
+    )  # fmt: skip
+    assert len(log.rows("changes-apps", "App")) == 9
+    assert log.rows("changes-apps-for-all", "App") == ["Mail Sync Pro"]
+    assert log.rows("changes-apps-own-access", "Detail") == ["Mail.ReadWrite on Microsoft Graph"]
+    assert sorted(log.rows("changes-apps-powerful", "Change")) == ["Approved for everyone", "Given access of its own"]
+    assert log.rows("changes-apps-secrets", "App") == ["Payroll Sync"]
+    assert log.rows("changes-apps-secrets-gone", "App") == []
+    assert log.rows("changes-apps-registered", "App") == ["Payroll"]
+    assert log.rows("changes-apps-addresses", "After") == ["https://b.example"]
+    assert log.rows("changes-apps-opened", "Change") == ["App switched off", "Opened to other organisations"]
+    assert log.rows("changes-apps-owners", "Detail") == ["ann@x.com"]
+    assert log.rows("changes-apps-permission-gone", "App") == ["Mail Sync Pro"]
+    assert log.rows("changes-apps-permission-gone", "Detail") == ["Mail.Read"]
+    assert log.rows("changes-app-people-given", "Person or group") == ["ann@x.com"]
+    assert log.rows("changes-app-people-given", "App") == ["Payroll"]
+
+
+def test_groups_and_who_joined_them(log, db):
+    def group(when, activity, *props, first=()):
+        return event(
+            "g", "GroupManagement", activity, ago(when), BOSS, [*first, target("Group", "Sales", props=props, tid="g1")]
+        )
+
+    def member(when, activity, who, group_id="g1", name="Sales"):
+        # As Microsoft writes it: the group's name is only in the details.
+        said = [prop("Group.ObjectID", group_id), prop("Group.DisplayName", name)]
+        return event(
+            "m", "GroupManagement", activity, ago(when), BOSS, [person(who, *said), target("Group", None, tid=group_id)]
+        )
+
+    log.write(
+        group(20, "Add group"),
+        group(19, "Update group", prop("DisplayName", ["Sales"], ["Sale"]), prop("MembershipRule", ["b"], ["a"])),
+        group(18, "Update group", prop("Visibility", ["Public"], ["Private"])),
+        group(17, "Update group", prop("Included Updated Properties", "")),
+        group(16, "Remove owner from group", first=[person("ann")]),
+        group(15, "Delete group"),
+        member(9, "Add member to group", "ann"),
+        member(8, "Remove member from group", "ann"),
+        member(7, "Add member to group", "guest_out.example#EXT#", "g2", "Admins"),
+        member(100, "Add member to group", "long-ago"),
+    )
+    run = store.enqueue_run(db, log.tenant_id, "admin_roles")
+    store.add_objects(db, run, "role_assignment", [("r1", {"principalId": "g2", "roleName": "User Administrator"})])
+    store.finish_run(db, run, "succeeded")
+    assert log.rows("changes-groups-created", "Group") == log.rows("changes-groups-deleted", "Group") == ["Sales"]
+    assert log.rows("changes-groups-renamed", "Before") == ["Sale"]
+    assert log.rows("changes-groups-rule", "After") == ["b"]
+    assert log.rows("changes-groups-public", "Group") == ["Sales"]
+    assert log.rows("changes-groups-owners", "Owner") == ["ann@x.com"]
+    assert log.rows("changes-members", "Group") == ["Admins", "Sales", "Sales"]
+    assert log.rows("changes-members-removed") == ["ann@x.com"]
+    guest = "guest_out.example#EXT#@x.com"
+    assert log.rows("changes-members-guests") == log.rows("changes-members-admin") == [guest]
+
+
+def test_guests_by_who_invited_them_and_where_they_are_from(log):
+    def invited(when, who, by=BOSS, activity="Invite external user"):
+        found = user_event(activity, when, by, who)
+        name = who.removesuffix("#EXT#").replace("_", "@")
+        return found | {"additionalDetails": [{"key": "InvitedUserEmailAddress", "value": name}]}
+
+    log.write(
+        invited(9, "ann_out.example#EXT#"),
+        invited(8, "bob_out.example#EXT#", by_user("ann_out.example#EXT#@x.com")),
+        invited(7, "ann_out.example#EXT#", activity="Redeem external user invite"),
+    )
+    assert log.rows("changes-guests-invited", "Organisation") == ["out.example", "out.example"]
+    assert log.rows("changes-guests-new-organisations", "Guest") == ["ann_out.example#EXT#@x.com"]
+    assert log.rows("changes-guests-by-guests", "Guest") == ["bob_out.example#EXT#@x.com"]
+    assert log.rows("changes-guests-accepted", "Guest") == ["ann_out.example#EXT#@x.com"]
+
+
+def test_devices_and_who_read_their_keys(log):
+    def device(when, activity, *also):
+        return event("d", "Device", activity, ago(when), BOSS, [target("Device", "LAPTOP-1", tid="d1"), *also])
+
+    log.write(
+        device(9, "Add device"),
+        device(8, "Add registered owner to device", person("ann")),
+        device(7, "Read BitLocker key"),
+        device(6, "Recover device local administrator password"),
+        device(5, "Update device"),
+        device(4, "Delete device"),
+    )
+    assert len(log.rows("changes-devices", "Device")) == 5
+    assert log.rows("changes-devices-hands", "Person") == ["ann@x.com"]
+    assert log.rows("changes-devices-keys-read", "By") == log.rows("changes-devices-local-read", "By") == [ADMIN]
+
+
 # -- What wasn't read, and the lists themselves --------------------------------------------------
 
 
@@ -281,8 +470,23 @@ def test_every_word_for_a_change_is_in_a_report():
         *changes.METHODS.values(),
         *changes.ROLES.values(),
         *(change for change, _, _ in changes.DETAILS.values()),
+        *objects.SETTINGS,
+        *filter(None, objects.APPS.values()),
+        *objects.APP_PEOPLE.values(),
+        *filter(None, objects.GROUPS.values()),
+        *objects.GROUP_DETAILS.values(),
+        *objects.MEMBERS.values(),
+        *objects.GUESTS.values(),
+        *objects.DEVICES.values(),
     }
     assert said - asked == {"Activation ended", "Changed by an admin"}
-    assert asked <= said | {"Guest made a member", "Member made a guest"}
-    names = [n for some in (changes.ACCOUNTS, changes.PASSWORDS, changes.METHODS, changes.ROLES) for n in some]
+    assert asked <= said | {
+        *("Guest made a member", "Member made a guest", objects.PUBLIC, objects.PRIVATE),
+        *(objects.ON, objects.OFF, objects.REPORT_ONLY, objects.LEFT_OUT, *objects._CA.values()),
+        *(objects.FOR_ALL, objects.FOR_ONE, objects.ITS_OWN, objects.SECRET_ADDED, objects.SECRET_REMOVED),
+        *("Reply address changed", "Opened to other organisations", "App switched on", "App switched off"),
+    }
+    listed = (changes.ACCOUNTS, changes.PASSWORDS, changes.METHODS, changes.ROLES, *objects.SETTINGS.values())
+    others = (objects.APPS, objects.APP_PEOPLE, objects.GROUPS, objects.MEMBERS, objects.GUESTS, objects.DEVICES)
+    names = [n for some in (*listed, *others) for n in some]
     assert names == [changes.norm(n) for n in names]

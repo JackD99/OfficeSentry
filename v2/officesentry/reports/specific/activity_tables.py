@@ -12,10 +12,12 @@ from datetime import UTC, datetime, timedelta
 
 from ... import adminactivity, events
 from ... import directory_changes as changes
+from ... import directory_objects as objects
 from ...devices import parse_ts
 from ...directory_changes import Change
 from ...snapshot import TenantSnapshot
 from ...text import plural
+from ..ca_history import IGNORE, _fields, _label, _names, _normal, _show
 from ..data_reports import DataReport, Section, _when
 from ..registry import source
 
@@ -91,11 +93,15 @@ def _start(c: Change) -> list:
     return [_when(c.at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M")), c.change, c.subject]
 
 
-def _failed(title: str, span: str, found: list[Change], what: str = "") -> Section:
+def _lines(text: str) -> list[str]:
+    return text.split("\n") if text else []
+
+
+def _failed(title: str, span: str, found: list[Change], what: str = "", subject: str = "Account") -> Section:
     """What was tried and didn't work. It isn't in the table of changes."""
     return _table(
         title,
-        ["Account", *([what] if what else []), "Why it didn't work"],
+        [subject, *([what] if what else []), "Why it didn't work"],
         span,
         "What somebody tried and Microsoft refused.",
         ([*_start(c), *([c.what] if what else []), c.failed, *_by(c)] for c in found if c.failed),
@@ -225,4 +231,254 @@ def roles(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             ([*_start(c), c.kind, c.what, c.notes, *_by(c)] for c in found if not c.failed),
         ),
         _failed("Role changes that failed", span, found, "Role"),
+    ]
+
+
+# -- Everything else in the directory: ``directory_objects.py`` has the words ----------------------
+
+
+@source(
+    "log-conditional-access",
+    "Conditional Access changes",
+    "Policies and named locations added, changed, switched off and deleted, and who did it.",
+    (*READS, "conditional_access", "groups"),
+    needs=NEEDS,
+)
+def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
+    logged, span = _logged(snap, now, report, YEAR, changes.wants(objects.CONDITIONAL_ACCESS))
+    if report.unavailable:
+        return
+    names, found = _names(snap), objects.conditional_access(logged)
+
+    def row(c: Change, kinds: list[str], old: dict, new: dict) -> list:
+        before, after = (_normal({k: v for k, v in p.items() if k not in IGNORE}) for p in (old, new))
+        fields = list(_fields(before, after)) if old and new else []
+        said = [[f"{_label(f)}: {_show(v[side], f, names)}" for f, *v in fields] for side in (0, 1)]
+        return [_start(c)[0], kinds, c.subject, *said, *_by(c)]
+
+    off = Section(
+        "Times a policy was off",
+        ["Policy", "Off since (UTC)", "Turned off by", "Back on (UTC)", "Turned on by", "Off for"],
+        intro=f"Switched off, deleted or set to report-only after being on. {span}, latest first.",
+        empty="None in this time.",
+        compare=False,
+        needs=("admin_activity",),
+    )
+    for began, ended in _times_off(found):
+        back = [_start(ended)[0], ended.by, _lasted(ended.at - began.at)] if ended else ["", "", objects.STILL_OFF]
+        off.add([began.subject, _start(began)[0], began.by, *back])
+    report.sections = [
+        _table(
+            "Conditional Access changes",
+            ["Policy or place", "Before", "After"],
+            span,
+            "Every policy and named location added, changed or deleted.",
+            (row(*f) for f in found if not f[0].failed),
+        ),
+        off,
+        _failed("Policy changes that failed", span, [c for c, *_ in found], subject="Policy or place"),
+    ]
+
+
+def _times_off(found: list) -> list[tuple[Change, Change | None]]:
+    """Each time a policy stopped being on, and when it was next on, if it has been. Latest first."""
+    out: list[tuple[Change, Change | None]] = []
+    open_: dict[str, int] = {}
+    for c, kinds, old, new in reversed(found):
+        if c.failed or not c.change.startswith("Policy"):
+            continue
+        if old.get("state") == "enabled" and new.get("state") != "enabled":
+            open_[c.who] = len(out)
+            out.append((c, None))
+        elif objects.ON in kinds and c.who in open_:
+            place = open_.pop(c.who)
+            out[place] = (out[place][0], c)
+    return out[::-1]
+
+
+@source(
+    "log-settings",
+    "Settings changed for everybody",
+    "Sign-in rules, admin role rules, domains and settings for the whole client that changed, and who did it.",
+    READS,
+    needs=NEEDS,
+)
+def settings(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
+    logged, span = _logged(snap, now, report, YEAR, changes.wants(*objects.SETTINGS.values()))
+    if report.unavailable:
+        return
+    found = objects.settings(logged)
+    report.sections = [
+        _table(
+            "Settings changed",
+            ["What was done", "On", "Details changed", "Before", "After"],
+            span,
+            "A value is only shown where it's a number, on or off, or a few plain words.",
+            (
+                [*_start(c)[:2], c.what, c.subject, c.notes, _lines(c.before), _lines(c.after), *_by(c)]
+                for c in found
+                if not c.failed
+            ),
+        ),
+        _failed("Setting changes that failed", span, found, subject="On"),
+    ]
+
+
+@source(
+    "log-apps",
+    "App changes",
+    "Apps approved, registered, given secrets and removed, and who did it.",
+    (*READS, "app_consents", "admin_roles"),
+    needs=("reports.tenant", "reports.devices"),
+)
+def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
+    logged, span = _logged(snap, now, report, YEAR, changes.wants(objects.APPS, objects.APP_PEOPLE))
+    if report.unavailable:
+        return
+    end = parse_ts(snap.as_of) or now
+    # Read as Admin activity reads them, so an approval is one here as it is there, with the app named.
+    read = adminactivity.from_history(snap.conn, snap.tenant["id"], end - timedelta(days=YEAR), end, objects.APPROVALS)
+    approved = objects.approvals(adminactivity.actions(read[0] if read else []))
+    found = [(c, [c.what] if c.what else []) for c in objects.apps(logged)] + approved
+    found.sort(key=lambda f: f[0].at, reverse=True)
+    people = objects.app_people(logged, _types(snap))
+    report.sections = [
+        _table(
+            "App changes",
+            ["App", "Detail", "Stands out", "Before", "After"],
+            span,
+            "Every app approved, registered, changed or removed.",
+            (
+                [*_start(c), said, c.notes, _lines(c.before), _lines(c.after), *_by(c)]
+                for c, said in found
+                if not c.failed
+            ),
+        ),
+        _table(
+            "People given apps",
+            ["Person or group", "App"],
+            span,
+            "Who was given an app, or had it taken away.",
+            ([*_start(c), c.what, *_by(c)] for c in people if not c.failed),
+        ),
+        _failed("App changes that failed", span, [c for c, _ in found] + people, subject="App or person"),
+    ]
+
+
+@source(
+    "log-groups",
+    "Group changes",
+    "Groups created, deleted and changed, and who did it.",
+    READS,
+    needs=("reports.tenant", "reports.files", "reports.identity"),
+)
+def groups(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
+    logged, span = _logged(snap, now, report, YEAR, changes.wants(objects.GROUPS))
+    if report.unavailable:
+        return
+    found = objects.groups(logged)
+    report.sections = [
+        _table(
+            "Group changes",
+            ["Group", "Owner", "Before", "After"],
+            span,
+            "Every group created, deleted or changed. Who joined and left has a report of its own.",
+            ([*_start(c), c.what, c.before, c.after, *_by(c)] for c in found if not c.failed),
+        ),
+        _failed("Group changes that failed", span, found, subject="Group"),
+    ]
+
+
+def _gives(snap: TenantSnapshot) -> dict[str, list[str]]:
+    """What being in a group gives somebody besides the group, by the group's ID, from the latest reads."""
+    out: dict[str, set[str]] = {}
+    for r in snap.objects("admin_roles", "role_assignment") or []:
+        if isinstance(r.get("principalId"), str):
+            out.setdefault(r["principalId"], set()).add(objects.ADMIN_ROLE)
+    for p in snap.objects("conditional_access", "ca_policy") or []:
+        users = (p.get("conditions") or {}).get("users") if isinstance(p.get("conditions"), dict) else None
+        excluded = users.get("excludeGroups") if isinstance(users, dict) else None
+        for g in excluded if isinstance(excluded, list) and p.get("state") == "enabled" else ():
+            if isinstance(g, str):
+                out.setdefault(g, set()).add(objects.NO_POLICY)
+    for g in snap.objects("groups", "group") or []:
+        if g.get("licenceSkuIds") and isinstance(g.get("_id"), str):
+            out.setdefault(g["_id"], set()).add(objects.LICENCES)
+    return {k: sorted(v) for k, v in out.items()}
+
+
+@source(
+    "log-group-members",
+    "Who joined and left groups",
+    "People put in groups and taken out, and who did it.",
+    (*READS, "groups", "admin_roles", "conditional_access"),
+    needs=("reports.tenant", "reports.files", "reports.identity"),
+)
+def group_members(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
+    logged, span = _logged(snap, now, report, BUSY, changes.wants(objects.MEMBERS))
+    if report.unavailable:
+        return
+    gives, found = _gives(snap), objects.members(logged, _types(snap))
+    report.sections = [
+        _table(
+            "Who joined and left groups",
+            ["Account", "Account type", "Group", "Gives"],
+            span,
+            "Gives is what the group gives today besides itself.",
+            ([*_start(c), c.kind, c.what, gives.get(g, []), *_by(c)] for c, g in found if not c.failed),
+        ),
+        _failed("Members that failed", span, [c for c, _ in found], "Group"),
+    ]
+
+
+@source(
+    "log-guests",
+    "Guests invited and accepted",
+    "Who invited each guest, where they're from, and when they accepted.",
+    READS,
+    needs=NEEDS,
+)
+def guests(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
+    logged, span = _logged(snap, now, report, YEAR, changes.wants(objects.GUESTS))
+    if report.unavailable:
+        return
+    since: dict[str, datetime] = {}
+    for u in snap.objects("users", "user") or []:
+        made, name = parse_ts(u.get("createdDateTime")), u.get("userPrincipalName")
+        if made and u.get("userType") == "Guest" and isinstance(name, str) and (home := objects.organisation(name)):
+            since[home] = min(made, since.get(home, made))
+    found = objects.guests(logged, _types(snap), since)
+    report.sections = [
+        _table(
+            "Guests invited and accepted",
+            ["Guest", "Organisation", "Stands out"],
+            span,
+            "Invitations sent and accepted, and who answers for each guest.",
+            ([*_start(c), home, c.notes, *_by(c)] for c, home in found if not c.failed),
+        ),
+        _failed("Invitations that failed", span, [c for c, _ in found], subject="Guest"),
+    ]
+
+
+@source(
+    "log-devices",
+    "Device changes in the directory",
+    "Devices joined, removed and handed on, and who read a recovery key or a local admin password.",
+    READS,
+    needs=("reports.tenant", "reports.devices"),
+)
+def devices(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
+    logged, span = _logged(snap, now, report, YEAR, changes.wants(objects.DEVICES))
+    if report.unavailable:
+        return
+    found = objects.devices(logged)
+    report.sections = [
+        _table(
+            "Device changes",
+            ["Device", "Person"],
+            span,
+            "Every device added, removed or handed on, and each key or password read.",
+            ([*_start(c), c.what, *_by(c)] for c in found if not c.failed),
+        ),
+        _failed("Device changes that failed", span, found, subject="Device"),
     ]
