@@ -7,8 +7,13 @@ from ...licences import load_prices, sku_name
 from ...text import plural as _plural
 from ..data_reports import Section
 from ..identity_reports import Money, _parse
-from .base import Part, Person, _currency, _day, part
+from .base import NOT_KNOWN, Part, Person, _currency, _day, part
 from .licences import _licences
+
+
+def _n(count: int | None) -> str:
+    """A count from Microsoft's usage report, which can be left blank."""
+    return "not known" if count is None else f"{count:,}"
 
 
 def _cheaper(sg) -> str:
@@ -69,20 +74,20 @@ def usage_part(p: Person) -> Part | None:
     platforms = row.get("platforms")
     if platforms is not None:
         on = [name for key, name in usage.PLATFORMS if platforms.get(key)]
-        result.facts.append(("Office apps used on", ", ".join(on) or "None"))
+        unsaid = any(platforms.get(key) is None for key, _ in usage.PLATFORMS)
+        result.facts.append(("Office apps used on", ", ".join(on) or (NOT_KNOWN if unsaid else "None")))
     if row.get("email"):
         e = row["email"]
-        result.facts.append(
-            (f"Email in {days} days", f"{e.get('sent') or 0:,} sent, {e.get('received') or 0:,} received")
-        )
+        result.facts.append((f"Email in {days} days", f"{_n(e.get('sent'))} sent, {_n(e.get('received'))} received"))
     if row.get("teamsCounts"):
         t = row["teamsCounts"]
         result.facts.append(
             (
                 f"Teams in {days} days",
-                f"{_plural(t.get('messages') or 0, 'message')}, "
-                f"{_plural(t.get('meetings') or 0, 'meeting')}, "
-                f"{_plural(t.get('calls') or 0, 'call')}",
+                ", ".join(
+                    f"{what}s not known" if t.get(f"{what}s") is None else _plural(t[f"{what}s"], what)
+                    for what in ("message", "meeting", "call")
+                ).capitalize(),
             )
         )
     if row.get("activations"):
@@ -91,9 +96,7 @@ def usage_part(p: Person) -> Part | None:
             table.add(
                 [
                     a.get("product"),
-                    a.get("windows") or 0,
-                    a.get("mac") or 0,
-                    a.get("mobile") or 0,
+                    *(NOT_KNOWN if a.get(k) is None else a[k] for k in ("windows", "mac", "mobile")),
                     _day(a.get("lastActivated")),
                 ]
             )
