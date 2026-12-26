@@ -333,7 +333,14 @@ def _settings(teams: list[dict]) -> tuple[Section, Tile]:
         archived += away
         may = [(team.get(part) or {}).get(setting) for part, setting in MAY.values()]
         risky = (team.get("guestSettings") or {}).get("allowDeleteChannels") is True and not away
-        section.add([name, away, *(NOT_CHECKED if m is None else m for m in may)], "low" if risky else None)
+        section.add(
+            [
+                name,
+                NOT_CHECKED if team.get("isArchived") is None else away,
+                *(NOT_CHECKED if m is None else m for m in may),
+            ],
+            "low" if risky else None,
+        )
     if unread:
         section.unread = tuple(section.columns[1:])
     return section, Tile(

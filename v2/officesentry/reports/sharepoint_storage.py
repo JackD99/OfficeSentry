@@ -468,7 +468,9 @@ def _few_versions(snap: TenantSnapshot) -> Section:
     )
     status = (snap.objects("site_permissions", "permissions_status") or [{}])[0]
     sites = snap.objects("site_permissions", "site") or []
-    if not any(isinstance(s.get("libraries"), list) for s in sites):
+    # Whether version history is on, for every library SharePoint said it for.
+    told = {s["_id"]: [x.get("versioning") is not None for x in s.get("libraries") or []] for s in sites}
+    if not any(s.get("libraries") == [] or any(told[s["_id"]]) for s in sites):
         section.unread = tuple(section.columns)
         section.empty = (
             "Not checked: this needs the client to approve the SharePoint permission."
@@ -476,7 +478,7 @@ def _few_versions(snap: TenantSnapshot) -> Section:
             else "Not checked: the settings of the client's libraries haven't been read yet."
         )
         return section
-    unread = (status.get("unreadable") or 0) + sum(not isinstance(s.get("libraries"), list) for s in sites)
+    unread = (status.get("unreadable") or 0) + sum(s.get("libraries") is None or not all(told[s["_id"]]) for s in sites)
     for s in sorted(sites, key=lambda s: as_text(s.get("name")).lower()):
         for x in s.get("libraries") or []:
             address = as_text(x.get("url"))

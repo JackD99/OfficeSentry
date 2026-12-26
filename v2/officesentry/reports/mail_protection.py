@@ -279,7 +279,7 @@ def _limits(snap: TenantSnapshot) -> Section:
         for m in snap.objects("mailboxes", "mailbox") or []
         if m.get("RecipientTypeDetails") not in SYSTEM_MAILBOX_TYPES
     ]
-    if boxes and not any("MaxReceiveSize" in m for m in boxes):  # read before 2.27
+    if boxes and not any(m.get("MaxReceiveSize") for m in boxes):  # read before 2.27, or Exchange didn't say
         section.unread = tuple(section.columns)
         section.empty = "Not checked: this shows after the next collection of mailboxes."
         return section

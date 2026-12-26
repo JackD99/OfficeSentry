@@ -299,3 +299,13 @@ def test_libraries_that_keep_few_older_versions(db, two_tenants):
     db.execute("UPDATE objects SET data = json_remove(data, '$.libraries') WHERE kind = 'site'")
     section = _section(_report(db, bravo), "Libraries that keep few older versions")
     assert not section.rows and section.empty.startswith("Not checked")
+
+    # SharePoint answered, but without the version settings: that isn't "every library keeps them".
+    seed_tenant(db, bravo)
+    unpack(db, "site")
+    db.execute(
+        "UPDATE objects SET data = json_replace(data, '$.libraries[0].versioning', NULL, "
+        "'$.libraries[1].versioning', NULL, '$.libraries[2].versioning', NULL) WHERE kind = 'site'"
+    )
+    section = _section(_report(db, bravo), "Libraries that keep few older versions")
+    assert not section.rows and section.empty.startswith("Not checked")
