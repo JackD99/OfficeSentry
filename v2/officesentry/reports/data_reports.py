@@ -56,6 +56,7 @@ from .registry import (  # noqa: F401  (read from here)
     hidden,
     parts_of,
     report,
+    source_of,
     with_parts,
 )
 from .set_aside import NoLicence
@@ -3015,7 +3016,12 @@ def build(
     reports the person reading can open, for a report that draws on them (``registry``'s ``draws_on``). Without
     ``links``, names don't open their pages until the caller links the tables it shows (``link``). ``only`` names the
     one table the caller shows (``DataReport.only``)."""
-    title, description, collectors, builder = REPORTS[key]
+    made = None if key in REPORTS else source_of(key)  # rows only the report library reads
+    title, description, collectors, builder = (
+        (made.title, made.description, made.collectors, made.builder) if made else REPORTS[key]
+    )
+    if made and not made.dated:
+        as_of, snap = None, None if snap and snap.as_of else snap
     now = as_of or now or datetime.now(UTC)
     snap = snap or TenantSnapshot(conn, tenant, as_of=as_of)
     report = DataReport(key, title, description, dict(tenant), now, only=only)
@@ -3030,6 +3036,9 @@ def build(
             report.unavailable = NONE_OPEN
         else:
             builder(snap, now, report)
+            if made and not made.sent:  # so ``to_send`` leaves them out, whoever asks for a copy
+                for section in report.sections:
+                    section.private = True
             if closed := [DECLARED[k].title for k in draws_on if k not in report.usable]:
                 report.notes.append(
                     f"What {verb(len(closed), 'this report shows', 'these reports show')} is left out, because you "

@@ -1,0 +1,16 @@
+{#- A specific report that's only ever read for one client at a time (web/specific.py): which one. -#}
+{% extends "base.html" %}
+{% from "_specific.html" import crumbs, pin_button with context %}
+{% block title %}{{ entry.title }} · Report library · Office Sentry{% endblock %}
+{% block content %}
+{{ crumbs(none, entry.topic) }}
+<div class="report-top">
+  <div class="report-name"><h1>{{ entry.title }}</h1><p class="muted small m0">{{ entry.about|ours }}</p></div>
+  <div class="report-side"><div class="toolbar-actions">{{ pin_button(entry, pinned) }}</div></div>
+</div>
+<div class="card"><h2>Which client?</h2>
+  <p class="muted">This report is about individual people, so it opens for one client at a time.</p>
+  {% if clients %}<div class="opts">{% for name, page in clients %}<a class="opt" href="{{ page }}">{{ name }}</a>{% endfor %}</div>
+  {% else %}<p>None of the clients you see has it.</p>{% endif %}
+</div>
+{% endblock %}
