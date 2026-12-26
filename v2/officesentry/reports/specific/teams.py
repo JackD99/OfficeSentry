@@ -216,7 +216,7 @@ numbers.add(
     words="carrier sbc sip trunk",
 )  # fmt: skip
 spare = topic("phone-numbers").family(
-    "Wasted numbers and plans", "Numbers and calling plans nobody uses.", "phone-numbers", "numbers-nobody-uses",
+    "Unused phone numbers", "Numbers nobody has, or that a leaver still has.", "phone-numbers", "numbers-nobody-uses",
     also=("waste",),
 )  # fmt: skip
 spare.add(
@@ -227,10 +227,6 @@ spare.add(
     "phone-numbers-leavers", "Of leavers", "Phone numbers held by blocked accounts",
     "Callers get no answer. Move it to somebody else.", only={"why": "Its user's account is blocked"},
     words="disabled left offboarding", also=("leavers",),
-)  # fmt: skip
-spare.add(
-    "calling-plans-no-number", "Plans, no number", "Calling plans without a phone number",
-    "Paid for each month, and can't be rung.", table="calling-plans-without-a-number", words="licence waste cost",
 )  # fmt: skip
 
 calls = topic("calls").family(
