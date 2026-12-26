@@ -30,7 +30,8 @@ def _known(snap: TenantSnapshot) -> Known:
 
     return Known(
         users=None if users is None else {u["_id"]: u for u in users if isinstance(u.get("_id"), str)},
-        admins=None if roles is None or unread else {r["principalId"] for r in roles if r.get("principalId")},
+        admins={r["principalId"] for r in roles or [] if isinstance(r.get("principalId"), str)},
+        all_admins=roles is not None and not unread,
         emergency=set(emergency.confirmed(snap.conn, snap.tenant["id"])),
         microsoft=ids([a for a in apps if a.get("microsoft") is True]),
         apps=ids(apps),

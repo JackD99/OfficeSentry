@@ -95,7 +95,8 @@ class Known:
     """What the latest reads say about the accounts and apps there are."""
 
     users: dict[str, dict] | None  # by ID. None until accounts have been read
-    admins: set[str] | None  # everybody with a role. None where that isn't known
+    admins: set[str]  # everybody known to have a role
+    all_admins: bool  # whether that's all of them
     emergency: set[str]
     microsoft: set[str]  # the IDs of Microsoft's own apps
     apps: set[str]  # and of all there are
@@ -121,7 +122,7 @@ class Known:
             out.append(GUEST)
         if user.get("accountEnabled") is False:
             out.append(BLOCKED)
-        out.append(NOT_KNOWN if self.admins is None else ADMIN if c.by_id in self.admins else NO_ROLE)
+        out.append(ADMIN if c.by_id in self.admins else NO_ROLE if self.all_admins else NOT_KNOWN)
         return out
 
 

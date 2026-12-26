@@ -163,10 +163,11 @@ def test_an_emergency_account_only_once_somebody_said_it_is_one(client, db):
 
 
 def test_who_holds_a_role_is_not_guessed_when_a_groups_members_were_not_read(client):
-    client.write(change(weekday(5), by("plain@x.com")))
-    client.read("admin_roles", role_assignment=[("g", {"principalId": "g1", "principalType": "group"})])
+    client.write(change(weekday(5), by("plain@x.com")), change(weekday(5), by("boss@x.com")))
+    client.read("admin_roles", role_assignment=[*ROLES, ("g", {"principalId": "g1", "principalType": "group"})])
     found = client.found("changes-who-no-role")
     assert not found.rows and not found.known
+    assert client.column("changes-who-admins", "Who") == ["boss@x.com"]
 
 
 def test_out_of_hours_is_in_the_installs_own_time_zone(client):
