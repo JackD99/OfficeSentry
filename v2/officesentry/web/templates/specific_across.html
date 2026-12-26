@@ -4,7 +4,7 @@
 {% from "_groups.html" import group_picker with context %}
 {% from "_report_table.html" import report_table with context %}
 {% from "_row.html" import row_sheet %}
-{% from "_specific.html" import crumbs, pin_button, family_buttons, next_to with context %}
+{% from "_specific.html" import answer, crumbs, pin_button, family_buttons, next_to with context %}
 {% block title %}{{ entry.title }} · All clients · Office Sentry{% endblock %}
 {% block content %}
 {% if tv and row_asked %}{{ row_sheet(row, row_back) }}{% endif %}
@@ -15,6 +15,7 @@
   <div class="report-name">
     <h1>{{ entry.title }}</h1>
     <div class="report-scope"><span>{{ report.tenant.name }} ({{ report.tenant.clients }})</span></div>
+    {{ answer(said, urgent_query, data.section.rows|length if data.section else 0) }}
     <p class="muted small m0">{{ entry.about|ours }}</p>
   </div>
   <div class="report-side"><div class="toolbar-actions">
