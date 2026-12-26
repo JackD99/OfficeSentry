@@ -11,7 +11,7 @@ from officesentry import store
 from officesentry.collectors.base import REGISTRY
 from officesentry.reports import data_reports, registry, views
 from officesentry.reports.identity_reports import Money
-from officesentry.reports.specific import ENTRIES, Family, licences_joined
+from officesentry.reports.specific import ENTRIES, Family, licences_joined, usage_tables
 from tests import devicedata as dd
 from tests import graphdata as gd
 from tests import licencedata as ld
@@ -401,3 +401,16 @@ def test_each_way_to_split_the_business_can_be_picked_in_one_report(db, everythi
         section = _made(db, everything, key).sections[0]
         at = views.column_slugs(section).index("group-by")
         assert {str(row[at]) for row in section.rows} == needs, key
+
+
+def test_a_number_microsoft_leaves_blank_is_not_an_app_never_installed():
+    none, blank = {"windows": 0, "mac": 0, "mobile": 0}, {"windows": None, "mac": 0, "mobile": 0}
+    person = {"activations": []}
+    said = [usage_tables._installed(person, [a]) for a in (none, blank, {**blank, "mac": 1}, {**none, "mobile": 1})]
+    assert said == ["No", "Not known", "Yes", "Yes"]
+    assert (usage_tables._installed(None, []), usage_tables._installed(person, [])) == ("Not known", "No")
+    assert (usage_tables._computers([blank]), usage_tables._computers([none]), usage_tables._computers([])) == (
+        "Not known",
+        0,
+        0,
+    )

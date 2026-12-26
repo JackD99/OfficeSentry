@@ -100,7 +100,14 @@ def use_by_department(snap: TenantSnapshot, now: datetime, report: DataReport) -
             office = [r for r in use if usage.office_licensed(r)]
             found += [("App", said, office, lambda r, k=key: (r.get("apps") or {}).get(k)) for key, said in APPS]
             found += [
-                ("Where", said, office, lambda r, k=key: (r.get("platforms") or {}).get(k)) for key, said in PLATFORMS
+                # Not somebody it doesn't say about: None there is a blank, and somebody it leaves out used none.
+                (
+                    "Where",
+                    said,
+                    [r for r in office if (r.get("platforms") or {}).get(key, False) is not None],
+                    lambda r, k=key: (r.get("platforms") or {}).get(k),
+                )
+                for key, said in PLATFORMS
             ]
         for kind, what, licensed, used in found:
             if licensed:
@@ -191,6 +198,19 @@ def _installs(t: Tenant, sid: str) -> str:
     return kind if kind in ("Visio", "Project") and part not in WEB_ONLY else ""
 
 
+def _installed(row: dict | None, made: list[dict]) -> str:
+    """Whether they've installed an app: a number Microsoft leaves blank isn't none, and nor is somebody left out."""
+    counts = [a.get(k) for a in made for k in ("windows", "mac", "mobile")]
+    if any(counts) or any(a.get("lastActivated") or a.get("shared") for a in made):
+        return "Yes"
+    return "Not known" if row is None or None in counts else "No"
+
+
+def _computers(made: list[dict]) -> int | str:
+    counts = [a.get(k) for a in made for k in ("windows", "mac")]
+    return "Not known" if None in counts else sum(counts)
+
+
 @source(
     "desktop-installs",
     "Desktop apps bought and installed",
@@ -213,7 +233,7 @@ def desktop_installs(snap: TenantSnapshot, now: datetime, report: DataReport) ->
         "Desktop apps bought and installed",
         ["Account", "App", "Licence", "Installed", "Last installed", "Computers", "Department", "Sign-in"],
         intro="Installed means signed in to on a computer, phone or tablet of their own or a shared one. Not known is "
-        "somebody Microsoft's report leaves out.",
+        "somebody Microsoft's report leaves out, or gives no numbers for.",
         empty="Nobody has a licence for a desktop app, or has installed one.",
         about=("Account", "App"),
         unread=() if t.details else ("Department",),
@@ -238,9 +258,9 @@ def desktop_installs(snap: TenantSnapshot, now: datetime, report: DataReport) ->
                     account(u),
                     app,
                     t.names(may.get(app, [])),
-                    "Yes" if made else "Not known" if row is None else "No",
+                    _installed(row, made),
                     max((a.get("lastActivated") or "" for a in made), default=""),
-                    sum((a.get("windows") or 0) + (a.get("mac") or 0) for a in made),
+                    _computers(made),
                     t.detail(u, "department"),
                     signs_in(u),
                 ],
