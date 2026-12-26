@@ -39,11 +39,6 @@ left_out.add(
     "mail-protection-left-out", "All", "Who is left out of an email policy",
     "Every exception. Ask why each one is there.", words="excluded exempt exceptions",
 )  # fmt: skip
-left_out.add(
-    "mail-protection-people-left-out", "People", "People left out of an email policy by name",
-    "Often added for one problem and forgotten.", only={"what-it-is": "Person", "in-use": "Yes"},
-    words="excluded exempt exceptions users",
-)  # fmt: skip
 
 spam = protection.family("Spam policies", "What each spam policy does.", POLICY, "spam-policies")
 spam.add(
@@ -306,11 +301,7 @@ can_send.add(
 publish = domains.family("Records to publish", "What to add at the DNS host.", DOMAIN, "records-to-publish")
 publish.add(
     "mail-records-to-publish", "All", "DNS records to publish for each domain", "The name and value to copy across.",
-    words="spf dkim dmarc txt cname fix",
-)  # fmt: skip
-publish.add(
-    "mail-records-dmarc", "DMARC", "DMARC records to publish", "Ready to copy to the DNS host.", only={"for": "DMARC"},
-    words="dns txt",
+    words="spf dkim dmarc txt cname fix host copy",
 )  # fmt: skip
 
 around = domains.family("Round the filter", "Mail that skips a filter.", DOMAIN, "mail-that-goes-round-the-filter")

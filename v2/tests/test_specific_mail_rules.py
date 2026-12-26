@@ -99,10 +99,6 @@ CASES = [
      ["Nobody", "Off"]),
     ("mail-presets-off", {PRESET: [preset("Standard"), preset("Standard", "defender", "Disabled")]},
      ["Standard", "Strict", "Strict"]),
-    ("mail-protection-people-left-out",
-     {POLICY: [policy("anti_spam", "On", ExceptIfSentTo=["ann@x.com"], ExceptIfRecipientDomainIs=["y.com"]),
-               policy("anti_spam", "Off", "Disabled", ExceptIfSentTo=["bob@x.com"])]},
-     ["ann@x.com"]),
     ("spam-policies-phishing-delivered",
      {POLICY: [policy("anti_spam", "Junk", PhishSpamAction="MoveToJmf"),
                policy("anti_spam", "Held", PhishSpamAction="Quarantine"),
@@ -193,7 +189,6 @@ CASES = [
     ("mail-domains-senders-unknown",
      {HEALTH: [health("a.com", spf="v=spf1 include:spf.protection.outlook.com include:odd.example ip4:1.2.3.4 -all")]},
      ["a.com"]),
-    ("mail-records-dmarc", {HEALTH: [health("a.com"), health("b.com", **PARKED)]}, ["b.com"]),
     ("mail-domains-filter-open",
      {HEALTH: [health("a.com", **GATEWAY), health("b.com")], CONNECTOR: [LOCKED | {"Enabled": False}]}, ["a.com"]),
     ("mail-domains-quiet",
@@ -208,7 +203,7 @@ CASES = [
                for t in ("Authoritative", "InternalRelay", "ExternalRelay")]},
      ["ExternalRelay.com", "InternalRelay.com"]),
 ]  # fmt: skip
-ALONE = {"mail-records-dmarc", "mail-domains-filter-open"}  # what they leave out is in no row at all
+ALONE = {"mail-domains-filter-open"}  # what they leave out is in no row at all
 # The whole of a table, which has to have a row.
 WHOLE = [
     ("mail-protection-left-out", {PRESET: [preset("Standard", ExceptIfSentToMemberOf=["Board"])]}, "Board"),
