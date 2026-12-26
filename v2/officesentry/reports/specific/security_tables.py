@@ -14,13 +14,14 @@ from ... import deadlines as dl
 from ... import defender as d
 from ... import devices as dv
 from ...snapshot import TenantSnapshot
+from ...text import plural
 from ...times import to_the_minute
 from ..data_protection import TOLD, looks_for
-from ..data_reports import COMPLIANCE, NOT_CHECKED, DataReport, Section
+from ..data_reports import COMPLIANCE, NOT_CHECKED, DataReport, Link, Section
 from ..identity_reports import _level, _num, _roles
 from ..monthly_review import _secure_score_points
 from ..registry import source
-from ..security_alerts import NO_DEFENDER, _outcome
+from ..security_alerts import NO_DEFENDER, _link, _outcome
 from ..service_health import CATEGORIES, _day, _words
 
 TENANT, IDENTITY, DEVICES = "reports.tenant", "reports.identity", "reports.devices"
@@ -275,8 +276,20 @@ def incident_contents(snap: TenantSnapshot, now: datetime, out: DataReport) -> N
             inside[str(a["incident"])].append(a)
     table = Section(
         "Every incident",
-        ["Incident", "Severity", "Status", "Alerts", "Accounts", "Devices", "Assigned to", "Outcome", "Created (UTC)"],
-        intro="Incidents still open, and those closed in the last 30 days.",
+        [
+            "Incident",
+            "Severity",
+            "Priority",
+            "Status",
+            "Alerts",
+            "Accounts",
+            "Devices",
+            "Assigned to",
+            "Outcome",
+            "Created (UTC)",
+        ],
+        intro="Incidents still open, and those closed in the last 30 days. Priority is Microsoft's own order, from 0 to "
+        "100: over 85 is top, under 15 is low. It doesn't give one to every client.",
         empty="No incidents.",
         filter_columns=("Status", "Severity"),
     )
@@ -286,10 +299,12 @@ def incident_contents(snap: TenantSnapshot, now: datetime, out: DataReport) -> N
         def every(field, mine=mine):
             return sorted({n for a in mine for n in a.get(field) or [] if isinstance(n, str)}, key=str.lower)
 
+        priority = i.get("priority", "Not read yet")
         table.add(
             [
                 i.get("name"),
                 d.SEVERITIES.get(i.get("severity") or "", d.words(i.get("severity"))),
+                "Not given" if priority is None else priority,
                 d.INCIDENT_STATES.get(i.get("status") or "", d.words(i.get("status"))),
                 sorted({str(a.get("title")) for a in mine}),
                 every("users"),
@@ -303,13 +318,292 @@ def incident_contents(snap: TenantSnapshot, now: datetime, out: DataReport) -> N
     out.sections = [table]
 
 
+# What came of Defender looking into an alert by itself, from Microsoft's ``investigationState``.
+WAITING, FAILED, STOPPED, PARTLY = "Waiting for approval", "Failed", "Stopped", "Partly done"
+FIXED, NOTHING, GOING, NOT_DONE = "Fixed", "Nothing to fix", "Still going", "Not investigated"
+INVESTIGATIONS = {
+    "pendingApproval": WAITING,
+    "failed": FAILED,
+    "innerFailure": FAILED,
+    "terminated": STOPPED,
+    "terminatedByUser": STOPPED,
+    "terminatedBySystem": STOPPED,
+    "partiallyRemediated": PARTLY,
+    "partiallyInvestigated": PARTLY,
+    "pendingResource": GOING,
+    "running": GOING,
+    "queued": GOING,
+    "unsupportedOs": NOT_DONE,
+    "unsupportedAlertType": NOT_DONE,
+    "preexistingAlert": NOT_DONE,
+    "suppressedAlert": NOT_DONE,
+    "successfullyRemediated": FIXED,
+    "benign": NOTHING,
+}
+# Attack methods by their number in MITRE ATT&CK, in our own words. One that isn't here shows its number.
+METHODS = {
+    "T1003": "Stealing saved passwords from a computer",
+    "T1021": "Moving to other computers with remote access",
+    "T1027": "Hiding what a file does",
+    "T1036": "Making a bad file look like a good one",
+    "T1047": "Running commands with Windows' own management tools",
+    "T1053": "Setting up a scheduled task",
+    "T1055": "Hiding inside another program",
+    "T1059": "Running commands or scripts",
+    "T1070": "Covering tracks",
+    "T1071": "Taking orders from outside",
+    "T1078": "Using somebody's real account",
+    "T1087": "Finding out which accounts there are",
+    "T1090": "Hiding behind another connection",
+    "T1098": "Changing an account to keep access",
+    "T1105": "Bringing in more tools",
+    "T1110": "Guessing passwords",
+    "T1114": "Reading somebody's mailbox",
+    "T1133": "Getting in through remote access",
+    "T1136": "Making a new account",
+    "T1189": "Infected website",
+    "T1190": "Breaking in through a website or server",
+    "T1195": "Getting in through a supplier",
+    "T1204": "Getting somebody to open something",
+    "T1486": "Encrypting files for ransom",
+    "T1490": "Stopping files from being recovered",
+    "T1528": "Stealing an app's access",
+    "T1530": "Taking files from the cloud",
+    "T1534": "Phishing from inside",
+    "T1539": "Stealing a signed-in session",
+    "T1547": "Starting with the computer",
+    "T1548": "Getting admin rights on a computer",
+    "T1550": "Signing in with something stolen",
+    "T1556": "Changing how people sign in",
+    "T1557": "Sitting between somebody and the real page",
+    "T1562": "Turning protection off",
+    "T1564": "Hiding what was done",
+    "T1566": "Phishing",
+    "T1567": "Sending data to a website",
+    "T1606": "Forging a sign-in",
+    "T1621": "Sending MFA prompts until somebody accepts",
+}
+
+
+@source(
+    "alert-causes",
+    "What was behind each alert",
+    "What Defender did about each alert by itself, how long it took to notice, and the attack methods and names it knew.",
+    ("security_alerts",),
+    needs=(TENANT,),
+)
+def alert_causes(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
+    if not _read(snap, out, "alerts"):
+        return
+    attacks = [a for a in d.alerts(snap) if _source(a) not in ABOUT_STAFF]
+    # Alerts read before 2.28 don't say, until a night has read them all again.
+    alerts = [a for a in attacks if "investigation" in a]
+    older = len(attacks) - len(alerts)
+    unread = ""
+    if older:
+        what = (
+            f"{plural(older, 'alert')} {'was' if older == 1 else 'were'} read before Office Sentry kept these details"
+        )
+        out.notes.append(f"{what}, so some may be missing until tonight's collection.")
+        unread = f"{NOT_CHECKED}: these details come with tonight's collection." if not alerts else ""
+    span = (
+        "Alerts still open and those resolved in the last 30 days. Microsoft's data loss and insider risk alerts are "
+        "left out: they're about how staff behave."
+    )
+
+    looked = Section(
+        "Automatic investigations",
+        ["Alert", "Severity", "Result", "Microsoft says", "Status", "Accounts", "Devices", "Raised (UTC)", "Link"],
+        intro=f"Defender looks into some alerts by itself, and these are the ones it did. {span}",
+        empty=unread or "Defender hasn't looked into any alert by itself.",
+        filter_columns=("Result", "Status"),
+    )
+    order = [WAITING, FAILED, STOPPED, PARTLY, GOING, NOT_DONE]
+    found = [(INVESTIGATIONS.get(a["investigation"] or "", ""), a) for a in d.ordered(alerts, d.alert_open)]
+    for result, a in sorted(found, key=lambda r: order.index(r[0]) if r[0] in order else len(order)):
+        said = d.words(a["investigation"])
+        if not said:
+            continue
+        looked.add(
+            [
+                a.get("title"),
+                d.SEVERITIES.get(a.get("severity") or "", d.words(a.get("severity"))),
+                result or said,  # a state Microsoft has added since
+                said,
+                d.ALERT_STATES.get(a.get("status") or "", d.words(a.get("status"))),
+                a.get("users") or [],
+                a.get("devices") or [],
+                to_the_minute(a.get("created")),
+                _link(a.get("url")),
+            ],
+            "medium" if d.alert_open(a) and result in (WAITING, FAILED) else None,
+            key=a["_id"],
+        )
+
+    noticed = Section(
+        "From first sign to alert",
+        ["Alert", "Severity", "Found by", "First sign (UTC)", "Raised (UTC)", "Hours before"],
+        intro=f"How long it had been going on when Defender raised the alert, the longest first. {span}",
+        empty=unread or "No alerts.",
+        compare=False,
+    )
+    waits = []
+    for a in alerts:
+        began, raised = dv.parse_ts(a["firstActivity"]), dv.parse_ts(a.get("created"))
+        waits.append((round(max((raised - began).total_seconds(), 0) / 3600, 1) if began and raised else None, a))
+    for hours, a in sorted(waits, key=lambda w: -1 if w[0] is None else w[0], reverse=True):
+        noticed.add(
+            [
+                a.get("title"),
+                d.SEVERITIES.get(a.get("severity") or "", d.words(a.get("severity"))),
+                d.SOURCES.get(a["detector"] or "", d.words(a["detector"])),
+                to_the_minute(a["firstActivity"]),
+                to_the_minute(a.get("created")),
+                "Not given" if hours is None else hours,
+            ],
+            key=a["_id"],
+        )
+
+    methods: dict[str, list[dict]] = defaultdict(list)
+    names: dict[tuple[str, str], tuple[str, list[dict]]] = {}
+    for a in alerts:
+        for code in dict.fromkeys(t.partition(".")[0].strip().upper() for t in a["techniques"]):
+            methods[code].append(a)
+        for kind, field in (("Attacker", "actor"), ("Malware or threat", "threat"), ("Malware family", "family")):
+            if a[field] and not (field == "family" and a[field] == a["threat"]):
+                names.setdefault((kind, a[field].lower()), (a[field], []))[1].append(a)
+
+    def tally(mine: list[dict]) -> list:
+        people, devices = (
+            len({n.lower() for a in mine for n in a.get(f) or [] if isinstance(n, str)}) for f in ("users", "devices")
+        )
+        return [len(mine), sum(map(d.alert_open, mine)), people, devices, to_the_minute(_latest(mine))]
+
+    counted = ["Alerts", "Open", "People", "Devices", "Latest (UTC)"]
+    ways = Section(
+        "Attack methods",
+        ["Method", "MITRE number", *counted],
+        intro=f"What the attacker did, in MITRE ATT&CK's list of methods. One alert can show several. {span}",
+        empty=unread or "No alert names an attack method.",
+    )
+    for code, mine in sorted(methods.items(), key=lambda m: (-len(m[1]), m[0])):
+        ways.add([METHODS.get(code, "Another method"), code, *tally(mine)])
+    known = Section(
+        "Named malware and attackers",
+        ["Name", "What it is", *counted],
+        intro=f"Names Microsoft gave. Look one up before you decide what to do. {span}",
+        empty=unread or "No alert names any malware or attacker.",
+        filter_columns=("What it is",),
+    )
+    for (kind, _), (name, mine) in sorted(names.items(), key=lambda n: (-len(n[1][1]), n[0])):
+        known.add([name, kind, *tally(mine)])
+    out.sections = [looked, noticed, ways, known]
+
+
 # -- Secure Score --------------------------------------------------------------------------------
+
+# What Microsoft says a control guards against.
+THREATS = {
+    "Account breach": "Stolen accounts",
+    "Data deletion": "Deleted data",
+    "Data exfiltration": "Stolen data",
+    "Data spillage": "Data shared by mistake",
+    "Elevation of privilege": "Gaining admin rights",
+    "Malicious insider": "Somebody inside",
+    "Password cracking": "Guessed passwords",
+    "Phishing or whaling": "Phishing",
+    "Spoofing": "Faked senders",
+}
+TIERS = {"Core": "Core", "Defense in depth": "Extra", "Advanced": "Advanced"}
+MARKS = {"ignored": "Ignored", "thirdparty": "Covered by another product", "reviewed": "Reviewed"}
+
+
+def _threats(profile: dict) -> list[str]:
+    """In our words, once each: Microsoft writes "Account breach" and "Account Breach"."""
+    return list(dict.fromkeys(THREATS.get(w := d.words(t), w) for t in profile.get("threats") or []))
+
+
+def _compared(averages: list[dict], areas: dict[str, list[float]], detailed: bool) -> Section:
+    by = {a.get("basis"): a for a in averages}
+    size, trade = by.get("TotalSeats") or {}, by.get("IndustryTypes")
+    seats = f" This size means {size['from']} to {size['to']} seats." if size.get("from") and size.get("to") else ""
+    table = Section(
+        "Compared with other organisations",
+        ["Area", "This client", "This size", "Everyone", *(["This industry"] if trade else []), "Compared", "Gap"],
+        intro=f"Points won out of those possible, beside Microsoft's averages.{seats} Compared and Gap are with this size.",
+        empty="Microsoft sent no averages to compare with."
+        if detailed
+        else f"{NOT_CHECKED}: the averages come with tonight's collection.",
+    )
+
+    def share(row: dict | None, area: str) -> int | None:
+        got, most = (row or {}).get(area), (row or {}).get(f"{area}Max")
+        return round(100 * got / most) if got is not None and most else None
+
+    rows = []
+    for area in ("Identity", "Device", "Apps", "Data", "Infrastructure"):
+        have, most, _ = areas.get(area) or (0, 0, 0)
+        ours = round(100 * have / most) if most else None
+        theirs = [share(b, area.lower()) for b in (size, by.get("AllTenants"), *([trade] if trade else []))]
+        if not any(t is not None for t in theirs):
+            continue
+        gap = None if ours is None or theirs[0] is None else ours - theirs[0]
+        how = "Not given" if gap is None else "Behind" if gap < 0 else "Ahead" if gap else "The same"
+        rows.append((gap, [area, ours, *theirs], how))
+    for gap, (area, *shares), how in sorted(rows, key=lambda r: 999 if r[0] is None else r[0]):
+        table.add([area, *("Not given" if s is None else f"{s}%" for s in shares), how, "" if gap is None else gap])
+    return table
+
+
+@source(
+    "score-marks",
+    "Controls the client has marked",
+    "Secure Score controls somebody marked as ignored or covered elsewhere, who did, and when.",
+    ("secure_score", "users"),
+    needs=(TENANT, IDENTITY),
+)
+def score_marks(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
+    if why := clouds.missing(clouds.of(snap.tenant), "secure_score"):
+        out.unavailable = why
+        return
+    profiles = snap.objects("secure_score", "secure_score_control_profile")
+    if profiles is None:
+        out.unavailable = "Secure Score hasn't been collected yet."
+        return
+    read = any("marked" in p for p in profiles)
+    people = {}
+    for u in snap.objects("users", "user") or []:
+        people[str(u["_id"]).lower()] = people[str(u.get("userPrincipalName")).lower()] = u
+    table = Section(
+        "Marked controls",
+        ["Control", "Area", "Marked", "Most possible", "By", "When (UTC)"],
+        intro="Somebody said these don't need doing, or are done another way. Check that's still true.",
+        empty="Nobody has marked a control." if read else f"{NOT_CHECKED}: Microsoft's list of controls wasn't read.",
+        needs=("secure_score",),
+        unread=() if snap.has("users") else ("By",),
+        filter_columns=("Marked",),
+    )
+    rows = [(p["marked"], p) for p in profiles if isinstance(p.get("marked"), dict) and not p.get("deprecated")]
+    for mark, p in sorted(rows, key=lambda r: r[0].get("when") or "", reverse=True):
+        by = mark.get("by") or ""
+        table.add(
+            [
+                p.get("title") or p["_id"],
+                p.get("controlCategory") or "Not given",
+                MARKS.get(str(mark.get("state")).lower(), d.words(mark.get("state"))),
+                "Not known" if p.get("maxScore") is None else _num(p["maxScore"]),
+                (people.get(by.lower()) or {}).get("userPrincipalName") or by or "Not given",
+                to_the_minute(mark.get("when")) or "Not given",
+            ],
+            key=p["_id"],
+        )
+    out.sections = [table]
 
 
 @source(
     "score-detail",
     "Secure Score in detail",
-    "Every control, and the points by area and by day.",
+    "Every control, the points by area, threat and day, and how other organisations do.",
     ("secure_score",),
     needs=(TENANT,),
 )
@@ -325,13 +619,29 @@ def score_detail(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         out.unavailable = "Microsoft hasn't produced a Secure Score for this tenant yet. It appears within a day."
         return
     profiles = {p["_id"]: p for p in snap.objects("secure_score", "secure_score_control_profile") or []}
+    detailed = any("threats" in p for p in profiles.values())  # read since 2.28
+    lost = () if profiles else ("In place", "Most possible", "Points left", "User impact", "Effort")
     every = Section(
         "Every control",
-        ["Control", "Area", "In place", "Points now", "Most possible", "User impact", "Effort"],
+        [
+            "Control",
+            "Area",
+            "In place",
+            "Points now",
+            "Most possible",
+            "Points left",
+            "User impact",
+            "Effort",
+            "Guards against",
+            "Level",
+            "Link",
+        ],
         intro="Everything Microsoft scores for this client.",
         empty="Microsoft gave no controls.",
-        unread=() if profiles else ("In place", "Most possible", "User impact", "Effort"),
+        optional=("Points left", "Guards against", "Level"),
+        unread=lost if detailed else (*lost, "Guards against", "Level", "Link"),
     )
+    against: dict[str, list[float]] = defaultdict(lambda: [0, 0, 0])
     areas: dict[str, list[float]] = defaultdict(lambda: [0, 0, 0])
     order = {"No": 0, "Partly": 1, "Yes": 2, "Not known": 3}
     rows = []
@@ -349,6 +659,10 @@ def score_detail(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             have[0] += score
             have[1] += most
             have[2] += state != "Yes"
+            for threat in _threats(profile) or ["Not given"]:
+                against[threat][0] += state != "Yes"
+                against[threat][1] += 1
+                against[threat][2] += max(most - score, 0)
         rows.append(
             [
                 profile.get("title") or c["controlName"],
@@ -356,8 +670,12 @@ def score_detail(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
                 state,
                 _num(score),
                 "Not known" if most is None else _num(most),
+                "Not known" if most is None else _num(max(most - score, 0)),
                 _level(profile.get("userImpact")),
                 _level(profile.get("implementationCost")),
+                _threats(profile),
+                TIERS.get(tier := d.words(profile.get("tier")), tier),
+                Link("Where it's set", profile["actionUrl"]) if profile.get("actionUrl") else "",
             ]
         )
     for row in sorted(rows, key=lambda r: (order[r[2]], str(r[0]).lower())):
@@ -381,7 +699,18 @@ def score_detail(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     for day, score in reversed(points):
         change = round(score - before[day], 1) if day in before else None
         days.add([day.isoformat(), f"{score:g}%", "" if change is None else _num(change)])
-    out.sections = [every, by_area, days]
+    by_threat = Section(
+        "Points by threat",
+        ["Threat", "Points left", "Controls to finish", "Controls"],
+        intro="The most points left first. A control that guards against two things is in both, so don't add these up.",
+        empty="Microsoft gave no controls."
+        if detailed or not rows
+        else f"{NOT_CHECKED}: this comes with tonight's collection.",
+    )
+    for threat, (left, total, points_left) in sorted(against.items(), key=lambda t: -t[1][2]) if detailed else ():
+        by_threat.add([threat, _num(points_left), int(left), int(total)])
+    averages = snap.objects("secure_score", "secure_score_average") or []
+    out.sections = [every, by_area, days, by_threat, _compared(averages, areas, detailed)]
 
 
 # -- Data protection -----------------------------------------------------------------------------
