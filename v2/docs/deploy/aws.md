@@ -17,11 +17,13 @@ no disk of their own that lasts.
 
 ## Before you start
 
-Copy [`v2/deploy/cloud-init-server.yaml`](../../deploy/cloud-init-server.yaml) into a text editor and change the two
+Copy [`v2/deploy/cloud-init-server.yaml`](../../deploy/cloud-init-server.yaml) into a text editor and change the
 lines marked `yours`:
 
 - the domain people will open the portal on, such as `sentry.yourmsp.com`
 - your timezone
+- whether administrators may install updates from inside the portal ([what that allows](../updating.md#turn-it-on)). It
+  starts as `no`
 
 ## Lightsail
 
@@ -96,11 +98,7 @@ Connect with the browser terminal (or Instance Connect) and work in `/opt/office
 *Settings → Updates*. By hand:
 
 1. Read the [release notes](https://github.com/JackD99/OfficeSentry/releases).
-2. Run `sudo sh /opt/officesentry/install.sh`. It downloads the newest release's `docker-compose.yml` and `Caddyfile`, and
-   keeps your `.env`.
-3. Set `OFFICESENTRY_VERSION` in `.env` to the new release.
-4. Run `docker compose pull && docker compose up -d && docker compose restart caddy`. Caddy only reads a new `Caddyfile`
-   when it starts.
+2. Follow [Updating by hand](../updating.md#updating-by-hand) in `/opt/officesentry`.
 
 **Changing settings.** Edit `/opt/officesentry/.env` ([When things run](../../DEPLOY.md#when-things-run)), then run
 `docker compose up -d`.

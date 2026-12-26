@@ -654,6 +654,21 @@ or another cloud? Start from [its own guide](v2/docs/deploy/README.md) instead.
 
 ### 1. Start Office Sentry
 
+<!-- since 2.27.0 -->
+**The quick way**, on a new Ubuntu 24.04 server or one that already has Docker. It asks three questions, starts Office
+Sentry with HTTPS and prints the link for step 2:
+
+```bash
+curl -fsSLo install.sh https://github.com/JackD99/OfficeSentry/releases/latest/download/install.sh
+sudo bash install.sh
+```
+
+On Azure, [a form in the Azure portal](v2/docs/deploy/azure.md) makes the server too.
+
+**By hand:**
+
+<!-- /since -->
+
 Point the domain at the server and open ports 80 and 443, so it can get its HTTPS certificate. Then download
 `docker-compose.yml`, `Caddyfile` and `env.example` from the newest
 [release](https://github.com/JackD99/OfficeSentry/releases) into a folder on the server, and in that folder run:
