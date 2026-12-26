@@ -79,7 +79,7 @@ CASES = {
     ),
     "laptops-windows-11-unknown": ({"windows_readiness": {"md2": {"eligibility": "unknown"}}}, ["LAPTOP-BOB"]),
     "threats-allowed": ({"device_threat": {"2147694406:md1": {"state": "allowed"}}}, ["LAPTOP-ANN"]),
-    "threats-ransomware": ({"device_threat": {"2147735503:md2": {"category": "ransomware"}}}, ["LAPTOP-BOB"]),
+    "threats-ransomware": ({"device_threat": {"2147735503:md2": {"category": "ransom"}}}, ["LAPTOP-BOB"]),
     "weak-software-oldest": (
         {"weak_software": {"va-_-foxit-_-pdf_reader": {"first": days_ago(120)[:10]}}},
         ["Foxit PDF Reader"],
@@ -90,6 +90,8 @@ CASES = {
 
 # These have rows in the tests' own data.
 THERE = {"cloud-pcs-failed": ["Broken Cloud PC"], "cloud-pcs-leaving": ["Leaver's Cloud PC"]}
+# This one has rows as a date comes near.
+NEAR = {"systems-ending": ["Windows 11 25H2"]}
 
 
 @pytest.fixture
@@ -111,8 +113,9 @@ def test_a_report_with_rows_in_the_test_data_finds_them_and_no_others(db, seeded
     assert some(db, seeded, key) == THERE[key]
 
 
-def test_a_windows_version_is_ending_soon_only_as_its_date_comes_near(db, seeded):
+@pytest.mark.parametrize("key", NEAR)
+def test_a_windows_version_is_ending_soon_only_as_its_date_comes_near(db, seeded, key):
     ann = next(r for r in devices.WINDOWS_RELEASES if r.min_build == 26200)  # LAPTOP-ANN's
     near = datetime.combine(ann.pro_end, time(), UTC) - timedelta(days=devices.SOON_DAYS)
-    assert some(db, seeded, "systems-ending", near - timedelta(days=1)) == []
-    assert some(db, seeded, "systems-ending", near) == ["Windows 11 25H2"]
+    assert some(db, seeded, key, near - timedelta(days=1)) == []
+    assert some(db, seeded, key, near) == NEAR[key]
