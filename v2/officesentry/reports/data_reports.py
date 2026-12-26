@@ -2834,6 +2834,8 @@ def build(
     title, description, collectors, builder = (
         (made.title, made.description, made.collectors, made.builder) if made else REPORTS[key]
     )
+    if made and not made.dated:
+        as_of, snap = None, None if snap and snap.as_of else snap
     now = as_of or now or datetime.now(UTC)
     snap = snap or TenantSnapshot(conn, tenant, as_of=as_of)
     report = DataReport(key, title, description, dict(tenant), now, only=only)

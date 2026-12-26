@@ -19,17 +19,23 @@
 </form>
 {%- endmacro %}
 
-{% macro number(chip) %}{% if chip.n is not none %}<span class="n">{{ '{:,}'.format(chip.n) }}</span>{% elif chip.why %}<span class="n" title="{{ chip.why }}">n/a</span>{% endif %}{% endmacro %}
+{#- How many rows. Red when most of them need somebody; words when it can't be told. -#}
+{% macro number(chip) %}{% if chip.n is not none %}<span class="n{{ ' urgent' if chip.worth_a_look }}"{% if chip.worth_a_look %} title="{{ '{:,}'.format(chip.urgent) }} to deal with"{% endif %}>{{ '{:,}'.format(chip.n) }}</span>{% elif chip.why %}<span class="n" title="{{ chip.why }}">{{ "Couldn't be read" if chip.unread else 'Not available' }}</span>{% endif %}{% endmacro %}
 
 {% macro button(chip, on=false) -%}
 <a class="opt{{ ' on' if on }}{{ ' none' if chip.n == 0 or chip.why }}" href="{{ chip.href }}"{% if on %} aria-current="page"{% endif %} title="{{ chip.title }}">{{ chip.name }}{{ number(chip) }}</a>
+{%- endmacro %}
+
+{#- What it comes to, with the rows to deal with first a press away when that's only some of them. -#}
+{% macro answer(said, urgent_query, rows) -%}
+{% if said.now or said.before %}<p class="report-answer">{% if said.now %}<strong>{{ said.now }}{% if said.urgent and said.urgent < rows %}, <a href="?{{ urgent_query }}" data-view title="Show these rows">{{ '{:,}'.format(said.urgent) }} to deal with first</a>{% endif %}.</strong>{% endif %} {{ said.before }}</p>{% endif %}
 {%- endmacro %}
 
 {#- A family: its name opens its first report, and the buttons go straight to some of the others. -#}
 {% macro family_line(line, where='') -%}
 <li class="fam">
   <div class="fam-name">
-    <a href="{{ line.lead.href }}">{{ line.lead.name }}</a>{% if line.whole and line.lead.n is not none %}<span class="n">{{ '{:,}'.format(line.lead.n) }}</span>{% endif %}
+    <a href="{{ line.lead.href }}">{{ line.lead.name }}</a>{% if line.whole %}{{ number(line.lead) }}{% endif %}
     <p>{{ (line.lead.entry.about if where else line.family.about)|ours }}</p>
     {% if where %}<p class="where">{{ line.family.topic.category.title }} / {{ line.family.title }}</p>{% endif %}
   </div>
@@ -39,7 +45,7 @@
 
 {#- Up from a report or a category. -#}
 {% macro crumbs(tenant_id, topic=none) -%}
-<nav class="crumbs" aria-label="Where this is"><a href="{{ url_for('specific.index', tenant=tenant_id) }}">{{ icon('library') }} Report library</a>
+<nav class="crumbs lib-crumbs" aria-label="Where this is"><a href="{{ url_for('specific.index', tenant=tenant_id) }}">{{ icon('library') }}Report library</a>
   {%- if topic %}{% set page = url_for('specific.category_page', key=topic.category.key, tenant=tenant_id) %}<span aria-hidden="true">/</span><a href="{{ page }}">{{ topic.category.title }}</a><span aria-hidden="true">/</span><a href="{{ page }}#{{ topic.key }}">{{ topic.title }}</a>{% endif %}</nav>
 {%- endmacro %}
 
