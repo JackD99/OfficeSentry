@@ -171,6 +171,8 @@ class RunContext:
 
     def objects(self, kind: str, items: list[tuple[str, dict]]) -> None:
         with transaction(self.conn):
+            if extra_data.withheld(self.conn, self.tenant["id"], kind):  # switched off since the collector asked, say
+                return
             store.add_objects(self.conn, self.run_id, kind, items)
         self.log(f"Stored {plural(len(items), kind + ' object')}")
 

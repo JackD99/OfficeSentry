@@ -48,10 +48,17 @@
 {% if row %}
 <section class="card" id="off">
   <h2>Switch off</h2>
-  <p class="m0">Nothing more is kept from now on. What the reports show now goes with the next nightly collection. Logs that say they're kept for a year stay until then.</p>
-  <form method="post" action="{{ url_for('extra_data.stop', tenant_id=tenant.id) }}" class="step-action" data-confirm="Stop keeping the extra data for {{ tenant.name }}?">{{ csrf() }}<button class="sm danger">Switch off</button></form>
+  <p class="m0">Nothing more is kept from now on. If you don't delete what was kept, earlier nights and the logs stay until their time is up, and a report opened for an earlier day still shows them. Backups, and files already downloaded, aren't changed.</p>
+  <form method="post" action="{{ url_for('extra_data.stop', tenant_id=tenant.id) }}" class="step-action" data-confirm="Stop keeping the extra data for {{ tenant.name }}?">{{ csrf() }}
+    <label class="check"><input type="checkbox" name="delete" value="1" checked> Also delete what was kept</label>
+    <button class="sm danger">Switch off</button>
+  </form>
 </section>
 {% elif last %}
-<p class="muted small">Switched off {{ ts(last.stopped_at) }} by {{ last.stopped_by }}.</p>
+<section class="card" id="off">
+  <h2>Switched off</h2>
+  <p class="m0">By {{ last.stopped_by }}, {{ ts(last.stopped_at) }}. {% if deleting or (last.forget_at and not last.forgotten_at) %}What was kept is being deleted.{% elif held %}What was kept until then stays until its time is up.{% else %}What was kept until then has been deleted.{% endif %}</p>
+  {% if held %}<form method="post" action="{{ url_for('extra_data.stop', tenant_id=tenant.id) }}" class="step-action" data-confirm="Delete the extra data kept for {{ tenant.name }}? This can't be undone.">{{ csrf() }}<input type="hidden" name="delete" value="1"><button class="sm danger">Delete what was kept</button></form>{% endif %}
+</section>
 {% endif %}
 {% endblock %}

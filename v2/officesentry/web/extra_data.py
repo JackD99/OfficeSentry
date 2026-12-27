@@ -12,7 +12,7 @@ from itertools import groupby
 
 from flask import Blueprint, flash, g, redirect, render_template, request, url_for
 
-from .. import extra_data
+from .. import extra_data, extra_data_delete, tasks
 from ..text import plural
 from .access import can, needs, tenant_or_404, visible_tenants
 from .branding import current_brand
@@ -51,6 +51,8 @@ def client(tenant_id: int):
         tenant=t,
         row=row,
         last=extra_data.last_for(g.db, t["id"]),
+        held=extra_data.held(g.db, t["id"]),
+        deleting=tasks.pending(g.db, extra_data_delete.key(t["id"])),
         items=items,
         kept=_by_area([i for i in items if i not in missing]),
         missing=_by_area(missing),
@@ -80,8 +82,15 @@ def save(tenant_id: int):
 @needs("clients.manage", kind="staff")
 def stop(tenant_id: int):
     t = tenant_or_404(tenant_id)
-    if extra_data.stop(g.db, t["id"], g.user["username"]):
-        flash("Switched off. No more of the extra data is kept for this client.", "success")
+    delete = request.form.get("delete") == "1"
+    if extra_data.stop(g.db, t["id"], g.user["username"], delete=delete):
+        if delete:
+            extra_data_delete.queue(g.db, t["id"], g.user["username"])
+        flash(
+            "Switched off. No more of the extra data is kept for this client"
+            + (", and what was kept is being deleted." if delete else "."),
+            "success",
+        )
     return redirect(url_for(".client", tenant_id=t["id"]))
 
 
@@ -117,14 +126,16 @@ def save_many():
     if not chosen or request.form.get("told") != "1":
         flash("Choose the clients, and tick that they've been told.", "error")
         return redirect(url_for(".settings"))
-    n = 0
-    try:
-        for t in _clients():
-            if t["id"] in chosen:
+    n, refused = 0, []
+    for t in _clients():
+        if t["id"] in chosen:
+            try:
                 extra_data.told(g.db, t["id"], request.form.getlist("item"), g.user["username"])
                 n += 1
-    except extra_data.ExtraDataError as exc:
-        flash(str(exc), "error")
-        return redirect(url_for(".settings"))
-    flash(f"Saved for {plural(n, 'client')}. The extra data comes with the next nightly collection.", "success")
+            except extra_data.ExtraDataError as exc:
+                refused.append(f"{t['name']}: {exc}")
+    if refused:
+        flash(f"Not saved for {plural(len(refused), 'client')}. {' '.join(refused[:5])}", "error")
+    if n:
+        flash(f"Saved for {plural(n, 'client')}. The extra data comes with the next nightly collection.", "success")
     return redirect(url_for(".settings"))

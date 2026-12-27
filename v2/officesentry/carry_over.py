@@ -395,6 +395,8 @@ def _clients(conn, asked: Asked) -> None:
         "held_run_alerts",
     ):
         _replace(conn, table, here)
+    # The copy can hold what was deleted since: it goes again (``extra_data_delete.py``).
+    conn.execute("UPDATE main.extra_data_told SET forgotten_at = NULL WHERE forget_at IS NOT NULL")
     columns = ", ".join(_columns(conn, "event_tenants"))
     conn.execute(
         f"INSERT INTO main.event_tenants ({columns}) SELECT {columns} FROM today.event_tenants WHERE {here}"

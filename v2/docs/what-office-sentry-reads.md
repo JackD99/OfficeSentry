@@ -511,7 +511,7 @@ you gave the role, select the Office Sentry app and choose *Remove*.
 
 Some reports can say more than the rest of this page describes. None of it needs a new approval from you, so your MSP
 has to tell you about it first. It's off for you until they tick, in Office Sentry, that they have. Their name and the
-time are kept with that tick, and they can switch it off again if you'd rather they did.
+time are kept with that tick, and they can switch it off again and delete what was kept if you'd rather they did.
 
 If you've been told, Office Sentry also keeps:
 
