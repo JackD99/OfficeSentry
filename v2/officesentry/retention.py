@@ -120,7 +120,9 @@ LATEST_ONLY = frozenset(
         "protected_app",  # whose phone has which protected work app
         "weakness_cve",  # each known weakness, and how many devices have it
         "named_file",  # files whose names look like they hold a password
+        "named_file_total",  # and how many each site has
         "noted_file",  # files worth a look: long paths, programs, old backups
+        "noted_file_total",
         "site_editors",  # who last changed the files on each site
         "mail_flow_day",  # how much mail went each day: each collection holds all its own days
         "mail_rule_hit_day",  # how often each mail rule was used each day, in the same way

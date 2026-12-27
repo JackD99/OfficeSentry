@@ -150,8 +150,7 @@ class _Scan:
                 if row.get("siteUrl") in sites:
                     top.add(row.get(size) or 0, plain(row))
         self.tallies = [t for t in self.tallies if t["siteUrl"] not in sites]
-        counted = [plain(t) for t in last.objects(collector, TALLY) or [] if t.get("siteUrl") in sites]
-        self.tallies += [self.by_name.counts(t) for t in counted]
+        self.tallies += [plain(t) for t in last.objects(collector, TALLY) or [] if t.get("siteUrl") in sites]
         self.by_name.keep(last, collector, sites)
 
     def library(self, ctx: RunContext, path: str, lst: dict, where: dict) -> dict | None:
@@ -185,7 +184,7 @@ class _Scan:
             "complete": not result.truncated,
         }
         tally = Tally(self.now)
-        named = None if where["personal"] or lib["preservationHold"] else self.by_name.library(where)
+        by_name = not (where["personal"] or lib["preservationHold"]) and self.by_name.begin(where)
         for item in result.items:
             f = item.get("fields") or {}
             ref = f.get("FileRef") or ""
@@ -229,8 +228,8 @@ class _Scan:
                 self.onedrive.add(total, row)
                 continue
             tally.add(f.get("FileLeafRef"), ref, total, modified, _told(f.get("SMTotalSize")))
-            if named:
-                named.add(row, ref)
+            if by_name:
+                self.by_name.add(row, ref)
             self.largest.add(total, row)
             self.versions.add(versions or 0, row)
             if stale:
@@ -240,7 +239,7 @@ class _Scan:
             ctx.truncated = True
         if not where["personal"]:
             same = ("site", "siteUrl", "library", "webUrl", "preservationHold", "files", "total", "complete")
-            self.tallies.append({k: lib[k] for k in same} | tally.data() | (named.data() if named else {}))
+            self.tallies.append({k: lib[k] for k in same} | tally.data())
         return lib
 
 

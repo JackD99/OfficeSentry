@@ -8,11 +8,19 @@ All are for staff alone (``staff_tables.ABOUT_ONE_PERSON``), and nothing is read
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter
 from datetime import datetime
 
 from ... import extra_data, file_kinds
-from ...collectors.sharepoint_files import CHANGERS, EACH_MOST, KINDS, NOTABLE, PEOPLE_MOST, SECRETS
+from ...collectors.sharepoint_files import (
+    CHANGERS,
+    EACH_MOST,
+    KINDS,
+    NOTABLE,
+    PEOPLE_MOST,
+    SECRETS,
+    TOTALS,
+)
 from ...file_kinds import ARCHIVE, DATABASE, LONG_PATH, PROGRAM
 from ...file_names import CLIENT_MOST, SITE_MOST
 from ...snapshot import TenantSnapshot
@@ -29,20 +37,22 @@ LAST_ONLY = "It says who changed each file last, not everybody who worked on it.
 
 
 def _read(snap: TenantSnapshot, report: DataReport, item: str) -> tuple[list[dict], list[dict]] | None:
-    """(the libraries it was read for, the rows kept), or None with ``report.unavailable`` set."""
+    """(a row for each site it was read for, the rows kept), or None with ``report.unavailable`` set."""
     if why := extra_data.why_not(snap, item, STORAGE):
         report.unavailable = why
         return None
     libraries = _counted(snap, report)
     if libraries is None:
         return None
-    read = [r for r in libraries if item in (r.get("byName") or ())]
-    if libraries and not read:
+    rows = snap.objects(STORAGE, KINDS[item]) or []
+    sites = snap.objects(STORAGE, TOTALS[item]) or [] if item in TOTALS else rows
+    missing = {url_key(r.get("siteUrl")) for r in libraries} - {url_key(r.get("siteUrl")) for r in sites}
+    if missing and not sites:
         report.unavailable = "This hasn't been read yet. The next collection reads it."
         return None
-    if missing := len(libraries) - len(read):
-        report.notes.append(f"{plural(missing, 'library', 'libraries')} haven't been read for this yet.")
-    return read, snap.objects(STORAGE, KINDS[item]) or []
+    if missing:
+        report.notes.append(f"The files on {plural(len(missing), 'site')} haven't been read for this yet.")
+    return sites, rows
 
 
 def _file(r: dict):
@@ -146,7 +156,7 @@ def library_secret_names(snap: TenantSnapshot, now: datetime, report: DataReport
     found = _read(snap, report, SECRETS)
     if found is None:
         return
-    libraries, files = found
+    counted, files = found
     people = People(snap)
     table = Section(
         "Files named like passwords or keys",
@@ -181,16 +191,12 @@ def library_secret_names(snap: TenantSnapshot, now: datetime, report: DataReport
         about=("Site",),
         compare=False,
     )
-    counted: dict[str, list] = {}
-    for r in libraries:
-        counted.setdefault(url_key(r.get("siteUrl")), [r, 0])[1] += r.get("namedLikeSecrets") or 0
-    listed: dict[str, int] = defaultdict(int)
-    for r in files:
-        listed[url_key(r.get("siteUrl"))] += 1
-    for key, (r, n) in sorted(counted.items(), key=lambda kv: -kv[1][1]):
+    listed = Counter(url_key(r.get("siteUrl")) for r in files)
+    each = [(r["counts"].get("files", 0), r) for r in counted]
+    for n, r in sorted(each, key=lambda x: -x[0]):
         if n:
-            sites.add([_site(r), n, listed[key]], "medium")
-    if (whole := sum(n for _, n in counted.values())) > len(files):
+            sites.add([_site(r), n, listed[url_key(r.get("siteUrl"))]], "medium")
+    if (whole := sum(n for n, _ in each)) > len(files):
         report.notes.append(
             f"{whole:,} files have names like these. This lists {len(files):,}, the latest changed: at most "
             f"{SITE_MOST} for each site and {CLIENT_MOST} in all."
@@ -215,7 +221,7 @@ def notable_files(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
     found = _read(snap, report, NOTABLE)
     if found is None:
         return
-    libraries, files = found
+    counted, files = found
     people = People(snap)
 
     def changed(r: dict) -> list:
@@ -249,11 +255,7 @@ def notable_files(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
     long = [r for r in files if LONG_PATH in (r.get("why") or ())]
     for r in sorted(long, key=lambda r: -(r.get("pathLength") or 0)):
         paths.add([_file(r), r.get("pathLength"), _site(r), _folder(r), size(r.get("total") or 0), *changed(r)], "low")
-    whole: dict[str, int] = defaultdict(int)
-    for r in libraries:
-        whole[LONG_PATH] += r["longPaths"][0]
-        for ending, (n, _) in (r.get("kinds") or {}).items():
-            whole[file_kinds.WORTH_NAMING.get(file_kinds.kind_of(ending), "")] += n
+    whole = sum((Counter(r["counts"]) for r in counted), Counter())
     cut = [f"{whole[why]:,} {words}" for why, words in IN_ALL.items() if whole[why] > EACH_MOST]
     if whole[LONG_PATH] > EACH_MOST:
         cut.append(f"{whole[LONG_PATH]:,} files with paths over 400 letters")

@@ -18,6 +18,9 @@ from .sharepoint_lookup import plain
 
 CHANGERS, SECRETS, NOTABLE = "site_changers", "secret_names", "notable_files"  # what the client is told of
 KINDS = {CHANGERS: "site_editors", SECRETS: "named_file", NOTABLE: "noted_file"}  # what each is stored as
+# How many there were on each site before the lists were cut. Their own rows, so one item can be deleted whole; and a
+# site that isn't there hasn't been read for it.
+TOTALS = {SECRETS: "named_file_total", NOTABLE: "noted_file_total"}
 PEOPLE_MOST = 100  # people named for each site
 EACH_MOST = 100  # files named for each reason
 
@@ -70,55 +73,46 @@ class _Changes:
         }
 
 
-class _Library:
-    """One library's files as they go by."""
-
-    def __init__(self, all_of_it: FilesByName, where: dict):
-        self.to, self.where, self.secrets, self.length = all_of_it, where, 0, 0
-        self.changes = all_of_it.changes(where) if CHANGERS in all_of_it.keeps else None
-
-    def add(self, row: dict, ref: str) -> None:
-        if self.changes:
-            self.changes.add(row["modifiedBy"], row["lastModified"])
-        if SECRETS in self.to.keeps and (why := looks_secret(row["name"])):
-            self.secrets += 1
-            self.to.secret({**row, "why": why})
-        if NOTABLE in self.to.keeps:
-            self.to.note(row, len(ref.strip("/")))
-
-    def data(self) -> dict:
-        """What goes with the library's own counts: which of these were read for it, and how many names there were
-        before the list was cut."""
-        read = {"byName": sorted(self.to.keeps)}
-        return read | {"namedLikeSecrets": self.secrets} if SECRETS in self.to.keeps else read
-
-
 class FilesByName:
     """The three lists across every library walked in one run. ``keeps`` says whether the client has been told of one:
     what they haven't been told of isn't looked at, stored, or carried over from the time before."""
 
     def __init__(self, keeps: Callable[[str], bool]):
+        self.told = keeps
         self.keeps = frozenset(item for item in KINDS if keeps(item))
         self.sites: dict[str, _Changes] = {}
-        self.kept: list[dict] = []  # sites as they were read last
+        self.kept: list[dict] = []  # who changed files on the sites as they were read last
         self.names: dict[str, Top] = defaultdict(lambda: Top(SITE_MOST))
         self.noted = {why: Top(EACH_MOST) for why in dict.fromkeys((LONG_PATH, *WORTH_NAMING.values()))}
+        self.totals: dict[str, dict[str, dict]] = {item: {} for item in TOTALS}
 
-    def library(self, where: dict) -> _Library | None:
-        return _Library(self, where) if self.keeps else None
+    def begin(self, where: dict) -> bool:
+        """A library of this site is about to be walked. False when nothing here is kept for the client."""
+        url = where["siteUrl"]
+        self.sites.setdefault(url, _Changes(where["site"]))
+        for found in self.totals.values():
+            found.setdefault(url, {"site": where["site"], "siteUrl": url, "counts": {}})
+        return bool(self.keeps)
 
-    def changes(self, where: dict) -> _Changes:
-        return self.sites.setdefault(where["siteUrl"], _Changes(where["site"]))
+    def add(self, row: dict, ref: str) -> None:
+        if CHANGERS in self.keeps:
+            self.sites[row["siteUrl"]].add(row["modifiedBy"], row["lastModified"])
+        if SECRETS in self.keeps and (why := looks_secret(row["name"])):
+            self._count(SECRETS, row, "files")
+            self.names[row["siteUrl"]].add(_when(row), {**row, "why": why})
+        if NOTABLE in self.keeps:
+            kind, length = kind_of(ending(row["name"])), len(ref.strip("/"))
+            reasons = [WORTH_NAMING[kind]] if kind in WORTH_NAMING else []
+            if length > PATH_LIMIT:
+                reasons.append(LONG_PATH)
+            for why in reasons:
+                self._count(NOTABLE, row, why)
+            if reasons:
+                self._note({**row, "why": reasons, "pathLength": length})
 
-    def secret(self, row: dict) -> None:
-        self.names[row["siteUrl"]].add(_when(row), row)
-
-    def note(self, row: dict, length: int) -> None:
-        reasons = [WORTH_NAMING[kind]] if (kind := kind_of(ending(row["name"]))) in WORTH_NAMING else []
-        if length > PATH_LIMIT:
-            reasons.append(LONG_PATH)
-        if reasons:
-            self._note({**row, "why": reasons, "pathLength": length})
+    def _count(self, item: str, row: dict, what: str) -> None:
+        counts = self.totals[item][row["siteUrl"]]["counts"]
+        counts[what] = counts.get(what, 0) + 1
 
     def _note(self, row: dict) -> None:
         for why in row["why"]:
@@ -127,28 +121,26 @@ class FilesByName:
     def keep(self, last: TenantSnapshot, collector: str, sites: set[str]) -> None:
         """What was last kept for some sites, in place of what was read of them now."""
 
-        def then(item: str) -> list[dict]:
-            rows = last.objects(collector, KINDS[item]) or [] if item in self.keeps else []
+        def then(item: str, kind: str) -> list[dict]:
+            rows = last.objects(collector, kind) or [] if item in self.keeps else []
             return [plain(r) for r in rows if r.get("siteUrl") in sites]
 
         for site in sites:
-            self.sites.pop(site, None)
-            self.names.pop(site, None)
+            for held in (self.sites, self.names, *self.totals.values()):
+                held.pop(site, None)
         for top in self.noted.values():
             top.without(sites)
-        self.kept = then(CHANGERS)
-        for row in then(SECRETS):
-            self.secret(row)
-        for row in then(NOTABLE):
+        self.kept = then(CHANGERS, KINDS[CHANGERS])
+        for item, kind in TOTALS.items():
+            self.totals[item] |= {r["siteUrl"]: r for r in then(item, kind)}
+        for row in then(SECRETS, KINDS[SECRETS]):
+            self.names[row["siteUrl"]].add(_when(row), row)
+        for row in then(NOTABLE, KINDS[NOTABLE]):
             self._note(row)
 
-    def counts(self, tally: dict) -> dict:
-        """A library's counts as they were read last, without any the client is no longer told of."""
-        known = {k: v for k, v in tally.items() if k != "namedLikeSecrets" or SECRETS in self.keeps}
-        return known | ({"byName": sorted(self.keeps & set(tally["byName"]))} if "byName" in tally else {})
-
     def rows(self) -> dict[str, list[tuple[str, dict]]]:
-        """Each list as it's stored, by its kind. One the client hasn't been told of is empty."""
+        """Each list as it's stored, by its kind. One the client hasn't been told of is empty, also when somebody
+        unticked it while the scan was running."""
         sites = [*(c.row(url) for url, c in self.sites.items()), *self.kept]
         newest = Top(CLIENT_MOST)
         for held in self.names.values():
@@ -158,11 +150,15 @@ class FilesByName:
         for why, top in self.noted.items():  # only the reasons it's one of the largest for
             for row in top.rows():
                 noted.setdefault(_id(row), {**row, "why": []})["why"].append(why)
-        return {
-            KINDS[CHANGERS]: [(r["siteUrl"].lower(), r) for r in sites],
-            KINDS[SECRETS]: [(_id(r), r) for r in newest.rows()],
-            KINDS[NOTABLE]: list(noted.items()),
+        found = {
+            (CHANGERS, KINDS[CHANGERS]): [(r["siteUrl"].lower(), r) for r in sites],
+            (SECRETS, KINDS[SECRETS]): [(_id(r), r) for r in newest.rows()],
+            (NOTABLE, KINDS[NOTABLE]): list(noted.items()),
         }
+        for item, kind in TOTALS.items():
+            found[item, kind] = [(url.lower(), r) for url, r in self.totals[item].items()]
+        still = {item for item in self.keeps if self.told(item)}
+        return {kind: rows if item in still else [] for (item, kind), rows in found.items()}
 
 
 def _id(row: dict) -> str:
