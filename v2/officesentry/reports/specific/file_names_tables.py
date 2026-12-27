@@ -80,7 +80,7 @@ def site_last_changed(snap: TenantSnapshot, now: datetime, report: DataReport) -
         compare=False,
     )
     sites = Section(
-        "Sites whose files were last changed by people who have left",
+        "How much of each site rests on people who have left",
         ["Site", "Files", "People", "Files by people who have left", "Share of the files", "Their latest change"],
         intro=f"People whose account is blocked or deleted. {LAST_ONLY} {NOT_HELD}",
         empty="There are no files.",
@@ -200,7 +200,6 @@ def library_secret_names(snap: TenantSnapshot, now: datetime, report: DataReport
 
 # -- Worth a look ----------------------------------------------------------------------------------
 
-CALLED = {PROGRAM: "Program or script", ARCHIVE: "Mail archive or backup", DATABASE: "Database"}
 IN_ALL = {PROGRAM: "programs and scripts", ARCHIVE: "mail archives and backups", DATABASE: "databases"}
 
 
@@ -225,7 +224,7 @@ def notable_files(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
 
     table = Section(
         "Largest programs, archives and databases",
-        ["File", "What it is", "Kind", "Site", "Folder", "Size", "Last changed", "Last changed by", "Account"],
+        ["File", "Kind", "Size", "Site", "Folder", "Last changed", "Last changed by", "Account"],
         intro=f"Told by the end of each file's name, such as .exe. Sizes include older versions. {NOT_HELD}",
         empty="There are no files like these.",
         needs=(STORAGE,),
@@ -234,19 +233,9 @@ def notable_files(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
     )
     for r in sorted(files, key=lambda r: -(r.get("total") or 0)):
         ending = file_kinds.ending(r.get("name"))
-        for why in r.get("why") or ():
-            if why in CALLED:
-                table.add(
-                    [
-                        _file(r),
-                        CALLED[why],
-                        file_kinds.kind_of(ending),
-                        _site(r),
-                        _folder(r),
-                        size(r.get("total") or 0),
-                        *changed(r),
-                    ]
-                )
+        if IN_ALL.keys() & set(r.get("why") or ()):
+            kind, taken = file_kinds.kind_of(ending), size(r.get("total") or 0)
+            table.add([_file(r), kind, taken, _site(r), _folder(r), *changed(r)])
     paths = Section(
         "Files with paths over 400 letters",
         ["File", "Letters", "Site", "Folder", "Size", "Last changed", "Last changed by", "Account"],

@@ -179,11 +179,12 @@ def at(month, monkeypatch):  # noqa: F811
     """Three sites, all read for these: Finance rests on Bob, who is blocked, and on Gone, whose account is deleted."""
     monkeypatch.setattr(extra_data, "why_not", lambda *_: None)
     read = {"byName": sorted(KINDS), "namedLikeSecrets": 0}
-    month.read = {n: {"site": n, **read} for n in ("Finance", "Sales", "Empty")}
+    month.read = {n: {"site": n, **read} for n in ("Finance", "Sales", "Mostly", "Empty")}
     put_libraries(month, month.read)
     editors = {
         "Finance": [["bob@x.com", 6, ago(400)], ["gone@x.com", 1, ago(90)], ["ann@x.com", 3, ago(1)]],
         "Sales": [["ann@x.com", 9, ago(1)], ["partner@other.com", 1, ago(1)]],
+        "Mostly": [["ann@x.com", 6, ago(1)], ["bob@x.com", 4, ago(400)]],
         "Empty": [],
     }
     rows = [_site(n) | {"_id": n, "editors": e, "others": 0, "unnamed": 0} for n, e in editors.items()]
@@ -202,7 +203,7 @@ def made(at, key):
 
 def test_who_last_changed_the_files(at):
     each, sites = made(at, "site-last-changed").sections
-    said = {(str(r[0]), r[1]): [str(c) for c in (r[2], *r[4:6])] for r in each.rows}
+    said = {(str(r[0]), r[1]): [str(c) for c in (r[2], *r[4:6])] for r in each.rows if str(r[0]) != "Mostly"}
     assert said == {
         ("Finance", "bob@x.com"): ["Blocked", "6", "60%"],
         ("Finance", "gone@x.com"): ["Deleted", "1", "10%"],

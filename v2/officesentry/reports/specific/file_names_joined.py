@@ -14,9 +14,10 @@ changed.add(
     words="editors authors modified active busy who uses",
 )  # fmt: skip
 changed.add(
-    "site-last-changed-left", "Left", "Sites whose files were last changed by people who have left",
-    "Find each one a new owner, or archive it.", table="sites-whose-files-were-last-changed-by-people-who-have-left",
-    least={"files-by-people-who-have-left": 1}, sort="-share-of-the-files",
+    "site-last-changed-left", "Left", "Sites that rest on people who have left",
+    "They were the last to change half its files or more. Find each site a new owner, or archive it.",
+    table="how-much-of-each-site-rests-on-people-who-have-left",
+    least={"share-of-the-files": "50%"}, sort="-share-of-the-files",
     words="leavers abandoned orphaned former staff", also=("big-old-files",),
 )  # fmt: skip
 
@@ -44,17 +45,18 @@ files.add(
 )  # fmt: skip
 files.add(
     "notable-files-programs", "Programs", "Largest programs and scripts in SharePoint",
-    "Check that whoever put each one there meant to.", only={"what-it-is": "Program or script"}, sort="-size",
+    "Check that whoever put each one there meant to.", only={"kind": ["Programs", "Scripts"]}, sort="-size",
     words="exe msi ps1 bat installer malware",
 )  # fmt: skip
 files.add(
     "notable-files-archives", "Archives", "Largest mail archives and backups in SharePoint",
     "Bring a PST back into Outlook, and move a backup to backup storage.",
-    only={"what-it-is": "Mail archive or backup"}, sort="-size", words="pst ost bak vhdx iso space", also=("storage",),
+    only={"kind": ["Mail archives", "Backups and disk images"]}, sort="-size",
+    words="pst ost bak vhdx iso space", also=("storage",),
 )  # fmt: skip
 files.add(
     "notable-files-databases", "Databases", "Largest databases in SharePoint",
-    "Two people opening a synced copy can damage one. Ask who still uses it.", only={"what-it-is": "Database"},
+    "Two people opening a synced copy can damage one. Ask who still uses it.", only={"kind": "Databases"},
     sort="-size", words="access accdb quickbooks qbw",
 )  # fmt: skip
 files.add(

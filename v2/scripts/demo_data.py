@@ -1840,13 +1840,18 @@ def _list_item(
     }
 
 
-def _library(t: dict, now: datetime, slug: str, size: int, rng: random.Random) -> list[dict]:
-    """Folders and files adding up to ``size``: big files nobody opens, files with long version histories."""
+def _library(t: dict, now: datetime, slug: str, size: int, authors: list[str], rng: random.Random) -> list[dict]:
+    """Folders and files adding up to ``size``, by four ``authors`` and somebody who has left (Bob): big files nobody
+    opens, files with long version histories."""
     root = f"/sites/{slug}/Shared Documents"
-    authors, left_us = [_upn(t, k) for k in ("ann", "carl", "eve", "carol")], _upn(t, "bob")
+    left_us = _upn(t, "bob")
+
+    def author(n: int, days: int) -> str:
+        return left_us if days > 1500 or slug == "marketing" else authors[n % len(authors)]
+
     everyday = demo_files.everyday(slug)
     out = [
-        _list_item(t, now, f"{root}/{path}", total=taken, modified=days, by=left_us if days > 1500 else authors[n % 4])
+        _list_item(t, now, f"{root}/{path}", total=taken, modified=days, by=author(n, days))
         for n, (path, taken, days) in enumerate(everyday)
     ]
     left = size - sum(taken for _, taken, _ in everyday)
@@ -1910,7 +1915,7 @@ def _library(t: dict, now: datetime, slug: str, size: int, rng: random.Random) -
                 current=14 * MB,
                 version="1184.0",
                 modified=0,
-                by=_upn(t, "carl"),
+                by=authors[1],
             )
         )
         out.append(_list_item(t, now, f"{root}/Practice database backup.bak", total=31 * GB, modified=820))
@@ -2220,6 +2225,8 @@ def sharepoint(
     then, current = t.get("storage", (0.3, 0.32))
     quota = tenant_quota(tenant_skus).total
     total = int(quota * (then if first else current))
+    working = [u["userPrincipalName"] for u in users if u.get("accountEnabled") and u["userType"] == "Member"]
+    authors = working[:: max(len(working) // 4, 1)][:4]
     sites, drives, quotas, lists, items, recycle, usage, delta = [], {}, {}, {}, {}, {}, [], {}
     for slug, title, share, bin_gb, template in DENTAL_SITES if t.get("sites") == "dental" else OFFICE_SITES:
         sid = "site-fin" if slug == "finance" else f"site-{slug}"
@@ -2261,7 +2268,7 @@ def sharepoint(
                 for name, parts in (("Contracts archive_v12.zip", 2), ("Board pack 2023_v8.pdf", 3))
             ]
         # A site's storage counts its recycle bin too, so the files leave room for it and the parts add up.
-        items[f"lst-{slug}"] = _library(t, now, slug, size - hold - bin_gb * GB, rng)
+        items[f"lst-{slug}"] = _library(t, now, slug, size - hold - bin_gb * GB, authors, rng)
         recycle[sid] = (
             []
             if not bin_gb
