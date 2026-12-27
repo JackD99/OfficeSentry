@@ -538,6 +538,21 @@ GRAPH: tuple[Endpoint, ...] = (
         ("intune",),
         fallback="Which devices have an AI tool is shown as not known",
     ),
+    # The apps on each company-owned computer, for clients who have been told (collectors/computer_apps.py).
+    *(
+        Endpoint(
+            path,
+            BETA,
+            "DeviceManagementManagedDevices.Read.All",
+            ("intune",),
+            fallback=fallback,
+            beta="v1.0 doesn't give the apps on a device",
+        )
+        for path, fallback in (
+            ("/deviceManagement/managedDevices/{id}", "Asked for in two parts; that computer is shown as not read yet"),
+            ("/deviceManagement/managedDevices/{id}/detectedApps", "That computer is shown as not read yet"),
+        )
+    ),
     # Antivirus on each computer, what it found, and Endpoint analytics.
     *(
         Endpoint(path, V1, "DeviceManagementManagedDevices.Read.All", ("intune",), fallback=f"Needs Intune{fallback}")
@@ -640,6 +655,14 @@ GRAPH: tuple[Endpoint, ...] = (
             "iosManagedAppProtections/{id}/apps",
             "androidManagedAppProtections/{id}/apps",
         )
+    ),
+    Endpoint(  # which work apps people use on phones, for clients who have been told (collectors/phone_work_apps.py)
+        "/deviceAppManagement/managedAppRegistrations",
+        BETA,
+        "DeviceManagementApps.Read.All",
+        ("intune",),
+        fallback="Needs Intune; shown as waiting until the client approves the permission (2.2)",
+        beta="v1.0 doesn't say which device in Intune an app is on",
     ),
     # Intune's own admin roles (permission added in 2.8; skipped while the client hasn't approved it). Which
     # assignments belong to which role comes from one call per role.

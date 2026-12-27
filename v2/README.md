@@ -1845,6 +1845,7 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   and whether an admin approved it. Every number opens the people or devices
   behind it. Mark the ones a client is happy with as allowed and only the
   others stay flagged; one that can reach more later is flagged again.
+  Only devices the company owns are named; personal ones are counted.
   That's a note in Office Sentry and changes nothing at Microsoft.
   Connected tools are recognised by their app ID and installed ones by their
   whole name (`officesentry/known_apps.py`, `officesentry/ai_tools.py`),
