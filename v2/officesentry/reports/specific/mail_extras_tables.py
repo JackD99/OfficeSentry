@@ -21,7 +21,7 @@ from ...collectors.mail_extras import (
 )
 from ...devices import iso_day, parse_ts
 from ...snapshot import TenantSnapshot
-from ...text import listed, plural
+from ...text import listed, plural, verb
 from ...values import as_text, to_int
 from ..data_reports import DataReport, Section
 from ..registry import source
@@ -84,10 +84,15 @@ def _cut(status: dict, kind: str) -> str:
     return f"There are {most:,} of these, and only the first {LIMIT:,} are kept." if most else ""
 
 
-def _outside(status: dict, kind: str) -> str:
-    if n := to_int((status.get("outside") or {}).get(kind)):
-        return f"{plural(n, 'other')} from outside, who {'is' if n == 1 else 'are'} counted here and never named."
-    return ""
+# With no number in it, because a page about every client shows it once over all their rows. A library page keeps only
+# an intro that says the rows aren't all there is (``judge.LIMIT``), which "isn't known" does.
+OWN_ONLY = "Only the client's own people. Who else is listed isn't known here."
+
+
+def _none(status: dict, kind: str, words: str) -> str:
+    """What an empty list says, with how many people from outside are on it."""
+    n = to_int((status.get("outside") or {}).get(kind))
+    return f"{words} {plural(n, 'person', 'people')} from outside {verb(n, 'is', 'are')} listed." if n else words
 
 
 @source(
@@ -125,15 +130,23 @@ def mail_block_list(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
     out.sections = [table]
 
 
-def _protecting(snap: TenantSnapshot) -> dict[str, str]:
-    """Whether each phishing policy does anything for the people it names: it's in use, with that protection on."""
+SWITCHED_OFF = "Protection by name is off in this policy"
+
+
+def _protecting(snap: TenantSnapshot) -> dict[str, tuple[str, str]]:
+    """Whether each phishing policy does anything for the people it names, and why not: it has to be in use, with that
+    protection on."""
     parts, found = mp.parts(snap), {}
     if parts.get("anti_phish") != "read":
         return found
     for p in mp.policies(snap, "anti_phish"):
         on = p.get("EnableTargetedUserProtection")
-        used = _in_use(snap, p, parts)[0]
-        found[as_text(p.get("Name"))] = "No" if on is False or used == "No" else used if on is True else NOT_KNOWN
+        used = _in_use(snap, p, parts)
+        if on is False and used[0] != "No":
+            used = ("No", SWITCHED_OFF)
+        elif on is not True and used[0] == "Yes":
+            used = (NOT_KNOWN, "")
+        found[as_text(p.get("Name"))] = used
     return found
 
 
@@ -154,9 +167,9 @@ def mail_impersonation_people(snap: TenantSnapshot, now: datetime, out: DataRepo
     names = {as_text(p.get("Name")): mp.policy_name(p) for p in mp.policies(snap, "anti_phish")}
     table = Section(
         "People protected by name",
-        ["Person", "Protected as", "Account", "Policy", "Working"],
-        empty=unread or "No policy protects any of the client's own people by name.",
-        intro=" ".join(filter(None, (_outside(status, PROTECTED), _cut(status, PROTECTED)))),
+        ["Person", "Protected as", "Account", "Policy", "Working", "Why"],
+        empty=unread or _none(status, PROTECTED, "No policy protects any of the client's own people by name."),
+        intro=" ".join(filter(None, (OWN_ONLY, _cut(status, PROTECTED)))),
         filter_columns=("Policy",),
     )
     for r in rows:
@@ -168,7 +181,7 @@ def mail_impersonation_people(snap: TenantSnapshot, now: datetime, out: DataRepo
                 as_text(r.get("name")),
                 known.account(user),
                 names.get(policy, policy),
-                protecting.get(policy, NOT_KNOWN),
+                *protecting.get(policy, (NOT_KNOWN, "")),
             ],
             person=user["_id"] if user else None,
         )
@@ -240,13 +253,13 @@ def mail_priority_accounts(snap: TenantSnapshot, now: datetime, out: DataReport)
     guarded: dict[str, set[str]] = {}
     for r in named:
         user = accounts.of(as_text(r.get("address")))
-        working = protecting.get(as_text(r.get("policy")), NOT_KNOWN)
+        working = protecting.get(as_text(r.get("policy")), (NOT_KNOWN, ""))[0]
         guarded.setdefault(user["_id"] if user else as_text(r.get("address")), set()).add(working)
     table = Section(
         "Priority accounts",
         ["Person", "Job title", "Account", "Admin roles", "Protected by name"],
-        empty=unread or "None of the client's own people are marked as a priority account.",
-        intro=" ".join(filter(None, (_outside(status, PRIORITY), _cut(status, PRIORITY)))),
+        empty=unread or _none(status, PRIORITY, "None of the client's own people is a priority account."),
+        intro=" ".join(filter(None, (OWN_ONLY, _cut(status, PRIORITY)))),
     )
     for r in rows:
         address = as_text(r.get("address"))

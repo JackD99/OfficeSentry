@@ -10,7 +10,8 @@ from officesentry.collectors import mail_extras as me
 from officesentry.exchange import ExchangeClient
 from officesentry.reports import data_reports
 from officesentry.reports.specific import ENTRIES
-from officesentry.reports.specific.judge import judge
+from officesentry.reports.specific.judge import as_report, judge
+from officesentry.reports.specific.mail_extras_tables import OWN_ONLY, SWITCHED_OFF
 from officesentry.snapshot import TenantSnapshot
 from tests import emailthreatsdata as etd
 from tests import mailprotectiondata as mpd
@@ -188,14 +189,15 @@ def test_people_protected_by_name(db, alpha):
         ("ann@x.com", "Ann Smith", "Active", "Yes"),
         ("gone@x.com", "Gone Person", "Not found in the directory", "Yes"),
     }
-    assert built.sections[0].intro.startswith("1 other from outside")
+    page = as_report(built, entry := ENTRIES["mail-impersonation-people"], judge(built, entry))
+    assert page.sections[0].intro == OWN_ONLY
 
 
 def test_protection_that_is_off_or_not_read_is_not_called_working(db, alpha):
     collect(db, alpha)
     off = [p | {"EnableTargetedUserProtection": False} for p in PHISH]
     _collect(db, alpha, "mail_protection", exchange=exchange(Get_AntiPhishPolicy=off))
-    assert {r[4] for r in table(db, alpha, "mail-impersonation-people")} == {"No"}
+    assert {(r[4], r[5]) for r in table(db, alpha, "mail-impersonation-people")} == {("No", SWITCHED_OFF)}
     assert [r[4] for r in table(db, alpha, "mail-priority-accounts")] == ["No"]
     _collect(db, alpha, "mail_protection", exchange=exchange(Get_AntiPhishPolicy=FAILED))
     assert {r[4] for r in table(db, alpha, "mail-impersonation-people")} == {"Not known"}
@@ -285,3 +287,9 @@ def test_they_are_for_staff_and_never_emailed():
 
 def test_none_of_the_lists_is_kept_in_the_daily_history():
     assert set(me.ITEMS) <= retention.LATEST_ONLY and set(me.ITEMS) <= report_access.ONLY_IN_REPORTS
+
+
+def test_people_from_outside_are_counted_where_there_is_nobody_else(db, alpha):
+    collect(db, alpha, Get_User=PEOPLE[1:])
+    section = report(db, alpha, "mail-priority-accounts").sections[0]
+    assert not section.rows and section.empty.endswith("1 person from outside is listed.")

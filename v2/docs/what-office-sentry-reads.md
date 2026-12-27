@@ -147,6 +147,16 @@ Office Sentry is built so that it can't change anything in your tenant.
   allowed one with its note, dates and who changed it, and only counts the
   blocked ones.
 
+  <!-- since 2.29.0 -->
+  From 2.29, if [you've been told](#extra-data-once-youve-been-told), four of these reports say more. The blocked
+  entries are kept too, without their notes. So are the names of your own people that an anti-phishing policy
+  protects from impersonation. Two more commands are run: `Get-SpoofIntelligenceInsight` returns who has sent email
+  with a faked address, how much of it and whether it was let in, and `Get-User`, asked only for priority accounts,
+  returns who they are. Office Sentry keeps the sign-in name and nothing else about them. People from outside are
+  only counted, and only the latest nightly reading is kept.
+
+  <!-- /since -->
+
   Nine commands ask Microsoft Purview, Microsoft's data protection service, for
   the *Data protection* and *Ready for Copilot* reports. `Get-DlpCompliancePolicy`
   and `Get-DlpComplianceRule` return the data loss rules: where they apply, what
