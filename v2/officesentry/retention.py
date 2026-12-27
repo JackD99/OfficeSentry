@@ -120,6 +120,8 @@ LATEST_ONLY = frozenset(
         "protected_app",  # whose phone has which protected work app
         "weakness_cve",  # each known weakness, and how many devices have it
         "named_file",  # files whose names look like they hold a password
+        "noted_file",  # files worth a look: long paths, programs, old backups
+        "site_editors",  # who last changed the files on each site
         "mail_flow_day",  # how much mail went each day: each collection holds all its own days
         "mail_rule_hit_day",  # how often each mail rule was used each day, in the same way
         "deleted_mailbox",
@@ -132,9 +134,7 @@ SNAPSHOT_ONLY = frozenset(
     {
         "user_usage_detail",  # what each person did in each Microsoft 365 service
         "service_day",  # how many people used each service each day: Microsoft's 30 days move on every night
-        "site_editors",  # who last changed the files on each site
         "library_tally",  # each library's files by kind, age and size
-        "noted_file",  # files worth a look: long paths, programs, old backups
     }
 )
 # What the daily history (``state_history.py``) never records.

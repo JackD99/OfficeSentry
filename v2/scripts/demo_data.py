@@ -1842,10 +1842,10 @@ def _list_item(
 def _library(t: dict, now: datetime, slug: str, size: int, rng: random.Random) -> list[dict]:
     """Folders and files adding up to ``size``: big files nobody opens, files with long version histories."""
     root = f"/sites/{slug}/Shared Documents"
-    authors = [_upn(t, k) for k in ("ann", "carl", "eve", "carol")]
+    authors, left_us = [_upn(t, k) for k in ("ann", "carl", "eve", "carol")], _upn(t, "bob")
     everyday = demo_files.everyday(slug)
     out = [
-        _list_item(t, now, f"{root}/{path}", total=taken, modified=days, by=authors[n % len(authors)])
+        _list_item(t, now, f"{root}/{path}", total=taken, modified=days, by=left_us if days > 1500 else authors[n % 4])
         for n, (path, taken, days) in enumerate(everyday)
     ]
     left = size - sum(taken for _, taken, _ in everyday)

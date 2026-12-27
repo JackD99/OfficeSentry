@@ -21,6 +21,8 @@ SOME = {
         ("Old accounts/Letters/VAT letter.doc", 60 * KB, 3700),
         ("Company accounts.qbw", 210 * MB, 9),
         ("Tools/Payslip printer setup.exe", 48 * MB, 1600),
+        ("Banking/Bank logins.xlsx", 24 * KB, 210),
+        ("Banking/HMRC password.docx", 18 * KB, 1700),
         ("Uploads/Invoice 2291.pdf", 0, 14),
     ),
     "clients": (
@@ -33,6 +35,8 @@ SOME = {
         ("Drawings/Ground floor.dwg", 18 * MB, 60),
         ("Drawings/First floor.dwg", 21 * MB, 75),
         ("Tools/Rename photos.ps1", 4 * KB, 700),
+        ("Tools/Site wifi passwords.txt", 2 * KB, 95),
+        ("Tools/server.pfx", 5 * KB, 1900),
     ),
     "patient-records": (
         ("Imaging/Upper left.dcm", 9 * MB, 200),
