@@ -109,6 +109,26 @@ def test_a_night_microsoft_doesnt_answer(db, two_tenants, told, finance, broken)
     assert all(not t.get("byName") for t in scan(db, two_tenants[0], broken)["library_tally"])
 
 
+def test_the_tick_on_the_client_page_is_what_decides(db, two_tenants, finance):
+    alpha, bravo = two_tenants
+
+    def shown(tenant_id: int, key: str) -> str | list[int]:
+        report = data_reports.build(db, store.get_tenant(db, tenant_id), key, opens=data_reports.everything)
+        return report.unavailable or [len(s.rows) for s in report.sections]
+
+    scan(db, alpha)
+    assert {shown(alpha, key) for key in SOURCES} == {extra_data.OFF}
+    db.execute("UPDATE runs SET started_at = '2026-01-01T00:00:00Z'")  # it began before anybody ticked
+    extra_data.told(db, alpha, [i.key for i in extra_data.offered(db, alpha)], "priya")
+    assert {shown(alpha, key) for key in SOURCES} == {extra_data.NEXT}
+    assert all(scan(db, alpha)[kind] for kind in KINDS.values())
+    assert shown(alpha, "library-secret-names") == [1, 1] and shown(alpha, "notable-files") == [3, 1]
+    assert not any(scan(db, bravo)[kind] for kind in KINDS.values())  # the other client hasn't been told
+    extra_data.stop(db, alpha, "priya")
+    assert not any(scan(db, alpha)[kind] for kind in KINDS.values())
+    assert {shown(alpha, key) for key in SOURCES} == {extra_data.OFF}
+
+
 def _files(names, **more) -> list[dict]:
     row = {"library": "Docs", "webUrl": None, "total": MB, "lastModified": ago(5), "modifiedBy": "ann@x.com"} | more
     return [row | {"name": n, "path": n} for n in names]

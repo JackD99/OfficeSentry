@@ -64,6 +64,7 @@ from scripts import (  # noqa: E402
     demo_renewals,
     demo_score,
     demo_seats,
+    demo_told,
     demo_year_plan,
 )
 from scripts.demo_laptops import laptops  # noqa: E402
@@ -3488,6 +3489,7 @@ def add_tenant(db, connection_id: int, t: dict, now: datetime, **seed) -> int:
     backdate(db, tid, 35)
     activity_history(db, tid, t, now)
     click_history(db, tid, now)
+    demo_told.tell(db, tid, "demo")
     collect(db, tid, t, now, first=False, **seed)
     if t["base"] == "northwindtraders":
         demo_ai.allow(db, tid, "Claude", "demo")
