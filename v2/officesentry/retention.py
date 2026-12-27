@@ -125,6 +125,9 @@ LATEST_ONLY = frozenset(
         "deleted_mailbox",
         "inactive_mailbox",
         "mail_contact",  # people outside the client
+        "site_editors",  # who last changed the files on each site
+        "noted_file",  # files worth a look: long paths, programs, old backups
+        "alert_item",  # the files, links, addresses and apps behind each alert
     }
 )
 # Lists kept in snapshots alone: big, or about people, and no report asks what they were on a day between.
@@ -132,9 +135,7 @@ SNAPSHOT_ONLY = frozenset(
     {
         "user_usage_detail",  # what each person did in each Microsoft 365 service
         "service_day",  # how many people used each service each day: Microsoft's 30 days move on every night
-        "site_editors",  # who last changed the files on each site
         "library_tally",  # each library's files by kind, age and size
-        "noted_file",  # files worth a look: long paths, programs, old backups
     }
 )
 # What the daily history (``state_history.py``) never records.

@@ -62,9 +62,10 @@ ITEMS = (
     Item(
         "alert_details",
         "Security",
-        "What was behind a security alert: the file's fingerprint, the link's domain, the internet address or the app, "
-        "where Microsoft calls it harmful.",
-        built=False,
+        "What was behind a security alert, where Microsoft calls it harmful or an attacker used it: the file's "
+        "fingerprint, the link's domain, the internet address or the app's name, and what Microsoft Defender did about "
+        "it. Never the file's name or the email.",
+        built=True,
     ),
     Item(
         "computer_apps",

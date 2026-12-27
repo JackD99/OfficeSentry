@@ -10,8 +10,10 @@ Asks for every value Microsoft has (``ALL_VALUES``): without that, an insider ri
 incident that waits for the client looks like no state at all.
 
 Keeps what's still open, however old (Defender keeps alerts for 180 days), and what was resolved in the last
-``defender.DAYS`` days. An alert's evidence is cut to the accounts and devices it names: nothing from an email or
-a file, and never a command line or a process. Nor are anyone's comments kept, or Microsoft's advice.
+``defender.DAYS`` days. An alert's evidence is cut to the accounts and devices it names: nothing from an email, and
+never a command line or a process. Nor are anyone's comments kept, or Microsoft's advice. For a client that has been
+told, the files, links, addresses and apps Microsoft holds to blame are kept too, cut to the little ``alert_items.py``
+says.
 
 Through the day (``daytime.py``) it asks only for what Defender changed since the last read, and lays that over what
 was held: an alert is changed or resolved, never taken away.
@@ -21,6 +23,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from .. import alert_items
 from ..defender import ALERTS, DAYS, INCIDENTS, OPEN_INCIDENT
 from ..events import ALL_VALUES
 from ..graph import GraphError, LicenseRequired, PermissionMissing
@@ -145,6 +148,7 @@ class SecurityAlerts(Collector):
         parts["incidents"] = "waiting" if INCIDENTS in waiting else "read"
         status: dict = {"days": DAYS, "since": since}
 
+        told = ctx.keeps_extra(alert_items.TOLD)
         if parts["alerts"] == "read":
             found = self._read(ctx, parts, "alerts", ALERTS, "/security/alerts_v2", status)
             if found is not None:
@@ -154,6 +158,7 @@ class SecurityAlerts(Collector):
                     (k, r) for k, r in dict(rows).items() if r["status"] != "resolved" or (r["updated"] or "") >= since
                 ]
                 ctx.objects("security_alert", kept)
+                self._behind(ctx, told, found, {k for k, _ in kept}, status)
                 live = [r for _, r in kept if r["status"] != "resolved"]
                 ctx.metric("defender.alerts_open", len(live))
                 ctx.metric("defender.alerts_open_high", sum(r["severity"] == "high" for r in live))
@@ -171,6 +176,22 @@ class SecurityAlerts(Collector):
                 ctx.objects("security_incident", kept)
                 ctx.metric("defender.incidents_open", sum(r["status"] in OPEN_INCIDENT for _, r in kept))
         ctx.objects("security_alert_status", [("status", {**status, "parts": parts})])
+
+    @staticmethod
+    def _behind(ctx: RunContext, told: bool, found: list, kept: set[str], status: dict) -> None:
+        """What was behind each alert that's kept, if the client has been told. A read by day only gets the alerts that
+        changed, so it adds to what the night read and can't start it."""
+        if not told:
+            return
+        held: list[tuple[str, dict]] = []
+        if ctx.by_day:
+            if not any(s.get("behind") for _, s in ctx.held("security_alert_status")):
+                return
+            held = ctx.held(alert_items.KIND)
+        again = {a["id"]: a for a in found if isinstance(a, dict) and a.get("id") in kept}
+        rows = [(k, r) for k, r in held if r["alert"] in kept and r["alert"] not in again]
+        ctx.objects(alert_items.KIND, [*rows, *(row for a in again.values() for row in alert_items.behind(a))])
+        status["behind"] = True
 
     @staticmethod
     def _read(

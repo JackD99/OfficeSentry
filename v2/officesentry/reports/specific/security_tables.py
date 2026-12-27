@@ -8,7 +8,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable
 from datetime import datetime
 
-from ... import clouds, domain_lookups, domain_names
+from ... import alert_items, clouds, domain_lookups, domain_names, extra_data
 from ... import data_protection as dp
 from ... import deadlines as dl
 from ... import defender as d
@@ -832,6 +832,96 @@ def alert_recipients(snap: TenantSnapshot, now: datetime, out: DataReport) -> No
         else:
             state = "Blocked" if user.get("accountEnabled") is False else "Can sign in"
         table.add([TOLD.get(key, to), len(rules), state, sorted(rules, key=str.lower)])
+    out.sections = [table]
+
+
+# -- What was behind the alerts --------------------------------------------------------------------
+
+
+@source(
+    "alert-items",
+    "Files, links, addresses and apps in alerts",
+    "Everything Microsoft calls malicious or suspicious in this client's alerts, and which alerts it was behind.",
+    ("security_alerts",),
+    needs=(TENANT,),
+    staff_only=True,
+    dated=False,
+)
+def alerts_items(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
+    if not _read(snap, out, "alerts"):
+        return
+    why = extra_data.why_not(snap, alert_items.TOLD, "security_alerts")
+    if why is None and not (d.status(snap) or {}).get("behind"):  # a read by day since the tick came off
+        told = extra_data.keeps(snap.conn, snap.tenant["id"], alert_items.TOLD)
+        why = extra_data.NEXT if told else extra_data.OFF
+    if why:
+        out.unavailable = why
+        return
+    alerts = {a["_id"]: a for a in d.alerts(snap)}
+    found: dict[tuple[str, str], list[tuple[dict, dict]]] = defaultdict(list)
+    for item in snap.objects("security_alerts", alert_items.KIND) or []:
+        if item["alert"] in alerts:
+            found[item["what"], item["value"]].append((item, alerts[item["alert"]]))
+    table = Section(
+        "Behind the alerts",
+        [
+            "Item",
+            "What it is",
+            "App ID",
+            "Alerts",
+            "Open alerts",
+            "Highest severity",
+            "Microsoft says",
+            "What was done",
+            "Accounts",
+            "Devices",
+            "Latest (UTC)",
+            "Which alerts",
+        ],
+        intro=(
+            "From alerts still open and those resolved in the last 30 days. At most 10 of each are kept for an alert. "
+            "A file is shown by its fingerprint (hash), and a link by its domain."
+        ),
+        empty="No alert blames a file, link, address or app.",
+        filter_columns=("What it is", "Highest severity", "Microsoft says", "What was done"),
+        optional=("App ID", "Devices"),
+        meanings={
+            "What was done": {
+                alert_items.LEFT: "Defender couldn't remove it, or somebody told it not to.",
+                alert_items.ASKS: "Defender wants somebody to approve what it would do.",
+                alert_items.NOTHING: "Defender did nothing about it by itself.",
+                alert_items.NOT_GIVEN: "Microsoft didn't say.",
+            }
+        },
+    )
+    rows = []
+    for (what, value), seen in found.items():
+        about = [a for _, a in seen]
+        still = sum(d.alert_open(a) for a in about)
+        worst = min(seen, key=lambda s: alert_items.order(s[0]["done"]))[0]
+        name = next((i["name"] for i, _ in seen if i.get("name")), None)
+        rows.append(
+            (
+                (-still, -len(seen), what, value),
+                [
+                    name or value,
+                    alert_items.WHAT[what],
+                    value if what == alert_items.APP else "",
+                    len(seen),
+                    still,
+                    _severity(about),
+                    alert_items.verdict(i["verdict"] for i, _ in seen),
+                    alert_items.done(worst["done"]),
+                    len({u for a in about for u in a.get("users") or []}),
+                    len({x.lower() for a in about for x in a.get("devices") or []}),
+                    to_the_minute(_latest(about)),
+                    sorted({str(a.get("title") or "") for a in about} - {""}),
+                ],
+                "medium" if still and alert_items.done(worst["done"]) in alert_items.TO_DO else None,
+            )
+        )
+    for _, row, flag in sorted(rows, key=lambda r: r[0]):
+        table.add(row, flag)
     out.sections = [table]
 
 

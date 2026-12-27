@@ -3,6 +3,7 @@ Microsoft's changes, settings, other organisations and Azure."""
 
 from __future__ import annotations
 
+from ... import alert_items
 from . import security_tables  # noqa: F401  (the rows of the families at the end)
 from .categories import topic
 
@@ -1861,3 +1862,79 @@ filled.add(
     only={"detail": [security_tables.PRIVACY, "Privacy statement"]},
     words="gdpr dpo data protection officer url policy",
 )
+
+behind = topic("alerts").family(
+    "What's behind the alerts",
+    "The files, links, addresses and apps Microsoft holds to blame.",
+    "alert-items",
+    "behind-the-alerts",
+)
+behind.add(
+    "alert-items",
+    "All",
+    "Files, links, addresses and apps in alerts",
+    "What's in open alerts comes first.",
+    words="evidence indicator ioc hash url domain ip malicious suspicious defender",
+)
+behind.add(
+    "alert-items-repeated",
+    "Several alerts",
+    "The same thing behind several alerts",
+    "One cause, so deal with it once.",
+    least={"alerts": 2},
+    sort="-alerts",
+    words="evidence indicator ioc repeated common campaign",
+    also=("past-alerts",),
+)
+behind.add(
+    "alert-items-to-do",
+    "To deal with",
+    "Threats in open alerts that nobody has dealt with",
+    "Defender left it, or is waiting for an answer.",
+    only={"what-was-done": list(alert_items.TO_DO)},
+    least={"open-alerts": 1},
+    words="evidence remediation pending approval active unremediated",
+)
+for _key, _what, _button, _title, _about, _words in (
+    (
+        "files",
+        alert_items.FILE,
+        "Files",
+        "Harmful files in alerts",
+        "Search for the hash in Defender to see where else it is.",
+        "malware hash sha256 virus",
+    ),
+    (
+        "links",
+        alert_items.LINK,
+        "Links",
+        "Harmful links in alerts, by domain",
+        "Block the domain if nobody needs it.",
+        "phishing url website domain",
+    ),
+    (
+        "addresses",
+        alert_items.ADDRESS,
+        "Addresses",
+        "Attackers' addresses in alerts",
+        "Check the sign-ins from each one.",
+        "ip attacker sign-in",
+    ),
+    (
+        "apps",
+        alert_items.APP,
+        "Apps",
+        "Harmful apps in alerts",
+        "Is the app still allowed here?",
+        "oauth consent cloud enterprise",
+    ),
+):
+    behind.add(
+        f"alert-items-{_key}",
+        _button,
+        _title,
+        _about,
+        only={"what-it-is": alert_items.WHAT[_what]},
+        show=("app-id",) if _what == alert_items.APP else (),
+        words=f"evidence indicator ioc {_words}",
+    )

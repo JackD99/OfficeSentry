@@ -7,13 +7,14 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from officesentry import deadlines, domain_names, store
+from officesentry import deadlines, domain_names, extra_data, store
 from officesentry.reports import azure_backup, azure_security, data_reports, registry
 from officesentry.reports.specific import ENTRIES, security_tables
 from officesentry.reports.specific.judge import judge
 from officesentry.snapshot import TenantSnapshot
 from tests import azuredata as az
 from tests import domaindata as dd
+from tests import securitydata as sec
 from tests.devicedata import days_ago
 from tests.seed import seed_tenant
 
@@ -42,6 +43,7 @@ FILTERED = [e.key for e in ENTRIES.values() if e.report in OURS and e.view.reads
 
 @pytest.fixture
 def seeded(db, two_tenants):
+    extra_data.told(db, two_tenants[0], [i.key for i in extra_data.offered(db, two_tenants[0])], "priya")
     seed_tenant(db, two_tenants[0])
     return two_tenants
 
@@ -318,6 +320,9 @@ MADE_UP = {
 # What each has to find among them, by the first column. Every other filter has rows on both sides in the test tenant.
 FINDS = {
     "alert-people-admins": {"ann@x.com"},
+    "alert-items-repeated": {"login.fabrikam-pay.example"},
+    "alert-items-to-do": {"files.fabrikam-pay.example", sec.HASH, sec.ATTACKERS_ADDRESS},
+    "alert-items-apps": {"Mail Backup Pro"},
     "alert-people-again": {"ann@x.com"},
     "alert-devices-again": {"NOT-OURS"},
     "alert-devices-unmanaged": {"NOT-OURS"},
@@ -651,6 +656,6 @@ def test_one_company_is_one_line_however_many_name_servers_it_has(server, compan
 
 
 def test_who_and_what_alerts_name_is_for_staff_and_never_emailed():
-    for key in ("alert-people", "alert-devices", "incident-contents", "alert-causes"):
+    for key in ("alert-people", "alert-devices", "incident-contents", "alert-causes", "alert-items"):
         source = registry.source_of(key)
         assert source.staff_only and not source.sent, key

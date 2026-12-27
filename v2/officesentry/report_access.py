@@ -38,6 +38,7 @@ ONLY_IN_REPORTS = frozenset(
         "site_editors",
         "user_usage_detail",
         "mail_contact",
+        "alert_item",
     }
 )
 

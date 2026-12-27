@@ -247,8 +247,8 @@ def security_alerts_report(snap: TenantSnapshot, now: datetime, out: DataReport)
         "From Microsoft Defender's alerts and incidents. Which services report to it depends on the tenant's "
         "licences: Defender for Office 365 for email, Defender for Endpoint or Business for computers, Entra ID "
         "Protection for sign-ins, and Microsoft Purview for data loss and insider risk. None from one of them can mean "
-        "it isn't set up. Office Sentry keeps the accounts and devices an alert names, never the email, "
-        "file or command behind it. Times are UTC."
+        "it isn't set up. Office Sentry keeps the accounts and devices an alert names, never what an "
+        "email said, a file's name or a command. Times are UTC."
     )
     for part, what in (("alerts", "alerts"), ("incidents", "incidents")):
         if status.get(f"{part}_truncated"):
