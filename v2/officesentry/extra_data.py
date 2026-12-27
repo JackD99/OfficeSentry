@@ -9,8 +9,11 @@ holds what was on it, so something added in a later release stays off until the 
   for that part, stores nothing about it, and gives no warning: nothing is wrong.
 * A report calls ``why_not(snap, "<key>", "<collector>")``: what to say when the reading it shows was made without it,
   or None.
-* Unticked, nothing more is kept from then on. What a nightly reading replaces goes with the next one, so nothing may
-  carry the old rows forward.
+* Unticked, nothing more is kept from then on, and whoever unticks it can have what was kept deleted
+  (``extra_data_delete.py``). So an item says where its data is, all of it: ``kinds``, which hold nothing else and are
+  in ``retention.LATEST_ONLY`` or ``retention.SNAPSHOT_ONLY``, or ``logs``. ``RunContext.objects`` stores none of its
+  ``kinds`` for a client who hasn't been told, whatever a collector does. Only the report library shows it: no check,
+  figure or detail report may be made from it, since those are stored too.
 """
 
 from __future__ import annotations
@@ -24,6 +27,9 @@ from .db import audit, transaction, utcnow
 
 PAGE = "Settings, Extra data"  # where it's switched on for a client
 
+LATEST = "Only as it was at the latest nightly reading."
+NIGHTLY = "Kept with each night's reading, for as long as those are."
+
 
 @dataclass(frozen=True)
 class Item:
@@ -32,8 +38,21 @@ class Item:
     words: str  # what the client is told is kept
     built: bool = False  # whether this release reads it: until then it's never shown, and never kept
     with_addon: bool = False  # only for a client with the audit log add-on, which it comes from
+    kinds: tuple[str, ...] = ()  # the kinds of object it's stored as, which hold nothing else
+    logs: tuple[str, ...] = ()  # the stores of the activity history (``events.STORES``) that hold it and nothing else
+
+    @property
+    def said(self) -> str:
+        """What the client reads: ``words``, and how long it's kept where they don't say."""
+        from . import retention  # it imports the collectors, which import this module
+
+        if self.kinds and set(self.kinds) <= retention.LATEST_ONLY:
+            return f"{self.words} {LATEST}"
+        return f"{self.words} {NIGHTLY}" if self.kinds else self.words
 
 
+# The tick stores keys, not words. An item whose words come to cover more needs a new key, or everybody who was told the
+# old words would count as told.
 ITEMS = (
     Item(
         "blocked_entries",
@@ -182,6 +201,12 @@ def keeps(conn, tenant_id: int, key: str) -> bool:
     return key in kept(conn, tenant_id)
 
 
+def withheld(conn, tenant_id: int, kind: str) -> bool:
+    """Whether a kind of object is extra data that isn't kept for the client."""
+    whose = [i.key for i in ITEMS if kind in i.kinds]
+    return bool(whose) and not kept(conn, tenant_id) & set(whose)
+
+
 def not_told(conn, tenant_id: int) -> list[Item]:
     """What the client hasn't been told about yet: all of it while it's off."""
     now = kept(conn, tenant_id)
@@ -191,7 +216,8 @@ def not_told(conn, tenant_id: int) -> list[Item]:
 def stamp(conn, tenant_id: int) -> list:
     """What changes when the answer does, for rows worked out ahead (``reports/precomputed.py``)."""
     row = conn.execute(
-        "SELECT MAX(id), COUNT(stopped_at) FROM extra_data_told WHERE tenant_id = ?", (tenant_id,)
+        "SELECT MAX(id), COUNT(stopped_at), MAX(forget_at), MAX(forgotten_at) FROM extra_data_told WHERE tenant_id = ?",
+        (tenant_id,),
     ).fetchone()
     return list(row)
 
@@ -230,13 +256,27 @@ def states(conn, tenant_ids: Iterable[int]) -> dict[int, tuple]:
     return {i: (row_for(conn, i), not_told(conn, i)) for i in tenant_ids}
 
 
-def stop(conn, tenant_id: int, user: str) -> bool:
-    """Keep no more of it for the client from now on. Whether it was on."""
+def stop(conn, tenant_id: int, user: str, delete: bool = False) -> bool:
+    """Keep no more of it for the client from now on. With ``delete``, what was kept is to go as well
+    (``extra_data_delete.queue``). Whether anything was asked for that hadn't been already."""
+    at = utcnow()
     with transaction(conn, immediate=True):
-        if not _stop(conn, tenant_id, user, utcnow()):
+        was_on = _stop(conn, tenant_id, user, at)
+        if not was_on and not (delete and row_for(conn, tenant_id) is None and held(conn, tenant_id)):
             return False
-        audit(conn, user, "extra_data_off", tenant_id)
+        if delete:
+            conn.execute(
+                "UPDATE extra_data_told SET forget_at = ?, forgotten_at = NULL WHERE tenant_id = ?", (at, tenant_id)
+            )
+        audit(conn, user, "extra_data_off", tenant_id, "and what was kept is deleted" if delete else "")
     return True
+
+
+def held(conn, tenant_id: int) -> bool:
+    """Whether the client was ever told, and nobody has asked for what was kept since to be deleted."""
+    return bool(
+        conn.execute("SELECT 1 FROM extra_data_told WHERE tenant_id = ? AND forget_at IS NULL", (tenant_id,)).fetchone()
+    )
 
 
 # -- What a report says ----------------------------------------------------------------------------------------
@@ -244,6 +284,7 @@ def stop(conn, tenant_id: int, user: str) -> bool:
 OFF = f"Not kept for this client yet. It's kept once somebody ticks that the client has been told: {PAGE}."
 NEXT = "Not collected yet. It comes with the next nightly collection."
 THEN = "Not collected on that date: it wasn't kept for this client then."
+GONE = "Deleted. What was kept for this client until then was deleted when it was switched off."
 
 
 def why_not(snap, key: str, collector: str) -> str | None:
@@ -254,9 +295,12 @@ def why_not(snap, key: str, collector: str) -> str | None:
         return None
     item(key)
     began = run["started_at"] or run["created_at"]
+    gone = False
     for row in snap.conn.execute("SELECT * FROM extra_data_told WHERE tenant_id = ?", (snap.tenant["id"],)):
         if row["told_at"] <= began and (row["stopped_at"] is None or began < row["stopped_at"]) and key in _items(row):
-            return None
+            if row["forget_at"] is None:
+                return None
+            gone = True
     if snap.as_of:
-        return THEN
+        return GONE if gone else THEN
     return NEXT if keeps(snap.conn, snap.tenant["id"], key) else OFF

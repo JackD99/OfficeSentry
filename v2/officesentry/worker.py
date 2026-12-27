@@ -758,6 +758,7 @@ JOB_MODULES = (
     "officesentry.auditlog.jobs",
     "officesentry.defender_jobs",
     "officesentry.azure_jobs",
+    "officesentry.extra_data_delete",
     "officesentry.nightly_backup",
     "officesentry.cloud_log",
     "officesentry.new_server",

@@ -4,11 +4,11 @@ Hi {{ (contact.contact_name.split()[0] if contact and contact.contact_name else 
 
 We're adding to the Microsoft 365 reports we make for {{ tenant.name if tenant else 'you' }}. As well as what you approved, they'll now also keep:
 {% for area, items in areas %}{% for item in items %}
-- {{ item.words }}{% if item.with_addon and not tenant %} Only if you've approved our audit log reports.{% endif %}{% endfor %}{% endfor %}
+- {{ item.said }}{% if item.with_addon and not tenant %} Only if you've approved our audit log reports.{% endif %}{% endfor %}{% endfor %}
 
 You don't need to approve anything: it uses the read-only access we already have. We still don't read what's in your emails, files or chats, and we can't change anything.
 
-If you have any questions, or would rather we didn't, reply to this email.
+If you have any questions, or would rather we didn't, reply to this email. We can switch it off again later and delete what was kept.
 
 Thanks{% if brand.name %},
 {{ brand.name }}{% endif %}{% if brand.contact %}

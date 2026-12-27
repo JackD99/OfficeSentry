@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from officesentry import extra_data, store
+from officesentry import events, extra_data, extra_data_delete, retention, store
 from officesentry.collectors.base import RunContext
 from officesentry.db import connect
 from officesentry.reports import precomputed
@@ -196,3 +196,170 @@ def test_the_page_says_when_there_is_nothing_to_keep(staff, clients, monkeypatch
     for url in ("/admin/extra-data", f"/tenants/{clients[0]}/extra-data"):
         page = staff.get(url).get_data(as_text=True)
         assert "Nothing extra to keep" in page and 'name="told"' not in page
+
+
+# -- Deleting what was kept ---------------------------------------------------------------------------------------
+
+LATER = "a_list"
+
+
+@pytest.fixture
+def listed(monkeypatch, clients):
+    """An item kept in a list of its own and a log of its own."""
+    monkeypatch.setattr(
+        extra_data,
+        "ITEMS",
+        (dataclasses.replace(extra_data.item(FIRST), built=True, kinds=(LATER,), logs=("audits",)),),
+    )
+    return clients
+
+
+def _collected(db, tenant_id, day=0):
+    """One night's collection of the client: its extra list, another list, and two logs."""
+    at = (datetime.now(UTC) - timedelta(days=day)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    run = db.execute(
+        "INSERT INTO runs (tenant_id, collector, trigger, status, created_at, started_at, finished_at)"
+        " VALUES (?, 'security_alerts', 'schedule', 'succeeded', ?, ?, ?)",
+        (tenant_id, at, at, at),
+    ).lastrowid
+    c = RunContext(conn=db, run_id=run, tenant=store.get_tenant(db, tenant_id), graph=None)
+    c.objects(LATER, [("1", {"what": "extra"})])
+    c.objects("alert", [("1", {"what": "always kept"})])
+    key = events.tenant_key(db, tenant_id, create=True)
+    events.add_audits(events.root(db), key, [{"id": f"a{day}", "activityDateTime": at}])
+    events.add_signins(events.root(db), key, [{"id": f"s{day}", "createdDateTime": at}])
+    events.save_coverage(db, tenant_id, events.Coverage("audits", since=1, read_to=2))
+    return run
+
+
+def _left(db, tenant_id):
+    lists = db.execute(
+        "SELECT kind, COUNT(*) FROM objects JOIN runs ON runs.id = run_id WHERE tenant_id = ? GROUP BY kind",
+        (tenant_id,),
+    ).fetchall()
+    logs = events.counts(db, tenant_id, ("signins", "audits"))
+    return {**dict(map(tuple, lists)), **logs}
+
+
+ALL = {LATER: 2, "alert": 2, "signins": 2, "audits": 2}
+
+
+def test_switching_off_can_delete_every_night_of_it_and_nothing_else(db, listed):
+    for t in listed:
+        extra_data.told(db, t, [FIRST], "priya")
+        for day in (1, 0):
+            _collected(db, t, day)
+    assert [_left(db, t) for t in listed] == [ALL, ALL]
+    assert extra_data.stop(db, listed[0], "sam", delete=True) and extra_data_delete.waiting(db) == [listed[0]]
+    extra_data_delete.forget(db, listed[0])
+    assert _left(db, listed[0]) == {"alert": 2, "signins": 2, "audits": 0}
+    assert events.coverage(db, listed[0], "audits").read_to is None
+    assert _left(db, listed[1]) == ALL and not extra_data_delete.waiting(db)
+
+
+def test_without_asking_what_was_kept_stays_and_can_still_be_deleted(db, listed):
+    alpha = listed[0]
+    extra_data.told(db, alpha, [FIRST], "priya")
+    _collected(db, alpha)
+    extra_data.stop(db, alpha, "sam")
+    assert not extra_data_delete.waiting(db) and extra_data_delete.forget(db, alpha) == 0
+    assert _left(db, alpha)[LATER] == 1 and extra_data.held(db, alpha)
+    assert extra_data.stop(db, alpha, "sam", delete=True)
+    extra_data_delete.forget(db, alpha)
+    assert LATER not in _left(db, alpha) and not extra_data.stop(db, alpha, "sam", delete=True)
+
+
+def test_a_collection_going_on_then_cannot_put_it_back(db, listed):
+    extra_data.told(db, listed[0], [FIRST], "priya")
+    run = _collected(db, listed[0])
+    c = RunContext(conn=db, run_id=run, tenant=store.get_tenant(db, listed[0]), graph=None)
+    assert c.keeps_extra(FIRST)
+    extra_data.stop(db, listed[0], "sam", delete=True)
+    extra_data_delete.forget(db, listed[0])
+    c.objects(LATER, [("2", {})])
+    c.objects("alert", [("2", {})])
+    assert LATER not in _left(db, listed[0])
+    assert [o["_kind"] for o in store.run_objects(db, run)] == ["alert", "alert"]
+
+
+def test_told_again_before_it_was_deleted_only_the_old_goes(db, listed):
+    alpha = listed[0]
+    extra_data.told(db, alpha, [FIRST], "priya")
+    _collected(db, alpha, 3)
+    extra_data.stop(db, alpha, "sam", delete=True)
+    db.execute("UPDATE extra_data_told SET forget_at = ?", (ago(24),))
+    extra_data.told(db, alpha, [FIRST], "priya")
+    _collected(db, alpha)
+    extra_data_delete.forget(db, alpha)
+    assert _left(db, alpha)[LATER] == 1 and extra_data.kept(db, alpha) == {FIRST}
+
+
+def test_reports_stop_showing_it_as_soon_as_it_is_asked_for(db, listed):
+    alpha = listed[0]
+    db.execute(
+        "INSERT INTO extra_data_told (tenant_id, items, told_at, told_by) VALUES (?, ?, ?, 'priya')",
+        (alpha, f'["{FIRST}"]', ago(80)),
+    )
+    _collected(db, alpha, 1)
+
+    def why(as_of=None):
+        return extra_data.why_not(TenantSnapshot(db, store.get_tenant(db, alpha), as_of), FIRST, "security_alerts")
+
+    assert why() is None
+    extra_data.stop(db, alpha, "sam", delete=True)
+    assert why() == extra_data.OFF and why(datetime.now(UTC) - timedelta(hours=2)) == extra_data.GONE
+
+
+def test_a_restore_that_brings_it_back_deletes_it_again(install, db, listed):  # noqa: F811
+    extra_data.told(db, listed[0], [FIRST], "priya")
+    _collected(db, listed[0])
+    name = install.backup()
+    extra_data.stop(db, listed[0], "sam", delete=True)
+    extra_data_delete.forget(db, listed[0])
+    assert not extra_data_delete.waiting(db)
+    assert install.restore(name)["state"] == "done"
+    with closing(connect(install.cfg.db_path)) as after:
+        assert _left(after, listed[0])[LATER] == 1 and extra_data_delete.waiting(after) == [listed[0]]
+        extra_data_delete.forget(after, listed[0])
+        assert _left(after, listed[0]) == {"alert": 1, "signins": 1, "audits": 0}
+
+
+def test_everything_this_release_keeps_says_where_it_is():
+    """Or switching it off couldn't delete it."""
+    known = retention.LATEST_ONLY | retention.SNAPSHOT_ONLY
+    for i in extra_data.ITEMS:
+        assert not i.built or i.kinds or i.logs, f"{i.key}: which lists or logs is it kept in?"
+        assert set(i.kinds) <= known, f"{i.key}: put its lists in retention.LATEST_ONLY or SNAPSHOT_ONLY"
+        assert set(i.logs) <= set(events.STORES), i.key
+        assert not i.built or i.said in re.sub(r"\s+", " ", DOCS.read_text()), f"{i.key}: say how long it's kept"
+
+
+def test_the_page_offers_to_delete_it(staff, db, listed):
+    url = f"/tenants/{listed[0]}/extra-data"
+    staff.post(url, data={"item": FIRST, "told": "1"})
+    page = staff.get(url).get_data(as_text=True)
+    assert '<input type="checkbox" name="delete" value="1" checked>' in page
+    staff.post(f"{url}/stop")
+    assert not extra_data_delete.waiting(db) and "Delete what was kept" in staff.get(url).get_data(as_text=True)
+    staff.post(f"{url}/stop", data={"delete": "1"})
+    assert extra_data_delete.waiting(db) == [listed[0]]
+    assert "is being deleted" in staff.get(url).get_data(as_text=True)
+    extra_data_delete.forget(db, listed[0])
+    db.execute("DELETE FROM tasks")
+    assert "has been deleted" in staff.get(url).get_data(as_text=True)
+
+
+def test_one_client_refused_does_not_stop_the_others(staff, db, clients, monkeypatch):
+    real = extra_data.told
+
+    def told(conn, tenant_id, keys, user):
+        if tenant_id == clients[0]:
+            raise extra_data.ExtraDataError("Not this one.")
+        real(conn, tenant_id, keys, user)
+
+    monkeypatch.setattr(extra_data, "told", told)
+    said = staff.post(
+        "/admin/extra-data", data={"item": FIRST, "told": "1", "client": clients}, follow_redirects=True
+    ).get_data(as_text=True)
+    assert "alpha: Not this one." in said and "Saved for 1 client" in said
+    assert extra_data.kept(db, clients[1]) == {FIRST}

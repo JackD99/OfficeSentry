@@ -7,7 +7,9 @@ CREATE TABLE extra_data_told (
     told_at    TEXT NOT NULL,
     told_by    TEXT NOT NULL,
     stopped_at TEXT,              -- NULL while it's going
-    stopped_by TEXT
+    stopped_by TEXT,
+    forget_at  TEXT,              -- when somebody asked for what was kept until then to be deleted
+    forgotten_at TEXT             -- when it had been; cleared by a restore, which can bring it back
 );
 CREATE INDEX extra_data_told_tenant ON extra_data_told (tenant_id, told_at);
 CREATE UNIQUE INDEX extra_data_told_going ON extra_data_told (tenant_id) WHERE stopped_at IS NULL;

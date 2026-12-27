@@ -2,7 +2,7 @@
 {% from "_macros.html" import icon %}
 {% macro listed(areas) -%}
 <dl class="kv stacked">
-  {% for area, items in areas %}<dt>{{ area }}</dt><dd>{% if items|length == 1 %}{{ items[0].words }}{% else %}<ul class="m0">{% for item in items %}<li>{{ item.words }}</li>{% endfor %}</ul>{% endif %}</dd>{% endfor %}
+  {% for area, items in areas %}<dt>{{ area }}</dt><dd>{% if items|length == 1 %}{{ items[0].said }}{% else %}<ul class="m0">{% for item in items %}<li>{{ item.said }}</li>{% endfor %}</ul>{% endif %}</dd>{% endfor %}
 </dl>
 {%- endmacro %}
 {% macro message(subject, body, to='') -%}
