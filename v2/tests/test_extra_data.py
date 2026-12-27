@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from officesentry import events, extra_data, extra_data_delete, retention, store
+from officesentry import day_pictures, events, extra_data, extra_data_delete, retention, store
 from officesentry.collectors.base import RunContext
 from officesentry.db import connect
 from officesentry.reports import precomputed
@@ -322,6 +322,35 @@ def test_a_restore_that_brings_it_back_deletes_it_again(install, db, listed):  #
         assert _left(after, listed[0])[LATER] == 1 and extra_data_delete.waiting(after) == [listed[0]]
         extra_data_delete.forget(after, listed[0])
         assert _left(after, listed[0]) == {"alert": 1, "signins": 1, "audits": 0}
+
+
+def test_a_restore_leaves_what_was_kept_since_they_were_told_again(install, db, listed):  # noqa: F811
+    alpha = listed[0]
+    extra_data.told(db, alpha, [FIRST], "priya")
+    extra_data.stop(db, alpha, "sam", delete=True)
+    db.execute("UPDATE extra_data_told SET forget_at = ?, forgotten_at = ?", (ago(100), ago(100)))
+    extra_data.told(db, alpha, [FIRST], "priya")
+    _collected(db, alpha, 1)
+    name = install.backup()
+    assert install.restore(name)["state"] == "done"
+    with closing(connect(install.cfg.db_path)) as after:
+        assert extra_data_delete.waiting(after) == [alpha]
+        extra_data_delete.forget(after, alpha)
+        assert _left(after, alpha) == {LATER: 1, "alert": 1, "signins": 1, "audits": 1}
+        assert not extra_data_delete.waiting(after)
+
+
+def test_a_read_by_day_is_deleted_from_as_well(db, listed):
+    """The night before it had none: the client was told since."""
+    alpha = listed[0]
+    run = _collected(db, alpha)
+    extra_data.told(db, alpha, [FIRST], "priya")
+    found = {LATER: {"1": {"what": "extra"}}, "alert": {"2": {"what": "always kept"}}}
+    day_pictures.save(db, alpha, "security_alerts", run, datetime.now(UTC), found, {})
+    extra_data.stop(db, alpha, "sam", delete=True)
+    extra_data_delete.forget(db, alpha)
+    picture = day_pictures.of(db, alpha, {"security_alerts": {"id": run}})["security_alerts"]
+    assert list(picture.objects) == ["alert"] and picture.objects["alert"][0]["_id"] == "2"
 
 
 def test_everything_this_release_keeps_says_where_it_is():
