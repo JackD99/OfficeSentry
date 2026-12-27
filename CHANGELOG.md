@@ -9,7 +9,7 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
-## [2.28.0] - 2026-12-26
+## [2.28.0] - 2026-12-28
 
 **Over 1,600 reports in the library.** 338 new ones cover email, devices, files, Teams, phones, alerts and licences, and what
 changed from one night to the next. No client has to approve anything again.
