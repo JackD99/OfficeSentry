@@ -525,7 +525,8 @@ If you've been told, Office Sentry also keeps:
 - What was behind a security alert, where Microsoft calls it harmful or an
   attacker used it: the file's fingerprint, the link's domain, the internet
   address or the app's name, and what Microsoft Defender did about it. Never
-  the file's name or the email.
+  the file's name or the email. Only as it was at the latest nightly
+  reading.
 - Which apps are on each computer the company owns, with its memory and
   Windows edition. Never personal devices or phones.
 - Which work apps people use on their phones, the kind of phone and when

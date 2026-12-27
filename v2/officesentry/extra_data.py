@@ -85,6 +85,7 @@ ITEMS = (
         "fingerprint, the link's domain, the internet address or the app's name, and what Microsoft Defender did about "
         "it. Never the file's name or the email.",
         built=True,
+        kinds=("alert_item", "alert_item_status"),
     ),
     Item(
         "computer_apps",

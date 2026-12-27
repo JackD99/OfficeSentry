@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from officesentry import alert_items, extra_data, retention, store
+from officesentry import alert_items, extra_data, extra_data_delete, retention, store
 from officesentry.reports import data_reports, registry
 from officesentry.snapshot import TenantSnapshot
 from tests import securitydata as sec
@@ -229,9 +229,10 @@ def test_once_deleted_nothing_reads_as_none_and_a_new_tick_waits_for_the_night(p
     alert("one", -5 * MINUTE)
     portal.night()
     assert [r["value"] for r in _kept(portal.db, portal.a).values()] == ["one.example"]
-    told(False)
-    portal.db.execute("DELETE FROM objects WHERE kind IN (?, ?)", (alert_items.KIND, alert_items.READ_TOO))
+    extra_data.stop(portal.db, portal.a, "priya", delete=True)
     assert _report(portal.db, portal.a).unavailable == extra_data.OFF
+    extra_data_delete.forget(portal.db, portal.a)
+    assert not portal.db.execute("SELECT 1 FROM objects WHERE kind = ?", (alert_items.KIND,)).fetchone()
     told(True)
     assert _report(portal.db, portal.a).unavailable == extra_data.NEXT
     alert("two", 10 * MINUTE)
