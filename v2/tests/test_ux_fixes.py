@@ -28,6 +28,7 @@ SETTINGS_AREAS = {
         "/admin/connections",
         "/admin/data-collection",
         "/admin/audit-addon",
+        "/admin/extra-data",
         "/admin/defender",
         "/admin/domain-lookups",
         "/admin/seats",
