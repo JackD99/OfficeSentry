@@ -32,6 +32,7 @@ import demo_renewals
 import demo_score
 import demo_seats
 import demo_settings
+import demo_told
 import demo_year_plan
 import responses
 from demo_sectors import SECTORS
@@ -496,6 +497,8 @@ def add_client(db, connection_id: int, client: Client) -> int:
     joined = iso(client.since + 1)
     db.execute("UPDATE tenants SET created_at = ?, consented_at = ? WHERE id = ?", (joined, joined, tid))
     dd.had_reports(db, tid)
+    if client.level > 45:
+        demo_told.tell(db, tid, joined)
     activity(db, tid, client)
     collected = ages(client)
     people = {k: p.name for k, p in client.roles.items()}

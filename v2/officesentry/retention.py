@@ -125,6 +125,10 @@ LATEST_ONLY = frozenset(
         "deleted_mailbox",
         "inactive_mailbox",
         "mail_contact",  # people outside the client
+        "blocked_entry",  # what the client has blocked in email, and who blocked it
+        "protected_person",  # whom an attacker is expected to pretend to be
+        "spoofed_sender",  # who sends with a faked address
+        "priority_person",  # whom Microsoft is asked to watch more closely
     }
 )
 # Lists kept in snapshots alone: big, or about people, and no report asks what they were on a day between.
