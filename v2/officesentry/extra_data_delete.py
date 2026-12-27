@@ -7,7 +7,7 @@ still waiting: after a restore, that's every client this was ever asked for, sin
 
 from __future__ import annotations
 
-from . import events, extra_data, tasks
+from . import day_pictures, events, extra_data, tasks
 from .db import transaction, utcnow
 from .devices import parse_ts
 from .schedule import periodic
@@ -50,8 +50,8 @@ def _delete_task(ctx: tasks.TaskContext) -> dict:
 
 def forget(conn, tenant_id: int) -> int:
     """Take out what was kept for the client until it was last asked for (``forget_at``), and anything worked out from
-    it. Returns how many lists of it there were. Told again since, what's been read from then on stays, apart from
-    Microsoft's own logs: the next night reads those again."""
+    it. Returns how many lists of it there were. Told again since, what's been read from then on stays,
+    and so do the entries of a log from then on."""
     from .reports import benchmark, kept_rows
 
     on = extra_data.row_for(conn, tenant_id) is not None
@@ -67,12 +67,9 @@ def forget(conn, tenant_id: int) -> int:
     whose = f"SELECT id FROM runs WHERE tenant_id = ?{since}"
     args = (tenant_id, until) if since else (tenant_id,)
     with transaction(conn, immediate=True):
-        # What a read by day found is laid over these runs, and may hold the same.
-        conn.execute(
-            f"DELETE FROM day_pictures WHERE tenant_id = ? AND base_run_id IN"
-            f" (SELECT run_id FROM objects WHERE kind IN ({marks}) AND run_id IN ({whose}))",
-            (tenant_id, *kinds, *args),
-        )
+        # What a read by day found may hold the same, whether or not the night before it did. The next night has it
+        # again for a client told again since.
+        day_pictures.leave_out(conn, tenant_id, kinds)
         lists = conn.execute(
             f"SELECT COUNT(*) FROM (SELECT DISTINCT run_id, kind FROM objects WHERE kind IN ({marks})"
             f" AND run_id IN ({whose}))",
@@ -89,8 +86,10 @@ def forget(conn, tenant_id: int) -> int:
         conn.execute("DELETE FROM summary_cache WHERE tenant_id = ? AND kind != ?", (tenant_id, benchmark.KIND))
         kept_rows.forget(conn, tenant_id)
     for store in sorted({s for i in extra_data.ITEMS for s in i.logs}):
-        if on and events.coverage(conn, tenant_id, store).read_to is None:  # not a log that can be read again
-            events.prune(conn, store, None, own={tenant_id: parse_ts(until)})
+        if on:  # after a restore this can be long ago, and all a log has gathered since is theirs to keep
+            edge = {tenant_id: parse_ts(until)}
+            events.prune(conn, store, None, own=edge)
+            events.trim_coverage(conn, store, None, own=edge)
         else:
             events.delete_log(conn, tenant_id, store)
     conn.execute(
