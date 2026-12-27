@@ -83,6 +83,7 @@ from . import (
     email,
     evidence,
     expected_changes,
+    extra_data,
     favourites,
     filters,
     finding,
@@ -764,6 +765,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(addon_pages.bp)
     app.register_blueprint(defender_pages.bp)
     app.register_blueprint(azure_client.bp)
+    app.register_blueprint(extra_data.bp)
     app.register_blueprint(activity.bp)
     app.register_blueprint(search_page.bp)
     app.register_blueprint(jump.bp)
