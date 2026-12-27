@@ -80,6 +80,10 @@ No.
 ### Fixed
 
 - An anti-malware policy that blocks more than 50 file types showed 50. It now shows how many there are.
+- Defender incidents that wait for the client's own answer were left out. They're now listed and counted as open.
+- Alerts from Microsoft Purview's insider risk management, Microsoft Sentinel and Defender for Cloud now say where they came
+  from. The names fill in after the next nightly collection. Insider risk alerts show less here: open them in Defender for the
+  detail.
 
 ## [2.27.0] - 2026-12-26
 
