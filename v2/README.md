@@ -1432,7 +1432,7 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   to admin rights show only to somebody who can open *Routes to admin* and the
   reports it draws on. They're never in an emailed copy. A client's own people
   see them if you picked those reports for them.
-- *Security alerts*: Microsoft Defender's open incidents and alerts, most severe first, with who is dealing with each and the accounts and devices each names, then the alerts resolved in the last 30 days and what they turned out to be. A check fails while a high or medium alert is open. Never the email, file or command behind an alert.
+- *Security alerts*: Microsoft Defender's open incidents and alerts, most severe first, with who is dealing with each and the accounts and devices each names, then the alerts resolved in the last 30 days and what they turned out to be. A check fails while a high or medium alert is open. Never the email, file name or command behind an alert.
   Alerts from data loss prevention and insider risk management are counted
   apart, and the table filters by where an alert came from.
 - *Risky users* (Entra ID P2): accounts Entra ID Protection rates at risk

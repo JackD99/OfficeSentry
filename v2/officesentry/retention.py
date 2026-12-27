@@ -128,6 +128,7 @@ LATEST_ONLY = frozenset(
         "site_editors",  # who last changed the files on each site
         "noted_file",  # files worth a look: long paths, programs, old backups
         "alert_item",  # the files, links, addresses and apps behind each alert
+        "alert_item_status",  # that they were read
     }
 )
 # Lists kept in snapshots alone: big, or about people, and no report asks what they were on a day between.

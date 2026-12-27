@@ -23,6 +23,7 @@ from . import defender
 from .values import text_or_none
 
 KIND = "alert_item"
+READ_TOO = "alert_item_status"  # there when a collection read them, so finding none isn't taken for not looking
 TOLD = "alert_details"  # what the client is told it's kept as (``extra_data.ITEMS``)
 FILE, LINK, ADDRESS, APP = "file", "link", "address", "app"
 WHAT = {FILE: "File", LINK: "Link", ADDRESS: "Address", APP: "App"}

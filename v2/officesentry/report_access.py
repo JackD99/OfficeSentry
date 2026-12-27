@@ -39,6 +39,7 @@ ONLY_IN_REPORTS = frozenset(
         "user_usage_detail",
         "mail_contact",
         "alert_item",
+        "alert_item_status",
     }
 )
 

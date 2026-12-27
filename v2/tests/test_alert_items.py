@@ -74,7 +74,7 @@ def test_names_folders_whole_links_and_emails_are_never_stored(db, two_tenants, 
     seed_tenant(db, two_tenants[0])
     run = store.latest_run(db, two_tenants[0], "security_alerts")
     kinds = {r["kind"] for r in db.execute("SELECT DISTINCT kind FROM objects WHERE run_id = ?", (run["id"],))}
-    assert (alert_items.KIND in kinds) is yes
+    assert (alert_items.KIND in kinds) is yes and (alert_items.READ_TOO in kinds) is yes
     stored = json.dumps([store.run_objects(db, run["id"], kind) for kind in sorted(kinds)])
     for text in (*sec.NEVER_KEPT, sec.COMMAND_LINE, "Your invoice is overdue"):
         assert text not in stored
@@ -85,8 +85,6 @@ def test_a_client_that_was_not_told_has_nothing_and_no_warning(db, two_tenants, 
     seed_tenant(db, two_tenants[0])
     run = store.latest_run(db, two_tenants[0], "security_alerts")
     assert run["status"] == "succeeded" and not _kept(db, two_tenants[0])
-    [status] = store.run_objects(db, run["id"], "security_alert_status")
-    assert "behind" not in json.dumps(status)
     report = _report(db, two_tenants[0])
     assert report.unavailable == extra_data.OFF and not report.sections
 
@@ -186,8 +184,9 @@ def test_the_first_collection_after_the_tick_comes_off_leaves_none(db, two_tenan
     seed_tenant(db, alpha)
     assert not _kept(db, alpha)
     retention.prune_superseded(db)
-    assert not db.execute("SELECT 1 FROM objects WHERE kind = ?", (alert_items.KIND,)).fetchone()
-    assert alert_items.KIND in retention.UNRECORDED  # so no earlier day has them either
+    for kind in (alert_items.KIND, alert_items.READ_TOO):
+        assert not db.execute("SELECT 1 FROM objects WHERE kind = ?", (kind,)).fetchone()
+        assert kind in retention.UNRECORDED  # so no earlier day has them either
 
 
 def test_a_read_by_day_adds_new_ones_but_never_starts_it(portal, told):  # noqa: F811
@@ -220,6 +219,25 @@ def test_a_read_by_day_adds_new_ones_but_never_starts_it(portal, told):  # noqa:
     assert _report(portal.db, portal.a).unavailable == extra_data.OFF
     portal.night(timedelta(hours=24))
     assert values() == []
+
+
+def test_once_deleted_nothing_reads_as_none_and_a_new_tick_waits_for_the_night(portal, told):  # noqa: F811
+    def alert(aid, after):
+        portal.ms.alert(aid, portal.at(after))
+        portal.ms.alerts[aid]["evidence"] = [sec.item("url", url=f"https://{aid}.example/")]
+
+    alert("one", -5 * MINUTE)
+    portal.night()
+    assert [r["value"] for r in _kept(portal.db, portal.a).values()] == ["one.example"]
+    told(False)
+    portal.db.execute("DELETE FROM objects WHERE kind IN (?, ?)", (alert_items.KIND, alert_items.READ_TOO))
+    assert _report(portal.db, portal.a).unavailable == extra_data.OFF
+    told(True)
+    assert _report(portal.db, portal.a).unavailable == extra_data.NEXT
+    alert("two", 10 * MINUTE)
+    portal.day(16 * MINUTE)
+    assert portal.ids("security_alerts", "security_alert") == ["one", "two"]
+    assert not _kept(portal.db, portal.a) and _report(portal.db, portal.a).unavailable == extra_data.NEXT
 
 
 # -- The reports ---------------------------------------------------------------------------------

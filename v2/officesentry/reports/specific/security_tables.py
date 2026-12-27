@@ -851,7 +851,7 @@ def alerts_items(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     if not _read(snap, out, "alerts"):
         return
     why = extra_data.why_not(snap, alert_items.TOLD, "security_alerts")
-    if why is None and not (d.status(snap) or {}).get("behind"):  # a read by day since the tick came off
+    if why is None and not snap.objects("security_alerts", alert_items.READ_TOO):  # taken away, or read by day since
         told = extra_data.keeps(snap.conn, snap.tenant["id"], alert_items.TOLD)
         why = extra_data.NEXT if told else extra_data.OFF
     if why:

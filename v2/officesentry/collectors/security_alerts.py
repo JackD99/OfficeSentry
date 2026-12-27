@@ -158,7 +158,7 @@ class SecurityAlerts(Collector):
                     (k, r) for k, r in dict(rows).items() if r["status"] != "resolved" or (r["updated"] or "") >= since
                 ]
                 ctx.objects("security_alert", kept)
-                self._behind(ctx, told, found, {k for k, _ in kept}, status)
+                self._behind(ctx, told, found, {k for k, _ in kept})
                 live = [r for _, r in kept if r["status"] != "resolved"]
                 ctx.metric("defender.alerts_open", len(live))
                 ctx.metric("defender.alerts_open_high", sum(r["severity"] == "high" for r in live))
@@ -178,20 +178,20 @@ class SecurityAlerts(Collector):
         ctx.objects("security_alert_status", [("status", {**status, "parts": parts})])
 
     @staticmethod
-    def _behind(ctx: RunContext, told: bool, found: list, kept: set[str], status: dict) -> None:
+    def _behind(ctx: RunContext, told: bool, found: list, kept: set[str]) -> None:
         """What was behind each alert that's kept, if the client has been told. A read by day only gets the alerts that
         changed, so it adds to what the night read and can't start it."""
         if not told:
             return
         held: list[tuple[str, dict]] = []
         if ctx.by_day:
-            if not any(s.get("behind") for _, s in ctx.held("security_alert_status")):
+            if not ctx.held(alert_items.READ_TOO):
                 return
             held = ctx.held(alert_items.KIND)
         again = {a["id"]: a for a in found if isinstance(a, dict) and a.get("id") in kept}
         rows = [(k, r) for k, r in held if r["alert"] in kept and r["alert"] not in again]
         ctx.objects(alert_items.KIND, [*rows, *(row for a in again.values() for row in alert_items.behind(a))])
-        status["behind"] = True
+        ctx.objects(alert_items.READ_TOO, [("status", {"read": True})])
 
     @staticmethod
     def _read(
