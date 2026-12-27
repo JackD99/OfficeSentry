@@ -8,9 +8,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from officesentry import extra_data, report_access, retention, store
-from officesentry.collectors.base import RunContext
-from officesentry.collectors.sharepoint_files import KINDS, SECRETS, TOTALS, FilesByName
+from officesentry import extra_data, extra_data_delete, report_access, retention, store
+from officesentry.collectors.sharepoint_files import KINDS, TOTALS, FilesByName
 from officesentry.file_kinds import ARCHIVE, DATABASE, LONG_PATH, PROGRAM
 from officesentry.reports import data_reports, registry
 from officesentry.reports.specific import ENTRIES, file_names_tables
@@ -36,7 +35,7 @@ EVERY = (*KINDS.values(), *TOTALS.values())
 def told(monkeypatch):
     """What the client has been told of: everything, until a test takes something away."""
     items = set(KINDS)
-    monkeypatch.setattr(RunContext, "keeps_extra", lambda self, item: item in items)
+    monkeypatch.setattr(extra_data, "kept", lambda conn, tenant_id: frozenset(items))
     return items
 
 
@@ -95,16 +94,6 @@ def test_each_is_kept_by_itself(db, two_tenants, told, finance, item):
     assert scan(db, two_tenants[0])["library_tally"] == kept["library_tally"]
 
 
-def test_a_tick_taken_away_during_the_scan_counts():
-    told = set(KINDS)
-    lists = FilesByName(lambda item: item in told)
-    lists.begin({"site": "a", "siteUrl": "https://x/a"})
-    lists.add({"site": "a", "siteUrl": "https://x/a", **_files(["passwords.exe"])[0]}, "passwords.exe")
-    assert all(lists.rows().values())
-    told.discard(SECRETS)
-    assert {kind for kind, rows in lists.rows().items() if not rows} == {"named_file", "named_file_total"}
-
-
 @pytest.mark.parametrize("broken", [r"/sites/[^/]+/drive\b(?!/)", r"/lists/[^/]+/items"])
 def test_a_night_microsoft_doesnt_answer(db, two_tenants, told, finance, broken):
     """What was read last stays, but not once the client is no longer told of it."""
@@ -137,9 +126,12 @@ def test_the_tick_on_the_client_page_is_what_decides(db, two_tenants, finance):
     assert all(scan(db, alpha)[kind] for kind in EVERY)
     assert shown(alpha, "library-secret-names") == [1, 1] and shown(alpha, "notable-files") == [3, 1]
     assert not any(scan(db, bravo)[kind] for kind in EVERY)  # the other client hasn't been told
-    extra_data.stop(db, alpha, "priya")
-    assert not any(scan(db, alpha)[kind] for kind in EVERY)
+    extra_data.stop(db, alpha, "priya", delete=True)
     assert {shown(alpha, key) for key in SOURCES} == {extra_data.OFF}
+    extra_data_delete.forget(db, alpha)
+    left = {r["kind"] for r in db.execute("SELECT DISTINCT kind FROM objects")}
+    assert "library_tally" in left and not left & set(EVERY)
+    assert not any(scan(db, alpha)[kind] for kind in EVERY)
 
 
 def _files(names, **more) -> list[dict]:

@@ -78,7 +78,6 @@ class FilesByName:
     what they haven't been told of isn't looked at, stored, or carried over from the time before."""
 
     def __init__(self, keeps: Callable[[str], bool]):
-        self.told = keeps
         self.keeps = frozenset(item for item in KINDS if keeps(item))
         self.sites: dict[str, _Changes] = {}
         self.kept: list[dict] = []  # who changed files on the sites as they were read last
@@ -139,8 +138,7 @@ class FilesByName:
             self._note(row)
 
     def rows(self) -> dict[str, list[tuple[str, dict]]]:
-        """Each list as it's stored, by its kind. One the client hasn't been told of is empty, also when somebody
-        unticked it while the scan was running."""
+        """Each list as it's stored, by its kind. One the client hasn't been told of is empty."""
         sites = [*(c.row(url) for url, c in self.sites.items()), *self.kept]
         newest = Top(CLIENT_MOST)
         for held in self.names.values():
@@ -157,8 +155,7 @@ class FilesByName:
         }
         for item, kind in TOTALS.items():
             found[item, kind] = [(url.lower(), r) for url, r in self.totals[item].items()]
-        still = {item for item in self.keeps if self.told(item)}
-        return {kind: rows if item in still else [] for (item, kind), rows in found.items()}
+        return {kind: rows if item in self.keeps else [] for (item, kind), rows in found.items()}
 
 
 def _id(row: dict) -> str:

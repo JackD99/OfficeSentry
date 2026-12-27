@@ -104,12 +104,14 @@ ITEMS = (
         "Files",
         "Who last changed the files on each SharePoint site, and how many.",
         built=True,
+        kinds=("site_editors",),
     ),
     Item(
         "secret_names",
         "Files",
         "Files whose names look like passwords or keys: the name, where it is and who last changed it.",
         built=True,
+        kinds=("named_file", "named_file_total"),
     ),
     Item(
         "notable_files",
@@ -117,6 +119,7 @@ ITEMS = (
         "The largest programs, archives, backups and databases, and files with very long paths: the name, where it is "
         "and who last changed it.",
         built=True,
+        kinds=("noted_file", "noted_file_total"),
     ),
     Item(
         "admin_records",
