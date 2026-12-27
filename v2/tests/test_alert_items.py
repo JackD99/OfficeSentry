@@ -13,7 +13,7 @@ from tests import securitydata as sec
 from tests.seed import seed_tenant
 from tests.test_daytime import MINUTE, portal  # noqa: F401  (a client whose alerts are read through the day)
 
-LOGIN, FILES = "login.fabrikam-pay.example", "files.fabrikam-pay.example"
+LOGIN, FILES = "login.pay-secure.example", "files.pay-secure.example"
 
 
 @pytest.fixture

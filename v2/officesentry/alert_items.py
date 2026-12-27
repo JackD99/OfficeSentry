@@ -30,6 +30,8 @@ NAMED = 10
 BAD = ("malicious", "suspicious")
 FINE = "noThreatsFound"
 HASHES = {"sha256": 64, "sha1": 40}  # the best one first, and how long each is
+# Set aside for examples, so nobody has one. Recorded data (``recording.py``) and the demo use them.
+EXAMPLES = tuple(map(ipaddress.ip_network, ("198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32")))
 HOST = re.compile(r"(?!-)[\w-]+(\.[\w-]+)+")
 
 
@@ -55,7 +57,8 @@ def address(value) -> str | None:
     except ValueError:
         return None
     ip = getattr(ip, "ipv4_mapped", None) or ip
-    return str(ip) if ip.is_global and not ip.is_multicast else None
+    example = any(ip in net for net in EXAMPLES)
+    return str(ip) if example or (ip.is_global and not ip.is_multicast) else None
 
 
 def domain(value) -> str | None:

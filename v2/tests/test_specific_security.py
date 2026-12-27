@@ -320,8 +320,8 @@ MADE_UP = {
 # What each has to find among them, by the first column. Every other filter has rows on both sides in the test tenant.
 FINDS = {
     "alert-people-admins": {"ann@x.com"},
-    "alert-items-repeated": {"login.fabrikam-pay.example"},
-    "alert-items-to-do": {"files.fabrikam-pay.example", sec.HASH, sec.ATTACKERS_ADDRESS},
+    "alert-items-repeated": {"login.pay-secure.example"},
+    "alert-items-to-do": {"files.pay-secure.example", sec.HASH, sec.ATTACKERS_ADDRESS},
     "alert-items-apps": {"Mail Backup Pro"},
     "alert-people-again": {"ann@x.com"},
     "alert-devices-again": {"NOT-OURS"},

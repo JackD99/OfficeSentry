@@ -43,7 +43,7 @@ def _alert(id_, title, severity, status, source, created, **extra) -> dict:
 
 
 HASH = "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f"  # EICAR's harmless test file
-ATTACKERS_ADDRESS = "93.184.216.34"
+ATTACKERS_ADDRESS = "198.51.100.23"
 # What an alert's evidence says beside what's kept of it: never stored, whether or not the client has been told.
 NEVER_KEPT = ("Ann Smith payslip", "Users\\\\ann", "invoice-for-ann", "10.0.0.7", "8.8.8.8", "chrome.exe")
 
@@ -93,8 +93,8 @@ ALERTS = [
                 "subject": "Your invoice is overdue",
                 "recipientEmailAddress": "ann@x.com",
             },
-            item("url", done="blocked", url="https://login.fabrikam-pay.example/invoice-for-ann?who=ann@x.com"),
-            item("url", "suspicious", "pendingApproval", url="http://files.fabrikam-pay.example/invoice-for-ann"),
+            item("url", done="blocked", url="https://login.pay-secure.example/invoice-for-ann?who=ann@x.com"),
+            item("url", "suspicious", "pendingApproval", url="http://files.pay-secure.example/invoice-for-ann"),
             item("ip", "unknown", ipAddress=ATTACKERS_ADDRESS, roles=["attacker"]),
             item("ip", "noThreatsFound", ipAddress="8.8.8.8", roles=["attacker"]),
         ],
@@ -161,7 +161,7 @@ ALERTS = [
         resolvedDateTime=days_ago(5),
         evidence=[
             _user("dan@x.com"),
-            item("url", done="blocked", url="https://login.fabrikam-pay.example/invoice-for-ann"),
+            item("url", done="blocked", url="https://login.pay-secure.example/invoice-for-ann"),
             item("oauthApplication", "suspicious", "remediated", appId="5f3c1a52-0b1d", displayName="Mail Backup Pro"),
         ],
     ),

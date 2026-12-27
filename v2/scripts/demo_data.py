@@ -41,7 +41,7 @@ sys.path.insert(0, str(V2))
 
 from werkzeug.security import generate_password_hash  # noqa: E402
 
-from officesentry import defender_app, dnscheck, item_access, projects, real_clients, store  # noqa: E402
+from officesentry import defender_app, dnscheck, extra_data, item_access, projects, real_clients, store  # noqa: E402
 from officesentry.certs import generate_certificate  # noqa: E402
 from officesentry.collectors import phone_calls  # noqa: E402
 from officesentry.db import utcnow  # noqa: E402
@@ -3478,12 +3478,20 @@ def standard_answers(db, ids: list[int], now: datetime) -> None:
         db.execute("UPDATE standard_answers SET written_at = ? WHERE question_key = ?", (written, key))
 
 
+def told(db, tenant_id: int, at: str) -> None:
+    """The client was told about the extra data at ``at``, before anything of theirs was collected."""
+    if what := [i.key for i in extra_data.offered(db, tenant_id)]:
+        extra_data.told(db, tenant_id, what, "demo")
+        db.execute("UPDATE extra_data_told SET told_at = ? WHERE tenant_id = ?", (at, tenant_id))
+
+
 def add_tenant(db, connection_id: int, t: dict, now: datetime, **seed) -> int:
     """Add tenant ``t`` (a dict like those in ``TENANTS``), consented and collected twice five weeks apart,
     with its activity, metric and list history. ``seed`` goes to ``collect``. Returns its id."""
     tid = store.create_tenant(db, t["name"], f"{tenant_name(t)}.onmicrosoft.com", connection_id)
     db.execute("UPDATE tenants SET consented_at = ? WHERE id = ?", (utcnow(), tid))
     had_reports(db, tid)
+    told(db, tid, (now - timedelta(days=60)).strftime("%Y-%m-%dT%H:%M:%SZ"))
     collect(db, tid, t, now, first=True, **seed)
     backdate(db, tid, 35)
     activity_history(db, tid, t, now)
