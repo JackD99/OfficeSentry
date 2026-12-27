@@ -882,7 +882,7 @@ def _check_view(report) -> None:
             fail(400, "bad_view", f"That {name} can't be read. Copy one from the report's page in the portal.")
         if report.unavailable or name in ("hide", "show", "omit", "order", "by", "count"):
             continue
-        named = [*part.filters, *part.excluded, *part.ages, *((table, c) for table, (c, _) in part.sorts.items())]
+        named = [*part.reads, *((table, c) for table, (c, _) in part.sorts.items())]
         for table in part.tables():
             if table not in columns:
                 fail(400, "bad_view", f"{name} names a table this report doesn't have. It has {', '.join(columns)}.")

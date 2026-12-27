@@ -9,12 +9,14 @@ Reads ``collectors/mail_protection.py`` (through ``mailprotection.py``) and the 
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import datetime
 
 from .. import mailprotection as mp
+from ..collectors.exchange import SYSTEM_MAILBOX_TYPES
 from ..mailflow import tenant_domains
 from ..snapshot import TenantSnapshot
-from ..text import plural, verb
+from ..text import listed, plural, verb
 from ..values import as_text
 from .data_reports import DataReport, Rows, Section, Tile
 from .mail_reports import _no_exchange
@@ -30,6 +32,7 @@ ATTENTION = "Needs attention"
 RULES = "Mail flow rules"
 CONNECTORS = "Connectors"
 POLICIES = "Protection policies"
+LIMITS = "Mailboxes with limits of their own"
 
 SKIPS = "Skips spam filtering"
 SENDS_OUT = "Sends outside the organisation"
@@ -55,13 +58,14 @@ def _unread(part: str | None, what: str) -> str:
     "mail-protection",
     "Mail rules and protection",
     "Mail flow rules and what each does, connectors, and the anti-spam, anti-phishing and anti-malware policies "
-    "(Safe Links and Safe Attachments too) with whom each applies to.",
+    "(Safe Links and Safe Attachments too) with whom each applies to, and mailboxes with limits of their own.",
     ("mail_protection", "mailboxes"),
     group="email",
     order=75,
     keywords="exo transport rules mail flow rules exchange rules connectors smart host gateway mimecast anti-spam "
     "antispam spam filter allow list allowed domains anti-phishing spoof impersonation dmarc anti-malware "
-    "attachments safe links safe attachments defender preset standard strict scl bypass redirect bcc",
+    "attachments safe links safe attachments defender preset standard strict scl bypass redirect bcc "
+    "message size limit attachment size recipient limit accept messages only from blocked senders",
     uses=("insurance", "compromise"),
 )
 def mail_protection(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
@@ -220,7 +224,7 @@ def mail_protection(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
             f"but the {level} preset covers everyone, so {verb(n, 'it only matters', 'they only matter')} if the "
             "preset is turned off."
         )
-    out.sections = [attention, rules, connectors, policies]
+    out.sections = [attention, rules, connectors, policies, _limits(snap)]
 
     presets = mp.presets_on(snap)
     rules_read = parts.get("rules") == "read"
@@ -260,3 +264,49 @@ def mail_protection(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
             "Incoming and outgoing",
         ),
     ]
+
+
+def _limits(snap: TenantSnapshot) -> Section:
+    """The mailboxes that only some people may write to, or whose size limits aren't what most here have."""
+    section = Section(
+        LIMITS,
+        ["Mailbox", "Who can write to it", "Largest it can send", "Largest it can receive", "Recipients a message"],
+        empty="Anyone can write to every mailbox, and they all have the same limits.",
+        needs=("mailboxes",),
+    )
+    boxes = [
+        m
+        for m in snap.objects("mailboxes", "mailbox") or []
+        if m.get("RecipientTypeDetails") not in SYSTEM_MAILBOX_TYPES
+    ]
+    if boxes and not any(m.get("MaxReceiveSize") for m in boxes):  # read before 2.27, or Exchange didn't say
+        section.unread = tuple(section.columns)
+        section.empty = "Not checked: this shows after the next collection of mailboxes."
+        return section
+    fields = ("MaxSendSize", "MaxReceiveSize", "RecipientLimits")
+    usual = {
+        f: next(iter(Counter(_limit(m.get(f)) for m in boxes if m.get(f)).most_common(1)), ("", 0))[0] for f in fields
+    }
+    for m in sorted(boxes, key=lambda m: as_text(m.get("PrimarySmtpAddress")).lower()):
+        who = []
+        if m.get("RequireSenderAuthenticationEnabled") is True:
+            who.append("Only people inside")
+        if only := mp.text_list(m.get("AcceptMessagesOnlyFromSendersOrMembers")):
+            who.append(f"Only {listed(only, 3)}")
+        if never := mp.text_list(m.get("RejectMessagesFromSendersOrMembers")):
+            who.append(f"Not {listed(never, 3)}")
+        limits = [_limit(m.get(f)) for f in fields]
+        if who or any(limit and limit != usual[f] for limit, f in zip(limits, fields, strict=True)):
+            section.add([m.get("PrimarySmtpAddress"), "; ".join(who) or "Anyone", *limits])
+    if boxes:
+        section.intro = (
+            "Mailboxes that some people can't write to, or whose limits aren't the ones most here have: "
+            f"{usual['MaxSendSize'] or 'unknown'} to send, {usual['MaxReceiveSize'] or 'unknown'} to receive and "
+            f"{usual['RecipientLimits'] or 'unknown'} recipients a message."
+        )
+    return section
+
+
+def _limit(value) -> str:
+    """Exchange's "35 MB (36,700,160 bytes)" without the bytes."""
+    return as_text(value).partition(" (")[0] if not isinstance(value, int) else str(value)

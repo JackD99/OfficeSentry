@@ -799,7 +799,7 @@ def test_filters_and_sorts_use_the_names_in_the_answer(client, db, staff, two_te
     seed_tenant(db, alpha)
     ask = {"client_id": alpha, "report": "all-users"}
     table = data(client, staff, "get_report", **ask)["tables"][0]
-    column = table["columns"][-1]
+    column = next(c for c in reversed(table["columns"]) if table["rows"][0][c])
     value = str(table["rows"][0][column])
     kept = {"table": table["title"], "column": column}
     some = data(client, staff, "get_report", filters=[{**kept, "value": value}], **ask)["tables"][0]

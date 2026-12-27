@@ -29,7 +29,9 @@ from ..snapshot import TenantSnapshot
 from ..text import plural
 from ..times import ISO
 from ..usage_sites import finder
+from ..values import int_or_none
 from .base import Collector, RunContext, register
+from .sharepoint import record_total
 from .sharepoint_lookup import DRIVE_FIELDS, SITE_FIELDS, Lookups, is_system_site, plain, refused
 
 ITEM_FIELDS = "FileLeafRef,FileRef,FSObjType,SMTotalSize,SMTotalFileStreamSize,SMTotalFileCount,_UIVersionString"
@@ -101,11 +103,12 @@ def is_library(lst: dict) -> bool:
 
 
 def quota_row(drive: dict | None) -> dict:
+    """What a site or OneDrive uses, as SharePoint gives it with a drive: None for what it doesn't say, never 0."""
     q = (drive or {}).get("quota") or {}
     total = _int(q.get("total"))
     return {
-        "used": _int(q.get("used")),
-        "recycleBin": _int(q.get("deleted")),
+        "used": int_or_none(q.get("used")),
+        "recycleBin": int_or_none(q.get("deleted")),
         "limit": total if 0 < total < NO_SITE_LIMIT else None,
         "state": q.get("state"),
     }
@@ -280,11 +283,13 @@ class SharePointStorage(Collector):
         site_rows, libraries, recycle_candidates, skipped = [], [], [], 0
         for site in team_sites[:MAX_SITES]:
             name = site.get("displayName") or site.get("webUrl")
+            no_library = False
             where = {"site": name, "siteUrl": site.get("webUrl"), "personal": False}
             try:
                 drive = ctx.graph.get(f"/sites/{site['id']}/drive", {"$select": "id,quota"})
             except GraphError as exc:
-                drive = None  # some system sites have no default library
+                drive = None
+                no_library = exc.status == 404  # some system sites have no default library
                 if unanswered(exc) and site["id"] in rows_before:
                     ctx.log(f"Couldn't read the storage of {site.get('webUrl')}: {exc.message}", "warning")
                     unread.add(site.get("webUrl"))
@@ -311,6 +316,8 @@ class SharePointStorage(Collector):
                 continue
             libraries += libs
             q = quota_row(drive)
+            if no_library and not libs:
+                q |= {"used": 0, "recycleBin": 0}  # nowhere to keep files, which isn't the same as not being told
             row = {
                 **where,
                 "url": site.get("webUrl"),
@@ -386,10 +393,10 @@ class SharePointStorage(Collector):
         )
 
         rows = [r for _, r in site_rows]
-        ctx.metric("sharepoint.storage.used_bytes", sum(r["used"] for r in rows))
+        record_total(ctx, "sharepoint.storage.used_bytes", rows, "used")
         rows = [r for r in rows if not r["system"]]  # the report's own figures leave Microsoft's sites out
         ctx.metric("sharepoint.storage.versions_bytes", sum(r["versions"] for r in rows))
-        ctx.metric("sharepoint.storage.recycle_bin_bytes", sum(r["recycleBin"] for r in rows))
+        record_total(ctx, "sharepoint.storage.recycle_bin_bytes", rows, "recycleBin")
         ctx.metric("sharepoint.storage.stale_bytes", sum(r["staleBytes"] for r in rows))
         ctx.metric("sharepoint.storage.preservation_hold_bytes", sum(r["preservationHold"] for r in rows))
 
@@ -439,7 +446,7 @@ class SharePointStorage(Collector):
             upn = user.get("userPrincipalName")
             total = _int((drive.get("quota") or {}).get("total"))
             row = {"owner": upn, "url": drive.get("webUrl"), **q, "limit": total or None, "scanned": False}
-            if total and q["used"] / total >= NEARLY_FULL and not scan.out_of_pages:
+            if total and q["used"] is not None and q["used"] / total >= NEARLY_FULL and not scan.out_of_pages:
                 try:
                     lst = ctx.graph.get(f"/drives/{drive['id']}/list", {"$select": "id,name,displayName,webUrl"})
                 except GraphError:

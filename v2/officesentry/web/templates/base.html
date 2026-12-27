@@ -63,16 +63,18 @@
     (web/access.py), so the menu only offers what opens. "g h" and the logo open the person's home page. -#}
 {% set menu_both = menu_across and can('reports.tenant') %}
 {% for p in work_places().places %}{% set _ = MENU_MAIN.append((p.endpoint, p.title, p.icon, 'h' if p.home else '', p.here is not none, '', menu_both and p.home is not none)) %}{% endfor %}
-{% set _ = menu_entry(MENU_MAIN, 'tenants.dashboard', 'Your company' if one_company() else 'Clients', 'tenants', go='c', under=('/', '/across', '/tenants', '/runs', '/schedules', '/alerts', '/search'), unless=('/across/old-findings',)) %}
+{% set _ = menu_entry(MENU_MAIN, 'tenants.dashboard', 'Your company' if one_company() else 'Clients', 'tenants', go='c', under=('/', '/across', '/tenants', '/runs', '/schedules', '/alerts', '/search'), unless=('/across/old-findings', '/across/library')) %}
 {% set _ = menu_entry(MENU_MAIN, 'reports.overview', 'Reports', 'library', go='r', under=('/reports', '/reporting/designs')) %}
+{% set _ = menu_entry(MENU_MAIN, 'specific.index', 'Report library', 'search', go='l', under=('/library', '/across/library')) %}
 {% if menu_across and can('billing.view') and not one_company() %}{% set _ = menu_entry(MENU_MORE, 'seats.index', 'Seats to bill', 'price', go='b', under=('/seats',), about='People and computers, beside what was agreed') %}{% endif %}
 {% if can('bills.manage') and not one_company() %}{% set _ = menu_entry(MENU_MORE, 'bills.index', "Distributors' bills", 'doc', under=('/bills',), about='What you pay for, beside what clients have') %}{% endif %}
 {% if can('emails.view') %}{% set _ = menu_entry(MENU_MORE, 'email.overview', 'Email reports', 'send', go='e', under=('/emails',), about='Schedules, and what was sent') %}{% endif %}
 {% endif %}
 {% set menu_settings_on = MENU_SETTINGS and menu_on_path('settings.index', ('/admin',))|trim == 'on' %}
 {% set menu_more_on = MENU_MORE|selectattr(4)|list|length > 0 %}
+{#- From a client's pages the report library opens for that client. -#}
 {% macro menu_nav_link(e, about=false) -%}
-<a href="{{ url_for(e[0]) }}"{% if e[3] %} data-go="{{ e[3] }}"{% endif %}{% if e[4] %} class="active" aria-current="page"{% endif %}>{{ icon(e[2]) }}<span>{{ e[1] }}</span>{% if e[6] %} <span class="home-mark">Home</span>{% endif %}{% if about and e[5] %} <span class="about">{{ e[5] }}</span>{% endif %}</a>
+<a href="{{ url_for(e[0], tenant=open_client.id) if e[0] == 'specific.index' and open_client else url_for(e[0]) }}"{% if e[3] %} data-go="{{ e[3] }}"{% endif %}{% if e[4] %} class="active" aria-current="page"{% endif %}>{{ icon(e[2]) }}<span>{% if e[0] == 'specific.index' %}<span class="roomy">Report </span><span class="or-short">library</span>{% else %}{{ e[1] }}{% endif %}</span>{% if e[6] %} <span class="home-mark">Home</span>{% endif %}{% if about and e[5] %} <span class="about">{{ e[5] }}</span>{% endif %}</a>
 {%- endmacro %}
 {% macro menu_settings_link(cls='', about=false) -%}
 <a href="{{ url_for('settings.index') }}" data-go="s" class="{{ ('active ' if menu_settings_on) ~ cls }}"{% if menu_settings_on %} aria-current="page"{% endif %}>{{ icon('settings') }}<span>Settings</span>{% if about %} <span class="about">Clients, branding, team and system</span>{% endif %}</a>

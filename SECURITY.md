@@ -448,6 +448,11 @@ It passes only for an image this repository's workflow built; anything else, or 
 Releases up to 2.2.0 signed each platform's build but not the multi-platform image the version tags point at,
 so for those, check the digest the release notes list instead (`oci://ghcr.io/jackd99/officesentry@sha256:…`).
 
+The files attached to a release (`install.sh`, `docker-compose.yml`, `Caddyfile`, `env.example` and `jobs.sh`) aren't
+signed. `install.sh` downloads the others over HTTPS from its own release and doesn't check the image's signature, so a
+first install trusts GitHub. To check the image first, run the command above, then install. The Update button checks the
+signature every time.
+
 What goes into the image is pinned too: Python packages from hash-pinned lock files that CI audits for known
 vulnerabilities on every change and every week, and the base image by digest. The image runs as an
 unprivileged user and leaves out pip, which nothing needs once it's built. The GitHub Actions the workflows

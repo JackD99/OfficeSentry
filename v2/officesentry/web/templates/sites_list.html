@@ -40,10 +40,10 @@
     <tr data-name="{{ (r.name ~ ' ' ~ r.url ~ ' ' ~ r.type)|lower }}">
       <td class="wrap"><a class="strong" href="{{ url_for('site_pages.site', tenant_id=tenant.id, site_id=r.key) }}">{{ r.name }}</a><span class="sub">{{ r.url|wrappable }}</span></td>
       <td data-label="Type" class="wrap w-m">{{ r.type }}</td>
-      <td data-label="Storage" class="num" data-sort="{{ r.storage_sort }}">{{ r.storage }}{% if r.share is not none %} {% if r.share >= 90 %}<span class="pill warn">{{ r.share }}%</span>{% else %}<span class="faint">{{ r.share }}%</span>{% endif %}{% endif %}</td>
-      <td data-label="Files" class="num">{{ '{:,}'.format(r.files) }}</td>
-      <td data-label="Anyone links" class="num">{% if r.anyone %}<span class="pill bad">{{ r.anyone }}</span>{% else %}<span class="faint">0</span>{% endif %}</td>
-      <td data-label="Guest links" class="num">{% if r.guest %}<span class="pill warn">{{ r.guest }}</span>{% else %}<span class="faint">0</span>{% endif %}</td>
+      <td data-label="Storage" class="num" data-sort="{{ -1 if r.storage_sort is none else r.storage_sort }}">{{ r.storage }}{% if r.share is not none %} {% if r.share >= 90 %}<span class="pill warn">{{ r.share }}%</span>{% else %}<span class="faint">{{ r.share }}%</span>{% endif %}{% endif %}</td>
+      <td data-label="Files" class="num">{{ 'Not known' if r.files is none else '{:,}'.format(r.files) }}</td>
+      <td data-label="Anyone links" class="num">{% if r.anyone %}<span class="pill bad">{{ r.anyone }}</span>{% else %}<span class="faint">{{ 'Not known' if r.anyone is none else 0 }}</span>{% endif %}</td>
+      <td data-label="Guest links" class="num">{% if r.guest %}<span class="pill warn">{{ r.guest }}</span>{% else %}<span class="faint">{{ 'Not known' if r.guest is none else 0 }}</span>{% endif %}</td>
       <td data-label="Last activity" class="w-s" data-sort="{{ r.last_activity }}">{% if r.last_activity %}{{ r.last_activity|day }}{% else %}<span class="muted">None recorded</span>{% endif %}{% if r.inactive and r.type != 'System' %} <span class="pill warn">Inactive</span>{% endif %}</td>
       {% if sees_findings %}<td data-label="Open findings" class="num">{% if r.findings %}<span class="pill warn">{{ r.findings }}</span>{% else %}<span class="faint">0</span>{% endif %}</td>{% endif %}
     </tr>

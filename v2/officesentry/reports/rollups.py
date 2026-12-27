@@ -611,7 +611,7 @@ class AllRows:
         return count if section is not None and count > len(section.rows) else 0
 
 
-def _place(out: Section, columns: list[str], row: list, tenant_cell) -> list:
+def stacked(out: Section, columns: list[str], row: list, tenant_cell) -> list:
     """A tenant's row laid out in the combined table's columns (they can differ between tenants)."""
     if out.columns[1:] == columns:
         return [tenant_cell, *row]
@@ -734,7 +734,7 @@ def all_rows(
             cell = UserLink(t["name"], f"{href(t)}#{views.anchor(slug)}") if href else t["name"]
             flags = s.flags or [None] * len(s.rows)
             for row, flag in zip(s.rows, flags, strict=False):
-                out.rows.append(_place(out, s.columns, row, cell))
+                out.rows.append(stacked(out, s.columns, row, cell))
                 out.flags.append(flag)
                 if each is not None:
                     out.keys.append(t["id"])

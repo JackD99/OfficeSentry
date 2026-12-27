@@ -21,6 +21,15 @@ MANAGERS = "Managers"
 DEPARTMENTS = "Departments"
 NO_DEPARTMENT = "No department"
 ALLOWED, BLOCKED = "Allowed", "Blocked"
+# What else is on an account, shown when someone asks for the column and in every download.
+DETAILS = {
+    "companyName": "Company",
+    "officeLocation": "Office",
+    "city": "City",
+    "country": "Country",
+    "employeeId": "Employee ID",
+    "employeeType": "Employee type",
+}
 REPORTS_SHOWN = 50  # names listed per manager; the count is always complete
 
 NOT_COLLECTED = "User data hasn't been collected yet. Refresh Users on the client page."
@@ -91,12 +100,14 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "Source",
             "Created",
             "Last sign-in",
+            "Email",
+            *DETAILS.values(),
         ],
         intro="Every member and guest account. A member from outside signs in with another organisation's account, "
         "like a guest. Accounts that report to someone whose sign-in is blocked are flagged: the manager has usually "
         "left, so approvals and HR records go nowhere.",
         empty="The tenant has no accounts.",
-        optional=("Job title", "Manager", "Source", "Created"),
+        optional=("Job title", "Manager", "Source", "Created", "Email", *DETAILS.values()),
     )
     reports: dict[str, list[str]] = {}
     known: dict[str, dict] = {}  # each manager as the accounts reporting to them see it
@@ -138,6 +149,8 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                     "Synced from AD" if u.get("onPremisesSyncEnabled") else "Cloud",
                     _date(u.get("createdDateTime")),
                     _sign_in(u),
+                    u.get("mail"),
+                    *(d.get(key) for key in DETAILS),
                 ],
                 flag,
                 uid,

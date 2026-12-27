@@ -1,0 +1,76 @@
+{#- What the report library's pages share (web/specific.py): its search bar, a report as a button with its number, and a
+    family as one line. The styles are in static/shared.css, "The report library". -#}
+{% from "_macros.html" import icon, csrf with context %}
+
+{#- The search box, and whose numbers are shown. It searches as somebody types (static/specific.js). -#}
+{% macro finder(tenant, tenants, compares, q='', category=none, here=none, focus=false) -%}
+<form class="library-bar" method="get" action="{{ url_for('specific.index') }}" role="search" data-specific-search>
+  <label class="library-search">{{ icon('search') }}<span class="sr-only">Search the report library</span>
+    <input type="search" name="q" value="{{ q }}" placeholder="What do you want to know?" autocomplete="off" maxlength="200"{% if focus %} autofocus{% endif %}></label>
+  {% if category %}<input type="hidden" name="in" value="{{ category.key }}">{% endif %}
+  {% if tenants|length > 1 %}
+  <div class="picker-form"><label for="specific-tenant">Show for</label>
+  <select id="specific-tenant" name="tenant"{% if here %} data-stay{% endif %}>
+    {% if compares %}<option value=""{% if not tenant %} selected{% endif %}>{{ group_scope.group.name if group_scope and group_scope.group else 'All clients' }}</option>{% endif %}
+    {% for t in tenants %}<option value="{{ t.id }}"{% if tenant and t.id == tenant.id %} selected{% endif %}>{{ t.name }}</option>{% endfor %}
+  </select></div>
+  {% endif %}
+  <noscript><button class="btn sm">Search</button></noscript>
+</form>
+{%- endmacro %}
+
+{#- How many rows. Red when most of them need somebody; words when it can't be told. -#}
+{% macro number(chip) %}{% if chip.n is not none %}<span class="n{{ ' urgent' if chip.worth_a_look }}"{% if chip.worth_a_look %} title="{{ '{:,}'.format(chip.urgent) }} to deal with"{% endif %}>{{ '{:,}'.format(chip.n) }}</span>{% elif chip.why %}<span class="n" title="{{ chip.why }}">{{ "Couldn't be read" if chip.unread else 'Not available' }}</span>{% endif %}{% endmacro %}
+
+{% macro button(chip, on=false) -%}
+<a class="opt{{ ' on' if on }}{{ ' none' if chip.n == 0 or chip.why }}" href="{{ chip.href }}"{% if on %} aria-current="page"{% endif %} title="{{ chip.title }}">{{ chip.name }}{{ number(chip) }}</a>
+{%- endmacro %}
+
+{#- What it comes to, with the rows to deal with first a press away when that's only some of them. -#}
+{% macro answer(said, urgent_query, rows) -%}
+{% if said.now or said.before %}<p class="report-answer">{% if said.now %}<strong>{{ said.now }}{% if said.urgent and said.urgent < rows %}, <a href="?{{ urgent_query }}" data-view title="Show these rows">{{ '{:,}'.format(said.urgent) }} to deal with first</a>{% endif %}.</strong>{% endif %} {{ said.before }}</p>{% endif %}
+{%- endmacro %}
+
+{#- A family: its name opens its first report, and the buttons go straight to some of the others. -#}
+{% macro family_line(line, where='') -%}
+<li class="fam">
+  <div class="fam-name">
+    <a href="{{ line.lead.href }}">{{ line.lead.name }}</a>{% if line.whole %}{{ number(line.lead) }}{% endif %}
+    <p>{{ (line.lead.entry.about if where else line.family.about)|ours }}</p>
+    {% if where %}<p class="where">{{ line.family.topic.category.title }} / {{ line.family.title }}</p>{% endif %}
+  </div>
+  {% if line.chips %}<div class="opts">{% for c in line.chips %}{{ button(c) }}{% endfor %}{% if line.more %}<a class="more" href="{{ line.lead.href }}">{{ line.more }} more</a>{% endif %}</div>{% endif %}
+</li>
+{%- endmacro %}
+
+{#- Up from a report or a category. -#}
+{% macro crumbs(tenant_id, topic=none) -%}
+<nav class="crumbs lib-crumbs" aria-label="Where this is"><a href="{{ url_for('specific.index', tenant=tenant_id) }}">{{ icon('library') }}Report library</a>
+  {%- if topic %}{% set page = url_for('specific.category_page', key=topic.category.key, tenant=tenant_id) %}<span aria-hidden="true">/</span><a href="{{ page }}">{{ topic.category.title }}</a><span aria-hidden="true">/</span><a href="{{ page }}#{{ topic.key }}">{{ topic.title }}</a>{% endif %}</nav>
+{%- endmacro %}
+
+{% macro pin_button(entry, pinned) -%}
+<form method="post" action="{{ url_for('specific.pin', key=entry.key) }}" class="inline">{{ csrf() }}
+  <input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
+  <input type="hidden" name="on" value="{{ '0' if pinned else '1' }}">
+  <button class="sm fav{{ ' on' if pinned }}" aria-pressed="{{ 'true' if pinned else 'false' }}" title="{{ 'Pinned to the top of the report library: press to take it down' if pinned else 'Pin it to the top of the report library' }}">{{ icon('star') }} {{ 'Pinned' if pinned else 'Pin' }}</button>
+</form>
+{%- endmacro %}
+
+{#- The rest of the family, and the other families under the same heading. -#}
+{% macro family_buttons(entry, buttons) -%}
+{% if buttons|length > 1 %}
+<nav class="fam-buttons" aria-label="{{ entry.family.title }}">
+  <span class="lead">{{ entry.family.title }}</span>
+  <div class="opts">{% for c in buttons %}{{ button(c, c.entry.key == entry.key) }}{% endfor %}</div>
+</nav>
+{% endif %}
+{%- endmacro %}
+{% macro next_to(entry, siblings, tenant_id) -%}
+{% if siblings %}
+<nav class="fam-next" aria-label="More about {{ entry.topic.title }}">
+  <span class="lead">More about {{ entry.topic.title }}</span>
+  <div class="opts">{% for f in siblings[:8] %}<a class="opt" href="{{ specific_href(f.entries[0], tenant_id) }}" title="{{ f.about|ours }}">{{ f.title }}</a>{% endfor %}</div>
+</nav>
+{% endif %}
+{%- endmacro %}

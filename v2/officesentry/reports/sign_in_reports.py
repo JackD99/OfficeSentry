@@ -12,7 +12,7 @@ import re
 from datetime import datetime, timedelta
 
 from .. import signins
-from ..devices import parse_ts
+from ..devices import HYBRID, parse_ts
 from ..formatting import day
 from ..happenings import BeenBefore, Before, been_before
 from ..signins import REPEATED_FAILURES, SPRAY_ACCOUNTS
@@ -43,6 +43,7 @@ ADDRESSES = "Addresses with many failures"
 SEEN = '"Seen before"'  # the column of the table below, where its intro talks about it
 RECORD_DAYS = 30  # of sign-ins kept, for "first time" to mean something
 UNUSUAL = "Successful sign-ins from unusual countries"
+UNMANAGED = "Sign-ins from unmanaged devices"
 NO_MFA = "Successful sign-ins without MFA"
 RISKY = "Risky sign-ins"
 REASONS = "Failure reasons"
@@ -118,11 +119,12 @@ def _rows(snap: TenantSnapshot, kind: str) -> list[dict]:
     "Sign-in activity",
     "Failed and successful sign-ins over the last week by account, country and app: password "
     "guessing, unusual countries, sign-ins without MFA and risky sign-ins.",
-    ("sign_ins", "tenant_profile"),
+    ("sign_ins", "tenant_profile", "devices"),
     group="identity",
     order=60,
-    keywords="sign-in logs login logins failed failures password spray brute force lockout locked "
-    "countries locations abroad logged in risky risk compromised breach hacked single-factor audit",
+    keywords="sign-in logs login logins failed failures unmanaged personal device byod password spray "
+    "brute force lockout locked countries locations abroad logged in risky risk compromised "
+    "breach hacked single-factor audit",
     compared=False,
 )
 def sign_in_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
@@ -355,6 +357,10 @@ def sign_in_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         )
     sections.append(single)
 
+    unmanaged, unmanaged_tile = _unmanaged(snap, status, accounts, days, report)
+    if unmanaged is not None:
+        sections.append(unmanaged)
+
     # -- Failure reasons --------------------------------------------------------------------------
     reasons = Section(
         REASONS,
@@ -532,6 +538,8 @@ def sign_in_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
             metric_trend(snap, "signins.single_factor", now),
         ),
     ]
+    if unmanaged_tile is not None:
+        report.tiles.append(unmanaged_tile)
     if risk_visible:
         report.tiles.append(
             Tile(
@@ -552,3 +560,88 @@ def sign_in_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         report.notes.append(
             f"The tenant had more than {total:,} sign-ins in {days} days; the most recent {total:,} are summarised."
         )
+
+
+def _unmanaged(
+    snap: TenantSnapshot, status: dict, accounts: list[dict], days: int, report: DataReport
+) -> tuple[Section | None, Tile | None]:
+    """Who signed in on something Intune doesn't manage, leaving out computers joined to the client's own domain.
+    (None, None) for a client without Intune, where that would be every sign-in."""
+    if snap.capabilities.get("intune") is False:
+        return None, None
+    section = Section(
+        UNMANAGED,
+        [
+            "Account",
+            "On unmanaged devices",
+            "On managed devices",
+            "On domain computers",
+            "Not known",
+            "Systems",
+            "Apps",
+            "Last on an unmanaged device (UTC)",
+        ],
+        compare=False,
+        intro="Successful sign-ins on a phone or computer that Intune doesn't manage, such as somebody's own. Some "
+        "browsers don't tell Microsoft which device they're on, so a managed computer can be counted here too. A "
+        "Conditional Access policy can ask for a managed device. The systems and apps are those on unmanaged devices.",
+        empty="Every successful sign-in was on a managed device.",
+        optional=("On domain computers", "Not known"),
+    )
+    if not status.get("devicesKnown"):
+        succeeded = any(_n(a.get("succeeded")) for a in accounts)
+        if not succeeded and "devicesKnown" in status:
+            section.empty = f"No successful sign-ins in the last {days} days."
+            return section, None
+        section.unread = tuple(section.columns)
+        section.empty = "Not checked: which device each sign-in was on hasn't been read yet."
+        return section, Tile("On unmanaged devices", "Not checked", "Which device it was hasn't been read yet")
+    entra = snap.objects("devices", "entra_device")
+    joined = {_text(d.get("deviceId")).lower() for d in entra or [] if d.get("trustType") == HYBRID}
+    total = unsaid = 0
+    guessed = False
+    for a in accounts:
+        others = [d for d in a.get("others") or [] if isinstance(d, dict)]
+        theirs = [d for d in others if d.get("deviceId") not in joined]
+        on_domain = sum(_n(d.get("signIns")) for d in others if d.get("deviceId") in joined)
+        unmanaged = sum(_n(d.get("signIns")) for d in theirs)
+        unknown = _n(a.get("succeeded")) - _n(a.get("onManaged")) - on_domain - unmanaged
+        unsaid += unknown
+        guessed = guessed or (entra is None and any(d.get("deviceId") for d in others))
+        if not unmanaged:
+            continue
+        total += unmanaged
+        section.add(
+            [
+                a.get("user"),
+                unmanaged,
+                _n(a.get("onManaged")),
+                on_domain,
+                unknown,
+                _list(sorted({s for d in theirs for s in d.get("systems") or []})),
+                _list(sorted({s for d in theirs for s in d.get("apps") or []})),
+                _utc(max(_text(d.get("last")) for d in theirs)),
+            ]
+        )
+    order = sorted(range(len(section.rows)), key=lambda i: (-section.rows[i][1], str(section.rows[i][0]).lower()))
+    section.rows = [section.rows[i] for i in order]
+    if unsaid:
+        them = verb(unsaid, "was on, so it isn't", "were on, so they aren't")
+        report.notes.append(
+            f"Microsoft didn't say which device {plural(unsaid, 'successful sign-in')} {them} counted as on a managed "
+            "or an unmanaged one."
+        )
+        if not section.rows:
+            section.empty = "No sign-in on an unmanaged device was found, but Microsoft didn't say for all of them."
+    if guessed:
+        section.unread = ("On domain computers",)
+        report.notes.append(
+            "The list of devices hasn't been read, so computers joined to an on-premises domain are counted as "
+            "unmanaged."
+        )
+    return section, Tile(
+        "On unmanaged devices",
+        total,
+        f"Successful sign-ins by {plural(len(section.rows), 'account')}",
+        rows=Rows(UNMANAGED),
+    )

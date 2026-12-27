@@ -97,6 +97,7 @@ from .reports import (
     schemes_uk_gdpr,  # noqa: F401
     summary,
     tables,
+    unsure,
     views,
     workbook,
 )
@@ -302,12 +303,16 @@ class ScheduledView:
 def view_report_title(key: str) -> str:
     if key in findings_report.TITLES:
         return findings_report.TITLES[key]
+    if made := data_reports.source_of(key):
+        return made.title
     return data_reports.REPORTS[key][0] if key in data_reports.REPORTS else key
 
 
 def can_schedule_view(key: str, across: bool = False) -> bool:
     """Whether a saved view of report ``key`` can be emailed: any detail report, and for one tenant the
-    Findings pages too (they have no every-tenant version)."""
+    Findings pages and what the report library's own rows allow (neither has an every-tenant version)."""
+    if made := data_reports.source_of(key):
+        return made.sent and not across
     return key in data_reports.REPORTS or (not across and key in findings_report.TITLES)
 
 
@@ -335,7 +340,12 @@ def tenant_views(conn, schedule_id: int | None, tenant) -> list[ScheduledView]:
     """The schedule's saved views that ``tenant`` has: a view of a report that isn't there for it
     (``data_reports.hidden()``) isn't sent."""
     hide = data_reports.hidden(conn, tenant)
-    return [v for v in schedule_views(conn, schedule_id) if v.report_key not in hide]
+
+    def there(key: str) -> bool:
+        made = data_reports.source_of(key)  # which may have been marked as never sent since the schedule was made
+        return key not in hide and (made is None or (made.sent and (made.shown is None or made.shown(conn, tenant))))
+
+    return [v for v in schedule_views(conn, schedule_id) if there(v.report_key)]
 
 
 def set_schedule_views(conn, schedule_id: int, chosen: list[ScheduledView]) -> None:
@@ -455,7 +465,8 @@ def view_files(app, conn, report, v: ScheduledView, stem: str, brand=None) -> li
             slugs = views.table_slugs(report)
             if table in slugs:
                 section = report.sections[slugs.index(table)]
-                files.append((filename, CSV, tables.to_csv(data_reports.section_table(section))))
+                table = data_reports.section_table(section)
+                files.append((filename, CSV, tables.to_csv(table, notice=unsure.why_empty(report, section))))
     return files
 
 

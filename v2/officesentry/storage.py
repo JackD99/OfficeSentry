@@ -51,11 +51,24 @@ def tenant_quota(skus: list[dict] | None) -> TenantQuota | None:
     return TenantQuota(BASE + licences * PER_LICENCE + extra * GB, licences, extra)
 
 
+def _sizes(snap: TenantSnapshot) -> list[int]:
+    """What each site uses, of those SharePoint said it for."""
+    sites = snap.objects("sharepoint_storage", "site_storage") or []
+    return [s["used"] for s in sites if s.get("used") is not None]
+
+
+def sites_unsized(snap: TenantSnapshot) -> int:
+    """How many sites ``tenant_used`` leaves out because SharePoint didn't say what they use."""
+    sizes = _sizes(snap)
+    return len(snap.objects("sharepoint_storage", "site_storage") or []) - len(sizes) if sizes else 0
+
+
 def tenant_used(snap: TenantSnapshot) -> int | None:
-    """Bytes used across SharePoint sites (not OneDrive), from the storage scan, else the usage report."""
-    sites = snap.objects("sharepoint_storage", "site_storage")
-    if sites:
-        return sum(s.get("used") or 0 for s in sites)
+    """Bytes used across SharePoint sites (not OneDrive), from the storage scan, else the usage report. It's at least
+    this much while SharePoint doesn't say what some of them use (``sites_unsized``)."""
+    sizes = _sizes(snap)
+    if sizes:
+        return sum(sizes)
     value = snap.metric("sharepoint.storage_bytes")
     return None if value is None else int(value)
 

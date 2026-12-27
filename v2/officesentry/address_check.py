@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -135,3 +137,17 @@ def test(cfg: Config, session: requests.Session | None = None) -> Answer:
             "http://127.0.0.1:8000.",
         )
     return Answer(True, f"{host} opens Office Sentry.")
+
+
+def wait(cfg: Config, seconds: int, say: Callable[[str], None]) -> Answer:
+    """``test()``, asked again until the portal opens or the time is up: a new server's certificate takes a moment."""
+    answer = test(cfg)
+    # Waiting can't mend a wrong setting, or an address this server was never meant to reach.
+    if answer.works or seconds <= 0 or problem(cfg) or cfg.reach in (PRIVATE, APPROVALS):
+        return answer
+    say(f"Waiting for {cfg.base_url} to open. A new certificate usually takes under a minute...")
+    until = time.monotonic() + seconds
+    while not answer.works and time.monotonic() < until:
+        time.sleep(5)
+        answer = test(cfg)
+    return answer

@@ -105,6 +105,10 @@ class Choice:
     schemes: frozenset[str] | None = None
 
     def shows_report(self, key: str) -> bool:
+        from .reports import registry  # which imports this module
+
+        if registry.source_of(key) is not None:  # the report library's own rows, which nobody picks for a client
+            return False
         return key not in BY_NAME if self.reports is None else key in self.reports
 
     def to_json(self) -> str:

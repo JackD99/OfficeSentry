@@ -2,8 +2,8 @@
 
 **A free, open-source Microsoft 365 reporting tool for MSPs: branded security and licensing reports for every client,
 without gathering anything by hand.** Office Sentry reads each client's Microsoft 365 every night, keeps the history, and turns it into the reports an MSP
-actually sends: a monthly review, evidence for Cyber Essentials and insurance forms, 79 detail reports, a page for
-every person, device, mailbox, group and site, a view across all clients, and what changed since last month. It never changes
+actually sends: a monthly review, evidence for Cyber Essentials and insurance forms, 79 detail reports, a library of
+over a thousand specific ones, a page for every person, device, mailbox, group and site, a view across all clients, and what changed since last month. It never changes
 anything in a client's tenant.
 
 - **Free and open source** (AGPL-3.0), every feature included: no editions, no per-client pricing, no telemetry.
@@ -152,6 +152,16 @@ Every client, with the add-on or not, is also checked for an audit log that's sw
 What can't wait, such as mail being forwarded outside or a mass delete, is looked for every 30 minutes, and you
 usually hear within about two hours in Teams, Slack, email or your PSA.
 
+### Over a thousand specific answers
+
+The **report library** is for the questions that don't need a whole report. Who can search everybody's mail? Which leavers
+still have a licence? Which admins could a fake sign-in page still catch? Search it in your own words, browse 15
+categories, or start from a job such as *Someone is leaving*, *Suspected break-in* or *A renewal is coming*. Every report
+shows its number for one client or all of them, and says so when it can't tell. It's for your team, so what clients see
+stays short. [How it works](v2/docs/report-library.md)
+
+![The report library: a search box, 15 categories with their topics, and a list of jobs](docs/screenshots/report-library.png)
+
 ### Detail reports you can filter, save and export
 
 There are 79 detail reports. Filter, sort and hide columns in any table, and the PDF, XLSX and CSV downloads contain exactly
@@ -172,6 +182,15 @@ people without MFA with their last sign-in.
 | **Apps and AI** | apps and consents, unused apps, AI agents |
 | **AI tools** | which AI tools people have connected or installed, what each can reach, who approved it |
 | **Alerts and awareness** | Microsoft Defender's incidents and alerts, service health, the message centre, Secure Score, phishing simulations and training |
+
+New in 2.27:
+
+- **The report library**: over 1,200 specific reports, each the answer to one question, found by search, by category or by the job
+  you're doing.
+- **Install with one command**, or from one form in Azure, down to the link that creates your admin account.
+- **Who's in Exchange's own admin groups**, such as Discovery Management, without holding any role in Entra ID.
+- **Sign-ins from unmanaged devices**, who can use each app and who owns the ones registered in the tenant.
+- **Unused groups, team settings, mailbox limits and libraries without older versions**, and licence cost by department.
 
 New in 2.26:
 
@@ -653,6 +672,18 @@ a domain name such as `sentry.yourmsp.com`. No server or domain yet?
 or another cloud? Start from [its own guide](v2/docs/deploy/README.md) instead.
 
 ### 1. Start Office Sentry
+
+**The quick way**, on a new Ubuntu 24.04 server or one that already has Docker. It asks three questions, starts Office
+Sentry with HTTPS and prints the link for step 2:
+
+```bash
+curl -fsSLo install.sh https://github.com/JackD99/OfficeSentry/releases/latest/download/install.sh
+sudo bash install.sh
+```
+
+On Azure, [a form in the Azure portal](v2/docs/deploy/azure.md) makes the server too.
+
+**By hand:**
 
 Point the domain at the server and open ports 80 and 443, so it can get its HTTPS certificate. Then download
 `docker-compose.yml`, `Caddyfile` and `env.example` from the newest

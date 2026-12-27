@@ -7,7 +7,7 @@ from collections.abc import Iterable
 
 from . import permissions
 from .reports import data_reports, designs, findings_report
-from .reports.registry import DECLARED
+from .reports.registry import DECLARED, source_of
 
 
 def report_capability(key: str) -> str:
@@ -19,13 +19,20 @@ def report_capability(key: str) -> str:
     return declared.capability or permissions.area_capability(declared.group)
 
 
+def report_capabilities(key: str) -> tuple[str, ...]:
+    """Every capability somebody needs to open this: a detail report's one, or all of those that rows made for the
+    report library name (``registry.source``)."""
+    made = source_of(key)
+    return made.needs if made else (report_capability(key),)
+
+
 def whole_report_capabilities(key: str) -> set[str]:
     """What seeing all of a copy of a detail report needs: its area, and the area of each report it draws on, but for
     those no copy shows (``unsent``). For a copy that isn't narrowed to one person's access: an email, or a file issued
     earlier."""
     declared = DECLARED.get(key)
     shown = [k for k in declared.draws_on if k not in declared.unsent] if declared else []
-    return {report_capability(k) for k in (key, *shown)}
+    return set().union(*(report_capabilities(k) for k in (key, *shown)))
 
 
 def view_kind(key: str, others: Iterable[str] = ()) -> str:
@@ -59,4 +66,5 @@ def _file_capabilities(report: str) -> set[str]:
         return {"reports.security"}
     # A report this version doesn't have (a newer one's file, after going back) could hold anything, so its files
     # wait for someone who sees everything.
-    return whole_report_capabilities(report) if report in data_reports.REPORTS else set(permissions.KEYS)
+    known = report in data_reports.REPORTS or source_of(report) is not None
+    return whole_report_capabilities(report) if known else set(permissions.KEYS)

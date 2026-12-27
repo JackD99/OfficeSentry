@@ -399,6 +399,7 @@ GRAPH: tuple[Endpoint, ...] = (
         ("teams",),
         fallback="Only private and shared channels; skipped until the client approves the permission",
     ),
+    Endpoint("/teams/{id}", V1, "Directory.Read.All", ("teams",)),
     Endpoint(
         "/teams/{id}/installedApps",
         V1,
@@ -423,6 +424,7 @@ GRAPH: tuple[Endpoint, ...] = (
             "getEmailAppUsageUserDetail(period={period})",
             "getTeamsUserActivityUserDetail(period={period})",
             "getTeamsTeamActivityDetail(period={period})",
+            "getOffice365GroupsActivityDetail(period={period})",
             "getSharePointSiteUsageDetail(period={period})",
             "getOneDriveUsageAccountDetail(period={period})",
             "getSharePointSiteUsageStorage(period={period})",
@@ -800,6 +802,8 @@ EXCHANGE: tuple[Endpoint, ...] = tuple(
         "Get-MobileDeviceStatistics",
         "Get-DistributionGroup",
         "Get-DistributionGroupMember",
+        "Get-RoleGroup",
+        "Get-RoleGroupMember",
     )
 ) + (
     Endpoint(

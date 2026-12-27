@@ -1,0 +1,46 @@
+{#- One specific report for every client (web/specific.py), with the client first. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, downloads with context %}
+{% from "_groups.html" import group_picker with context %}
+{% from "_report_table.html" import report_table with context %}
+{% from "_row.html" import row_sheet %}
+{% from "_specific.html" import answer, crumbs, pin_button, family_buttons, next_to with context %}
+{% block title %}{{ entry.title }} · All clients · Office Sentry{% endblock %}
+{% block content %}
+{% if tv and row_asked %}{{ row_sheet(row, row_back) }}{% endif %}
+{{ crumbs(none, entry.topic) }}
+{% set q = ('?' ~ file_query) if file_query else '' %}
+<div class="report-main">
+<div class="report-top">
+  <div class="report-name">
+    <h1>{{ entry.title }}</h1>
+    <div class="report-scope"><span>{{ report.tenant.name }} ({{ report.tenant.clients }})</span></div>
+    {{ answer(said, urgent_query, data.section.rows|length if data.section else 0) }}
+    <p class="muted small m0">{{ entry.about|ours }}</p>
+  </div>
+  <div class="report-side"><div class="toolbar-actions">
+    {{ group_picker() }}
+    {{ pin_button(entry, pinned) }}
+    {% if tv %}{{ downloads([('PDF', url_for('specific.everywhere_file', key=entry.key, ext='pdf') ~ q, 'The rows shown, as a PDF'),
+                  ('XLSX', url_for('specific.everywhere_file', key=entry.key, ext='xlsx') ~ q, 'The rows shown, as a spreadsheet'),
+                  ('CSV', url_for('specific.everywhere_file', key=entry.key, ext='csv') ~ q, 'The rows shown, as CSV')]) }}{% endif %}
+  </div></div>
+</div>
+{{ family_buttons(entry, buttons) }}
+{% if data.late %}<div class="callout">{{ icon('clock') }}<div><strong>{{ data.late|length|plural('client') }} still being worked out.</strong> Their rows aren't here yet. Open this page again in a few minutes, or download it, which waits for them.</div></div>{% endif %}
+{% if data.older %}<div class="callout">{{ icon('clock') }}<div><strong>Older rows for {{ named(data.older|map(attribute=0)|list) }}.</strong> The latest aren't ready yet. Open this page again in a few minutes.</div></div>{% endif %}
+{% if data.without or data.short %}
+<div class="callout">{{ icon('alert') }}<div><strong>Not every client is here</strong>
+  {% for why, who in data.without %}<p class="m0">{{ named(who) }}: {{ why }}</p>{% endfor %}
+  {% if data.short %}<p class="m0">{{ named(data.short) }}: there may be more, because part of what this reads is missing.</p>{% endif %}</div></div>
+{% endif %}
+{% if tv and tv.total %}{{ report_table(tv) }}
+{% elif tv %}<div class="card empty"><h2>None found</h2><p>{{ entry.title }}: nothing at the clients that could be read.</p></div>
+{% elif not data.late %}<div class="card empty"><h2>No rows to show</h2><p>{{ report.unavailable }}</p></div>{% endif %}
+{{ next_to(entry, siblings, none) }}
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+<script src="{{ url_for('static', filename='wide.js') }}" nonce="{{ csp_nonce }}"></script>
+{% endblock %}

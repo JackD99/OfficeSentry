@@ -195,6 +195,7 @@ def build(
         "conditional_access",
         "admin_roles",
         "groups",
+        "group_nesting",
         "mailboxes",
         "inbox_rules",
         "mailbox_usage",

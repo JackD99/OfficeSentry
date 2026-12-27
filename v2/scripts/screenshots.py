@@ -261,6 +261,7 @@ SHOTS = [
     Shot("auth-methods", "/tenants/{t}/data/auth-methods", height=950),
     Shot("subscriptions", "/tenants/{t}/data/subscriptions", height=950),
     Shot("reports-library", "/reports", height=1000),
+    Shot("report-library", "/library", height=1000),
     Shot("person", "/tenants/{t}/users/u1", height=1100),
     # Pages for things that aren't people (the demo's ids are seeded, so they stay the same).
     Shot("mailboxes", "/tenants/{t}/mailboxes", height=950),
@@ -327,6 +328,7 @@ PUBLIC = {
     "file-permissions",
     "mailbox-permissions",
     "reports-library",
+    "report-library",
     *PDF_SHOTS,
 }
 SAVER = (

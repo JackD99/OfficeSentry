@@ -12,7 +12,7 @@ that draws on others says less to somebody who can't open those, so they never g
 
 **When they're used.** ``fingerprint`` is what the report's rollup is checked against (``precomputed.Rows``): the
 last collection, the day and so on. ``fixed`` is everything else a report reads that isn't collected: the settings,
-prices and choices in ``SETTINGS`` and ``_choices``. ``tests/test_kept_rows.py`` reads what each report asks the
+prices and choices in ``SETTINGS`` and ``choices``. ``tests/test_kept_rows.py`` reads what each report asks the
 database for, and fails on something that's in neither.
 
 * Both the same: the rows are what the page would build now.
@@ -66,6 +66,12 @@ SETTINGS = (
 )
 
 
+def keeps(key: str) -> bool:
+    """Whether a report's rows, and how many it has, may be stored ready-made."""
+    made = data_reports.source_of(key)
+    return key not in NOT_KEPT and (made is None or made.kept)
+
+
 # -- One cell, as JSON ----------------------------------------------------------------------------
 
 # Text, a number or nothing is kept as it is, and what's more than that as [what it is, its text or number, the rest].
@@ -108,7 +114,7 @@ def _unpack(kept):
 # -- What a report was built from -----------------------------------------------------------------
 
 
-def _shared(conn) -> list:
+def shared(conn) -> list:
     """What every client's reports read that isn't collected."""
     marks = ",".join("?" * len(SETTINGS))
     rows = conn.execute(
@@ -119,7 +125,7 @@ def _shared(conn) -> list:
     return [list(r) for r in rows]
 
 
-def _choices(conn, tenant) -> list:
+def choices(conn, tenant) -> list:
     """What somebody chose for one client that its reports read."""
     azure = conn.execute("SELECT on_at, confirmed_at, off_at FROM azure_access WHERE tenant_id = ?", (tenant["id"],))
     own = client_settings.own(conn, tenant["id"], client_settings.RETENTION_KEYS)
@@ -143,7 +149,7 @@ class Kept:
         self.older: list[tuple[dict, str]] = []
         self.late: list[dict] = []
         self._rows = Rows(conn, f"rollup:{key}", tenants, self.now)
-        self._settings = _shared(conn)
+        self._settings = shared(conn)
         ids = [t["id"] for t in tenants]
         marks = ",".join("?" * len(ids))
         found = conn.execute(
@@ -154,7 +160,7 @@ class Kept:
     def stamps(self, tenant) -> tuple[str, str]:
         """(``fixed``, ``fingerprint``) of what the client's report would be built from now."""
         code, _day, *others = self._rows.shared
-        fixed = [code, others, self._settings, tenant["capabilities"], tenant["cloud"], _choices(self.conn, tenant)]
+        fixed = [code, others, self._settings, tenant["capabilities"], tenant["cloud"], choices(self.conn, tenant)]
         return json.dumps(fixed), self._rows.fingerprint(tenant)
 
     def current(self, tenant) -> bool:
@@ -164,7 +170,7 @@ class Kept:
     def report(self, tenant, opens: data_reports.Opens | None, build: Callable[[], DataReport]) -> DataReport | None:
         """This client's report: as it's kept while that's what ``build`` would give, and otherwise from ``build``, or
         from before when there's no time for that. None when there's nothing to show yet."""
-        if self.key in NOT_KEPT or not data_reports.fullest(self.key, opens):
+        if not keeps(self.key) or not data_reports.fullest(self.key, opens):
             return build()
         hit = self._stored.get(tenant["id"])
         fixed, latest = self.stamps(tenant)
@@ -188,7 +194,8 @@ class Kept:
 
     def _read(self, tenant, hit) -> DataReport:
         head = json.loads(zlib.decompress(hit["head"]))
-        title, description, *_ = data_reports.REPORTS[self.key]
+        made = data_reports.source_of(self.key)
+        title, description = (made.title, made.description) if made else data_reports.REPORTS[self.key][:2]
         report = DataReport(self.key, title, description, dict(tenant), parse_ts(hit["built_at"]))
         report.unavailable = head["unavailable"]
         report.sources = [tuple(s) for s in head["sources"]]
@@ -233,7 +240,7 @@ def refresh(
 ) -> None:
     """Keep a client's report, if what's kept is out of date. ``report`` gives it, built without links for somebody who
     opens everything."""
-    if key in NOT_KEPT:
+    if not keeps(key):
         return
     kept = Kept(conn, key, [tenant])
     if not rebuild and kept.current(tenant):

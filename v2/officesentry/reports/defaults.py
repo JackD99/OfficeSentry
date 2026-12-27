@@ -125,7 +125,7 @@ def summary(raw: str) -> str:
     v = views.View.parse(raw)
     parts = []
     counts = (
-        (sum(len(x) for x in v.filters.values()) + len(v.ages), "filter", "filters"),
+        (sum(len(x) for x in v.filters.values()) + len(v.ages) + sum(map(len, v.limits.values())), "filter", "filters"),
         (sum(len(x) for x in v.excluded.values()), "value left out", "values left out"),
         (len(v.hidden) + len(v.shown), "column choice", "column choices"),
         (len(v.omitted), "table left out", "tables left out"),

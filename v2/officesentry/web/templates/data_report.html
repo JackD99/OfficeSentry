@@ -170,6 +170,14 @@
 {% if graph.opened and '.' not in graph.opened.name %}{{ panel(graph.opened, graph.others) }}{% elif graph.days %}{{ day_panel(graph.days, graph.others) }}{% endif %}
 {% if price_note %}<p class="price-note muted small">{{ price_note }}{% if can('settings.manage') %} <a href="{{ url_for('reports.prices') }}">Licence prices</a>{% endif %}</p>{% endif %}
 {{ not_checked(report) }}
+{#- For the team: what the report library has on the same data, with this client's numbers. -#}
+{% set more = specific_beside(tenant.id, report) if current_user.role != 'client' and not day.on and not strip else none %}
+{% if more %}
+<nav class="fam-next" aria-label="Detailed reports">
+  <span class="lead">Detailed reports from this data</span>
+  <div class="opts">{% for c in more[0] %}<a class="opt" href="{{ c.href }}" title="{{ c.title|ours }}">{{ c.name }}<span class="n">{{ '{:,}'.format(c.n) }}</span></a>{% endfor %}<a class="more" href="{{ more[2] }}">All {{ more[1] }}</a></div>
+</nav>
+{% endif %}
 {% set own = tables|selectattr('section.part', 'equalto', '')|list %}
 {% if own|length > 1 or report.joined %}
 <div class="jump">

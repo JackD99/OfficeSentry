@@ -379,7 +379,7 @@ def test_sidebar_home_link(client, db, two_tenants):
         return first, more.split("</details>")[0]
 
     first, more = places(page)
-    assert re.findall(r'<a href="([^"]+)"', first) == ["/today", "/upcoming", "/clients", "/", "/reports"]
+    assert re.findall(r'<a href="([^"]+)"', first) == ["/today", "/upcoming", "/clients", "/", "/reports", "/library"]
     assert re.search(r'href="/today" data-go="h".*?<span>Today</span> <span class="home-mark">Home</span></a>', first)
     assert "home-mark" not in more
     client.post("/account/home", data={"home": "clients"})
@@ -390,6 +390,7 @@ def test_sidebar_home_link(client, db, two_tenants):
         "/clients",
         "/",
         "/reports",
+        "/library",
     ]  # in the same order
     assert 'href="/today" class="active"' in first
     # The home page is one of the pages of the last place, so that's where the mark and the shortcut go.

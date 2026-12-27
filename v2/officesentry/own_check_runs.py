@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -27,6 +26,7 @@ from .new_rows import can_compare, cell_id, cell_text, without_licence
 from .new_rows import sources_of as read_for
 from .own_checks import FAIL, PASS, UNAVAILABLE, Check
 from .reports import data_reports, registry, views
+from .reports import unsure as unsure_rows
 from .reports.data_reports import DataReport, Section
 from .snapshot import TenantSnapshot
 from .text import listed, plural, verb
@@ -37,19 +37,6 @@ log = logging.getLogger(__name__)
 TASK = "own_checks"
 MAX_ROWS = 1_000  # rows one look keeps at a client: a filter that leaves more isn't a list anybody works through
 SAID_LENGTH = 300
-# What a cell says when it couldn't be told, not that there's nothing.
-_NOT_KNOWN = re.compile(
-    r"^(unknown|not (known|collected|read|checked|reported|available|compared|assessed|worked out|looked at|listed|sure"
-    r"|all checked|everything)|couldn't)\b"
-    r"|^(hidden|not given|not in microsoft's report yet|needs (a permission|entra id p[12]))$",
-    re.IGNORECASE,
-)
-# A note under a report that says part of it wasn't looked at.
-_MISSING = re.compile(
-    r"\b(couldn't|can't|wasn't|weren't|hasn't|haven't|isn't known|aren't known|not known|not checked|not read"
-    r"|until .* (collected|read|approve[sd]?)|the first \d[\d,]*|cut short|are missing|may be missing)\b",
-    re.IGNORECASE,
-)
 _NOT_HAD = frozenset({"unlicensed", "not_offered"})  # what a report's part says when the client doesn't have it
 _BLANK = frozenset({"", "–", "-"})
 
@@ -78,23 +65,18 @@ class Look:
 
 def only_filter(query: str, table: str) -> views.View:
     """The part of a view that decides which rows of one table are on it: all a check keeps."""
-    view = views.View.parse(query)
-    return views.View(
-        filters={k: v for k, v in view.filters.items() if k[0] == table},
-        excluded={k: v for k, v in view.excluded.items() if k[0] == table},
-        ages={k: v for k, v in view.ages.items() if k[0] == table},
-    )
+    return views.View.parse(query).filters_of(lambda key: key[0] == table)
 
 
 def _reads(view: views.View) -> list[str]:
     """The columns a filter reads, by slug."""
-    return list(dict.fromkeys(c for _, c in (*view.filters, *view.excluded, *view.ages)))
+    return list(dict.fromkeys(c for _, c in view.reads))
 
 
 def filtered_tables(query: str) -> list[str]:
     """The tables a view filters, by slug."""
     view = views.View.parse(query)
-    return list(dict.fromkeys(t for t, _ in (*view.filters, *view.excluded, *view.ages)))
+    return list(dict.fromkeys(t for t, _ in view.reads))
 
 
 def why_not(report: DataReport, query: str, table: str) -> str:
@@ -211,7 +193,7 @@ def build(conn, tenant, key: str, now: datetime) -> Built:
         built.missing = "Part of its report couldn't be read"
     elif report.notice or report.gaps:
         built.missing = (report.notice or report.gaps).rstrip(".")
-    elif note := next((n for n in report.notes if _MISSING.search(n)), ""):
+    elif note := next((n for n in report.notes if unsure_rows.MISSING.search(n)), ""):
         built.missing = note.rstrip(".")
     return built
 
@@ -276,7 +258,7 @@ def look(check: Check, built: Built, snap_has: Callable[[str], bool]) -> Look:
                 )
     if built.partly and not section.rows:
         return cannot(f"{section.title} is empty here, and this client's licences lack part of what the report reads")
-    found, unsure = _on_it(section, check.table, view, at, report)
+    found, unsure = unsure_rows.on_it(section, check.table, view, report.generated_at.date())
     if len(found) > MAX_ROWS:
         return cannot(f"Over {MAX_ROWS:,} rows match, too many to follow. Narrow the check's filter")
     reason = built.missing
@@ -295,30 +277,6 @@ def look(check: Check, built: Built, snap_has: Callable[[str], bool]) -> Look:
         named_by=section.named_by,
         read_at=built.read_at,
     )
-
-
-def _on_it(section: Section, table: str, view: views.View, at: dict[str, int], report) -> tuple[list[int], int]:
-    """The rows the filter leaves, and how many more it might if every cell it reads were known."""
-    today = report.generated_at.date()
-    found = views.on_it(section, table, view, today)
-    maybe = set(range(len(section.rows)))
-    for column in _reads(view):
-        key = (table, column)
-        alone = views.View(
-            filters={k: v for k, v in view.filters.items() if k == key},
-            excluded={k: v for k, v in view.excluded.items() if k == key},
-            ages={k: v for k, v in view.ages.items() if k == key},
-        )
-        fits = set(views.on_it(section, table, alone, today))
-        if (i := at.get(column)) is not None:
-            named = {*view.filters.get(key, ()), *view.excluded.get(key, ())}  # the filter says what it makes of it
-            fits |= {
-                r
-                for r, row in enumerate(section.rows)
-                if any(_NOT_KNOWN.match(v) and v not in named for v in views.values_of(row[i]))
-            }
-        maybe &= fits
-    return found, len(maybe - set(found))
 
 
 def _row(section: Section, r: int, at: dict[str, int]) -> Row:

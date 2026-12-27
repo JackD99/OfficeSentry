@@ -52,6 +52,29 @@ start from there.
 Want only your team to be able to open it? Read [Keep it off the internet](docs/deploy/private.md) first: it changes a few of
 these steps.
 
+### With one command
+
+On a new Ubuntu 24.04 server, or any Linux server that already has Docker with its Compose plugin:
+
+```bash
+curl -fsSLo install.sh https://github.com/JackD99/OfficeSentry/releases/latest/download/install.sh
+sudo bash install.sh
+```
+
+It asks three things: the portal's address, your timezone, and whether administrators may install updates from inside the
+portal ([what that allows](docs/updating.md#turn-it-on)). If the address isn't in DNS yet, it says which record to add and
+waits. Then it does steps 1 to 5 below for you: installs Docker, downloads the release, writes `.env`, starts Office Sentry
+with HTTPS and prints the link that creates your admin account.
+
+Open the link, then **carry on from step 6**. Everything is in `/opt/officesentry`, owned by root, so put `sudo` in front of
+the `docker compose` commands in these guides.
+
+- **Cut short?** Run it again: it finishes the install and keeps your settings. It doesn't update an install.
+- **Your own reverse proxy?** Add `--own-proxy`. `sudo bash install.sh --help` lists the rest.
+- **Want to read it first?** Open `install.sh` between the two commands.
+
+### Step by step
+
 1. Install Docker, if the server doesn't have it. On Ubuntu 24.04:
 
    ```bash

@@ -19,6 +19,7 @@ from .. import clouds, devices, events
 from ..auditlog import addon, operations
 from ..snapshot import TenantSnapshot
 from .data_reports import DataReport, Link, Rows, Section, Tile, metric_trend
+from .mail_reports import OTHER_RIGHTS
 from .registry import report
 
 KEY = "files-and-mailboxes"
@@ -72,7 +73,7 @@ TABLES = {  # operations.GROUPS key: (table title, columns, intro)
 
 
 SHAREPOINT_ITSELF = "SharePoint itself"  # which it records under an account called SHAREPOINT\system
-RIGHTS = {"fullaccess": "Full access", "sendas": "Send As", "readpermission": "Read permissions"}
+RIGHTS = {"fullaccess": "Full access", "sendas": "Send As"} | {k.lower(): words for k, words in OTHER_RIGHTS.items()}
 
 
 def _names(snap: TenantSnapshot) -> dict[str, str]:

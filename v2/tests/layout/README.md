@@ -26,7 +26,8 @@ until `tables.js` has measured a page, then checks its tables fit and match a fr
 `pages.py` works the list out from the portal's routes, so a new page is checked without being added
 anywhere: every GET route is a page unless it is a download (`.pdf`, `.xlsx`, ...) or in `NOT_PAGES` with
 the reason. `<key>` is every detail report (and on All clients, the monthly review and insurance evidence
-too), `<scheme>` every evidence scheme, and other arguments come from `RESOLVERS` in `conftest.py`: a route
+too; in the report library, one report made from each detail report, and across every client one from each
+category), `<scheme>` every evidence scheme, and other arguments come from `RESOLVERS` in `conftest.py`: a route
 with a new kind of argument fails until it has one. Pages are opened:
 
 - as an admin on the demo site (`scripts/screenshots.py`) with a **stress client** added (`stress.py`): a

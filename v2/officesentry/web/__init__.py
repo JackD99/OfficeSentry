@@ -125,6 +125,7 @@ from . import (
     setup_guide,
     share,
     site_pages,
+    specific,
     standard_answers,
     standards,
     styleguide,
@@ -467,6 +468,9 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         ),
         # One client's report menu: those with nothing to say apart, and which are new or couldn't be read.
         report_menu=report_menu.of,
+        # The report library: where one of its reports opens, and a topic's place on its area's page.
+        specific_href=specific.href,
+        specific_beside=specific.beside,
         # A report with those shown on its page, as [(key, name)], for All clients, where each has a page of its own.
         report_family=reports.family,
         main_report=registry.main_of,
@@ -753,6 +757,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(timeline.bp)
     app.register_blueprint(saved_views.bp)
     app.register_blueprint(favourites.bp)
+    app.register_blueprint(specific.bp)
     app.register_blueprint(tenant_admin.bp)
     app.register_blueprint(onboarding.bp)
     app.register_blueprint(onboarding.approval_bp)

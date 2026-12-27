@@ -7,8 +7,13 @@ from ...licences import load_prices, sku_name
 from ...text import plural as _plural
 from ..data_reports import Section
 from ..identity_reports import Money, _parse
-from .base import Part, Person, _currency, _day, part
+from .base import NOT_KNOWN, Part, Person, _currency, _day, part
 from .licences import _licences
+
+
+def _n(count: int | None) -> str:
+    """A count from Microsoft's usage report, which can be left blank."""
+    return "not known" if count is None else f"{count:,}"
 
 
 def _cheaper(sg) -> str:
@@ -35,6 +40,8 @@ def _suggestions(p: Person, row: dict, held: list[str], box: dict | None, prices
         return []
     # A device Intune manages, or an admin role, needs a plan with Intune and Entra ID P1.
     secured = p.admin or any(p.named(d.get("userPrincipalName")) for d in laptops.managed(p.snap))
+    parts = {sid: s.get("skuPartNumber") or "" for sid, s in _licences(p)[1].items()}
+    held = usage.long_held(held, p.user, parts, p.snap.read_at("users", p.now))
     found = usage.rightsize(row, held, box, relies_on_security=secured)
     return [s for s in found if not (s.target and s.saving(prices) == 0)]
 
@@ -63,26 +70,28 @@ def usage_part(p: Person) -> Part | None:
         last = (row.get("lastActive") or {}).get(key)
         if (row.get("active") or {}).get(key):
             text = f"Used (last {_day(last)})" if last else "Used"
+        elif usage.used(row, key) is None:
+            text = NOT_KNOWN
         else:
             text = f"Not in the last {days} days" + (f" (last {_day(last)})" if last else "")
         result.facts.append((name, text))
     platforms = row.get("platforms")
     if platforms is not None:
         on = [name for key, name in usage.PLATFORMS if platforms.get(key)]
-        result.facts.append(("Office apps used on", ", ".join(on) or "None"))
+        unsaid = any(platforms.get(key) is None for key, _ in usage.PLATFORMS)
+        result.facts.append(("Office apps used on", ", ".join(on) or (NOT_KNOWN if unsaid else "None")))
     if row.get("email"):
         e = row["email"]
-        result.facts.append(
-            (f"Email in {days} days", f"{e.get('sent') or 0:,} sent, {e.get('received') or 0:,} received")
-        )
+        result.facts.append((f"Email in {days} days", f"{_n(e.get('sent'))} sent, {_n(e.get('received'))} received"))
     if row.get("teamsCounts"):
         t = row["teamsCounts"]
         result.facts.append(
             (
                 f"Teams in {days} days",
-                f"{_plural(t.get('messages') or 0, 'message')}, "
-                f"{_plural(t.get('meetings') or 0, 'meeting')}, "
-                f"{_plural(t.get('calls') or 0, 'call')}",
+                ", ".join(
+                    f"{what}s not known" if t.get(f"{what}s") is None else _plural(t[f"{what}s"], what)
+                    for what in ("message", "meeting", "call")
+                ).capitalize(),
             )
         )
     if row.get("activations"):
@@ -91,9 +100,7 @@ def usage_part(p: Person) -> Part | None:
             table.add(
                 [
                     a.get("product"),
-                    a.get("windows") or 0,
-                    a.get("mac") or 0,
-                    a.get("mobile") or 0,
+                    *(NOT_KNOWN if a.get(k) is None else a[k] for k in ("windows", "mac", "mobile")),
                     _day(a.get("lastActivated")),
                 ]
             )
@@ -130,6 +137,8 @@ def usage_part(p: Person) -> Part | None:
         result.tables.append(table)
     if used:
         result.summary = ", ".join(used)
+    elif usage.used_nothing(row) is None:
+        result.summary = NOT_KNOWN
     else:
         result.summary, result.tone = f"No activity in {days} days", "warn" if held else None
     result.note = "From Microsoft's usage reports, which run a couple of days behind" + (

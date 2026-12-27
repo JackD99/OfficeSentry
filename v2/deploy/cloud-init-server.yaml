@@ -1,47 +1,33 @@
 #cloud-config
 # Office Sentry on a new Ubuntu 24.04 server at any cloud: paste this as the server's user data (Azure "Custom
 # data", AWS "User data", Lightsail "Launch script", DigitalOcean, Linode, Vultr and Google Cloud "user-data")
-# after setting the two lines marked "yours" below. It installs Docker, downloads the newest release's
-# docker-compose.yml, Caddyfile and env.example into /opt/officesentry, writes .env from them and starts
-# Office Sentry with automatic HTTPS, which gets its certificate once the domain points at the server. A
-# database backup runs every night at 03:30 by itself (Settings > Backups).
+# after setting the three lines marked "yours" below. It runs the newest release's install.sh, which installs
+# Docker and starts Office Sentry with automatic HTTPS. The certificate comes once the domain points at the
+# server. A database backup runs every night at 03:30 by itself (Settings > Backups).
 # The guides are in v2/docs/deploy/. (deploy/cloud-init.yaml is the Hetzner deploy's, for its GitHub workflow.)
 
 package_update: true
 package_upgrade: true
-packages: [docker.io, docker-compose-v2, curl, cron, unattended-upgrades]
+packages: [curl, cron, unattended-upgrades]
 
 write_files:
-  - path: /etc/docker/daemon.json
-    content: |
-      {"log-driver": "local", "log-opts": {"max-size": "20m", "max-file": "5"}, "live-restore": true}
-  - path: /opt/officesentry/install.sh
+  - path: /root/officesentry-setup.sh
     permissions: "0700"
     content: |
       #!/bin/sh
-      # Run once by cloud-init. Running it again downloads the newest release's files but keeps .env.
+      # Run once by cloud-init. If it was cut short, running it again finishes the install.
       set -eu
       DOMAIN=sentry.yourmsp.com    # yours: the domain people will open the portal on
       TIMEZONE=Europe/London       # yours: for collection times and emailed reports
-      cd /opt/officesentry
-      release=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/JackD99/OfficeSentry/releases/latest)
-      release=${release##*/}
-      for f in docker-compose.yml Caddyfile env.example; do
-        curl -fsSL -o "$f" "https://github.com/JackD99/OfficeSentry/releases/download/$release/$f"
-      done
-      if [ ! -e .env ]; then
-        sed -e "s#^OFFICESENTRY_BASE_URL=.*#OFFICESENTRY_BASE_URL=https://$DOMAIN#" \
-            -e "s#^OFFICESENTRY_DOMAIN=.*#OFFICESENTRY_DOMAIN=$DOMAIN#" \
-            -e "s#^OFFICESENTRY_TIMEZONE=.*#OFFICESENTRY_TIMEZONE=$TIMEZONE#" env.example > .env
-        grep -q '^COMPOSE_PROFILES=' .env ||  # releases before 2.10.0 leave it out
-          printf '\n# Every "docker compose" command here includes Caddy, for HTTPS.\nCOMPOSE_PROFILES=https\n' >> .env
-        chmod 600 .env
-      fi
-      docker compose up -d
+      UPDATE_BUTTON=no             # yours: yes lets administrators install updates from inside the portal.
+      # That runs a container which controls Docker, as good as root on this server (v2/docs/updating.md).
+      button=--no-update-button
+      if [ "$UPDATE_BUTTON" = yes ]; then button=--update-button; fi
+      curl -fsSL --proto '=https' --retry 5 -o /root/officesentry-install.sh \
+        https://github.com/JackD99/OfficeSentry/releases/latest/download/install.sh
+      bash /root/officesentry-install.sh --domain "$DOMAIN" --timezone "$TIMEZONE" "$button" < /dev/null
 
 runcmd:
-  - systemctl enable --now docker
-  - systemctl restart docker
-  - sh /opt/officesentry/install.sh
+  - sh /root/officesentry-setup.sh
   # The cloud's own admin user (azureuser, ubuntu...) can then run "docker compose" in /opt/officesentry.
   - sh -c 'u=$(getent passwd 1000 | cut -d: -f1); [ -z "$u" ] || { usermod -aG docker "$u"; chown -R "$u" /opt/officesentry; }'
