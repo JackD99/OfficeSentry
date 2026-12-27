@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import ClassVar
 
-from .. import arm, defender_api, faults, purview, store
+from .. import arm, defender_api, extra_data, faults, purview, store
 from ..auditlog.feed import FeedClient
 from ..db import transaction
 from ..defender_api import DefenderClient
@@ -136,6 +136,11 @@ class RunContext:
             if self._arm is None:
                 raise arm.ArmAccessDenied(401, "no_certificate", "this app connection can't sign in to Azure")
         return self._arm
+
+    def keeps_extra(self, key: str) -> bool:
+        """Whether this extra data (a key of ``extra_data.ITEMS``) is kept for the client, who has to have been told
+        about it first. When it isn't, don't ask for it, store nothing about it and don't warn."""
+        return extra_data.keeps(self.conn, self.tenant["id"], key)
 
     def log(self, message: str, level: str = "info") -> None:
         store.log_event(self.conn, self.run_id, level, message)

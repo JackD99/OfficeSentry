@@ -89,6 +89,7 @@ _CLIENTS = {
     "email_schedule_updated": ("Scheduled emails", "email.tenant_emails", "email.overview"),
     "retention_shortened": ("Data retention", "client_overrides.page", "retention.settings"),
     "client_setting_changed": ("A client's own settings", "client_overrides.page", None),
+    "extra_data_on": ("Extra data kept for a client", "extra_data.client", None),
     "documentation_on": ("Its record in Hudu or IT Glue", "documentation.client", None),
     "documentation_off": ("Its record in Hudu or IT Glue", "documentation.client", None),
     "documentation_decided": ("Its record in Hudu or IT Glue", "documentation.client", None),

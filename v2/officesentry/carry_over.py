@@ -388,6 +388,7 @@ def _clients(conn, asked: Asked) -> None:
         "audit_feeds",
         "azure_access",
         "defender_approvals",
+        "extra_data_told",
         "event_cursors",
         "audit_alerts",
         "change_alerts",
