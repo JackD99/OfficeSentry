@@ -48,13 +48,14 @@ SOURCES = {
 }
 # Alerts about the client's own people and data rather than an attack. Both come from Microsoft Purview.
 DATA_LOSS, INSIDER_RISK = SOURCES["dataLossPrevention"], SOURCES["microsoftInsiderRiskManagement"]
+UNSAID = "unknownFutureValue"  # what Microsoft sends for a value it has, to a reader that didn't ask for them all
 OPEN_INCIDENT = ("active", "inProgress", "awaitingAction")
 SEVERITY_ORDER = {"high": 0, "medium": 1, "low": 2, "informational": 3}
 
 
 def words(value: str | None) -> str:
     """Defender's camelCase values in words: ``compromisedAccount`` -> "Compromised account"."""
-    if not isinstance(value, str) or not value or value in ("unknown", "unknownFutureValue"):
+    if not isinstance(value, str) or not value or value in ("unknown", UNSAID):
         return ""
     spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", value).lower()
     return spaced[0].upper() + spaced[1:]
@@ -75,6 +76,13 @@ def alerts(snap: TenantSnapshot) -> list[dict]:
 
 def incidents(snap: TenantSnapshot) -> list[dict]:
     return [r for r in snap.objects("security_alerts", "security_incident") or [] if isinstance(r, dict)]
+
+
+def about_staff(alert: dict) -> bool:
+    """An alert about how the client's own people behave, not an attack. One whose source Microsoft wouldn't name counts
+    too: that's how insider risk alerts were stored until Office Sentry asked for every value."""
+    source = alert.get("source")
+    return source == UNSAID or SOURCES.get(source or "") in (DATA_LOSS, INSIDER_RISK)
 
 
 def alert_open(alert: dict) -> bool:

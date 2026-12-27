@@ -6,6 +6,9 @@ SecurityIncident.Read.All, added in Office Sentry 2.4 (``permission_batch``): un
 part is skipped and stored as waiting, so the run doesn't fail. A tenant that has approved the permission but
 that Defender refuses (no product that reports to it) is stored as unavailable, not as a failure.
 
+Asks for every value Microsoft has (``ALL_VALUES``): without that, an insider risk alert doesn't say it is one, and an
+incident that waits for the client looks like no state at all.
+
 Keeps what's still open, however old (Defender keeps alerts for 180 days), and what was resolved in the last
 ``defender.DAYS`` days. An alert's evidence is cut to the accounts and devices it names: nothing from an email or
 a file, and never a command line or a process. Nor are anyone's comments kept, or Microsoft's advice.
@@ -19,6 +22,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from ..defender import ALERTS, DAYS, INCIDENTS, OPEN_INCIDENT
+from ..events import ALL_VALUES
 from ..graph import GraphError, LicenseRequired, PermissionMissing
 from ..text import plural
 from ..times import ISO
@@ -179,7 +183,7 @@ class SecurityAlerts(Collector):
     ) -> list[dict] | None:
         try:
             changed = {"$filter": f"lastUpdateDateTime ge {ctx.since.strftime(ISO)}"} if ctx.since else None
-            result = ctx.graph.get_all(path, params=changed, max_pages=MAX_PAGES)
+            result = ctx.graph.get_all(path, params=changed, headers=ALL_VALUES, max_pages=MAX_PAGES)
         except (LicenseRequired, PermissionMissing) as exc:
             if isinstance(exc, PermissionMissing) and not granted(ctx, permission):
                 # A new permission (BATCH_OF), so a refusal before it's granted means not approved yet.

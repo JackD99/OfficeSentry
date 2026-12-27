@@ -5,11 +5,16 @@ import json
 import re
 from datetime import UTC, datetime
 
+import pytest
+import responses
+
 from officesentry import store
 from officesentry.collectors import security_alerts
+from officesentry.graph import GraphClient
 from officesentry.reports import data_reports
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
+from officesentry.worker import execute_run
 from tests import intunedata as idata
 from tests import securitydata as sec
 from tests.conftest import login, make_user
@@ -201,3 +206,53 @@ def test_data_loss_and_insider_risk_stand_apart(db, two_tenants):
     for label in ("Data loss prevention", "Insider risk management"):
         assert tiles[label].rows.where == {"Source": label}
         assert sum(r[source] == label for r in alerts.rows) == tiles[label].value
+
+
+INSIDER, WAITS, UNSAID = "microsoftInsiderRiskManagement", "awaitingAction", "unknownFutureValue"
+
+
+def _microsoft(url, items, field, newer, listens):
+    """Answers a page at a time, with "unknownFutureValue" for a newer value unless the request asks for them all."""
+
+    def reply(request):
+        told = listens and request.headers.get("Prefer") == "include-unknown-enum-members"
+        seen = [i if told or i[field] != newer else {**i, field: UNSAID} for i in items]
+        if "$skiptoken" in request.url:
+            return 200, {}, json.dumps({"value": seen[1:]})
+        return 200, {}, json.dumps({"value": seen[:1], "@odata.nextLink": f"{url}?$skiptoken=2"})
+
+    return reply
+
+
+@pytest.mark.parametrize("listens", [True, False])
+def test_an_alert_about_staff_never_counts_them_with_people_who_were_attacked(db, two_tenants, listens):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    about = {"evidence": [sec._user("leaver@x.com")]}
+    alerts = [
+        sec._alert(
+            "a1", "Phish", "low", "new", "microsoftDefenderForOffice365", days_ago(1), evidence=[sec._user("ann@x.com")]
+        ),
+        sec._alert("ir1", "Unusual downloads", "medium", "new", INSIDER, days_ago(1), **about),
+    ]
+    incidents = [
+        sec._incident("101", "Phish", "low", "active", days_ago(1)),
+        sec._incident("102", "Your answer is needed", "high", WAITS, days_ago(1)),
+    ]
+    with responses.RequestsMock() as rsps:
+        for url, items, field, newer in (
+            (sec.ALERTS_URL, alerts, "serviceSource", INSIDER),
+            (sec.INCIDENTS_URL, incidents, "status", WAITS),
+        ):
+            rsps.add_callback("GET", url, _microsoft(url, items, field, newer, listens))
+        store.enqueue_run(db, alpha, "security_alerts")
+        graph = GraphClient(lambda: "t", sleep=lambda s: None)
+        assert execute_run(db, store.claim_next_run(db), lambda t, c: graph) == "succeeded"
+    snap = TenantSnapshot(db, store.get_tenant(db, alpha))
+    kept = {r["_id"]: r for r in snap.objects("security_alerts", "security_alert")}
+    assert kept["ir1"]["source"] == (INSIDER if listens else UNSAID)
+    people = data_reports.build(db, store.get_tenant(db, alpha), "alert-people", datetime.now(UTC))
+    assert [row[0] for row in people.sections[0].rows] == ["ann@x.com"]
+    if listens:  # an incident that waits for the client's own answer is one of the open ones
+        assert snap.metric("defender.incidents_open") == 2
+        assert "Insider risk management" in {t.label for t in _report(db, alpha).tiles}

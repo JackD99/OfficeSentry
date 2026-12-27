@@ -28,8 +28,6 @@ TENANT, IDENTITY, DEVICES = "reports.tenant", "reports.identity", "reports.devic
 
 # -- Alerts --------------------------------------------------------------------------------------
 
-ABOUT_STAFF = (d.DATA_LOSS, d.INSIDER_RISK)
-
 
 def _source(alert: dict) -> str:
     return d.SOURCES.get(alert.get("source") or "", d.words(alert.get("source")))
@@ -71,7 +69,7 @@ def _by_name(alerts: list[dict], field: str) -> dict[str, tuple[str, list[dict]]
     conduct: nobody should be counted for one of those beside people who were attacked."""
     out: dict[str, tuple[str, list[dict]]] = {}
     for a in alerts:
-        if _source(a) in ABOUT_STAFF:
+        if d.about_staff(a):
             continue
         for name in dict.fromkeys(n for n in a.get(field) or [] if isinstance(n, str) and n):
             out.setdefault(name.lower(), (name, []))[1].append(a)
@@ -406,7 +404,7 @@ METHODS = {
 def alert_causes(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     if not _read(snap, out, "alerts"):
         return
-    attacks = [a for a in d.alerts(snap) if _source(a) not in ABOUT_STAFF]
+    attacks = [a for a in d.alerts(snap) if not d.about_staff(a)]
     # Alerts read before 2.28 don't say, until a night has read them all again.
     alerts = [a for a in attacks if "investigation" in a]
     older = len(attacks) - len(alerts)
