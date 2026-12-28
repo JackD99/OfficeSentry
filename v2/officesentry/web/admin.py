@@ -35,6 +35,7 @@ from .. import (
     sso,
     store,
     tenant_groups,
+    tenant_health,
     throttle,
 )
 from ..api import tokens
@@ -581,9 +582,13 @@ def connections():
     update = app_setup.current(g.db, g.user["id"], "update")
     if update and update["status"] == "done":
         app_setup.cancel(g.db, g.user["id"], "update")  # updated: say so once
+        new = any(
+            permission_batch.waiting(tenant_health.connection_result(g.db, t["id"]) or {})
+            for t in g.db.execute("SELECT id FROM tenants WHERE connection_id = ?", (update["connection_id"],))
+        )
         flash(
-            f"{update['name']} now asks for every permission. Next: each client approves the new ones with its "
-            "link, from Onboarding.",
+            f"{update['name']} now asks for every permission"
+            + (". Next: each client approves the new ones with its link, from Onboarding." if new else " it needs."),
             "success",
         )
         update = None
@@ -612,6 +617,7 @@ def connections():
         batch=permission_batch.CURRENT,
         release_of=permission_batch.release_of,
         app_ready={c["id"]: permission_batch.app_ready(g.db, c) for c in rows if c["client_id"]},
+        defender_on_main={c["id"] for c in rows if defender_app.on_main(g.db, c)},
         updating=updating,
         redirect_uri=_redirect_uri(),
         expiry={c["id"]: cert_lifecycle.connection_expiry(c) for c in every},

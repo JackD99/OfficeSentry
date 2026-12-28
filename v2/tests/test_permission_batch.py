@@ -14,9 +14,10 @@ import pytest
 import responses
 from responses import matchers
 
-from officesentry import __version__, entra, onboarding, permission_batch, store, tenant_health
+from officesentry import __version__, defender_app, entra, onboarding, permission_batch, store, tenant_health
 from officesentry.entra import (
     DEFENDER_APP_ID,
+    DEFENDER_PERMISSIONS,
     DEFENDER_RESOURCE,
     GRAPH_APP_ID,
     GRAPH_PERMISSIONS,
@@ -28,6 +29,7 @@ from officesentry.entra import (
     merged_resource_access,
     required_resource_access,
     update_app_permissions,
+    without_defenders,
 )
 from officesentry.graph import GraphClient
 from officesentry.worker import execute_run
@@ -532,6 +534,86 @@ def test_update_adds_the_batch_to_the_app_and_only_patches_the_app():
     ids = {a["id"] for r in body["requiredResourceAccess"] for a in r["resourceAccess"]}
     assert {"spo-Sites.Read.All", "purview-Exchange.ManageAsApp", "graph-Channel.ReadBasic.All", "x"} <= ids
     assert [c.request.method for c in responses.calls].count("PATCH") == 1
+
+
+DEFENDERS = {
+    "resourceAppId": DEFENDER_APP_ID,
+    "resourceAccess": [{"id": f"mde-{n}", "type": "Role"} for n in (*DEFENDER_PERMISSIONS, "File.Read.All")],
+}
+
+
+def _defender_resource(names=(*DEFENDER_PERMISSIONS, "File.Read.All")):
+    roles = [{"id": f"mde-{n}", "value": n, "allowedMemberTypes": ["Application"]} for n in names]
+    responses.get(
+        f"{GRAPH}/servicePrincipals",
+        json={"value": [{"id": "sp-mde", "appRoles": roles}] if roles else []},
+        match=[matchers.query_param_matcher({"$filter": f"appId eq '{DEFENDER_APP_ID}'"}, strict_match=False)],
+    )
+
+
+@responses.activate
+def test_defenders_four_come_off_the_main_app_and_nothing_else_does():
+    _defender_resource()
+    _resources()
+    _app([*ORIGINAL, DEFENDERS])
+    patch = responses.patch(f"{GRAPH}/applications/obj-1", status=204)
+    assert update_app_permissions(TOKEN, CLIENT_ID, drop_defender=True).removed == 4
+    asked = {
+        r["resourceAppId"]: [a["id"] for a in r["resourceAccess"]]
+        for r in json.loads(patch.calls[0].request.body)["requiredResourceAccess"]
+    }
+    assert asked[DEFENDER_APP_ID] == ["mde-File.Read.All"] and asked["custom-api"] == ["x"]
+    four = {**DEFENDERS, "resourceAccess": DEFENDERS["resourceAccess"][:4]}
+    assert without_defenders([*ORIGINAL, four], {a["id"] for a in four["resourceAccess"]}) == (ORIGINAL, 4)
+
+
+@responses.activate
+def test_defenders_permissions_nobody_can_name_are_left_and_still_offered():
+    _defender_resource(names=())
+    _resources()
+    _app([*ORIGINAL, DEFENDERS])
+    patch = responses.patch(f"{GRAPH}/applications/obj-1", status=204)
+    assert update_app_permissions(TOKEN, CLIENT_ID, drop_defender=True).removed is None
+    assert DEFENDERS in json.loads(patch.calls[0].request.body)["requiredResourceAccess"]
+
+
+@responses.activate
+def test_one_sign_in_takes_defender_off_an_app_that_is_up_to_date(client, db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    main = store.get_connection(db, store.get_tenant(db, alpha)["connection_id"])
+    db.execute("UPDATE app_connections SET permissions_release = ?", (permission_batch.CURRENT.release,))
+    _check(db, alpha)
+    real = store.run_objects
+    monkeypatch.setattr(
+        store,
+        "run_objects",
+        lambda *a, **k: [dict(r, other=list(defender_app.PERMISSIONS)) for r in real(*a, **k)],
+    )
+    make_user(db, "admin")
+    login(client, "admin")
+    said = "This app also asks for Defender for Endpoint"
+    page = client.get("/admin/connections").get_data(as_text=True)
+    assert said in page and "Take it off" in page and "Update this app for" not in page
+
+    _defender_resource()
+    _resources()
+    responses.get(
+        f"{GRAPH}/applications",
+        json={"value": [{"id": "obj-1", "appId": main["client_id"], "requiredResourceAccess": [DEFENDERS]}]},
+    )
+    responses.patch(f"{GRAPH}/applications/obj-1", status=204)
+    responses.post(
+        f"{LOGIN}/organizations/oauth2/v2.0/devicecode",
+        json={"device_code": "dc", "user_code": "ABCD-EFGH", "verification_uri": "https://x", "expires_in": 900},
+    )
+    responses.post(f"{LOGIN}/organizations/oauth2/v2.0/token", json={"access_token": TOKEN})
+    client.post(f"/admin/connections/{main['id']}/update", data={})
+    assert "ABCD-EFGH" in client.get("/admin/connections").get_data(as_text=True)
+    client.post("/admin/connections/setup/check", headers={"Accept": "application/json"})
+    page = client.get("/admin/connections").get_data(as_text=True)
+    assert said not in page and "now asks for every permission it needs." in page  # nothing for a client to approve
+    (detail,) = db.execute("SELECT detail FROM audit_log WHERE action = 'app_updated'").fetchone()
+    assert detail.endswith("4 Defender permissions taken off")
 
 
 @responses.activate

@@ -153,7 +153,9 @@ class OwnApp(Collector):
         if app.kind == store.MAIN:
             result = permission_batch.normalised(last_result(ctx))
             if (result.get("client_id") or "").lower() == app.client_id.lower():
-                permissions = result["other"] if result.get("permissions_checked") else None
+                # Defender's own four only read, and are named on the client's page (``tenant_health``): no sign of a
+                # break-in, and no reason for an alert.
+                permissions = {*result["other"]} - own_app.DEFENDERS if result.get("permissions_checked") else None
                 roles = result["roles"] if result.get("roles_checked") else None
             allowed = {KNOWN_ROLES[GLOBAL_READER]}
         else:

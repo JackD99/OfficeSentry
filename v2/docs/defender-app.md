@@ -31,8 +31,9 @@ updated from 2.30 or earlier, do this once:
    [audit log](audit-log-addon.md)'s app if that's missing.
 
 **Never add its permissions to the main app.** The main app doesn't use them, and a client without Defender for Endpoint
-couldn't approve it any more. If they're there, the client's *Settings* tab says so. Set up this app first if you want the
-report, then take them off the main app, in your own tenant and in each client that granted them.
+couldn't approve it any more. If they're there, *Settings → App connection* offers **Take it off**: sign in to Microsoft once
+and Office Sentry removes them from the app in your own tenant. A client that already granted them has nothing to do: they
+only read, and nothing uses them there.
 
 If your Conditional Access blocks device sign-in, follow **Defender for Endpoint** on the same page and open **Create the app by hand instead**. Its
 certificate is replaced on **App connection**, like the main app's.

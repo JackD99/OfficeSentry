@@ -116,7 +116,7 @@ def test_extra_permissions_and_roles_are_warnings(client, db, two_tenants, monke
 
 @pytest.mark.parametrize("defender", ["not set up", "waiting", "its own", "the same app"])
 def test_defenders_permissions_belong_on_its_own_app(db, vault, two_tenants, monkeypatch, defender):
-    """The main app never uses them, and what to do first depends on whether the Defender app is here."""
+    """The main app never uses them, but they do no harm at a client: only the MSP's own app is worth changing."""
     alpha, _ = two_tenants
     main = store.get_connection(db, store.get_tenant(db, alpha)["connection_id"])
     if defender != "not set up":
@@ -143,14 +143,14 @@ def test_defenders_permissions_belong_on_its_own_app(db, vault, two_tenants, mon
     _check(db, alpha)
     health = tenant_health.assess(db, store.get_tenant(db, alpha))
     found = health.check("defender_permissions")
-    assert found.state == "warn" and "4 permissions for Defender for Endpoint (Machine.Read.All" in found.summary
-    assert "never uses them" in found.summary and "“Office Sentry for Defender (read-only)”" in found.summary
-    assert "Enterprise applications" in found.fix
-    first = {
-        "its own": "is set up here, so the main app can lose them. Remove them",
-        "the same app": "give Defender an app of its own first",
-    }
-    assert first.get(defender, "isn't set up here yet") in found.fix
+    if defender == "the same app":
+        assert found.state == "warn" and "make a new app registration" in found.fix
+    else:  # nothing to do in the client's tenant
+        assert found.state == "info" and "you can leave it" in found.summary and not found.fix
+    assert tenant_health.counts(health)["extra_permissions"] == (
+        ["Defender File.Read.All"] if defender == "waiting" else []
+    )
+    assert defender_app.on_main(db, main) == (defender != "the same app")
     others = health.check("extra_permissions")  # one of Defender's that Office Sentry asks for nowhere
     assert (others is not None) == (defender == "waiting")
     if others:

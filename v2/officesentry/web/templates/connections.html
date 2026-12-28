@@ -142,11 +142,14 @@
     <form method="post" action="{{ url_for('admin.start_rollover', conn_id=c.id) }}">{{ csrf() }}<button class="primary sm">{{ icon('refresh') }} Replace certificate</button></form></div>
   {% endif %}
 
-  {% if c.kind == 'main' and c.client_id and not app_ready[c.id] %}{% set mine = updating == c.id %}
+  {#- The same sign-in adds a release's new permissions and takes Defender's off, if somebody put them on this app. -#}
+  {% if c.kind == 'main' and c.client_id and (not app_ready[c.id] or c.id in defender_on_main) %}{% set mine = updating == c.id %}{% set only_tidy = app_ready[c.id] %}
   {% set up_status = sign_in.status if mine else none %}
-  <div class="callout {{ 'bad' if up_status == 'failed' else 'warn' }} app-update" role="status" id="update-{{ c.id }}">{{ icon('shield') }}<div class="grow">
-    <strong>Update this app for Office Sentry {{ batch.release }}.</strong>
-    It doesn't ask for the {{ batch.permissions|length|plural('new read-only permission') }} yet ({{ batch.title }}). Office Sentry adds them to the app registration in your own tenant with one sign-in, keeping everything else; then each client approves them with its link, from <a href="{{ url_for('onboarding.index', show='all', state='new') }}">Onboarding</a>. Until then, everything you have today keeps working.
+  <div class="callout {{ 'bad' if up_status == 'failed' else '' if only_tidy else 'warn' }} app-update" role="status" id="update-{{ c.id }}">{{ icon('shield') }}<div class="grow">
+    {% if only_tidy %}<strong>This app also asks for Defender for Endpoint, which it doesn't use.</strong>
+    A client that has never had Defender can't approve it like that. Sign in to Microsoft once and Office Sentry takes it off the app in your own tenant. Your clients have nothing to do.
+    {% else %}<strong>Update this app for Office Sentry {{ batch.release }}.</strong>
+    It doesn't ask for the {{ batch.permissions|length|plural('new read-only permission') }} yet ({{ batch.title }}). Office Sentry adds them to the app registration in your own tenant with one sign-in, keeping everything else; then each client approves them with its link, from <a href="{{ url_for('onboarding.index', show='all', state='new') }}">Onboarding</a>. Until then, everything you have today keeps working.{% if c.id in defender_on_main %} The same sign-in takes off Defender for Endpoint, which this app doesn't use.{% endif %}{% endif %}
     {% if mine and up_status in ('waiting', 'working') %}
     <div class="device-code" data-setup-wait="{{ sign_in.poll_seconds }}" data-check="{{ url_for('admin.check_setup') }}">
       <p class="m0">Open Microsoft's sign-in page and enter this code:</p>
@@ -170,14 +173,14 @@
     {% else %}
     {% if up_status == 'failed' %}<p class="m0"><strong>The app wasn't updated.</strong> {{ sign_in.error }}</p>{% endif %}
     <form method="post" action="{{ url_for('admin.update_app', conn_id=c.id) }}" class="step-action">{{ csrf() }}
-      <button class="primary sm">{{ icon('shield') }} {{ 'Try again' if up_status == 'failed' else 'Update the app' }}</button></form>
-    <details class="by-hand small">
+      <button class="primary sm">{{ icon('shield') }} {{ 'Try again' if up_status == 'failed' else 'Take it off' if only_tidy else 'Update the app' }}</button></form>
+    {% if not only_tidy %}<details class="by-hand small">
       <summary>Add them by hand instead</summary>
       <p>In the Entra admin centre{% if not cloud_of(c).is_default %} (<span class="mono small">{{ cloud_of(c).admin_centre }}</span>){% endif %}: <em>App registrations → {{ c.name }} → API permissions → Add a permission</em>, choose the API, then <em>Application permissions</em>, and tick:</p>
       <ul>{% for p in batch.permissions %}{% set res, name, why = permissions[p] %}<li><code>{{ name }}</code> ({{ res.name }})</li>{% endfor %}</ul>
       <p>Don't grant admin consent there: each client approves with its own link.</p>
       <form method="post" action="{{ url_for('admin.app_updated_by_hand', conn_id=c.id) }}">{{ csrf() }}<button class="sm">I've added them</button></form>
-    </details>
+    </details>{% endif %}
     {% endif %}
   </div></div>
   {% endif %}
@@ -282,7 +285,7 @@
 {% if defender_connections or (ready and not sign_in) %}
 {% set defender_on = defender_app_on() %}
 <section class="card addon-card" id="defender-app">
-  <div class="card-head"><h2>Optional: Defender for Endpoint</h2>
+  <div class="card-head"><h2>Defender for Endpoint</h2>
     {% if defender_on %}<span class="pill ok">Ready</span>{% else %}<span class="pill">Not set up</span>{% endif %}</div>
   <div class="addon-card-body">
     <p class="m0">The software on each client's devices and its known weaknesses. It uses a second app that you only send to clients with Defender for Endpoint.</p>

@@ -46,6 +46,7 @@ from . import clouds, defender_app, entra, partner, permission_batch, sso, store
 from .auditlog import addon
 from .certs import generate_certificate
 from .db import audit, iso
+from .text import plural
 from .times import parse_iso
 
 log = logging.getLogger(__name__)
@@ -152,13 +153,17 @@ def register_app(
     return conn_id, app
 
 
-def update_app(conn, token: str, connection, actor: str, how: str, session: requests.Session | None = None) -> int:
-    """Add every permission Office Sentry asks for to ``connection``'s app registration with ``token`` and record
-    the batch on the connection. Returns how many permissions were added (0 when the app already asked for them
-    all). Raises ``entra.SignInError`` in words for people when Microsoft refuses."""
+def update_app(conn, token: str, connection, actor: str, how: str, session: requests.Session | None = None):
+    """Add every permission Office Sentry asks for to ``connection``'s app registration with ``token``, take the
+    Defender app's off it, and record both. Returns what changed (``entra.Updated``). Raises ``entra.SignInError`` in
+    words for people when Microsoft refuses."""
     try:
         updated = entra.update_app_permissions(
-            token, connection["client_id"], session=session, cloud=connection["cloud"]
+            token,
+            connection["client_id"],
+            session=session,
+            cloud=connection["cloud"],
+            drop_defender=not defender_app.shared_with_main(conn, connection["client_id"]),
         )
     except entra.AppNotFound as exc:
         raise entra.SignInError(
@@ -168,7 +173,9 @@ def update_app(conn, token: str, connection, actor: str, how: str, session: requ
     except requests.RequestException as exc:
         raise entra.SignInError(entra.update_problem(exc)) from exc
     permission_batch.mark_app(conn, connection["id"], actor, how)
-    return updated.added
+    if updated.removed is not None:
+        defender_app.taken_off_main(conn, connection["client_id"])
+    return updated
 
 
 # -- The wizard's sign-in, one row per admin --------------------------------------------------------------
@@ -380,7 +387,7 @@ def _finish_update(conn, row, token: str, home: str | None, actor: str, user_id:
         _fail(conn, row, "That app connection was removed, or has no client ID, so there's nothing to update.", actor)
         return current(conn, user_id, "update")
     try:
-        added = update_app(conn, token, connection, actor, "update wizard", session=session)
+        updated = update_app(conn, token, connection, actor, "update wizard", session=session)
     except entra.SignInError as exc:
         _fail(conn, row, str(exc), actor)
         return current(conn, user_id, "update")
@@ -389,8 +396,12 @@ def _finish_update(conn, row, token: str, home: str | None, actor: str, user_id:
         " home_tenant = ?, updated_at = ? WHERE id = ?",
         (connection["client_id"], home, iso(now), row["id"]),
     )
+    off = f", {plural(updated.removed, 'Defender permission')} taken off" if updated.removed else ""
     audit(
-        conn, actor, "app_updated", detail=f"{connection['name']} {connection['client_id']}: {added} permissions added"
+        conn,
+        actor,
+        "app_updated",
+        detail=f"{connection['name']} {connection['client_id']}: {updated.added} permissions added{off}",
     )
     return current(conn, user_id, "update")
 

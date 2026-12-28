@@ -371,6 +371,12 @@ def test_a_role_a_client_made_is_found_through_a_group(db, alpha):
     assert asked == ["principalId eq 'g-1'"]
 
 
+def test_the_defender_apps_permissions_on_the_main_app_arent_a_sign(db, alpha):
+    _connection(db, alpha, other=["Defender Machine.Read.All", "Defender Machine.Isolate"])
+    look(db, alpha, Tenant())
+    assert signs(db) == [("permission", "Defender Machine.Isolate")]
+
+
 def test_a_permission_office_sentry_used_to_ask_for_isnt_a_sign(db, alpha, monkeypatch):
     _connection(db, alpha, other=["Old.Read.All", "Mail.Read"])
     monkeypatch.setattr(entra, "NO_LONGER_ASKED", frozenset({"Old.Read.All"}))
