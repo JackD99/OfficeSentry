@@ -605,6 +605,7 @@ WHATS_NEW = [
             "One sign-in creates every app",
             "119 more reports on by default",
             "Audit logs start once approved",
+            "Tables that fit a tablet",
         ],
     },
     {

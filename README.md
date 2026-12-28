@@ -191,6 +191,7 @@ New in 2.31:
 - **What's collected**, one page that shows how each client stands.
 - **One sign-in sets up every Microsoft app**, and one link takes a client through everything they have to approve.
 - **One client can differ** in many more ways: its alerts, tickets, laptop price, phone numbers and the answers on its forms.
+- **A shorter menu**, Today, Planning, Clients, Reports and More, and tables, date boxes and reports that fit a tablet.
 
 New in 2.30:
 

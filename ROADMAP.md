@@ -15,6 +15,7 @@ What has already shipped is in the [changelog](CHANGELOG.md).
 - **The audit log and Defender for Endpoint** start by themselves once a client has approved them.
 - **One sign-in for every Microsoft app**, and one link for a client to approve them all.
 - **One client can differ** in many more settings, from its alerts and tickets to the answers on its forms.
+- **A shorter menu**, and tables and reports that fit a tablet.
 
 2.30 gives every page the same clear look, with nothing new to approve:
 
