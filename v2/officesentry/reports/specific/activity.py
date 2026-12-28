@@ -263,7 +263,7 @@ roles.add(
 )  # fmt: skip
 roles.add(
     "changes-roles-given", "Given", "Who was made an admin, and by whom", "Each should be somebody you agreed to.",
-    only={"change": "Given"}, words="assigned granted role administrator",
+    only={"change": "Given"}, words="assigned granted role administrator who gave admin rights to someone made",
 )  # fmt: skip
 roles.add(
     "changes-roles-global", "Global admin", "Who was made a Global Administrator",

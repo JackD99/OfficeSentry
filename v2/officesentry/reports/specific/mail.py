@@ -180,7 +180,7 @@ access = topic("mailbox-access").family(
 )
 access.add(
     "mailbox-access-all", "All", "Everyone's access to other mailboxes", "A row for each person and mailbox.",
-    words="permissions delegates full access",
+    words="permissions delegates full access who has delegate shared mailbox",
 )  # fmt: skip
 access.add(
     "mailbox-access-colleagues", "A colleague's own", "People who can open a colleague's own mailbox",
@@ -245,7 +245,7 @@ shared.add(
 )  # fmt: skip
 shared.add(
     "rooms-and-equipment", "Rooms, equipment", "Rooms and equipment people can book", "What's set up for booking.",
-    only={"type": ["Room", "Equipment"]}, words="meeting resource calendar",
+    only={"type": ["Room", "Equipment"]}, words="meeting resource calendar room booking not accepting bookings",
 )  # fmt: skip
 
 # -- Mailboxes: forwarding, rules and replies ----------------------------------------------------
@@ -334,7 +334,7 @@ away = topic("auto-replies").family(
 )  # fmt: skip
 away.add(
     "auto-replies", "All", "Who has an automatic reply", "On now, coming up, or just ended.",
-    words="out of office ooo holiday away",
+    words="out of office ooo holiday away vacation still on",
 )  # fmt: skip
 away.add(
     "auto-replies-coming-up", "Coming up", "Automatic replies set to start later", "Who will be away next.",
@@ -343,7 +343,7 @@ away.add(
 away.add(
     "auto-replies-left-on", "On over a month", "Automatic replies left on for over a month",
     "Probably forgotten, or a leaver's.", only={"state": "On"}, age={"first-seen-on": "gt30"},
-    show=("first-seen-on", "account"), sort="first-seen-on", words="out of office ooo old",
+    show=("first-seen-on", "account"), sort="first-seen-on", words="out of office ooo old holiday vacation still on",
 )  # fmt: skip
 away.add(
     "auto-replies-everyone", "To anybody outside", "Automatic replies that go to anybody outside",
@@ -408,7 +408,7 @@ lists.add(
 members = topic("mail-lists").family(
     "List members", "Who is on each list.", "distribution-lists", "members"
 )  # fmt: skip
-members.add("list-members", "All", "Who is on each distribution list", "A row for each member.", words="groups dl")
+members.add("list-members", "All", "Who is on each distribution list", "A row for each member.", words="groups dl distribution group members")
 members.add(
     "lists-inside-lists", "Lists inside lists", "Lists and groups inside distribution lists",
     "Everybody on the inner one gets this mail too.",
@@ -422,7 +422,7 @@ phones = topic("mail-apps").family(
 )
 phones.add(
     "mail-phones", "All", "Phones and tablets with company mail", "Whose it is, and when it last synced.",
-    words="mobile activesync devices",
+    words="mobile activesync devices phone not getting email sync iphone android",
 )  # fmt: skip
 phones.add(
     "mail-phones-leavers", "Sign-in blocked", "Phones still linked to blocked accounts",
@@ -432,7 +432,7 @@ phones.add(
 phones.add(
     "mail-phones-held", "Blocked or waiting", "Phones blocked or waiting for approval",
     "Why somebody's phone gets no mail.", only={"access": ["Blocked", "Waiting for approval", "Being checked"]},
-    words="mobile quarantined activesync",
+    words="mobile quarantined activesync phone not getting email sync iphone android",
 )  # fmt: skip
 phones.add(
     "mail-phones-old", "Not synced, 90 days", "Phones that haven't synced mail for 90 days",
@@ -509,7 +509,7 @@ ways.add(
 ways.add(
     "smtp-auth-senders", "What uses SMTP AUTH", "What sends mail with SMTP AUTH",
     "Printers, scanners and apps that stop when it's turned off.", table="legacy-sign-ins-in-the-last-30-days",
-    only={"client": "Authenticated SMTP"}, sort="-last-success", words="legacy authentication device",
+    only={"client": "Authenticated SMTP"}, sort="-last-success", words="legacy authentication device printer printers scanner scan to email copier app sending",
 )  # fmt: skip
 
 # -- Email security: threats ---------------------------------------------------------------------
@@ -542,7 +542,7 @@ held = topic("mail-threats").family(
 )
 held.add(
     "quarantine-waiting", "Waiting", "Quarantined messages people have asked for",
-    "Somebody is waiting for an answer before it's deleted.", words="release request",
+    "Somebody is waiting for an answer before it's deleted.", words="release request email mail stuck in quarantine blocked held missing",
 )  # fmt: skip
 held.add(
     "quarantine-waiting-threats", "Waiting, risky", "Release requests for phishing or malware",
@@ -561,7 +561,8 @@ held.add(
 links = topic("mail-threats").family(
     "Dangerous links", "Links Microsoft judged dangerous, and who clicked.", "email-threats", "dangerous-links-clicked"
 )
-links.add("links-clicked", "All", "Dangerous links people clicked", "Most were stopped. Each says what happened.")
+links.add("links-clicked", "All", "Dangerous links people clicked", "Most were stopped. Each says what happened.",
+    words="who clicked a phishing link")
 links.add(
     "links-went-on", "May have gone on", "People who may have got past a link warning",
     "Ask what they typed, change their password, and check their sign-ins.",
@@ -662,7 +663,7 @@ domains = topic("mail-domains").family(
 )
 domains.add(
     "mail-domains", "All", "Email health of every domain", "SPF, DMARC, DKIM and encrypted delivery at a glance.",
-    words="dns spoofing",
+    words="dns spoofing spf dkim dmarc check email security of our domains deliverability",
 )  # fmt: skip
 domains.add(
     "mail-domains-spf", "SPF to fix", "Domains with a missing or faulty SPF record",
@@ -678,9 +679,9 @@ domains.add(
     words="dns spoofing p=none monitor",
 )  # fmt: skip
 domains.add(
-    "mail-domains-dkim", "No DKIM", "Domains that don't sign their mail",
+    "mail-domains-dkim", "No DKIM", "Domains that don't sign their mail with DKIM",
     "Without DKIM, real mail is more likely to land in Junk.", only={"dkim": ["Missing", "Weak", "Fail"]},
-    words="dns signing selectors",
+    words="dns signing selectors not enabled off",
 )  # fmt: skip
 domains.add(
     "mail-domains-encryption", "Not encrypted", "Domains that don't insist on encrypted delivery",
@@ -753,12 +754,12 @@ traffic.add(
 )
 traffic.add(
     "mail-by-day", "By day", "Mail for each day", "Look here first when somebody says mail was slow or missing.",
-    table="mail-per-day", words="volume statistics",
+    table="mail-per-day", words="volume statistics emails not arriving delayed missing slow",
 )  # fmt: skip
 traffic.add(
     "mail-sent-failed", "Sent and failed", "Days when mail sent out failed",
     "A few are wrong addresses. A sudden jump isn't.", table="mail-per-day", only={"direction": "Sent"},
-    least={"failed": 1}, sort="-failed", words="bounced undelivered ndr",
+    least={"failed": 1}, sort="-failed", words="bounced undelivered ndr bouncing emails not arriving",
 )  # fmt: skip
 traffic.add(
     "mail-most-spam", "Most spam", "People sent the most spam", "Their address is on spammers' lists.",

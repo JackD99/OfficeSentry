@@ -11,7 +11,7 @@ kinds = topic("software").family(
 )
 kinds.add(
     "software-kinds", "All", "Software by kind", "Every app we know by name.", count="kind",
-    words="category type installed",
+    words="category type installed browsers storage vpn torrent games remote password manager",
 )  # fmt: skip
 for key, label, title, about, kind, words, also in (
     (

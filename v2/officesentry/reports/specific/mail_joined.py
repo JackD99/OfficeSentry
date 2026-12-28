@@ -316,7 +316,7 @@ clickers = topic("mail-threats").family(
 )  # fmt: skip
 clickers.add(
     "link-clickers", "All", "People who clicked a dangerous link", "With their training and MFA beside them.",
-    words="phishing safe links",
+    words="phishing safe links who clicked a link",
 )  # fmt: skip
 clickers.add(
     "link-clickers-repeat", "More than once", "People who clicked dangerous links more than once",
@@ -344,5 +344,5 @@ own_limits.add(
 own_limits.add(
     "mailboxes-refuse-outside", "Refuse outside mail", "Mailboxes that refuse mail from outside",
     "Why a customer's message bounces.", has={"who-can-write-to-it": "Only people inside"},
-    words="bounce internal only require sender authentication",
+    words="bounce internal only require sender authentication bounced bouncing undelivered ndr rejected customer emails",
 )  # fmt: skip

@@ -17,7 +17,7 @@ policies.add(
     "All",
     "Changes to Conditional Access",
     "Who changed a policy, and what it said before and after.",
-    words="audit policy edits history",
+    words="audit policy edits history who changed this",
     also=("conditional-access",),
 )
 policies.add(

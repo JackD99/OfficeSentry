@@ -128,7 +128,7 @@ reach = topic("app-access").family(
 )
 reach.add(
     "apps-email", "Email", "Apps that can reach email", "By itself means every mailbox, not only one person's.",
-    only={"reaches": "Email"}, words="mail read mailbox exchange imap", also=("mailbox-access",),
+    only={"reaches": "Email"}, words="mail read mailbox exchange imap everyone's email everybody's mail.read oauth", also=("mailbox-access",),
 )  # fmt: skip
 reach.add(
     "apps-send-email", "Send email", "Apps that can send email", "Somebody can be written to as if from your people.",
@@ -197,7 +197,7 @@ ending.add(
 ending.add(
     "secrets-30", "30 days", "App secrets and certificates ending within 30 days",
     "Make a new one and give it to the app before the date.", only={"state": "Working"}, most={"days-left": 30},
-    sort="days-left", words="expiring renew soon credentials 90 spare replacement", also=("renewals",),
+    sort="days-left", words="expiring renew soon credentials 90 spare replacement about to expire", also=("renewals",),
 )  # fmt: skip
 ending.add(
     "secrets-expired", "Ended", "App secrets and certificates that have ended", "Delete them to keep the list short.",

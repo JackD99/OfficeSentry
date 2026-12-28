@@ -81,7 +81,7 @@ months = topic("secure-score").family(
     "Secure Score by month", "Where the score stood at each month's end.", "secure-score", "month-by-month"
 )
 months.add(
-    "score-months", "All", "Secure Score by month", "The last score of each month.", words="history trend over time"
+    "score-months", "All", "Secure Score by month", "The last score of each month.", words="history trend over time secure score graph"
 )
 
 # -- Alerts and incidents ------------------------------------------------------------------------
@@ -530,7 +530,7 @@ names.add(
     "Check who pays for each, and that it will renew.",
     only={"renewal": "Runs out soon"},
     sort="days-left",
-    words="registrar renewal expiring expiry",
+    words="registrar renewal expiring expiry domains about to expire renew",
     also=("renewals",),
 )
 names.add(
@@ -613,7 +613,7 @@ outages.add(
     "All",
     "Problems Microsoft is working on",
     "Look here before you troubleshoot.",
-    words="outage down incident advisory status",
+    words="outage down incident advisory status is microsoft problem not working today service",
 )
 outages.add(
     "health-incidents",
@@ -621,7 +621,7 @@ outages.add(
     "Microsoft outages open now",
     "The serious ones. Tell people before they ring you.",
     only={"kind": "Incident"},
-    words="down incident status",
+    words="down incident status is microsoft outage problem not working today service",
 )
 outages.add(
     "health-long",
@@ -756,7 +756,7 @@ coming.add(
     "Microsoft posts with a date to act by",
     "The soonest first.",
     sort="act-by",
-    words="message center centre deadline announcement",
+    words="message center centre deadline announcement upcoming microsoft changes coming up roadmap",
 )
 coming.add(
     "posts-due-month",
@@ -1108,7 +1108,7 @@ machines.add(
     "Azure servers with no backup of the whole server",
     "Unless another product backs them up, they'd be lost.",
     only={"backup": ["No Azure Backup", "Only its databases"]},
-    words="vm virtual machine unprotected",
+    words="vm virtual machine unprotected vms machines not backed up",
 )
 machines.add(
     "azure-servers-backup-trouble",
@@ -1531,7 +1531,7 @@ posts.add(
     "Microsoft changes people will notice",
     "Expect calls about these.",
     only={"tags": "User impact"},
-    words="message center centre helpdesk users",
+    words="message center centre helpdesk users upcoming changes coming up tell staff",
 )
 once = topic("deadlines").family(
     "People, once each", "Every deadline that affects each person.", "deadline-people", "people-affected"

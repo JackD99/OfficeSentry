@@ -101,7 +101,7 @@ reach = topic("site-access").family(
 )
 reach.add(
     "site-access-all", "All", "Who can open each site", "How many people, and who's in charge.",
-    words="permissions members access",
+    words="permissions members access who has to a sharepoint site",
 )  # fmt: skip
 reach.add(
     "sites-open-to-everyone", "Open to everyone", "Sites open to everyone in the company",
@@ -276,7 +276,7 @@ space = topic("storage").family(
 )
 space.add(
     "site-storage", "All", "Storage used by each site", "Files, older versions and recycle bin.",
-    words="space quota size gb",
+    words="space quota size gb sharepoint storage running out full",
 )  # fmt: skip
 space.add(
     "site-storage-own-limit", "Own limit", "Sites with a storage limit of their own",
@@ -284,7 +284,7 @@ space.add(
 )  # fmt: skip
 space.add(
     "storage-parts", "What fills it", "What SharePoint storage is used for", "And how to get each part back.",
-    table="where-the-space-goes", words="space quota free up breakdown",
+    table="where-the-space-goes", words="space quota free up breakdown sharepoint storage running out full",
 )  # fmt: skip
 
 old_versions = topic("old-versions").family(
@@ -357,12 +357,12 @@ bins = topic("recycle-bins").family(
 )  # fmt: skip
 bins.add(
     "recycled-files", "Largest items", "The largest things in recycle bins",
-    "They leave by themselves 93 days after they were deleted.", words="deleted restore recover",
+    "They leave by themselves 93 days after they were deleted.", words="deleted restore recover file files get back undelete lost",
 )  # fmt: skip
 bins.add(
     "recycled-files-lately", "Deleted lately", "Large things deleted in the last 30 days",
     "Was it meant? It can still be restored.", age={"deleted": "lt30"}, sort="-deleted",
-    words="restore recover recent",
+    words="restore recover recent deleted a file files get back undelete lost",
 )  # fmt: skip
 bins.add(
     "recycled-files-going", "Going soonest", "Large deleted files that go for good soonest",

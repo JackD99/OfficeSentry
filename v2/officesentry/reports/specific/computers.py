@@ -16,7 +16,7 @@ antivirus.add(
 antivirus.add(
     "antivirus-off", "Switched off", "Computers with Defender switched off",
     "Check whether another antivirus is there. If not, turn it on.", only={"protection": "Defender is off"},
-    words="disabled av unprotected",
+    words="disabled av unprotected computers without antivirus no missing",
 )  # fmt: skip
 antivirus.add(
     "antivirus-outdated", "Out of date", "Computers with out-of-date antivirus",
@@ -78,7 +78,7 @@ updates = topic("protection").family(
 )  # fmt: skip
 updates.add(
     "weak-software", "All", "Software with known weaknesses", "Work down from the top: it fixes the most.",
-    words="vulnerabilities cve patch update vulnerable critical severe",
+    words="vulnerabilities cve patch update vulnerable critical severe missing patches patching updates machines computers",
 )  # fmt: skip
 updates.add(
     "weak-software-attacked", "Known attack", "Software with a known attack",
@@ -169,7 +169,7 @@ apps = topic("software").family(
 apps.add(
     "installed-apps", "All", "Installed apps", "Each app, and how many devices have it.",
     show=("publisher",),
-    words="software inventory programs detected most popular common standard windows mac macos publisher",
+    words="software inventory programs detected most popular common standard windows mac macos publisher installed",
 )  # fmt: skip
 apps.add(
     "installed-apps-rare", "On one device", "Apps on only one device", "Often something nobody approved.",

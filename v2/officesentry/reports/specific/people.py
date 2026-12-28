@@ -13,7 +13,7 @@ everyone = topic("accounts").family(
 everyone.add("accounts", "All", "All accounts", "Everyone with an account here, staff and guests.", words="users list")
 everyone.add(
     "accounts-staff", "Staff", "Staff accounts", "Every member account, without the guests.",
-    only={"type": "Member"}, words="members employees users",
+    only={"type": "Member"}, words="members employees users how many staff headcount number of",
 )  # fmt: skip
 everyone.add(
     "accounts-blocked", "Blocked", "Accounts blocked from signing in", "Sign-in is off, and the account is kept.",
@@ -130,7 +130,7 @@ leaving.add(
     "Everything",
     "What's still open after people left",
     "Every loose end, one line each.",
-    words="offboarding ex-employees",
+    words="offboarding ex-employees ex employees staff who left can still log in access checklist",
 )
 leaving.add(
     "leavers-licences", "Licences", "Leavers who still have a licence", "Remove it once mailbox and files are kept.",
@@ -335,7 +335,7 @@ methods.add(
 )  # fmt: skip
 methods.add(
     "methods-no-reset", "Can't reset password", "People who can't reset their own password",
-    "They call you when they forget it.", only={"self-service-reset": "No"}, words="sspr self-service helpdesk",
+    "They call you when they forget it.", only={"self-service-reset": "No"}, words="sspr self-service helpdesk password reset not working self service",
 )  # fmt: skip
 methods.add(
     "codes-ending", "Losing codes", "People losing text and voice codes", "What they use stops working on this date.",
@@ -439,7 +439,7 @@ emergency.add(
     "All",
     "Emergency access accounts",
     "Which accounts look like one, and what's wrong with each.",
-    words="break glass breakglass",
+    words="break glass breakglass emergency admin account",
 )
 routes = topic("ways-to-admin").family(
     "Ways to become an admin",
@@ -476,7 +476,7 @@ scoped.add(
 # -- Groups --------------------------------------------------------------------------------------
 
 every = topic("groups").family("All groups", "Every group of every kind.", "group-structure", "every-group")
-every.add("groups", "All", "All groups", "Security, Microsoft 365, mail-enabled and lists.", words="list")
+every.add("groups", "All", "All groups", "Security, Microsoft 365, mail-enabled and lists.", words="list of all groups")
 every.add(
     "groups-security",
     "Security",
@@ -496,10 +496,10 @@ every.add(
 every.add(
     "groups-dynamic",
     "Kept by a rule",
-    "Groups that fill themselves by a rule",
+    "Dynamic groups that fill themselves by a rule",
     "Nobody adds people by hand.",
     only={"membership": "Dynamic"},
-    words="dynamic membership automatic",
+    words="dynamic membership automatic groups",
 )
 every.add(
     "groups-synced",
@@ -553,7 +553,7 @@ owners.add(
     "Teams and groups with no owner",
     "Nobody to ask, and nobody to approve.",
     only={"problem": "No owner"},
-    words="ownerless orphaned",
+    words="ownerless orphaned teams owner missing",
 )
 owners.add(
     "groups-one-owner",
@@ -588,7 +588,7 @@ members.add(
     "All",
     "Everyone in every team and group",
     "One line for each person in each group.",
-    words="members membership access",
+    words="members membership access who is in what group team export",
 )
 members.add(
     "memberships-owners",
@@ -596,7 +596,7 @@ members.add(
     "Who owns each team and group",
     "One line for each owner.",
     only={"owner": "Yes"},
-    words="ownership",
+    words="ownership who owns this group owner of",
 )
 members.add(
     "memberships-blocked",
@@ -688,7 +688,7 @@ active.add(
     "Too many wrong passwords.",
     table="accounts-with-repeated-failures",
     least={"locked-out": 1},
-    words="login lockout smart",
+    words="login lockout smart locked out account",
 )
 active.add(
     "signins-no-mfa",
@@ -715,7 +715,7 @@ places.add(
     "By country",
     "Sign-ins by country",
     "How many worked, and how many failed.",
-    words="login location geography",
+    words="login location geography logins from another country other foreign abroad where",
 )
 places.add(
     "signins-unusual",
@@ -723,7 +723,7 @@ places.add(
     "Sign-ins from a country that's unusual here",
     "Travelling, or somebody else?",
     table="successful-sign-ins-from-unusual-countries",
-    words="login location abroad foreign travel",
+    words="login location abroad foreign travel logins from another country other impossible",
 )
 places.add(
     "signins-first-time",
@@ -784,7 +784,7 @@ risk.add(
     "People at risk",
     "People Microsoft marks as at risk",
     "Check each one with the person.",
-    words="risk identity protection compromised",
+    words="risk identity protection compromised risky sign ins users",
 )
 risk.add(
     "risky-people-high",
@@ -825,7 +825,7 @@ policies.add(
     "Policies that leave somebody out",
     "Each exception is a way round.",
     but={"except": ""},
-    words="ca excluded exemption",
+    words="ca excluded exemption conditional access exclusions exceptions",
 )
 policies.add(
     "ca-policies-block",
@@ -863,7 +863,7 @@ covered.add(
     "Accounts left out of a policy",
     "And which one.",
     but={"excluded-from": ""},
-    words="ca excluded exemption exception",
+    words="ca excluded exemption exception conditional access exclusions exceptions",
 )
 covered.add(
     "ca-old-ways",

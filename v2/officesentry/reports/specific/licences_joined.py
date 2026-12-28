@@ -114,7 +114,7 @@ spare.add(
 spare.add(
     "spare-never-needed", "Never needed", "Licences nobody has needed for 90 days",
     "At least one was spare the whole time. Renew for fewer.", least={"fewest-spare": 1, "days-looked-at": 90},
-    sort="-fewest-spare", words="overbought reduce renewal surplus saving",
+    sort="-fewest-spare", words="overbought reduce renewal surplus saving unused licences drop at",
 )  # fmt: skip
 spare.add(
     "spare-running-out", "Running out", "Licences that will run out within 3 months",

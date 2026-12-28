@@ -25,7 +25,7 @@ person.add(
 )  # fmt: skip
 person.add(
     "admins-no-mfa", "No MFA", "Admins with no MFA set up", "The first thing to fix.",
-    only={"mfa-set-up": "No", "sign-in": "Allowed"}, words="2fa without unprotected privileged exchange intune wipe",
+    only={"mfa-set-up": "No", "sign-in": "Allowed"}, words="2fa without unprotected privileged exchange intune wipe global admins mfa",
     also=("mfa", "intune-admins"),
 )  # fmt: skip
 person.add(
@@ -64,7 +64,7 @@ exchange.add(
 exchange.add(
     "exchange-admins-search", "Can search mail", "People who can search everybody's mail",
     "They can read any mailbox. Keep this to who needs it.", only={"group": "Discovery Management"},
-    words="discovery management ediscovery read all mailboxes privacy", also=("mailbox-access",),
+    words="discovery management ediscovery read all mailboxes privacy everyone's email everybody's", also=("mailbox-access",),
 )  # fmt: skip
 
 intune = topic("intune-admins").family(

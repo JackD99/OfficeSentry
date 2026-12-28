@@ -11,7 +11,7 @@ anyone = topic("open-links").family(
 )
 anyone.add(
     "anyone-links", "All", "Everything shared with an anyone link", "No sign-in needed, and links get passed on.",
-    words="anonymous public external",
+    words="anonymous public external files anyone can open links sharepoint onedrive",
 )  # fmt: skip
 anyone.add(
     "anyone-links-edit", "Can edit", "Anyone links that allow editing", "A stranger could change or replace the file.",
@@ -111,7 +111,7 @@ access = topic("shared-files").family(
 )
 access.add(
     "file-access", "All", "Who can open each shared file", "How they got in, and what they can do.",
-    words="permissions grants",
+    words="permissions grants who can open this file has access",
 )  # fmt: skip
 access.add(
     "file-access-direct", "Without a link", "Access given to a file without a link",
@@ -194,7 +194,7 @@ strangers = topic("outside-people").family(
 )  # fmt: skip
 strangers.add(
     "outside-people", "All", "Everything each person outside can reach", "One line for each way in.",
-    words="external guests supplier contractor access",
+    words="external guests supplier contractor access suppliers contractors what can they see",
 )  # fmt: skip
 strangers.add(
     "outside-people-files", "Files", "People outside who can open files", "And how many each can open.",

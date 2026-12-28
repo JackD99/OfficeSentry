@@ -14,8 +14,7 @@ kinds = topic("devices").family(
 kinds.add(
     "device-details", "All", "Every managed device in detail",
     "Make, model, serial number, protection and problems, side by side.",
-    words="asset register inventory hardware full list export windows mac macs macos iphone ipad android phones "
-    "tablets who has person owner laptops desktops virtual machines company healthy",
+    words="asset register inventory hardware full list export windows mac macs macos iphone ipad android phones tablets who has person owner laptops desktops virtual machines company healthy of all devices computers serial",
 )  # fmt: skip
 kinds.add(
     "device-details-servers", "Servers", "Servers in Intune",

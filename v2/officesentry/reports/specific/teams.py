@@ -51,11 +51,11 @@ deleted.add(
 members = topic("team-people").family("Team members", "Who is in each team.", "group-membership", "every-membership")
 members.add(
     "team-members", "Everyone", "Who is in each team", "One line for each person in each team.",
-    only={"team": "Yes"}, words="membership people list",
+    only={"team": "Yes"}, words="membership people list who is in team",
 )  # fmt: skip
 members.add(
     "team-owners", "Owners", "Who owns each team", "Who to ask about it.",
-    only={"team": "Yes", "owner": "Yes"}, words="ownership",
+    only={"team": "Yes", "owner": "Yes"}, words="ownership owner of a team replace",
 )  # fmt: skip
 members.add(
     "team-guests", "Guests", "Guests in each team", "They can read the whole team, except its private channels.",
@@ -186,7 +186,7 @@ spare = topic("phone-numbers").family(
 )  # fmt: skip
 spare.add(
     "phone-numbers-unused", "Numbers", "Phone numbers nobody uses", "Not assigned, or their person has left.",
-    words="teams unassigned waste",
+    words="teams unassigned waste phone numbers not used spare free",
 )  # fmt: skip
 spare.add(
     "phone-numbers-leavers", "Of leavers", "Phone numbers held by blocked accounts",

@@ -18,7 +18,7 @@ bought = topic("bought").family(
 )  # fmt: skip
 bought.add(
     "licences-bought", "All", "Every licence and how many are left", "Check here before promising one to a starter.",
-    words="licenses skus products subscriptions seats available owned",
+    words="licenses skus products subscriptions seats available owned do we have a spare licence free left for new starter",
 )  # fmt: skip
 bought.add(
     "licences-none-left", "None or few left", "Licences with none or hardly any left",
@@ -36,7 +36,7 @@ bought.add(
     "licences-spare", "Spare", "Paid licences nobody has", "Give them out, or drop them at the next renewal.",
     only={"status": ["Active", "Grace period"]}, least={"available": 1},
     but={"price-month": ["Free", "Trial"]}, sort="-available",
-    words="unassigned unused available surplus extra seats", also=("waste",),
+    words="unassigned unused available surplus extra seats licences not assigned", also=("waste",),
 )  # fmt: skip
 bought.add(
     "licences-free", "Free", "Free licences", "They cost nothing, and people often sign up for them on their own.",
@@ -75,7 +75,7 @@ renewals = topic("renewals").family(
 )  # fmt: skip
 renewals.add(
     "renewals", "All", "Every subscription and its next date", "The soonest first.",
-    sort="next-renewal-or-end", words="expiry expiring renewal date billing calendar subscriptions list",
+    sort="next-renewal-or-end", words="expiry expiring renewal date billing calendar subscriptions list when does their licence renew contract end",
 )  # fmt: skip
 renewals.add(
     "renewals-90", "Next 90 days", "Subscriptions with a date in the next 90 days", "Time to plan any changes.",
@@ -247,7 +247,7 @@ waste = topic("waste").family(
 )
 waste.add(
     "waste", "All", "Waste for each paid licence", "Spares, and those on blocked or quiet accounts.",
-    words="unused licenses saving money cost unassigned spare blocked quiet unpriced no price fully used",
+    words="unused licenses saving money cost unassigned spare blocked quiet unpriced no price fully used licences wasted",
     also=("costs",),
 )  # fmt: skip
 
@@ -257,7 +257,7 @@ review = topic("waste").family(
 review.add(
     "waste-accounts", "All", "Accounts holding a licence nobody uses",
     "Shared mailboxes that need their licence are left out.",
-    words="disabled inactive reclaim cost waste never signed in stale year",
+    words="disabled inactive reclaim cost waste never signed in stale year unused licences wasted money",
 )  # fmt: skip
 
 overlaps = topic("waste").family(
@@ -354,7 +354,7 @@ services = topic("usage").family(
 )
 services.add(
     "service-use", "All", "How many people use each service", "Email, Teams, OneDrive, SharePoint and Office apps.",
-    words="adoption active users share percentage low underused training",
+    words="adoption active users share percentage low underused training are people using teams outlook onedrive actually",
 )  # fmt: skip
 
 last = topic("usage").family(
@@ -364,7 +364,7 @@ last = topic("usage").family(
 last.add(
     "last-used-services", "All", "When each person last used each service",
     "Blank means their licence doesn't include it.",
-    words="last activity date active users usage",
+    words="last activity date active users usage who is using teams outlook onedrive actually adoption",
 )  # fmt: skip
 last.add(
     "last-used-nothing", "Nothing lately", "Licensed people who used nothing for 30 days",
@@ -495,7 +495,7 @@ idle = topic("copilot").family(
 )  # fmt: skip
 idle.add(
     "copilot-unused", "All", "Copilot licences nobody uses", "Those given in the last 14 days are left out.",
-    words="waste cost ai reassign never used blocked leavers",
+    words="waste cost ai reassign never used blocked leavers not using copilot isn't paid for wasted",
 )  # fmt: skip
 
 by_app = topic("copilot").family(
@@ -512,7 +512,7 @@ following = topic("copilot").family(
 following.add(
     "copilot-next", "All", "People who'd get the most from Copilot",
     "Who to offer an unused licence. It isn't a score of anyone's work.",
-    words="candidates pilot rollout ai recommend",
+    words="candidates pilot rollout ai recommend benefit",
 )  # fmt: skip
 
 plans = topic("copilot").family(

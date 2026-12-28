@@ -34,7 +34,7 @@ quiet.add(
 )  # fmt: skip
 quiet.add(
     "devices-quiet-90", "90 days", "Devices not checked in for 90 days", "Probably gone. Find out, then retire them.",
-    age={"last-check-in": "gt90"}, sort="last-check-in", words="180 stale inactive lost",
+    age={"last-check-in": "gt90"}, sort="last-check-in", words="180 stale inactive lost old unused computers laptops",
 )  # fmt: skip
 quiet.add(
     "devices-certificates", "Certificate ends", "Devices whose management certificate ends first",
@@ -91,7 +91,7 @@ compliance = topic("compliance").family(
 )
 compliance.add(
     "compliance-failing", "Not compliant", "Devices that aren't compliant", "Which ones, and why they fail.",
-    only={"compliance": "Not compliant"}, show=("why",), words="noncompliant non-compliant failing",
+    only={"compliance": "Not compliant"}, show=("why",), words="noncompliant non-compliant failing failed",
 )  # fmt: skip
 compliance.add(
     "compliance-grace", "Grace period", "Devices in their grace period",
@@ -161,7 +161,7 @@ encrypted.add(
     "encryption-off", "Not encrypted", "Computers that aren't encrypted",
     "Anyone who steals one can read what's on it.",
     only={"encrypted": "No"}, show=("model",),
-    words="bitlocker filevault unencrypted disk laptops macs personal stolen lost",
+    words="bitlocker filevault unencrypted disk laptops macs personal stolen lost off not encrypted",
 )  # fmt: skip
 laps = topic("encryption").family(
     "Local admin passwords", "Whether each computer has its own local admin password.", "devices",
@@ -169,7 +169,7 @@ laps = topic("encryption").family(
 )  # fmt: skip
 laps.add(
     "laps", "All", "Local admin passwords saved by Windows LAPS", "Whether one is saved, never the password.",
-    words="laps local administrator backup",
+    words="laps local administrator backup admin password",
 )  # fmt: skip
 laps.add(
     "laps-missing", "Not backed up", "Computers with no local admin password saved",
