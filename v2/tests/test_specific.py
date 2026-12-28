@@ -451,7 +451,8 @@ def test_a_marked_report_is_only_on_screen_and_in_a_download(client, db, seeded,
     make_user(db, "admin")
     login(client, "admin")
     page = client.get(f"/tenants/{alpha}/library/test-marked-all").text
-    assert SECRET in page and "</svg> Schedule" not in page and "Email this" not in page and "All clients" not in page
+    assert SECRET in page and "</svg> Schedule" not in page and "Email this" not in page
+    assert "Compare all clients" not in page and "/across/library/test-marked-all" not in page
     assert SECRET in client.get(f"/tenants/{alpha}/library/test-marked-all.csv").text
 
     assert client.get(f"/tenants/{alpha}/email-this/test-marked").status_code == 404

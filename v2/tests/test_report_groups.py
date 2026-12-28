@@ -119,7 +119,7 @@ def test_a_report_the_licences_dont_cover_is_marked_in_a_few_words(client, db, t
     seed_tenant(db, alpha)
     make_user(db, "admin")
     login(client, "admin")
-    page = _html(client, f"/tenants/{alpha}")
+    page = _html(client, f"/reports?tenant={alpha}")
     without = re.findall(r'<li data-name="[^"]*" class="without"><a [^>]*><span class="title">([^<]+)<', page)
     assert without
     about = page.split(f'<span class="title">{without[0]}<')[-1].split("</li>")[0]

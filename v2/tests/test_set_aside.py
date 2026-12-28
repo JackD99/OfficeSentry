@@ -130,7 +130,7 @@ def test_the_menus_put_them_in_one_line_at_the_end(client, db, alpha, layout):
     make_user(db, "admin")
     db.execute("UPDATE users SET layout = ?", (layout,))
     login(client, "admin")
-    pages = [f"/tenants/{alpha}/data/mfa", f"/tenants/{alpha}", f"/reports?tenant={alpha}"]
+    pages = [f"/tenants/{alpha}/data/mfa", f"/reports?tenant={alpha}"]
     for url in pages:  # nothing is put away until the worker has looked
         assert not _shelf(client.get(url).get_data(as_text=True))
     _judged(db, alpha, admin_units=EMPTY, access_reviews=LICENCE, quarantine=UNREAD, guests=SHOWS)
