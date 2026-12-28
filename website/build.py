@@ -563,6 +563,46 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
     {
+        "version": "2.30.0",
+        "title": "The answer first, on every page",  # the band's heading
+        # a sentence under it
+        "summary": "A clearer look on every page, and custom reports that show exactly what you want. No new "
+        "permissions to approve.",
+        "chip": "A new look on every page",  # a few words for the link at the top of the page
+        "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
+            {
+                "icon": "search",
+                "title": "What every report found",
+                "text": "A client's Reports page has a sentence and a figure for each report, and one press leaves only the "
+                "ones that need somebody.",
+                "href": "/docs/reference/#reports",
+                "link": "Every report",
+            },
+            {
+                "icon": "review",
+                "title": "Custom reports, your way",
+                "text": "Point at any figure and hide it, mix figures from different reports, turn the page sideways, and go "
+                "back to an earlier version.",
+                "href": "/docs/reference/#custom-reports-your-own-client-reports",
+                "link": "Custom reports",
+            },
+            {
+                "icon": "shield",
+                "title": "Every client on one row",
+                "text": "Findings, Secure Score, MFA, admins and licence waste for each client. The counts above the list are "
+                "its filters.",
+                "href": "/docs/reference/#reports",
+                "link": "Clients",
+            },
+        ],
+        "also": [  # smaller changes, a few words each
+            "Rows as tall as you like",
+            "Folders for custom reports",
+            "A library search that forgives typos",
+            "One list on Today",
+        ],
+    },
+    {
         "version": "2.29.0",
         "title": "Over 1,700 answers",  # the band's heading
         # a sentence under it
@@ -600,45 +640,6 @@ WHATS_NEW = [
             "A year of changes in Intune",
             "What was behind each alert",
             "Secure Score beside similar companies",
-        ],
-    },
-    {
-        "version": "2.27.0",
-        "title": "Over a thousand answers",
-        "summary": "A library of over a thousand specific reports, each the answer to one question. And one command, or "
-        "one form in Azure, to your own Office Sentry. No new permissions to approve.",
-        "chip": "The report library",
-        "items": [
-            {
-                "icon": "search",
-                "title": "The report library",
-                "text": "Who can search everybody's mail? Which leavers still have a licence? Ask in your own words, or "
-                "start from the job in front of you.",
-                "href": "/docs/report-library/",
-                "link": "The report library",
-            },
-            {
-                "icon": "review",
-                "title": "Install with one command",
-                "text": "It asks three questions, starts Office Sentry with HTTPS and prints the link for your admin "
-                "account. On Azure, a form makes the server too.",
-                "href": "/docs/quick-start/",
-                "link": "Quick start",
-            },
-            {
-                "icon": "shield",
-                "title": "Admins Entra ID doesn't show",
-                "text": "Who was added to Exchange's own admin groups, and can search everyone's mailbox without "
-                "holding a role.",
-                "href": "/docs/what-it-reads/",
-                "link": "What it reads",
-            },
-        ],
-        "also": [  # smaller changes, a few words each
-            "Sign-ins from unmanaged devices",
-            "Who can use each app",
-            "Unused groups",
-            "Cost by department",
         ],
     },
 ]

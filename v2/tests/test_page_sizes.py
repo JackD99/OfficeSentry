@@ -78,5 +78,5 @@ def test_every_page_is_within_its_size(app, client, db, msp, kind, layout):
 
 def test_the_limit_would_notice_a_list_without_one(client, msp):
     """150 clients are enough for the pages that list them to go over it with every row drawn."""
-    for page in ("/", "/across/checks", "/upcoming", "/across/mfa"):
+    for page in ("/across/checks", "/upcoming", "/across/mfa"):
         assert len(client.get(page).data) <= LIMIT < len(client.get(f"{page}?rows=all").data), page

@@ -42,6 +42,7 @@ NOT_PAGES = {
     "connectwise.progress": "JSON polled by the ConnectWise PSA page",
     "halopsa.progress": "JSON polled by the HaloPSA page",
     "jump.index": "JSON for the jump box's typeahead",
+    "designs.figures": "JSON for the report editor, which asks for one report's figures",
     "finding.sheet": "the finding sheet alone, fetched into the Findings tab (reports.finding is its page)",
     "finding.together": "a group's sheet alone, fetched into the Findings tab (reports.findings_together is its page)",
     "email.issued_report": "a file download",

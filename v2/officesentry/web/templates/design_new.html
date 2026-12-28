@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf with context %}
+{% from "_design_sketch.html" import sketch %}
+{% block title %}New custom report · Office Sentry{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='designer.css') }}">{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('reports.overview') }}">Reports</a><span>/</span><a href="{{ url_for('designs.index') }}">Custom reports</a><span>/</span><span>New</span></div>
+<div class="page-head"><div><h1>New custom report</h1><div class="sub">Pick the closest one. Everything in it can be changed, moved or taken out.</div></div></div>
+<form method="post" action="{{ url_for('designs.create') }}">
+  {{ csrf() }}
+  <fieldset class="starters">
+    <legend class="sr-only">Start from</legend>
+    {% for key, (label, description, _doc) in starters.items() %}
+    <label class="starter"><input type="radio" name="starter" value="{{ key }}"{% if key == 'executive' %} checked{% endif %}>
+      {{ sketch(sketches[key] if key != 'blank' else []) }}
+      <span><strong>{{ label|ours }}</strong><span class="hint">{{ description|ours }}</span></span></label>
+    {% endfor %}
+  </fieldset>
+  <div class="new-names">
+    <label>Name <span class="faint">(optional)</span> <input type="text" name="name" maxlength="100" placeholder="The name above"></label>
+    <label>Folder <span class="faint">(optional)</span> <input type="text" name="folder" maxlength="40" list="folder-names" placeholder="None"></label>
+    <datalist id="folder-names">{% for name in folders %}<option value="{{ name }}">{% endfor %}</datalist>
+  </div>
+  <div class="form-actions"><button class="primary">Create and open</button><a class="btn ghost" href="{{ url_for('designs.index') }}">Cancel</a></div>
+</form>
+{% endblock %}

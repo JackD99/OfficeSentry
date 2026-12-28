@@ -9,7 +9,7 @@
    * with the current place in view. */
   function behind(away) {
     root.classList.toggle('menu-is-open', away);
-    document.querySelectorAll('.skip-link, .content, .topbar > .brand, .topbar > .bar-client').forEach(function (el) { el.inert = away; });
+    document.querySelectorAll('.skip-link, .content, .topbar > .brand, .topbar > .bar-client, .topbar > .bar-grade, .topbar > .bar-find').forEach(function (el) { el.inert = away; });
   }
   if (phone) {
     phone.addEventListener('toggle', function (e) {
@@ -26,6 +26,22 @@
       phone.open = false;
       phone.querySelector('summary').focus();
     });
+  }
+
+  /* On a phone a client's name in the bar opens the switcher in the page's header (tenant_header, _macros.html).
+   * Without it, or without script, the name is a link to the client. */
+  var name = document.querySelector('.bar-client'), others = document.getElementById('client-switch');
+  if (name && others) {
+    name.setAttribute('role', 'button');
+    name.setAttribute('aria-haspopup', 'true');
+    name.classList.add('opens');
+    name.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();  // a click elsewhere closes an open menu (tables.js)
+      others.open = !others.open;
+    });
+    name.addEventListener('keydown', function (e) { if (e.key === ' ') { e.preventDefault(); name.click(); } });
+    others.addEventListener('toggle', function () { name.setAttribute('aria-expanded', String(others.open)); });
   }
 
   /* More opens under its own word, moved left where the window ends first. */

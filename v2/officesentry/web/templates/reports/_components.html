@@ -19,22 +19,22 @@
 
 {# A KPI tile. value: preformatted string or none; delta_text: preformatted change; trend: better|worse|flat;
    spark: values for a sparkline beside the value (three or more), spark_label: what it shows, in words #}
-{% macro kpi(label, value, delta_text='', trend='flat', note='', meter_value=none, spark=none, spark_label='') -%}
+{% macro kpi(label, value, delta_text='', trend='flat', note='', meter_value=none, spark=none, spark_label='', marks={}) -%}
 {% set line = sparkline(spark, label=spark_label) if spark and value is not none else '' %}
-<div class="kpi">
+<div class="kpi"{{ marks.figure }}>
   <div class="label">{{ label }}</div>
   {% if value is none %}<div class="value none">Not available</div>{% else %}<div class="value{{ ' has-spark' if line }}"><span>{{ value }}</span>{{ line|safe }}</div>{% endif %}
-  {% if meter_value is not none %}{{ meter(meter_value, color=brand.accent)|safe }}{% endif %}
-  {% if delta_text %}<div class="delta {{ trend }}">{{ delta_text|safe }}</div>{% endif %}
-  {% if note %}<div class="note">{{ note }}</div>{% endif %}
+  {% if meter_value is not none %}{% if marks.bar %}<div{{ marks.bar }}>{% endif %}{{ meter(meter_value, color=brand.accent)|safe }}{% if marks.bar %}</div>{% endif %}{% endif %}
+  {% if delta_text %}<div class="delta {{ trend }}"{{ marks.change }}>{{ delta_text|safe }}</div>{% endif %}
+  {% if note %}<div class="note"{{ marks.note }}>{{ note }}</div>{% endif %}
 </div>
 {%- endmacro %}
 
 {# Bar plus text legend. items: [(label, count, status)] #}
-{% macro breakdown(title, items, note='') -%}
+{% macro breakdown(title, items, note='', mark='') -%}
 <div class="breakdown keep">
   <div class="breakdown-title">{{ title }}</div>
-  {% if note %}<p class="breakdown-note">{{ note }}</p>{% endif %}
+  {% if note %}<p class="breakdown-note"{{ mark }}>{{ note }}</p>{% endif %}
   {{ stacked_bar(items, label=title)|safe }}
   <div class="legend">{% for label, n, status in items %}<span class="k-{{ status }}"><b>{{ n }}</b> {{ label }}</span>{% endfor %}</div>
 </div>
@@ -104,8 +104,8 @@
 
 {# A headline figure for document-style reports (detail, rollup, changes). tone: ok | warn | bad;
    trend: a data_reports.Trend for a sparkline beside the value. #}
-{% macro figure(label, value, foot='', tone=none, trend=none) -%}
-<div class="kpi{% if tone %} tone-{{ tone }}{% endif %}">
+{% macro figure(label, value, foot='', tone=none, trend=none, mark='') -%}
+<div class="kpi{% if tone %} tone-{{ tone }}{% endif %}"{{ mark }}>
   <div class="label">{{ label }}</div>
   <div class="value{% if value is string and value|length > 9 %} wordy{% endif %}{{ ' has-spark' if trend }}"><span>{{ value }}</span>{% if trend %}{{ sparkline(trend.values, label=trend.label)|safe }}{% endif %}</div>
   {% if foot %}<div class="note">{{ foot }}</div>{% endif %}
@@ -122,11 +122,11 @@
 {# A table of rows from data_reports.Section: Link cells become links, flags a severity column.
    Cells go through pdf_cell: dates in words ("20 Aug 2026 (45 days ago)") and long addresses
    able to wrap at their dots and slashes. Numbers line up on the right. #}
-{% macro data_table(section) -%}
+{% macro data_table(section, marks=[], flag_mark='') -%}
 {% set flagged = section.flags|select|list %}
 {% set numeric = [] %}{% for c in section.columns %}{% set vals = section.rows|map(attribute=loop.index0)|reject('none')|list %}{% if vals and vals|select('number')|list|length == vals|length %}{% set _ = numeric.append(loop.index0) %}{% endif %}{% endfor %}
 <div class="table-wrap"><table class="data">
-  <thead><tr>{% if flagged %}<th class="flag">{{ section.flag_name or 'Flag' }}</th>{% endif %}{% for c in section.columns %}<th{% if loop.index0 in numeric %} class="num"{% endif %}>{{ c }}</th>{% endfor %}</tr></thead>
+  <thead><tr>{% if flagged %}<th class="flag"{{ flag_mark }}>{{ section.flag_name or 'Flag' }}</th>{% endif %}{% for c in section.columns %}<th{% if loop.index0 in numeric %} class="num"{% endif %}{{ marks[loop.index0] }}>{{ c }}</th>{% endfor %}</tr></thead>
   <tbody>
   {% for row in section.rows %}{% set flag = section.flags[loop.index0] if section.flags|length > loop.index0 else none %}
   <tr>{% if flagged %}<td class="flag">{% if flag %}{{ sev(flag) }}{% endif %}</td>{% endif %}

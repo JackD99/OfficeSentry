@@ -25,12 +25,15 @@
 </div>
 
 {% macro to(status) %}{{ url_for('projects.index', project=project or None, status=status or None) }}{% endmacro %}
-<div class="across-bar projects-bar">
-  <nav class="jump jump-counts" aria-label="Show one status">
-    <a href="{{ to('') }}"{% if not status %} class="active" aria-current="page"{% endif %}>Open <strong>{{ data.count(project) }}</strong></a>
-    {% for s in order %}{% set n = data.count(project, s) %}{% if n or s == status %}<a href="{{ to(s) }}"{% if s == status %} class="active" aria-current="page"{% endif %}>{{ statuses[s] }} <strong>{{ n }}</strong></a>{% endif %}{% endfor %}
-    <a href="{{ to('declined') }}"{% if status == 'declined' %} class="active" aria-current="page"{% endif %}>Declined <strong>{{ data.count(project, 'declined') }}</strong></a>
+<div class="card flush table-card has-lead">
+  <div class="card-head toolbar">
+  <h2 class="sr-only">{{ statuses[status] if status else 'Open' }} <span class="count-badge">{{ shown.total }}</span></h2>
+  <nav class="strip" aria-label="What to show">
+    <a class="pick-one" href="{{ to('') }}"{% if not status %} aria-current="true"{% endif %}>Open <span class="n">{{ data.count(project) }}</span></a>
+    {% for s in order %}{% set n = data.count(project, s) %}{% if n or s == status %}<a class="pick-one" href="{{ to(s) }}"{% if s == status %} aria-current="true"{% endif %}>{{ statuses[s] }} <span class="n">{{ n }}</span></a>{% endif %}{% endfor %}
+    <a class="pick-one" href="{{ to('declined') }}"{% if status == 'declined' %} aria-current="true"{% endif %}>Declined <span class="n">{{ data.count(project, 'declined') }}</span></a>
   </nav>
+    <div class="toolbar-actions">
   <form method="get" action="{{ url_for('projects.index') }}" data-autosubmit>
     {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
     <label><span class="sr-only">Project</span><select name="project">
@@ -38,13 +41,6 @@
       {% for p in catalog %}{% set n = data.count(p.key, status or none) %}{% if n or p.key == project %}<option value="{{ p.key }}"{% if p.key == project %} selected{% endif %}>{{ p.title }} ({{ n }})</option>{% endif %}{% endfor %}
     </select></label><noscript><button class="btn sm">Show</button></noscript>
   </form>
-</div>
-
-<div class="card flush">
-  <div class="card-head toolbar">
-    <div><h2>{{ statuses[status] if status else 'Open' }} <span class="count-badge">{{ shown.total }}</span></h2>
-      <p class="muted small m0">{% if status == 'declined' %}Projects a client turned down.{% else %}Worst problems first.{% endif %}</p></div>
-    <div class="toolbar-actions">
       {% if shown.total > 8 %}<input class="search sm" type="search" data-filter="projects-table" placeholder="Filter…" aria-label="Filter by client or project">{% endif %}
       {{ downloads([('XLSX', url_for('projects.download', ext='xlsx', project=project or None, status=status or None), 'This list, with notes'),
                     ('CSV', url_for('projects.download', ext='csv', project=project or None, status=status or None), 'This list, with notes')]) }}
@@ -61,7 +57,7 @@
     <tr data-name="{{ words((s, t, rec))|lower }}">
       <td class="name"><a class="strong" href="{{ url_for('projects.tenant', tenant_id=t.id) }}#project-{{ rec.project.key }}">{{ t.name }}</a></td>
       <td data-label="Project" class="name">{{ rec.project.title }}<span class="sub muted"><span class="sevtext {{ rec.severity }}">{{ rec.severity|capitalize }}</span> {{ rec.size or '' }}{% if rec.size and rec.effort %}, {% endif %}{{ rec.effort|lower }}</span></td>
-      <td data-label="Why" class="wrap small why">{% for r in rec.reasons[:3] %}{{ why(t, r) }}{% if not loop.last %}<br>{% endif %}{% endfor %}{% if rec.reasons|length > 3 %}<br><a href="{{ url_for('projects.tenant', tenant_id=t.id) }}#project-{{ rec.project.key }}">and {{ rec.reasons|length - 3 }} more</a>{% endif %}
+      <td data-label="Why" class="wrap small why">{% for r in rec.reasons[:3] %}{{ why(t, r) }}{% if not loop.last %}, {% endif %}{% endfor %}{% if rec.reasons|length > 3 %} <a href="{{ url_for('projects.tenant', tenant_id=t.id) }}#project-{{ rec.project.key }}">and {{ rec.reasons|length - 3 }} more</a>{% endif %}
         {% if rec.note %}<span class="sub muted">Note: {{ rec.note }}</span>{% endif %}</td>
       <td data-label="Status">{{ status_form(t, rec, statuses, back='all', project=project, note=False, rows=request.args.getlist('rows')) }}</td>
     </tr>

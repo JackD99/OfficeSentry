@@ -246,9 +246,8 @@ SHOTS = [
     Shot("site-permissions", "/tenants/{t}/data/site-permissions", height=1100),
     Shot(
         "sharepoint-storage-files",
-        "/tenants/{t}/data/sharepoint-storage",
+        "/tenants/{t}/data/sharepoint-storage#t-largest-files",
         height=950,
-        scroll_to="h2:has-text('Largest files')",
     ),
     Shot("file-permissions", "/tenants/{t}/data/file-permissions", height=1100),
     Shot("mfa", "/tenants/{t}/data/mfa", height=950),

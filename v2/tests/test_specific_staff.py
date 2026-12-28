@@ -138,11 +138,6 @@ def test_a_name_like_a_password_is_only_in_the_list_for_staff(month):  # noqa: F
     assert secret == {n for n, kind in NAMES.items() if kind == "secret"}
     assert found(month, "shared-telling-anyone") == {"Old passport.pdf"}
     assert found(month, "shared-telling-identity") == {"Old passport.pdf", "JohnSmithPassport.pdf"}
-    assert found(month, "shared-telling-pay") == {
-        "HR Payroll May.xlsx",
-        "Payroll2026.xlsx",
-        "sort-code_acme.docx",
-    }
 
 
 def test_the_list_of_password_names_is_cut_and_says_so(month):  # noqa: F811
@@ -180,5 +175,5 @@ def test_what_was_never_read_is_not_taken_for_none(month, key):  # noqa: F811
 
 TESTED = {
     "calls-abroad-people", "calls-most-costly", "phone-people-never-call", "phone-numbers-silent",
-    "phone-numbers-rung-nobody",     "shared-telling-anyone", "shared-telling-identity", "shared-telling-pay",
+    "phone-numbers-rung-nobody",     "shared-telling-anyone", "shared-telling-identity", 
 }  # fmt: skip

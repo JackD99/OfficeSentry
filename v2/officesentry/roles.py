@@ -320,6 +320,12 @@ GRANTED = (
 )
 
 
+def sees(conn, a: Access, tenant_id: int) -> bool:
+    """Whether they were given this client, for the worker, where nobody is signed in."""
+    params = {"uid": a.user["id"], "kind": a.kind, "tid": tenant_id}
+    return a.sees_all or conn.execute(f"SELECT 1 WHERE :tid IN ({GRANTED})", params).fetchone() is not None
+
+
 def on_the_team(conn, user_id: int | None, capability: str, tenant_id: int) -> bool:
     """Whether this account is staff, can sign in, sees the client and holds ``capability`` there: for the worker,
     where nobody is signed in (a page asks ``web/access.can_see_tenant``)."""
@@ -327,9 +333,7 @@ def on_the_team(conn, user_id: int | None, capability: str, tenant_id: int) -> b
     if user is None or user["role"] == p.CLIENT:
         return False
     a = access_for(conn, user)
-    params = {"uid": user["id"], "kind": a.kind, "tid": tenant_id}
-    sees = a.sees_all or conn.execute(f"SELECT 1 WHERE :tid IN ({GRANTED})", params).fetchone() is not None
-    return sees and a.can(capability, tenant_id)
+    return sees(conn, a, tenant_id) and a.can(capability, tenant_id)
 
 
 def access_for(conn, user) -> Access:

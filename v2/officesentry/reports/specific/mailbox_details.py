@@ -45,16 +45,6 @@ writers.add(
     show=("approvers", "approvers-who-can-t-sign-in"), words="moderator moderation leaver blocked stuck",
     also=("leavers",),
 )  # fmt: skip
-writers.add(
-    "mailbox-notes", "Notes to senders", "Mailboxes that show senders a note",
-    "Outlook shows it before they press Send. Is it still true?", but={"note-to-senders": ""},
-    show=("note-to-senders",), words="mailtip mail tip message",
-)  # fmt: skip
-writers.add(
-    "mailboxes-locked", "Locked", "Mailboxes Exchange has locked",
-    "Exchange does this while it moves or repairs one. Nobody can use it.", only={"locked-by-exchange": "Yes"},
-    show=("locked-by-exchange",), words="quarantined corrupt stuck",
-)  # fmt: skip
 
 copies = topic("shared-mailboxes").family(
     "Mail sent from shared mailboxes", "Where a copy goes.", WRITERS, "who-can-write-to-each-mailbox"

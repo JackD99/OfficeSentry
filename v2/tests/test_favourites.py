@@ -25,6 +25,11 @@ def _group(page: str, label: str) -> str:
     return page[start : page.index("</ul>", start) if "</ul>" in page[start:] else len(page)]
 
 
+def _listed(page: str) -> str:
+    """The favourites on a client's Reports page."""
+    return page.split('data-group="favourites"')[1].split("</section>")[0]
+
+
 def test_star_a_report_and_it_lists_first_on_every_client(client, db, two_tenants):
     alpha, bravo = two_tenants
     seed_tenant(db, alpha)
@@ -42,8 +47,8 @@ def test_star_a_report_and_it_lists_first_on_every_client(client, db, two_tenant
     menu = _group(page, "Your favourites")
     assert menu.index("MFA coverage") < menu.index("Licence waste")  # in the order they were starred
     # The same on another client's menu and Reports tab.
-    other = client.get(f"/tenants/{bravo}/data").get_data(as_text=True)
-    assert "Your favourites" in other and f'href="/tenants/{bravo}/data/licences"' in _group(other, "Your favourites")
+    other = _listed(client.get(f"/tenants/{bravo}/data").get_data(as_text=True))
+    assert f'href="/tenants/{bravo}/data/licences"' in other
     # Taking the star off.
     client.post("/reports/mfa/favourite", data={"on": "0"})
     assert _favourites(db) == ["licences"]
@@ -72,8 +77,7 @@ def test_a_favourite_lists_only_where_the_person_may_open_it(client, db, two_ten
         (first, first),
     )
     login(client, "first")
-    page = client.get(f"/tenants/{alpha}/data").get_data(as_text=True)
-    favs = _group(page, "Your favourites")
+    favs = _listed(client.get(f"/tenants/{alpha}/data").get_data(as_text=True))
     assert "MFA coverage" in favs and "Licence waste" not in favs
 
 

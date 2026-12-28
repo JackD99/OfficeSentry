@@ -15,6 +15,7 @@
                   ('CSV', url_for('across.tenant_changes_download', tenant_id=tenant.id, ext='csv', **query), 'Every change in one table')]) }}
   </div>
 </div>
+<div class="period-bar">
 <nav class="subtabs" aria-label="Period">
   {% for d in periods %}<a href="{{ url_for('across.tenant_changes', tenant_id=tenant.id, days=d) }}"{% if d == days %} class="active" aria-current="page"{% endif %}>Last {{ d }} days</a>{% endfor %}
   {% if period %}<a href="{{ url_for('across.tenant_changes', tenant_id=tenant.id, **query) }}" class="active" aria-current="page">Chosen dates</a>{% endif %}
@@ -26,6 +27,7 @@
   <label>to <input type="date" name="to" value="{{ (report.until.date() if period and period.end else today).isoformat() }}"{% if earliest %} min="{{ earliest.isoformat() }}"{% endif %} max="{{ today.isoformat() }}"></label>
   <button class="sm">Compare</button>
 </form>
+</div>
 {% if period and period.note %}<div class="callout">{{ icon('clock') }}<div>{{ period.note }}</div></div>{% endif %}
 
 {% if not report.collected %}

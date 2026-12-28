@@ -1021,6 +1021,7 @@ def report(up: Upcoming, held: dict[str, str] | None = None, scope: str = "All c
         compare=False,
         flag_name="Priority",
         group=WHEN,
+        ask="Type",
         filter_columns=(WHEN, "Client", "Type", *([WHO] if held is not None else [])),
         review=False,
     )

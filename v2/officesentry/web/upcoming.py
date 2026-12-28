@@ -12,7 +12,6 @@ from flask import Blueprint, g, render_template, request
 from .. import leaving, upcoming
 from ..db import audit
 from ..reports import branding, data_reports, tables, views
-from ..reports.data_reports import Rows
 from . import my_work
 from .access import can, is_staff, needs
 from .across import _across_name
@@ -50,9 +49,6 @@ def index():
         w=upcoming,
         work=my_work.coming_up_forms(up.items),
         first_day=my_work.first_day(),
-        types=[
-            (t, n, views.rows_link(report, Rows(upcoming.TABLE, {"Type": t}), request.path)) for t, n in up.by_type()
-        ],
     )
 
 

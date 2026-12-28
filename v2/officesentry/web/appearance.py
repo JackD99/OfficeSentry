@@ -27,24 +27,31 @@ THEMES = {
     "plum": "Plum",
 }
 DESIGNS = {
-    "previous": ("Compact", "More rows, tighter spacing"),
-    "compare": ("Modern", "See details as you compare"),
+    "previous": ("Compact", "Smaller text and shorter rows"),
+    "compare": ("Modern", "Larger text and more room"),
 }
-# What each layout does on the screen it's being chosen on: from 1280px, where a client's details fit beside the
-# table, and under it.
+# The two layouts show the same things. They differ in where the menu is and how much fits: on a wide screen Compact's
+# menu is down the side, and on a narrow one both have theirs behind Menu.
 DESIGN_NOTES = {
     "previous": (
-        "More rows, tighter spacing. Every figure in one table, with the menu on the left.",
-        "More rows, tighter spacing. Every figure in one table.",
+        "The menu down the left, with smaller text and shorter rows, so more fits on the screen.",
+        "Smaller text and shorter rows, so more fits on the screen.",
     ),
     "compare": (
-        "See details as you compare. Select a client and its details open beside the table.",
-        "See details as you compare. Select a client and its details open under it.",
+        "The menu along the top, with larger text and more room between rows.",
+        "Larger text and more room between rows.",
     ),
+}
+# How tall the rows of lists and tables are, in either layout (--row-h in pages.css). Phones keep rows a thumb can hit.
+ROWS = {
+    "tight": ("Tight", "The most on the screen at once."),
+    "standard": ("Standard", "The layout's own height."),
+    "roomy": ("Roomy", "Easier to read across and to point at."),
 }
 DEFAULT_MODE = "system"
 DEFAULT_THEME = "harbour"
 DEFAULT_DESIGN = "compare"
+DEFAULT_ROWS = "standard"
 COOKIE = "officesentry_design"
 COOKIE_MAX_AGE = 365 * 24 * 3600
 
@@ -54,6 +61,7 @@ class Look:
     theme: str  # "light", "dark" or "" (follow the device)
     accent: str  # a key of THEMES, or "" for the default
     design: str = DEFAULT_DESIGN  # "compare" or "previous"
+    rows: str = ""  # "tight", "roomy" or "" for the layout's own
 
 
 def mode_of(user) -> str:
@@ -64,6 +72,11 @@ def mode_of(user) -> str:
 def theme_of(user) -> str:
     value = cookie_look()[2] if _demo() else _get(user, "accent")
     return value if value in THEMES else DEFAULT_THEME
+
+
+def rows_of(user) -> str:
+    value = cookie_look()[3] if _demo() else _get(user, "row_height")
+    return value if value in ROWS else DEFAULT_ROWS
 
 
 def look(user) -> Look:
@@ -80,14 +93,15 @@ def look(user) -> Look:
         "" if mode == DEFAULT_MODE else mode,
         "" if accent == DEFAULT_THEME else accent,
         layout if staff else DEFAULT_DESIGN,
+        rows if staff and (rows := rows_of(user)) != DEFAULT_ROWS else "",
     )
 
 
 def described(user) -> str:
-    """What this person has chosen, in words: "Modern, Dark, Navy" (light or dark only for a client)."""
+    """What this person has chosen, in words: "Modern, Standard rows, Dark, Navy" (light or dark only for a client)."""
     parts = [MODES[mode_of(user)][0]]
     if user["role"] != "client":
-        parts = [DESIGNS[look(user).design][0], *parts, THEMES[theme_of(user)]]
+        parts = [DESIGNS[look(user).design][0], f"{ROWS[rows_of(user)][0]} rows", *parts, THEMES[theme_of(user)]]
     return ", ".join(parts)
 
 
@@ -116,18 +130,18 @@ def _demo() -> bool:
     return has_request_context() and bool(g.get("public_demo"))
 
 
-def cookie_look() -> tuple[str, str, str]:
-    """The layout, light or dark, and colour a demo visitor chose, as their browser says ("" for any it
+def cookie_look() -> tuple[str, str, str, str]:
+    """The layout, light or dark, colour and row height a demo visitor chose, as their browser says ("" for any it
     doesn't). Whoever reads one checks it's a choice we offer: a cookie can say anything."""
-    parts = [*request.cookies.get(COOKIE, "").split("."), "", ""] if has_request_context() else ["", "", ""]
-    return parts[0], parts[1], parts[2]
+    parts = [*request.cookies.get(COOKIE, "").split("."), "", "", ""] if has_request_context() else [""] * 4
+    return parts[0], parts[1], parts[2], parts[3]
 
 
-def remember_look(response, design: str, mode: str, accent: str):
+def remember_look(response, design: str, mode: str, accent: str, rows: str):
     """Keep a demo visitor's look in their own browser. The cookie is not a sign-in."""
     response.set_cookie(
         COOKIE,
-        ".".join((design, mode, accent)),
+        ".".join((design, mode, accent, rows)),
         max_age=COOKIE_MAX_AGE,
         samesite="Lax",
         secure=current_app.config["SESSION_COOKIE_SECURE"],

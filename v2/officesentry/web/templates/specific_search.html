@@ -1,11 +1,19 @@
 {% extends "base.html" %}
 {% from "_specific.html" import finder, family_line, crumbs with context %}
+{% from "_list_row.html" import list_row, row_head with context %}
 {% block title %}{{ q }} · Report library · Office Sentry{% endblock %}
 {% macro where(place=none, all=none) %}{{ url_for('specific.index', q=q, tenant=tenant.id if tenant else none, all=all, **({'in': place} if place else {})) }}{% endmacro %}
 {% block content %}
 <div class="page-head"><div>{{ crumbs(tenant.id if tenant else none) }}<h1>Find a report</h1></div></div>
 {{ finder(tenant, tenants, compares, q, category, focus=true) }}
 <div id="specific-results">
+{% if ready %}
+<section class="card flush lib-ready" aria-labelledby="ready-to-send">
+  {{ row_head('Ready to send to a client', icon_name='send', id='ready-to-send') }}
+  <ul class="row-list">{% for name, href, about in ready %}{{ list_row(name, href, say=about|ours) }}{% endfor %}</ul>
+</section>
+<h2 class="lib-near">In more detail</h2>
+{% endif %}
 {% if within|length > 1 or category %}
 <nav class="subtabs lib-found" aria-label="Categories">
   <a href="{{ where() }}"{% if not category %} class="active" aria-current="page"{% endif %}>Everything<span class="n">{{ everything }}</span></a>

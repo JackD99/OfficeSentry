@@ -35,7 +35,6 @@ from ..onboarding import decode
 from ..reports import ai_tools as ai_report
 from ..reports import (
     answers,
-    behind,
     branding,
     data_reports,
     defaults,
@@ -46,7 +45,6 @@ from ..reports import (
     library,
     registry,
     schemes,
-    set_aside,
     tables,
     unsure,
     views,
@@ -56,7 +54,19 @@ from ..reports.rows import ByKey
 from ..severity import SEVERITY_RANK
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from . import as_of, expected_changes, follow, graphs, lending, row_details, saved_views, shared_faults, story
+from . import (
+    as_of,
+    client_reports,
+    expected_changes,
+    follow,
+    graphs,
+    lending,
+    report_strip,
+    row_details,
+    saved_views,
+    shared_faults,
+    story,
+)
 from . import evidence as evidence_pages
 from . import finding as finding_pages
 from .access import (
@@ -124,11 +134,14 @@ def rows_page(key: str, tenant_id: int, query: str = "") -> str:
     """Where a detail report's rows open, or the library's own: there, on the report in it that asks for them."""
     if registry.source_of(key) is None:
         return url_for("reports.data_report", tenant_id=tenant_id, key=key)
-    from ..reports.specific import ENTRIES
+    from ..reports.specific import ENTRIES, RETIRED
 
     made = [e for e in ENTRIES.values() if e.report == key]
-    entry = next((e for e in made if e.query == query), made[0])
-    return url_for("specific.report", tenant_id=tenant_id, key=entry.key)
+    entry = next((e.key for e in made if e.query == query), "")
+    if not entry and query:  # a view kept of one that was folded into another since: its address goes there
+        kept = {e.key for e in made}
+        entry = next((k for k, r in RETIRED.items() if r.into in kept and r.query == query), "")
+    return url_for("specific.report", tenant_id=tenant_id, key=entry or made[0].key)
 
 
 def report_groups(tenant_id: int | None = None) -> list:
@@ -486,28 +499,9 @@ def data_index(tenant_id: int):
                 was=request.args.get("was", "")[:2000] or None,
             )
         )
-    return render_template("report_index.html", tenant=t, count=report_count(t["id"]), worst=_worst(t))
-
-
-def _worst(tenant) -> list[tuple]:
-    """The reports behind the client's worst findings, for the top of its Reports tab: only for someone who sees
-    its findings, and only reports they open there."""
-    tid = tenant["id"]
-    if not can("reports.security", tid):
-        return []
-    titles = {key: title for group in report_groups(tid) for key, title, _ in group.reports}
-    empty = {key for key, place in set_aside.places(g.db, tid).items() if place.state in set_aside.ASIDE}
-    found = behind.worst(
-        g.db, tid, datetime.now(UTC), opens=titles.__contains__, without=left_out_checks(tid), empty=empty
-    )
-    return [(w, titles[w.key]) for w in found]
-
-
-def report_count(tenant_id: int) -> int:
-    """How many reports the person opens on this client: the number the Reports page gives for the client too, so
-    not the MSP's custom reports."""
-    areas = library.catalogue(hidden_reports(tenant_id))
-    return sum(can(entry_capability(e), tenant_id) for a in areas for e in a.entries)
+    page = client_reports.of(t)
+    library_href = url_for("specific.index", tenant=t["id"]) if is_staff() else ""
+    return render_template("report_index.html", tenant=t, page=page, library=library_href)
 
 
 @bp.get("/tenants/<int:tenant_id>/data/<key>")
@@ -565,6 +559,7 @@ def data_report(tenant_id: int, key: str):
         story.tell(t, row["row"], day.as_of)
     if alone := row_details.fragment(row):
         return alone
+    links = views.headline_links(report, path)
     return render_template(
         "data_report.html",
         **(row | {"tenant": t}),
@@ -576,7 +571,8 @@ def data_report(tenant_id: int, key: str):
         view_query=view.query(),
         download_query=view.query() or off,
         team_default=chosen,
-        links=views.headline_links(report, path),
+        links=links,
+        strip_of=report_strip.build(report, shown, links, view),
         answer=views.answer_links(report, path),
         graph=graph,
         saved=saved,

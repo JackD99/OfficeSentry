@@ -6,36 +6,33 @@
 {% from "_groups.html" import group_picker with context %}
 {% from "_client_tools.html" import client_tools with context %}
 
-{#- The picker's heading a report is under, for the line above its name. -#}
-{% macro report_area(key) -%}
-{% if key in ('review', 'evidence', 'checks', 'over-time', 'our-work', 'standard', 'microsoft-baseline', 'one-app', 'client-backups', 'old-findings') %}Summaries
-{%- else %}{% for area in report_catalogue() if area.key != 'summaries' %}{% for e in area.entries if e.kind == 'data' and e.key == main_report(key) %}{{ area.title }}{% endfor %}{% endfor %}{% endif %}
-{%- endmacro %}
-
-{#- The report's name is the page's heading, so it is still named with the picker closed or in a cropped picture.
-    Under it: the clients covered, when their data was collected (read_dates, oldest first; a view that has no one
-    date leaves it out) and the order of the rows. -#}
-{% macro clients_head(count, title='Clients', key='review', order='') -%}
+{#- The report's name is the page's heading and opens the menu of every report, as on a client's report. Beside it:
+    whose clients and the tools. Under it: what it's about, the clients covered, when their data was collected
+    (read_dates, oldest first; a view that has no one date leaves it out) and the order of the rows. -#}
+{% macro clients_head(count, title='Clients', key='review', order='', main=[], mode='', about='') -%}
 {% set group = group_scope.group if group_scope else none %}
-<div class="page-head report-head">
-  <div>
-    {% if key not in ('review', 'old-findings') %}<div class="crumbs"><a href="{{ url_for('tenants.dashboard') }}">Clients</a><span aria-hidden="true">/</span><span>{{ report_area(key)|trim }}</span></div>{% endif %}
-    <h1>{{ title }}</h1>
-    <p class="report-scope"><span>{{ group.name if group else 'All clients' }} ({{ count }})</span>
-      {%- if read_dates %}<span>{% if read_dates[0]|day == read_dates[-1]|day %}Data from {{ read_dates[-1]|day }}{% else %}Latest data for each client, {{ read_dates[0]|day }} to {{ read_dates[-1]|day }}{% endif %}</span>{% endif %}
-      {%- if order %}<span>{{ order }}</span>{% endif %}</p>
-  </div>
-  <div class="actions">{{ group_picker() }}
-    {{ client_tools() }}</div>
+{% set tabbed = key == 'old-findings' and work_places().links() %}
+<div class="report-bar across-top{{ ' page-head' if tabbed }}">
+  {% if picker and main and not tabbed %}{{ across_picker(main_report(key), main, mode, title) }}
+  {% else %}<div class="report-heading"><h1>{{ title }}</h1></div>{% endif %}
+  <div class="toolbar-actions actions">{{ group_picker() }}
+    {{ client_tools(small=true) }}</div>
+</div>
+<div class="report-says">
+  {% if about %}<p class="muted small">{{ about|ours }}</p>{% endif %}
+  <p class="report-scope"><span>{{ group.name if group else 'All clients' }} ({{ count }})</span>
+    {%- if read_dates %}<span>{% if read_dates[0]|day == read_dates[-1]|day %}Data from {{ read_dates[-1]|day }}{% else %}Latest data for each client, {{ read_dates[0]|day }} to {{ read_dates[-1]|day }}{% endif %}</span>{% endif %}
+    {%- if order %}<span>{{ order }}</span>{% endif %}</p>
 </div>
 {%- endmacro %}
 
-{#- The bar above the table: the picker and, for a detail report, its layout. Only someone who compares
-    clients gets it (its pages need clients.compare); the Clients page itself opens for every staff role. -#}
-{% macro across_bar(key, main, mode='') -%}
-{% if picker %}
+{#- The bar above the table: a detail report's layout and the parts it's shown with, and on Clients (named=false), where
+    no report is named above it, the picker. Only someone who compares clients gets it (its pages need
+    clients.compare); the Clients page itself opens for every staff role. -#}
+{% macro across_bar(key, main, mode='', named=false) -%}
+{% if picker and (mode or not named) %}
 <div class="across-bar">
-{{ across_picker(main_report(key), main, mode) }}
+{% if not named %}{{ across_picker(main_report(key), main, mode) }}{% endif %}
 {#- A client's page shows these together. Side by side for every client, each has its own columns, so its own page. -#}
 {% set family = report_family(key) if mode else [] %}
 {% if family|length > 1 %}
@@ -55,14 +52,14 @@
 
 {#- Every row, Checks, Over time, Our work and One app: the heading and the bar together. -#}
 {% macro across_head(key, main, title, mode='', count=none, order='') -%}
-{{ clients_head(count if count is not none else group_scope.visible, title, key, order) }}
-{{ across_bar(key, main, mode) }}
+{{ clients_head(count if count is not none else group_scope.visible, title, key, order, main, mode) }}
+{{ across_bar(key, main, mode, named=true) }}
 {%- endmacro %}
 
 {#- The same picker as a client's Reports tab (report_picker in _macros.html): on laptops a "Change report"
     menu, every report in columns with a search box; a select on phones.
     main is the summaries this person may open; in Every row (mode 'rows') a detail report opens there too. -#}
-{% macro across_picker(key, main, mode) -%}
+{% macro across_picker(key, main, mode, title='') -%}
 {% set tips = {'review': 'Findings, Secure Score, MFA, admins and licence waste for every client',
                'evidence': 'How far each client has the controls insurers and certifications ask about',
                'checks': "Every check's result for every client",
@@ -88,9 +85,10 @@
   {% for e in area.entries if e.kind == 'data' and can(entry_capability(e)) %}{% set _ = entries.append((e.key, e.title, url_for('across.rows_index' if mode == 'rows' else 'across.rollup', key=e.key), e.description, e.search)) %}{% endfor %}
   {% if entries %}{% set _ = areas.append((area.key, area.title, entries)) %}{% endif %}
 {% endfor %}
+{% if title %}<div class="report-heading"><h1>{{ title }}</h1>{% endif %}
 <nav class="report-menu" aria-label="Reports">
   <details class="menu report-switch" id="report-switch">
-    <summary class="btn sm" title="Every report, for every client side by side">{{ icon('library') }}<span>Change report</span>{{ icon('chevron', 'chev') }}</summary>
+    <summary class="btn sm" title="Every report, for every client side by side">{% if not title %}{{ icon('library') }}{% endif %}<span{% if title %} class="sr-only"{% endif %}>Change report</span>{{ icon('chevron', 'chev') }}</summary>
     <div class="menu-panel report-panel">
       <div class="picker-search">
         {{ icon('search') }}<label for="report-find" class="sr-only">Find a report</label>
@@ -129,6 +127,7 @@
   </select>
   <noscript><button class="btn sm">Show</button></noscript>
 </form>
+{% if title %}</div>{% endif %}
 {%- endmacro %}
 
 

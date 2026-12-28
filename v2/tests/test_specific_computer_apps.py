@@ -17,7 +17,7 @@ from officesentry.reports.specific.computer_apps_tables import edition
 from officesentry.reports.specific.judge import judge
 from officesentry.snapshot import TenantSnapshot
 from tests import devicedata
-from tests.computerappsdata import COMPUTERS, GB, computer, found, used
+from tests.computerappsdata import GB, computer, found, used
 from tests.devicedata import days_ago
 from tests.extradata import told
 from tests.seed import seed_tenant
@@ -74,14 +74,12 @@ OWN = (
     "computer-apps-rare",
     "computer-app-versions",
     "computer-app-lists",
-    "computer-app-lists-most",
     "computers-usual-apps",
     "computers-missing-apps",
     "computer-memory",
     "phone-work-apps",
     "phone-work-apps-jailbroken",
     "phone-work-app-people",
-    "phone-work-app-people-many",
     "phone-work-mail",
     "phone-work-mail-unprotected",
 )
@@ -237,14 +235,6 @@ def test_too_few_computers_to_say_whats_usual(client, monkeypatch):
     assert "Not known" in judge(client.build(COMPUTER), ENTRIES["computers-missing-apps"]).problem
 
 
-def test_the_computers_with_the_most_apps_first(client):
-    client(computer_apps_kw={"computers": [COMPUTERS[1], computer("md1", *(found(f"App {n}") for n in "abcd"))]})
-    assert [(r["Computer"], r["Apps"]) for r in client.rows("computer-app-lists-most")] == [
-        ("LAPTOP-ANN", "4"),
-        ("LAPTOP-BOB", "2"),
-    ]
-
-
 @pytest.mark.parametrize(
     "row, windows, said",
     [
@@ -299,7 +289,6 @@ def test_somebody_with_two_phones(client):
             used("d", "u2", OUTLOOK, "t3"),
         )
     )
-    assert [(r["Person"], r["Phones"]) for r in client.rows("phone-work-app-people-many")] == [("ann@x.com", "2")]
     assert len(client.rows("phone-work-app-people")) == 2
 
 

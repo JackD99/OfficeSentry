@@ -5,34 +5,32 @@
 {% block content %}
 {{ tenant_header(tenant, 'evidence', slim=true) }}
 <div class="report-layout">
-{{ report_picker(tenant, 'evidence') }}
 <div class="report-main" id="report" tabindex="-1">
-<div class="report-top">
-  <div class="report-name">
-    <h1>Evidence and certifications</h1>
-    <p class="muted small m0">Pick what {{ tenant.name }} is going for. Each pack judges the scheme's controls from Microsoft 365 data, says what to fix, and gives the answers to paste into the form.</p>
-  </div>
-</div>
+<div class="report-bar">{{ report_picker(tenant, 'evidence', title='Evidence and certifications') }}</div>
+<div class="report-says"><p class="muted small m0">Pick what {{ tenant.name }} is going for. Each pack judges the scheme's controls from Microsoft 365 data, says what to fix, and gives the answers to paste into the form.</p></div>
 
-{% for title, results in groups %}
-<section class="card flush scheme-group" aria-labelledby="group-{{ loop.index }}">
-  <div class="card-head"><h2 id="group-{{ loop.index }}">{{ title }}</h2></div>
-  <div class="scheme-cards">
+<div class="card flush table-card has-lead">
+<div class="table-scroll">
+<table class="stack-sm packs">
+  <thead><tr><th>Pack</th><th>Verdict</th><th>What it found</th><th>Controls</th></tr></thead>
+  {% for title, results in groups %}
+  <tbody>
+    <tr class="status-row"><th colspan="4" scope="rowgroup">{{ title }}</th></tr>
     {% for r in results %}
-    <a class="scheme-card tone-{{ r.headline.tone }}" href="{{ url_for('evidence.scheme_page', tenant_id=tenant.id, scheme=r.scheme.key) }}">
-      <div class="scheme-title"><strong>{{ r.scheme.title }}</strong> {{ icon('arrow') }}</div>
-      <div class="scheme-verdict"><span class="pill {{ {'ok': 'ok', 'medium': 'warn', 'high': 'bad', 'critical': 'bad', 'info': 'info'}[r.headline.tone] }}">{{ r.headline.label }}</span></div>
-      <p class="small m0">{{ r.headline.headline }}</p>
-      {% if r.headline.detail %}<p class="small muted m0">{{ r.headline.detail }}</p>{% endif %}
-      <p class="small muted m0 scheme-counts">
-        {%- for v, word, count in r.tally %}<span class="dot {{ {'Pass': 'ok', 'Fail': 'bad', 'Partly': 'warn', 'Your evidence': 'accent', 'Not collected': ''}[v] }}"></span> {{ count }} {{ word|lower }}{{ ' · ' if not loop.last }}{% endfor -%}
-      </p>
-      <p class="small muted m0 scheme-body">{{ r.scheme.body }}</p>
-    </a>
+    <tr class="opens">
+      <td class="name"><a class="strong row-open" href="{{ url_for('evidence.scheme_page', tenant_id=tenant.id, scheme=r.scheme.key) }}">{{ r.scheme.title }}</a><span class="sub muted">{{ r.scheme.body }}</span></td>
+      <td data-label="Verdict"><span class="pill {{ {'ok': 'ok', 'medium': 'warn', 'high': 'bad', 'critical': 'bad', 'info': 'info'}[r.headline.tone] }}">{{ r.headline.label }}</span></td>
+      <td data-label="What it found" class="wrap">{{ r.headline.headline }}{% if r.headline.detail %}<span class="sub muted">{{ r.headline.detail }}</span>{% endif %}</td>
+      <td data-label="Controls" class="wrap small muted">
+        {%- for v, word, count in r.tally %}<span class="nowrap"><span class="dot {{ {'Pass': 'ok', 'Fail': 'bad', 'Partly': 'warn', 'Your evidence': 'accent', 'Not collected': ''}[v] }}"></span> {{ count }} {{ word|lower }}</span>{{ ', ' if not loop.last }}{% endfor -%}
+      </td>
+    </tr>
     {% endfor %}
-  </div>
-</section>
-{% endfor %}
+  </tbody>
+  {% endfor %}
+</table>
+</div>
+</div>
 
 <p class="footnote">Verdicts come from Microsoft 365 settings and accounts read with read-only access. Oldest data used: {{ ts(oldest_data, 'not collected yet') }}.</p>
 </div>

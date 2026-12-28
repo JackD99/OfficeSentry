@@ -139,7 +139,7 @@ def test_picking_a_group_narrows_the_dashboard_until_changed(client, db, three):
     assert resp.status_code == 302 and resp.headers["Location"] == "/"
     page = _text(client.get("/"))
     assert "Alpha Ltd" in page and "Charlie Co" in page and "Bravo Inc" not in page
-    assert "the 2 clients in Gold" in page and 'class="group-picker on"' in page
+    assert 'All <span class="n">2</span>' in page and 'class="group-picker on"' in page
 
     # The choice follows to the other pages, and to their downloads.
     assert "Bravo Inc" not in _text(client.get("/across/mfa"))

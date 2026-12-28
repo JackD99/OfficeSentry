@@ -112,11 +112,6 @@ TEAM = {
 RARE = [
     ("sites-empty", "sharepoint_usage", "site", SITE, {"bare": {"files": 0}}, {"one": {"files": 1}}),
     (
-        "sites-never-used", "sharepoint_usage", "site", SITE,
-        {"never": {"lastActivityDate": None}},
-        {"long-ago": {"lastActivityDate": day(200)}, "lately": {}},
-    ),
-    (
         "sites-unused-shared", "sharepoint_usage", "site", SITE,
         {"open": {"lastActivityDate": day(120), "externalSharing": True}},
         {
@@ -131,30 +126,9 @@ RARE = [
         {"staff": {"everyone": "members"}, "few": {}, "unread": {"everyoneKnown": False}},
     ),
     (
-        "sites-access-unknown", "site_access", "site", ACCESS,
-        {"unread": {"everyoneKnown": False}},
-        {"all": {"everyone": "all"}, "few": {}},
-    ),
-    (
-        "site-grants-groups", "site_access", "site", ACCESS,
-        {"by-group": granted("Microsoft 365 or security group")},
-        {"by-site-group": granted("Site members group"), "by-link": granted("Sharing link")},
-    ),
-    (
         "site-grants-links", "site_access", "site", ACCESS,
         {"by-link": granted("Sharing link")},
         {"by-group": granted("Microsoft 365 or security group"), "by-guest": granted("Guest")},
-    ),
-    (
-        "site-people-security-groups", "site_permissions", "site",
-        {"url": "https://x.sharepoint.com/sites/{}", "name": "{}", "lists": [], "subsites": []},
-        {"security": in_group("security_group")},
-        {"team": in_group("group_members"), "person": in_group("person"), "all": in_group("everyone")},
-    ),
-    (
-        "libraries-empty", "sharepoint_storage", "library_storage", LIBRARY,
-        {"bare": {"files": 0}},
-        {"one": {"files": 1}, "ten": {"files": 10}},
     ),
     (
         "libraries-many-files", "sharepoint_storage", "library_storage", LIBRARY,
@@ -192,19 +166,9 @@ RARE = [
         {"eighth": ending(ahead(8)), "ended": ending(ago(3)), "never": ending(None)},
     ),
     (
-        "company-links-edit", "shared_files", "shared_item", shared(),
-        {"edit": company_link("edit")},
-        {"view": company_link("view"), "outside": OUTSIDE},
-    ),
-    (
         "shared-outside-old", "shared_files", "shared_item", shared(),
         {"old": {**OUTSIDE, "lastModified": ago(400)}},
         {"newer": {**OUTSIDE, "lastModified": ago(300)}, "inside": {"lastModified": ago(400)}},
-    ),
-    (
-        "onedrive-sharers-outside", "shared_files", "shared_item", shared(personal=True, owner="{}"),
-        {"outside": OUTSIDE},
-        {"company": company_link("view")},
     ),
     (
         "teams-new", "teams", "team", TEAM,
@@ -216,16 +180,6 @@ RARE = [
         {"one": {"memberCount": 1}, "nobody": {"memberCount": 0}},
         {"two": {"memberCount": 2}, "unread": {"examined": False, "memberCount": None},
          "group": {"memberCount": 1, "isTeam": False}},
-    ),
-    (
-        "phone-numbers-conferences", "phone_numbers", "phone_number", NUMBER,
-        {"001": {"use": "conferenceAssigned"}},
-        {"002": {}, "003": {"use": "voiceApplicationAssigned"}, "004": {"use": "somethingNew"}},
-    ),
-    (
-        "phone-numbers-private", "phone_numbers", "phone_number", NUMBER,
-        {"001": {"line": "private"}},
-        {"002": {}, "003": {"line": "alternate"}, "004": {"line": None}},
     ),
     (
         "phone-numbers-not-working", "phone_numbers", "phone_number", NUMBER,
@@ -258,7 +212,9 @@ def test_an_entry_finds_its_rows_and_only_those(month, key, collector, kind, usu
     assert found(month, key) == set()
 
 
-CHANNELS = [("channels-no-owner", {"alone"}), ("channels-new", {"new"}), ("channels-not-read", {"unread"})]
+CHANNELS = [
+    ("channels-no-owner", {"alone"}),
+]
 SHRINKING, PERSONAL = "sites-shrinking", "outside-people-personal"
 
 

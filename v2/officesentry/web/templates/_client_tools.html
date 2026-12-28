@@ -1,7 +1,9 @@
 {% from "_macros.html" import icon %}
-{% macro client_tools() -%}
+{#- small: the last button of a page's row of actions, as three dots. -#}
+{% macro client_tools(small=false) -%}
     <details class="menu client-tools">
-      <summary class="btn">Client tools {{ icon('chevron') }}</summary>
+      {% if small %}<summary class="btn sm" title="Client tools">{{ icon('more') }}<span class="sr-only">Client tools</span></summary>
+      {% else %}<summary class="btn">Client tools {{ icon('chevron') }}</summary>{% endif %}
       <div class="menu-panel">
         {% if can_open('board.index') %}<a href="{{ url_for('board.index') }}" title="Every client on one dark screen for the office TV, worst first">{{ icon('grid') }} Office board</a>{% endif %}
         {% if can_open('tenant_admin.clients') %}<a href="{{ url_for('tenant_admin.clients') }}" title="Connection, permissions and collection for every client">{{ icon('connection') }} Connection health</a>{% endif %}

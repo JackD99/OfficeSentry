@@ -1,8 +1,9 @@
-"""How a report's page is laid out (data_report.html): the first rows before a chart, what's over folded to its
-heading, the named filter button, and a table's order where values are missing or tie."""
+"""How a report's page is laid out (data_report.html): the first rows before a chart, what's over behind what's
+open, the named filter button, and a table's order where values are missing or tie."""
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from html import unescape
 
@@ -66,17 +67,22 @@ def test_rows_come_before_a_chart_that_isnt_the_question(client, alpha):
         if 'class="card chart-card"' in page and "<tbody" in page:
             chart = page.index('class="card chart-card"')
             leads[key] = chart < page.index("<tbody")
-            assert key == "mailbox-size" or page.index('class="jump"') < chart  # the way to the rows is above it
+            if key != "secure-score":  # what to show is chosen over the rows, and so above the chart
+                assert page.index('class="strip"') < chart
     assert True in leads.values() and False in leads.values(), leads
     assert all(first == (key in ("secure-score", "mailbox-size")) for key, first in leads.items()), leads
 
 
-def test_whats_over_is_folded_until_someone_asks_for_it(client, alpha):
+def _behind(page: str) -> list[str]:
+    """The tables somebody has to choose before they see them."""
+    return re.findall(r'class="table-panel is-behind" data-table="([^"]+)"', page)
+
+
+def test_whats_over_waits_behind_the_open_issues_until_someone_asks_for_it(client, alpha):
     page = _page(client, alpha, "service-health")
-    assert 'id="fold-recently-resolved"' in page and 'id="fold-open-issues"' not in page
-    assert 'id="fold-recently-resolved"' not in _page(
-        client, alpha, "service-health", "?sort=recently-resolved/title:asc"
-    )
+    behind = _behind(page)
+    assert "recently-resolved" in behind and "open-issues" not in behind
+    assert 'class="pick-one" href="#t-recently-resolved"' in page  # strip.js shows the table an address names
 
 
 def test_the_column_people_narrow_by_has_its_own_button(client, alpha):

@@ -81,13 +81,15 @@ def test_the_client_home_and_findings_pages_say_not_checked_yet(client, db, two_
     make_user(db, "admin")
     login(client, "admin")
     page = client.get(f"/tenants/{bravo}/findings").get_data(as_text=True)
-    assert page.count("Not checked yet") == 2 and "tone-ok" not in page
+    assert "Not all counted:</strong> Not checked yet" in page
     assert "No check has been able to run" in page
     assert "Not checked yet" not in client.get(f"/tenants/{alpha}/findings").get_data(as_text=True)
     # The same once only a Secure Score is held: data was collected, and still no check can run.
     db.execute("DELETE FROM findings WHERE tenant_id = ?", (alpha,))
     _only_secure_score(db, alpha)
-    assert client.get(f"/tenants/{alpha}/findings").get_data(as_text=True).count("Not checked yet") == 2
+    assert "Not all counted:</strong> Not checked yet" in client.get(f"/tenants/{alpha}/findings").get_data(
+        as_text=True
+    )
     client.post("/logout")
     make_user(db, "reader", role="client", tenants=[bravo])
     login(client, "reader")
@@ -243,7 +245,7 @@ def test_licence_waste_says_why_it_has_no_figure_once(client, db, two_tenants):
     db.execute("DELETE FROM runs WHERE tenant_id = ? AND collector = 'users'", (alpha,))
     page = client.get(f"/tenants/{alpha}").get_data(as_text=True)
     tile = page[page.index("Licence waste / month") :]
-    assert tile[: tile.index("</a>")].count("Users not collected yet") == 1
+    assert tile[: tile.index("</li>")].count("Users not collected yet") == 1
     report = monthly_review.build(db, store.get_tenant(db, alpha), NOW)
     book = load_workbook(BytesIO(export.to_xlsx(report)))
     (line,) = [r for r in book["Summary"].iter_rows(values_only=True) if "Licence waste / month (GBP)" in r]

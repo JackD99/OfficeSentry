@@ -20,9 +20,22 @@ from .base import Collector, RunContext, register
 
 GROUP_LIMIT = 100  # admin groups whose members are read; a client has about 20, most of them empty
 MEMBERS_KEPT = 500
-# Groups whose members Exchange takes from an Entra ID role. The first kind is named "TenantAdmins_-123456789" and has
-# no roles of its own: learn.microsoft.com/exchange/permissions-exo/permissions-exo#role-based-permissions
-FROM_ENTRA = re.compile(r"^(TenantAdmins|ExchangeServiceAdmins|HelpdeskAdmins)_-?[0-9a-f]{5,}$")
+ORGANIZATION = "Organization Management"
+# Groups whose members Exchange takes from an Entra ID role, named "TenantAdmins_-123456789" and with no roles of their
+# own, and the group of Exchange's that Microsoft puts each inside:
+# learn.microsoft.com/exchange/permissions-exo/permissions-exo#microsoft-365-permissions-in-exchange-online
+# Microsoft names only the first two in full there. The others are from clients' own Exchange and from
+# exchangepermissions.alweys.ch/entramapping.
+PUT_INSIDE = {
+    "TenantAdmins": ORGANIZATION,
+    "ExchangeServiceAdmins": ORGANIZATION,
+    "HelpdeskAdmins": "Help Desk",
+    "ComplianceAdmins": "Compliance Management",
+    "GlobalReaders": "View-Only Organization Management",
+    "SecurityAdmins": "Security Administrator",
+    "SecurityReaders": "Security Reader",
+}
+FROM_ENTRA = re.compile(rf"^({'|'.join(PUT_INSIDE)})_-?[0-9a-f]{{5,}}$")
 KEPT_BY_ENTRA = {"Security Administrator", "Security Reader"}
 ROLE_GROUP = "RoleGroup"
 
@@ -39,6 +52,16 @@ def _from_entra(groups: list[dict]) -> set[str]:
         if (like := FROM_ENTRA.match(g["Name"])) and not _texts(g.get("Roles")):
             kinds.setdefault(like[1], []).append(g["Name"])
     return KEPT_BY_ENTRA | {names[0] for names in kinds.values() if len(names) == 1}
+
+
+def _put_there_by_microsoft(member: dict, group: str, left_out: set[str]) -> bool:
+    """Whether a member is a group Exchange keeps in step with Entra ID, where Microsoft puts it. Somebody who puts the
+    same group inside another of Exchange's gives everyone with that role more than Entra ID says, so that's listed."""
+    name = member.get("Name")
+    if member.get("RecipientTypeDetails") != ROLE_GROUP or name not in left_out:
+        return False
+    like = FROM_ENTRA.match(name)  # none for KEPT_BY_ENTRA, which Microsoft puts inside no other
+    return like is not None and PUT_INSIDE[like[1]] == group
 
 
 def _member(m: dict) -> dict:
@@ -94,9 +117,7 @@ class ExchangeAdmins(Collector):
                 failed += 1
                 row["membersRead"] = False
                 continue
-            members = [
-                m for m in found if not (m.get("RecipientTypeDetails") == ROLE_GROUP and m.get("Name") in left_out)
-            ]
+            members = [m for m in found if not _put_there_by_microsoft(m, g["Name"], left_out)]
             row.update(members=[_member(m) for m in members[:MEMBERS_KEPT]], memberCount=len(members))
         if failed:
             ctx.warn(f"Could not read the members of {plural(failed, 'Exchange admin group')}")

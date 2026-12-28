@@ -30,6 +30,7 @@ def editor(browser, site):
     yield opened, lambda: designs.document(designs.get(db, design_id))
     context.close()
     designs.remove(db, design_id)
+    designs.erase(db, design_id)
     db.close()
 
 
@@ -486,5 +487,65 @@ def test_a_failed_save_can_be_tried_again_and_a_stale_preview_says_so(editor):
 
     page.unroute("**/reporting/designs/*/preview*")
     page.click("#preview-again")
-    expect(note).to_have_text("Click a block to change it")
+    expect(note).to_have_text("Click a block to change it, or point at a figure to hide it")
     assert page.locator(".paper iframe").count() == 1
+
+
+# -- Hiding what isn't wanted, and two people at once ----------------------------------------------------------
+
+
+def _figures():
+    return {"id": "k", "kind": "kpis", "settings": {"keys": ["secure_score.pct", "mfa.registered_pct"], "per_row": "4"}}
+
+
+def test_a_figure_is_hidden_from_the_preview_and_comes_back_with_undo(editor):
+    opened, stored = editor
+    page = opened([_figures(), _text("A")])
+    frame = page.frame_locator("#preview")
+    change = frame.locator('[data-part="change:secure_score.pct"]')
+    change.hover()
+    hide = frame.locator(".part-hide")
+    expect(hide).to_be_visible()
+    hide.click()
+    expect(change).to_have_count(0)
+    expect(frame.locator('[data-part="change:mfa.registered_pct"]')).to_have_count(1)  # the one beside it stays
+    expect(page.locator("#designer-status")).to_have_text("Saved. Hid Secure Score: change since last month.")
+    assert stored()["blocks"][0]["hide"] == ["change:secure_score.pct"]
+    page.click("#undo")
+    expect(change).to_have_count(1)
+    _saved(page)
+    assert "hide" not in stored()["blocks"][0]
+
+
+def test_the_same_can_be_done_from_the_blocks_settings(editor):
+    """What a phone and a keyboard use: ticks, by group."""
+    opened, stored = editor
+    page = opened([_figures()])
+    page.click('[data-id="k"] .layout-open')
+    group = page.locator(".parts", has_text="Change since last month")
+    group.locator("summary").click()
+    expect(group.locator("summary")).to_contain_text("All shown")
+    group.get_by_label("Users with MFA").uncheck()
+    expect(group.locator("summary")).to_contain_text("1 of 2 shown")
+    _saved(page)
+    assert stored()["blocks"][0]["hide"] == ["change:mfa.registered_pct"]
+    group.get_by_label("Users with MFA").check()
+    expect(group.locator("summary")).to_contain_text("All shown")
+    _saved(page)
+    assert "hide" not in stored()["blocks"][0]
+
+
+def test_somebody_elses_change_is_kept_until_told_otherwise(editor, site):
+    opened, stored = editor
+    page = opened([_text("A")])
+    db = connect(site[0].cfg.db_path)
+    mine = page.url.rsplit("/", 1)[1]
+    designs.save(db, int(mine), {"blocks": [_text("Theirs")]}, user="sam")
+    db.close()
+    page.click('[data-id="a"] [data-act="copy"]')
+    expect(page.locator("#designer-status")).to_contain_text("sam changed this report")
+    assert [b["id"] for b in stored()["blocks"]] == ["theirs"]
+    page.click("#keep-mine")
+    expect(page.locator("#keep-mine")).to_be_hidden()
+    _saved(page)
+    assert len(stored()["blocks"]) == 2

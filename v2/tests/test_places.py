@@ -184,7 +184,7 @@ def test_a_link_says_how_many_as_its_page_does(client, db, busy):
         "/projects": ("Projects", str(propose)),
         "/reporting": ("Reviews", "1"),
     }
-    assert propose and f"Suggested <strong>{propose}</strong>" in text(client.get("/projects"))
+    assert propose and f'Suggested <span class="n">{propose}</span>' in text(client.get("/projects"))
 
 
 def test_a_count_waits_for_the_worker_rather_than_say_too_few(app, client, db, busy, two_tenants):

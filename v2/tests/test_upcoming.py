@@ -395,7 +395,7 @@ def test_page_leads_with_the_answer_and_links_rows(client, db, tenant, connectio
     login(client, "admin")
     page = client.get("/upcoming").get_data(as_text=True)
     assert "items to act on now." in page  # the answer first
-    periods = page.split('aria-label="Show one period"')[1].split("</nav>")[0]
+    periods = page.split('aria-label="What to show"')[1].split("</nav>")[0]
     # Only those with something in them.
     assert all(w in periods for w in ("Act now", "This month", "Later")) and "This week" not in periods
     assert "Copilot trial ends" in page and "Payroll sync" in page and "The Test app certificate" in page

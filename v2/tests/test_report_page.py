@@ -50,9 +50,9 @@ def test_the_reports_name_is_the_page_title(client, alpha, design):
     page = client.get(f"/tenants/{alpha}/data/mfa").get_data(as_text=True)
     assert f'data-design="{design}"' in page
     assert re.findall(r"<h1[^>]*>(.*?)</h1>", page) == ["MFA coverage"]
-    assert f'<a class="client-name" href="/tenants/{alpha}">Alpha Ltd</a>' in page  # whose report it is
+    assert re.search(r'<span class="client-name"[^>]*>Alpha Ltd</span>', page)  # whose report it is
     assert re.search(r'<div class="report-scope"><span>Last read <time ', page)
-    assert page.count('class="date-pick"') == 1
+    assert page.count('type="date" name="on"') == 1
     assert page.count('class="downloads-menu') + page.count('class="menu downloads-menu') == 1
 
 
@@ -62,7 +62,7 @@ def test_other_client_pages_keep_the_client_as_their_title(client, alpha):
 
 
 def test_the_more_menu_leaves_out_what_a_person_cannot_open(client, db, alpha):
-    menu = r'<details class="menu more-actions">(.*?)</details>'
+    menu = r'<details class="menu more-actions"[^>]*>(.*?)</details>'
     page = client.get(f"/tenants/{alpha}/data/mfa").get_data(as_text=True)
     assert "/across/mfa" in re.search(menu, page, re.S)[1]
     make_user(db, "reader", role="client", tenants=[alpha])
@@ -76,12 +76,12 @@ def test_the_monthly_review_link_names_its_client(client, alpha):
     link = 'Monthly review<span class="sr-only"> for Alpha Ltd</span>'
     assert link in client.get(f"/tenants/{alpha}").get_data(as_text=True)
     assert client.get(f"/tenants/{alpha}/data/mfa").get_data(as_text=True).count(link) == 2  # and in the More menu
-    assert 'Review PDF<span class="sr-only"> for Alpha Ltd</span>' in client.get("/").get_data(as_text=True)
+    assert "Review PDF for Alpha Ltd</span>" in client.get("/").get_data(as_text=True)
 
 
 @pytest.mark.parametrize("layout", ["compare", "previous"])
-def test_every_page_with_several_formats_has_one_download_menu_on_a_phone(client, db, two_tenants, layout):
-    """The joined control's small targets become one menu that says what each format holds; one format stays a link."""
+def test_every_page_with_several_formats_has_one_download_menu(client, db, two_tenants, layout):
+    """One menu at every width, which says what each format holds."""
     alpha, _ = two_tenants
     seed_tenant(db, alpha)
     make_user(db, "admin")
@@ -90,7 +90,7 @@ def test_every_page_with_several_formats_has_one_download_menu_on_a_phone(client
     for url in ("/findings", "/changes", "/evidence/insurance", "/timeline", "/data/mfa"):
         page = client.get(f"/tenants/{alpha}{url}").text
         wide, menu = page.count("downloads-wide"), page.count("menu downloads-menu")
-        assert wide == menu == 1, (url, wide, menu)
+        assert (wide, menu) == (0, 1), (url, wide, menu)
         items = page.split("menu downloads-menu")[1].split("</details>")[0]
         assert items.count("<a ") == items.count("<strong>") > 1, url
 

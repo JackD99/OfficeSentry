@@ -46,14 +46,14 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   its evidence and back; on a phone the evidence opens under it.
 - **Reports** (`/reports`): every report on one page, in short groups with plain names (Sign-in and MFA, Mailboxes, Licences and
   usage...), opened for one client or across all of them. Point at a report, or
-  move to it with the keyboard, to see what it shows. *By question* lists them by what
+  move to it with the keyboard, to see what it shows; *Show descriptions* says it beside every name. *By question* lists them by what
   you want to know instead ("Has a leaver lost all access?"...). Your favourites,
   reports you opened recently, custom reports and saved views come first, a line each; *Clear* empties the
   recent ones. The search also finds clients and settings. It knows the short
   forms people type, such as CA sessions, PIM or EXO, and takes a whole question:
   "who hasn't used their licence" finds *Licence waste*. When no report has every
   word, it shows the closest ones and says so.
-- **Report library** (`/library`, staff, `g l`): over 1,700 specific reports, each one question asked of rows
+- **Report library** (`/library`, staff, `g l`): about 1,500 specific reports, each one question asked of rows
   Office Sentry already has ([how it works](docs/report-library.md)). An entry is a named set of filters on a detail
   report's table, or on a *source*: a table built only for the library (`reports/specific/*_tables.py`). It has the
   permissions of what its rows come from, and a source can be kept to staff, to one client at a time or out of emails.
@@ -61,12 +61,15 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   Counts are made after each collection. "None" is only said when everything the entry reads was read.
   `reports/specific/entry.py` says how to write one, and `tests/test_library_rows.py` fails for one that has never
   found anything.
-- **Clients** (`/`): every client you look after, worst first, in a comparison
-  of the monthly review's figures. Select a client to inspect its findings,
-  collection health and review PDF beside the list, or under the client on a
-  smaller screen. *Full comparison* restores every column. *Download* covers
-  every client you look after; *Review PDF* is that one client. *Client tools*
-  holds the office board, connection health, prospect check and adding a client.
+  `reports/specific/retired.py` lists the ones folded into another: add a report there when you take it out, so old links,
+  pins and schedules open the rows it had.
+- **Clients** (`/`): a row for every client you look after, with every figure of the
+  monthly review in it, the ones that need somebody first. The counts above the
+  list narrow it: critical or high findings, a Secure Score that fell, MFA under
+  75%, and data that isn't up to date. A figure opens the rows it counts, *Columns*
+  hides what you don't read, and each row has its review as a PDF. *Download*
+  covers every client in the list. "…" holds the office board, connection health,
+  prospect check and adding a client.
   Its *Change report* menu swaps the table to any other report for every client
   (`/across/<report>`): the insurance evidence pack and every detail report
   (its headline figures as the columns), limited to the clients you can see.
@@ -276,13 +279,15 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   at the top of each, with how many are waiting: *My work 28*, *Renewals to prepare 5*. There's no number while the
   figures are being worked out. You only see the pages your role opens. First line's first place is *Helpdesk*. Every
   address is the one it had.
-- **Home pages** (staff): **Today** (`/today`, for technicians) opens with one
-  sentence saying what needs someone, and which clients' data it knows about.
-  Below it are up to six parts, each with its count: *Needs review* (critical
+- **Home pages** (staff): **Today** (`/today`, for technicians) is one list
+  with a line for each thing: how serious it is, the client, what happened and
+  when. Press a line to deal with it, *Seen* to clear it, or "…" to hand it on or
+  snooze it. Its parts each have a count: *Needs review* (critical
   and high findings first seen or back), what's coming up to *Act now* on or for
   *This week* (nearly full mailboxes are one line, however many clients),
   *Waiting for data* (collections that failed or are out of date, and access not
-  granted yet), and, folded, what was *Fixed* and *Snoozed*.
+  granted yet), and, folded, what was *Fixed* and *Snoozed*. Under the list is
+  which clients' data it knows about.
   Anyone who can annotate a client's findings hands any line to a colleague who
   sees it on that client, or snoozes it until tomorrow morning or for a week:
   snoozed lines leave the list and the counts until the snooze ends, and a hand-off
@@ -306,14 +311,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   opened. It covers every client they're granted, whichever client group they picked elsewhere, and nothing on it opens
   that their role doesn't. Everyone else can open it from the search box by typing *helpdesk*, with *My work* a click
   away for anyone who can be handed work.
-- **New to you**: a line on Today is marked *New* until you open it, press *Mark
-  as seen* or *Mark all as seen*, or it has been there for 30 days. Opening the
-  page doesn't use anything up, so you can leave and come back. What you've seen
+- **New to you**: a line on Today is new until you open it, press *Seen* or
+  *Mark all as seen*, or it has been there for 30 days. Opening the page doesn't use anything up, so you can leave and come back. What you've seen
   is yours alone: it changes nothing for your colleagues and never changes the
   finding. A line you've seen is new again if the finding is fixed and comes back.
 - **Handed to you**: the lines handed to you sit together at the top of Today,
-  above the ledger, with who handed each one on, and still count in the opening
-  sentence. Critical and high findings handed to you stay there, however old,
+  above the rest, with who handed each one on. Critical and high findings handed to you stay there, however old,
   until they're fixed, accepted as a risk or handed on. A client's Findings tab has a *Handed to me* view of the open
   findings handed to you there, which keeps the sheet, filters and downloads,
   and every finding row tells staff who holds it. Client accounts never see who
@@ -875,9 +878,13 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
 - **Detail reports** (`/tenants/<id>/data/<report>`, each also as PDF, XLSX and CSV),
   grouped as in the report menu ([Detail reports by
   group](#detail-reports-by-group), below). A client's Reports tab (`/tenants/<id>/data`)
-  opens on its report catalogue: the summaries, your custom reports and saved views, and
-  every detail report by group, with a search box; the "Change report" menu above each
-  report and the overview's Reports card list the same. Every table can be
+  lists every one with what it says about that client: its answer in a sentence and its main
+  figure, or *Not read* where there's nothing to go on. A menu of subjects beside the list (above it on a phone) and a
+  search box narrow it, and so does *Needs somebody*: the reports whose figure is a problem and that list something
+  serious. The worker works the lines out after each collection. A sentence that draws on another report
+  leaves that part out for anybody who can't open it, and people signing in for a client see what each report is
+  about instead. The menu that opens from each
+  report's name and the overview's Reports card list the same reports. Every table can be
   filtered by the values in it (or by age, for dates), sorted, and have columns
   hidden; headers stay visible while scrolling, a table wider than the page says
   how many more columns it has and moves to them, and the view can be saved by
@@ -978,21 +985,21 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   names its own view isn't touched, and *Settings → Report defaults* lists them,
   opens each one across every client and removes them.
 - **Favourite reports**: *Favourite* on a detail report puts it in your
-  favourites, which list first in the "Change report" menu and on the Reports tab
-  of every client you open that report on, in the order you starred them (up
+  favourites, which list first in the menu a report's name opens and have their own place in the
+  menu on the Reports tab, for every client you open that report on, in the order you starred them (up
   to 30). They're your own, not shared with the team; press it again to take
   the star off.
 - **Recently viewed** (staff): the last five reports you opened, on any computer.
   The jump box (`/`) lists them while it's empty, with the client each was for:
   `/` then Enter goes back to the one before. They're also near the top of the
-  Reports page, the "Change report" menu and a client's Reports tab, where they
+  Reports page and the menu a report's name opens, and in the menu on a client's Reports tab, where they
   open on that client. A report leaves the list when you can no longer open it,
   or its client. Only the report and the client are kept, not when you looked,
   and nobody else sees your list.
 - **Looked up recently** (staff): the people and devices whose pages you opened, on *Helpdesk*, on any computer. It keeps
   their ID and client, not when you looked, and shows today's name. One leaves the list when you can no longer open it
   or it's gone from the client's latest data. Nobody else sees your list, and *Clear* empties it and *Recently viewed*.
-- **Reports with nothing to show** for a client are in one closed line at the end of its "Change report" menu, Reports
+- **Reports with nothing to show** for a client are in one closed line at the end of the menu a report's name opens, the Reports
   tab and Reports page. The line says how many there are and why: the client has no licence for them, or none of what
   they list, such as administrative units or Cloud PCs. They still open from a search, a link, a favourite or a saved
   view. One that gets something to show goes back to its place, marked *New* for two weeks. A report that couldn't be
@@ -1005,8 +1012,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   above the table. Change a filter and it reads as changed, with *Update*, *Save
   as new* and *Back to saved*; *Rename* is there while it's as saved. Changing
   report keeps the filters the next one has and names those it doesn't.
-- **Start here**: a client's Reports tab opens with the few reports behind that
-  client's worst findings, for the reports you can open.
 - **Long reports**: a table comes before its chart unless change over time is the
   question, a filtered table says which rows it has ("2 of 56 accounts") with a
   way back to all of them, and sorting puts rows without a value last either way.
@@ -1091,7 +1096,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   and download a client-facing proposal PDF without the notes or estimates.
   Accepted risks don't count, and a project drops off once its findings are
   fixed.
-- **Seats to bill** (`/seats`, and on each client's Overview), for people who
+- **Seats to bill** (`/seats`, and on each client's Reports tab), for people who
   charge by the person or computer: how many each client has, beside the
   number agreed with them, who was added and who has gone since last month, and
   what it comes to. Each client's page names everyone who counts and everyone
@@ -1185,12 +1190,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   you typed it.
 - **Appearance** (each person's My account page): light, dark or the same as the device, and for staff a colour
   for the menu and buttons (Harbour by default, or Ink, bottle green, navy, claret, graphite or plum) and
-  a layout. Compact puts the menu on the left and fits more rows. Modern puts it across the top, and opens a
-  client's details beside the list as you compare. Both have the same pages in the same order, and both use one
-  *Menu* on a phone. Save to use your layout across devices. Client reports,
+  a layout. Compact puts the menu on the left, with smaller text and shorter rows. Modern puts it across the top, with
+  more room. Both show the same things in the same places, and both use one *Menu* on a phone.
+  *Row height* makes the rows of every list and table tighter or roomier in either. Save to use your layout across devices. Client reports,
   PDFs and emails keep the MSP's branding. In the public demo the same choices are on the My account page,
   and stay in the visitor's own browser.
-  A small preview shows the layout, light or dark and colour being chosen; nothing else changes until you save,
+  A small preview shows the layout, row height, light or dark and colour being chosen; nothing else changes until you save,
   and Cancel puts your choices back.
 - **Data retention** (*Settings → Data retention*, `/admin/retention`): every
   collection is kept as a snapshot, so reports can show history and changes.
@@ -1306,6 +1311,25 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   they must register a passkey before they can sign in. A client with its own
   telephony provider isn't affected, and Office Sentry can't see whether it has
   one.
+- *Sign-in activity*: the last 7 days of interactive sign-ins from the
+  Entra ID sign-in log (Entra ID P1), summarised rather than stored: accounts
+  with repeated failures (wrong passwords, lockouts), addresses failing
+  against several accounts (password spraying), successful sign-ins from
+  countries the tenant rarely uses, successful sign-ins that needed only a
+  password, failure reasons in plain English (MFA and other prompts counted
+  apart from failures), and sign-ins by country, app and account. With
+  Entra ID P2, risky sign-ins too. Each run reads on from where the last
+  one stopped, into the activity history, and says which part is still to
+  read if it stops. Each account's page shows its own summary.
+  *Sign-ins from unmanaged devices* lists who signed in on a phone or computer
+  that Intune doesn't manage, on what and to which apps. Computers joined to an
+  on-premises domain aren't counted. Clients without Intune don't have it.
+  Beside each unusual country, *Seen before* says whether it's the first time
+  for anyone at the client, the first time for that person, or when they were
+  last there. It looks back as far as the daily summaries go, says how far that
+  is, and stays blank in a client's first month.
+  The apps, countries and addresses beside sign-ins without MFA, and beside
+  unusual countries, are only those of the sign-ins the row is about.
 - *Conditional Access coverage*: every policy in plain words, and for each
   account which enforced policy requires MFA, whether legacy sign-in is
   blocked, which policies exclude it (group membership expanded), and whether
@@ -1359,6 +1383,8 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   *Exchange's own admin groups* lists who was added to a group such as
   Discovery Management or Recipient Management in Exchange itself. They can do
   what it allows without holding any role in Entra ID.
+  Groups that Exchange fills from an Entra ID role aren't listed, unless
+  somebody put one inside another group in Exchange.
 - *Routes to admin*: who could end up with admin rights they don't hold all
   the time, and by which route: owning a group that holds an admin role,
   owning an app that can hand out admin rights, holding a role that can do
@@ -1415,7 +1441,7 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   and the members of each unit by name. Each person's page shows the units
   they are in and administer.
 
-#### Alerts and activity
+#### Security and alerts
 
 - *People to look at first*: whose account would worry you most if it were
   stolen, for a review call. Each person has their reasons in words, never a
@@ -1444,60 +1470,18 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   an unfamiliar place) with how many are still open, how many accounts it
   touched and what to do about it, then every detection with its place, IP
   address and how it ended. Needs `IdentityRiskEvent.Read.All`, added in 2.8.
-- *Sign-in activity*: the last 7 days of interactive sign-ins from the
-  Entra ID sign-in log (Entra ID P1), summarised rather than stored: accounts
-  with repeated failures (wrong passwords, lockouts), addresses failing
-  against several accounts (password spraying), successful sign-ins from
-  countries the tenant rarely uses, successful sign-ins that needed only a
-  password, failure reasons in plain English (MFA and other prompts counted
-  apart from failures), and sign-ins by country, app and account. With
-  Entra ID P2, risky sign-ins too. Each run reads on from where the last
-  one stopped, into the activity history, and says which part is still to
-  read if it stops. Each account's page shows its own summary.
-  *Sign-ins from unmanaged devices* lists who signed in on a phone or computer
-  that Intune doesn't manage, on what and to which apps. Computers joined to an
-  on-premises domain aren't counted. Clients without Intune don't have it.
-  Beside each unusual country, *Seen before* says whether it's the first time
-  for anyone at the client, the first time for that person, or when they were
-  last there. It looks back as far as the daily summaries go, says how far that
-  is, and stays blank in a client's first month.
-- *Admin activity*: security-relevant changes from the Entra ID directory
-  audit log over the last 12 months of the activity history (Microsoft keeps
-  30 days, or 7 without Entra ID P1, so the history starts when Office Sentry
-  first read the tenant): admin roles granted or removed (including PIM), Conditional
-  Access policies added, changed or deleted, consents and app permissions,
-  secrets and certificates added to apps, domain and federation changes,
-  admin password resets, deleted users, security info changed by admins or
-  removed by its owner, and security defaults turned on or off. Federation
-  changes, new app credentials, powerful permissions approved for an app
-  across the whole organisation (Office Sentry's own aside), role grants,
-  Conditional Access policies deleted or switched off and security defaults
-  turned off are listed first, then every change and who made them.
-  Each row is one thing somebody did, though Microsoft logs one event for each
-  permission or role. Those made by the same person, to the same thing, within a
-  minute are one row, such as "Admin consent for everyone: 14 permissions,
-  including Mail.ReadWrite", which opens to list them. The counts are of rows.
-  A row is as serious as the worst event in it, and failed attempts and other
-  IP addresses stay apart.
-  An app that renewed its own certificate says so, and is still listed.
-  An approval that covers one person says who. It's worth a second look when
-  that person is an administrator, or when it reaches mail, files or accounts.
-  *We expected this*, beside each change to review, records that somebody
-  checked it and why, such as "Yearly renewal, ticket 4417". Anyone who can
-  accept risks can use it. The change moves to *Expected changes*, with why
-  and when, and is no longer counted as one to review. It stays
-  under *All admin changes* and on What changed, and findings and alerts
-  don't look at it. Its details say which of your staff confirmed it, and when
-  the same person made the change, where that can be told. Taking it back is recorded too, and
-  nothing said is ever edited. It's kept as long as the client's audit log.
-  Each confirmation is for that change alone: the next one like it is there to
-  review, and says when the last was confirmed. A client who can open the
-  report sees why, and that your company confirmed it (the name under Branding),
-  never which of your staff. So do reviews, emails, downloads and the API. All of this stays in Office
-  Sentry: nothing changes in the client's Microsoft 365. The HIPAA evidence pack
-  counts how many changes there were in the last 30 days, and how many were
-  confirmed.
-- *Files and mailbox access*, for clients with the [audit log add-on](docs/audit-log-addon.md): who deleted, downloaded and shared files, who opened someone else's mailbox, and the inbox rules, forwarding and mailbox permissions set up, from the client's Microsoft 365 audit log.
+- *Secure Score trend*: Secure Score over time and month by month, the
+  controls whose points changed in the last 30 days and what happened to each, and where the points
+  are: each control's points now against the most possible, with its user
+  impact and effort.
+- *Data protection*: whether anything stops sensitive data from leaving by
+  email, SharePoint, OneDrive, Teams or computers, and how long things are
+  kept there. Data loss policies, with the ones that are only testing
+  flagged, what each rule looks for and does, the sensitivity labels and who
+  can use each, retention policies and labels, and the alerts that are set
+  up. Read from Microsoft Purview (nine `Get-` commands); it reads the
+  rules, never the files, and can't say how many files carry a label. A part
+  that couldn't be read says *Not known*, never none.
 
 #### Sharing and outside access
 
@@ -1948,8 +1932,8 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   licence with the features inside it; and the reports and checks this
   client's licences leave out, so nobody hunts for data that can't exist.
   The client's report lists say so too: a report its licences leave out keeps
-  its place with a small lock on the Reports page, the Reports tab and in the
-  report menu, its description starts with what it needs (*Needs Entra ID P2*,
+  its place with a small lock on the Reports page and in the
+  report menu, and is under *Nothing to show* on the Reports tab; its description starts with what it needs (*Needs Entra ID P2*,
   say), and its page says the licence is missing, with a link here.
   Features come from the service plans inside the licences, the same reading
   the collectors go by (`officesentry/capabilities.py`; collectors declare
@@ -1994,25 +1978,13 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   in 2.8; until a client approves it the report says it's waiting. Not
   offered in the US DoD cloud or in China.
 
-#### The whole tenant
+#### Settings and service health
 
-- *Secure Score trend*: Secure Score over time and month by month, the
-  controls whose points changed in the last 30 days and what happened to each, and where the points
-  are: each control's points now against the most possible, with its user
-  impact and effort.
 - *Tenant settings*: what users and guests can do without an admin
   (create tenants, register apps, join by verifying an email address,
   sign up for trials, guest directory access) against the recommended
   value, and the admin consent request workflow (reviewers, emails,
   expiry).
-- *Data protection*: whether anything stops sensitive data from leaving by
-  email, SharePoint, OneDrive, Teams or computers, and how long things are
-  kept there. Data loss policies, with the ones that are only testing
-  flagged, what each rule looks for and does, the sensitivity labels and who
-  can use each, retention policies and labels, and the alerts that are set
-  up. Read from Microsoft Purview (nine `Get-` commands); it reads the
-  rules, never the files, and can't say how many files carry a label. A part
-  that couldn't be read says *Not known*, never none.
 - *Domain names*, once you turn on [domain lookups](docs/domain-names.md): when each of the client's domain names runs out,
   who it's registered with, its name servers and the day those changed, from the public registries. A name the registry
   extended by itself is flagged, because its new date doesn't show that anybody paid. Where a registry gives no date, the
@@ -2042,6 +2014,46 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
 - *Azure backup and updates*, for clients with [Azure](docs/azure.md) switched on: every server in Azure with whether
   Azure Backup is really backing it up, when it last worked, the security and other updates waiting on it and whether it
   needs a restart; everything else that's backed up; and each backup vault with whether deleted backups are kept.
+
+#### Activity
+
+- *Admin activity*: security-relevant changes from the Entra ID directory
+  audit log over the last 12 months of the activity history (Microsoft keeps
+  30 days, or 7 without Entra ID P1, so the history starts when Office Sentry
+  first read the tenant): admin roles granted or removed (including PIM), Conditional
+  Access policies added, changed or deleted, consents and app permissions,
+  secrets and certificates added to apps, domain and federation changes,
+  admin password resets, deleted users, security info changed by admins or
+  removed by its owner, and security defaults turned on or off. Federation
+  changes, new app credentials, powerful permissions approved for an app
+  across the whole organisation (Office Sentry's own aside), role grants,
+  Conditional Access policies deleted or switched off and security defaults
+  turned off are listed first, then every change and who made them.
+  Each row is one thing somebody did, though Microsoft logs one event for each
+  permission or role. Those made by the same person, to the same thing, within a
+  minute are one row, such as "Admin consent for everyone: 14 permissions,
+  including Mail.ReadWrite", which opens to list them. The counts are of rows.
+  A row is as serious as the worst event in it, and failed attempts and other
+  IP addresses stay apart.
+  An app that renewed its own certificate says so, and is still listed.
+  An approval that covers one person says who. It's worth a second look when
+  that person is an administrator, or when it reaches mail, files or accounts.
+  *We expected this*, beside each change to review, records that somebody
+  checked it and why, such as "Yearly renewal, ticket 4417". Anyone who can
+  accept risks can use it. The change moves to *Expected changes*, with why
+  and when, and is no longer counted as one to review. It stays
+  under *All admin changes* and on What changed, and findings and alerts
+  don't look at it. Its details say which of your staff confirmed it, and when
+  the same person made the change, where that can be told. Taking it back is recorded too, and
+  nothing said is ever edited. It's kept as long as the client's audit log.
+  Each confirmation is for that change alone: the next one like it is there to
+  review, and says when the last was confirmed. A client who can open the
+  report sees why, and that your company confirmed it (the name under Branding),
+  never which of your staff. So do reviews, emails, downloads and the API. All of this stays in Office
+  Sentry: nothing changes in the client's Microsoft 365. The HIPAA evidence pack
+  counts how many changes there were in the last 30 days, and how many were
+  confirmed.
+- *Files and mailbox access*, for clients with the [audit log add-on](docs/audit-log-addon.md): who deleted, downloaded and shared files, who opened someone else's mailbox, and the inbox rules, forwarding and mailbox permissions set up, from the client's Microsoft 365 audit log.
 
 ### Checks
 
@@ -2223,13 +2235,28 @@ On a tablet or a half-width window the layout and the preview take turns, with a
 to switch between them. A phone opens on the layout: press **+** between two blocks, or *Add block* at the end,
 to pick a block for that place from a searchable list.
 
+**Hide any figure.** Point at a figure in the preview and press *Hide*: the change under a number, its bar, a column of
+a table, a whole tile, a row count. Or tick what to show under the block's **Show or hide**, which is how it's done on a
+phone. Undo brings it back. Hiding only leaves something out: the figures that stay are the same as everywhere else.
+
+**Pick what a table shows.** A table from a detail report takes the tables you tick, all its rows or only the flagged
+ones, sorted by any column, with or without its chart and headline figures. With only the flagged rows, the count says so
+("3 of 12"). *Figures from any report* puts headline numbers from different reports side by side. **Page** turns the
+whole report landscape for wide tables. Your own text can have lists (start a line with `- `) and bold (`**like this**`).
+
+**Folders, versions and Removed.** Sort reports into folders from the *…* beside each one. **Versions** keeps how a
+report was: half an hour of one person's changes is one version, the last 40 are kept, and one you name (such as "Sent in
+June") stays until the report is deleted. Look at any of them on a client and go back to it; the one you leave is kept
+too. A report you remove waits in **Removed** for 30 days, where *Put back* restores it with its versions; tick it again in any plan that sent it. If two people
+edit the same report, the second is told before anything is replaced.
+
 The *Compared with other clients* block sets the client beside the usual range of your other clients, without
 naming any of them. It's in none of the starting designs, so a client only gets it when you add it.
 
 A custom report belongs to the MSP and works for every client: a block with nothing to show for a client
 (no accepted risks, no commentary yet) is left out of that client's report. Each client's **Reports →
-Custom reports** lists every one as a page and a PDF; the client's Reports tab, the "Change report" menu
-above a client's reports and the Reports page list them too (two with the same name each say when they were made), and a report plan or a client's email schedule
+Custom reports** lists every one as a page and a PDF; the client's Reports tab, the menu that opens from
+a report's name and the Reports page list them too (two with the same name each say when they were made), and a report plan or a client's email schedule
 can send one (as a PDF) alongside or instead of the monthly review: *Send on a schedule* beside a custom
 report on a client's Custom reports page starts a schedule with it ticked, and that page says which of the
 client's emails already send each one. Text blocks and the cover's title

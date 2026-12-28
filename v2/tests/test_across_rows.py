@@ -491,7 +491,7 @@ def test_check_matrix_page_lists_only_visible_tenants(client, db, two_tenants):
     assert resp.status_code == 200 and 'filename="all-clients-checks-email.xlsx"' in resp.headers["Content-Disposition"]
     assert _csv(client.get("/across/checks.csv?category=nonsense").data)[0] == rows[0]  # unknown: every check
     # Downloads without words of their own get the usual ones for their format.
-    assert 'title="This page as a PDF"' in client.get("/changes").get_data(as_text=True)
+    assert "<span>This page as a PDF</span>" in client.get("/changes").get_data(as_text=True)
 
 
 def test_clients_cannot_open_cross_tenant_rows_or_checks(client, db, two_tenants, widgets):

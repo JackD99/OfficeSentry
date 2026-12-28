@@ -187,13 +187,12 @@
   });
 })();
 
-/* Tenant pages, from 641px wide where the window is tall enough: the header's tab bar stays pinned to the top of the window as the page
- * scrolls, with the tenant's name in it (.tenant-head[data-pin], app.css). Pure CSS position: sticky with
- * a negative top, so nothing changes height and the page never jumps; this only measures. The Reports tab's
- * picker scrolls to the open report. window.officeSentryHead runs again after a view loads in place. */
+/* Tenant pages, from 641px wide where the window is tall enough: the header stays pinned to the top of the window as
+ * the page scrolls, with whose page it is (.tenant-head[data-pin], pages.css). Pure CSS position: sticky, so nothing
+ * changes height and the page never jumps; this only measures. The Reports tab's picker scrolls to the open report.
+ * window.officeSentryHead runs again after a view loads in place. */
 (function () {
   var wide = window.matchMedia ? window.matchMedia('(min-width: 641px) and (min-height: 600px)') : { matches: true };
-  var GAP = 10;  // px of the header kept above the tabs while pinned
   var head = null, top = 0;
   // The menu's bar across the top stays in view too, so the tabs pin just under it instead of over it. Compact on a
   // laptop has its menu down the side and no bar.
@@ -209,9 +208,8 @@
       return;
     }
     head.classList.add('pinned');
-    var tabs = head.querySelector('.tabs');
-    var keep = bar() + tabs.offsetHeight + GAP;
-    top = keep - head.offsetHeight;
+    top = bar();
+    var keep = top + head.offsetHeight;
     head.style.setProperty('--head-top', top + 'px');
     root.style.setProperty('--pin-h', keep + 'px');
     check();
@@ -328,21 +326,25 @@
  * figures to a row, half-width blocks side by side) rather than as a phone would, then shrunk to fit the box.
  * The box's height stays put; the page scrolls inside it. */
 (function () {
-  var PAGE = 760;
+  var PAGE = 760, LANDSCAPE = 1080;
   var boxes = document.querySelectorAll('[data-paper]');
   if (!boxes.length) return;
   function fit(box) {
     var frame = box.querySelector('iframe');
     if (!frame || !box.clientWidth) return;
-    var scale = Math.min(1, box.clientWidth / PAGE);
-    frame.style.width = PAGE + 'px';
+    var page = PAGE;
+    try { if (frame.contentDocument.querySelector('article.wide:not(.document)')) page = LANDSCAPE; } catch (e) { /* not drawn yet */ }
+    var scale = Math.min(1, box.clientWidth / page);
+    frame.style.width = page + 'px';
     frame.style.height = Math.ceil(box.clientHeight / scale) + 'px';
     frame.style.transform = 'scale(' + scale + ')';
+    frame.style.left = Math.max(0, Math.floor((box.clientWidth - page * scale) / 2)) + 'px';
     box.classList.toggle('shrunk', scale < 1);
   }
   boxes.forEach(function (box) {
     box.classList.add('fitted');
     fit(box);
+    box.addEventListener('load', function () { fit(box); }, true);  // a page of the other shape
     if (window.ResizeObserver) new ResizeObserver(function () { fit(box); }).observe(box);
     else window.addEventListener('resize', function () { fit(box); });
   });

@@ -55,6 +55,18 @@ def test_nobody_is_called_the_only_admins_when_a_group_could_not_be_read(db, two
     assert found.rows or not found.known  # "none" isn't an answer
 
 
+def test_who_is_left_out_is_said_with_how_many(db, two_tenants):
+    alpha, _ = two_tenants
+    gone = [xd._role_member("ux8", "Gone", "gone@x.com"), xd._role_member("", "Stray", "stray@x.com")]
+    collect(db, alpha, members=xd.ROLE_GROUP_MEMBERS | {"rg-disc": gone})
+    report = _build(db, alpha, "admin-people")
+    assert not {"gone@x.com", "stray@x.com"} & _rows(report).keys()
+    notes = " ".join(report.notes)
+    assert "2 people with admin rights" in notes and "gone@x.com and stray@x.com" in notes
+    assert "1 group or app with admin rights" in notes and "m1@x.com" in notes  # a mail group in one of them
+    assert judge(report, ENTRIES["admin-people-hidden"]).partly  # so "none" isn't an answer
+
+
 def test_a_role_counts_each_holder_once_and_leaves_out_blocked_accounts(db, two_tenants):
     alpha, _ = two_tenants
     seed_tenant(db, alpha)

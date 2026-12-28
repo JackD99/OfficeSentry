@@ -311,7 +311,6 @@ def test_people_and_their_teams(client):
     slept = {"signInActivityAvailable": True, "successfulSignInKnown": True, "lastSuccessfulSignInDateTime": ago(200)}
     client.put("now", "users", "user", lambda us: [u | slept if u["_id"] == "u3" else u for u in us])
     assert found(client, "team-owners-only") == {"ann@x.com"}
-    assert found(client, "team-owners-most") == {"ann@x.com"}
     assert found(client, "staff-no-team") == {"carol@x.com"}
     assert len(found(client, "team-guests-quiet")) == 1
     groups["Two"]["examined"] = False  # Carol may be in it, so she isn't said to be in none
@@ -377,5 +376,5 @@ def test_every_entry_of_these_reports_has_a_table(month):  # noqa: F811
 
 TESTED = {case[0] for case in FINDS} | {
     "site-owners-only", "onedrive-leavers-shared", "sharing-domains-broken", "team-owners-only",
-    "team-owners-most", "staff-no-team", "team-guests-quiet", "team-apps-versions", "phone-numbers-several",
+    "staff-no-team", "team-guests-quiet", "team-apps-versions", "phone-numbers-several",
 }  # fmt: skip

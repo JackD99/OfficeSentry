@@ -16,7 +16,7 @@ antivirus.add(
 antivirus.add(
     "antivirus-off", "Switched off", "Computers with Defender switched off",
     "Check whether another antivirus is there. If not, turn it on.", only={"protection": "Defender is off"},
-    words="disabled av unprotected",
+    words="disabled av unprotected computers without antivirus no missing",
 )  # fmt: skip
 antivirus.add(
     "antivirus-outdated", "Out of date", "Computers with out-of-date antivirus",
@@ -63,10 +63,6 @@ threats.add(
     "Even if it was removed, find out how it got in.", only={"kind": "Ransomware"}, words="ransom encrypt malware",
 )  # fmt: skip
 threats.add(
-    "threats-new", "New this month", "Threats first found in the last 30 days", "What's getting through lately.",
-    age={"first-found": "lt30"}, sort="-first-found", words="recent virus malware",
-)  # fmt: skip
-threats.add(
     "threats-repeat", "Keeps coming back", "Threats found three times or more on one computer",
     "Something puts it back. Look for the file or the habit behind it.", least={"times-found": 3},
     sort="-times-found", words="recurring repeat malware",
@@ -78,7 +74,8 @@ updates = topic("protection").family(
 )  # fmt: skip
 updates.add(
     "weak-software", "All", "Software with known weaknesses", "Work down from the top: it fixes the most.",
-    words="vulnerabilities cve patch update vulnerable critical severe",
+    words="vulnerabilities cve patch update vulnerable critical severe missing patches patching updates "
+    "machines computers",
 )  # fmt: skip
 updates.add(
     "weak-software-attacked", "Known attack", "Software with a known attack",
@@ -89,11 +86,6 @@ updates.add(
     "weak-software-no-update", "No update yet", "Software with a weakness nobody has fixed",
     "Watch for an update, or remove it until there is one.", least={"no-update-yet": 1}, sort="-no-update-yet",
     words="unpatched zero day vulnerability",
-)  # fmt: skip
-updates.add(
-    "weak-software-oldest", "Waiting longest", "Software with a weakness open for over 90 days",
-    "Its update should have gone out long ago.", age={"oldest-found": "gt90"}, sort="oldest-found",
-    words="old unpatched overdue vulnerability",
 )  # fmt: skip
 
 attacks = topic("protection").family(
@@ -169,7 +161,7 @@ apps = topic("software").family(
 apps.add(
     "installed-apps", "All", "Installed apps", "Each app, and how many devices have it.",
     show=("publisher",),
-    words="software inventory programs detected most popular common standard windows mac macos publisher",
+    words="software inventory programs detected most popular common standard windows mac macos publisher installed",
 )  # fmt: skip
 apps.add(
     "installed-apps-rare", "On one device", "Apps on only one device", "Often something nobody approved.",
@@ -178,11 +170,6 @@ apps.add(
 apps.add(
     "installed-apps-versions", "Many versions", "Apps with three or more versions in use",
     "The old ones have missed updates.", least={"versions": 3}, sort="-versions", words="outdated patching spread",
-)  # fmt: skip
-apps.add(
-    "installed-apps-office", "Microsoft 365 apps", "Microsoft 365 apps installed on computers",
-    "Which editions and languages are out there.", has={"app": "Microsoft 365 Apps"}, words="office word excel",
-    also=("office-apps",),
 )  # fmt: skip
 every = topic("software").family(
     "Versions of each app", "Every version, and how many devices have it.", "installed-apps", "every-version"

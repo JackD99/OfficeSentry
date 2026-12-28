@@ -25,11 +25,6 @@ ways.add(
     "Microsoft says they broke its rules. Remove each one, and check what it could reach.",
     only={"blocked-by-microsoft": "Yes"}, words="malicious disabled violation services agreement phishing",
 )  # fmt: skip
-ways.add(
-    "app-sign-on-hidden", "Hidden", "Apps hidden from people",
-    "Nobody sees these on their My Apps page. Right for apps that work behind the scenes.",
-    only={"hidden-from-people": "Yes"}, words="my apps visible hideapp office 365 launcher",
-)  # fmt: skip
 
 told = topic("app-secrets").family(
     "Before a sign-in certificate ends", "Which is in use, and who Microsoft emails.", "app-certificates",

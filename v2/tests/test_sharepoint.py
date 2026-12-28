@@ -812,7 +812,7 @@ def test_pages_and_exports(client, db, two_tenants):
         assert client.get(f"/tenants/{bravo}/data/{key}").status_code == 200  # empty state renders
     page = client.get(f"/tenants/{alpha}/data/sharepoint").get_data(as_text=True)
     assert "SharePoint storage over time" in page and "<svg" in page
-    assert "Shared files" in client.get(f"/tenants/{alpha}").get_data(as_text=True)
+    assert "Shared files" in client.get(f"/tenants/{alpha}/data").get_data(as_text=True)
 
 
 def test_client_only_sees_own_tenant(client, db, two_tenants):

@@ -34,24 +34,6 @@ mailboxes.add(
     also=("forwarding",),
 )
 mailboxes.add(
-    "noticed-mailboxes-gone",
-    "Gone",
-    "Mailboxes that went",
-    "A deleted mailbox can usually be brought back for 30 days.",
-    only={"change": seen.MAILBOX_GONE},
-    words="deleted mailbox removed recover",
-    also=("mailboxes",),
-)
-mailboxes.add(
-    "noticed-mailboxes-type",
-    "Changed type",
-    "Mailboxes that became shared, or stopped being",
-    "A shared mailbox usually needs no licence.",
-    only={"change": seen.MAILBOX_TYPE},
-    words="convert shared user room licence",
-    also=("shared-mailboxes",),
-)
-mailboxes.add(
     "noticed-holds-off",
     "Holds off",
     "Mailboxes that lost a hold",
@@ -144,15 +126,6 @@ lists.add(
     words="mailing list members joined left owners bounce",
     also=("mail-lists",),
 )
-lists.add(
-    "noticed-lists-opened",
-    "Open to outsiders",
-    "Distribution lists opened or closed to outside senders",
-    "An open list lets anybody write to everyone on it.",
-    only={"change": (seen.OPENED, seen.CLOSED)},
-    words="external senders authentication spam",
-    also=("mail-lists",),
-)
 
 protection = topic("activity-mail").family(
     "Mail protection that changed",
@@ -176,15 +149,6 @@ protection.add(
     only={"what": seen.MAIL_RULE},
     words="transport rule exchange",
     also=("mail-rules",),
-)
-protection.add(
-    "noticed-connectors",
-    "Connectors",
-    "Connectors that changed",
-    "Mail may be going out, or coming in, another way.",
-    only={"what": seen.CONNECTOR},
-    words="smart host relay inbound outbound",
-    also=("connectors",),
 )
 protection.add(
     "noticed-allowed",

@@ -1,6 +1,5 @@
-{#- The Clients page (tenants.dashboard, key 'review'): every client the person looks after with the monthly
-    review's figures side by side, data health and the monthly review; and the same page for any other report
-    picked above the table (across.rollup): that report's headline figures, one row per client. -#}
+{#- Any report compared across clients (across.rollup): its headline figures, a row per client. The Clients page itself
+    (key 'review') comes here for one client, or none; for more it's clients_list.html. -#}
 {% extends "base.html" %}
 {% from "_macros.html" import icon, sev_counts, sev_legend, sev_split, page_link, downloads, show_rest with context %}
 {% from "_across.html" import clients_head, across_bar, across_counts, still_working with context %}
@@ -180,14 +179,14 @@
 {% set order = '' if solo or not rollup.rows else ('Most gaps first' if evidence_view else ('Most to review first' if rollup.with_attention else 'By name')) %}
 {% set overview = review and rollup.rows %}
 {% if overview %}{% include "_clients_header.html" %}
-{% else %}{{ clients_head(since.of if since else rollup.rows|length, 'Clients' if review else rollup.title, key, order) }}{% endif %}
+{% else %}{{ clients_head(since.of if since else rollup.rows|length, 'Clients' if review else rollup.title, key, order, main, 'tenants' if rollup.tenant_link == 'data' else '', rollup.description if not review else '') }}{% endif %}
 {% if outages is defined %}{{ outages_across(outages) }}{{ shared_across(shared, shared_links) }}{% endif %}{#- for someone who has no Today -#}
 {% if get_started %}{{ get_started_card(get_started) }}{% endif %}
 {{ still_working(rollup.pending) }}
 {% if review %}{% include "_grades_waiting.html" %}{% endif %}
 
 {% if not rollup.rows %}
-{% if not review %}{{ across_bar(key, main, 'tenants' if rollup.tenant_link == 'data' else '') }}{% endif %}
+{% if not review %}{{ across_bar(key, main, 'tenants' if rollup.tenant_link == 'data' else '', named=not review) }}{% endif %}
 {% if not get_started %}
 <div class="card empty">
   {% if review and can('settings.manage') %}
@@ -206,23 +205,9 @@
 {% endif %}
 {% else %}
 {% set sec = can('reports.security') %}
-{% if not overview %}{{ across_bar(key, main, 'tenants' if rollup.tenant_link == 'data' else '') }}{% endif %}
+{% if not overview %}{{ across_bar(key, main, 'tenants' if rollup.tenant_link == 'data' else '', named=not review) }}{% endif %}
 {% if solo %}
-{% elif review %}
-<div class="tiles" data-client-totals>
-  <div class="tile"><div class="label">Clients</div><div class="value">{{ rollup.rows|length }}</div>
-    <div class="foot">{{ summary.up_to_date }} up to date{% if summary.data_issues %}, <span class="warn-text">{{ summary.data_issues }} with data problems</span>{% endif %}</div></div>
-  {% if sec %}<div class="tile{{ ' tone-warn' if summary.urgent }}"><div class="label">Need urgent attention</div><div class="value">{{ summary.urgent }}</div>
-    <div class="foot">with critical or high findings</div></div>
-  <div class="tile{{ ' tone-bad' if summary.severe }}"><div class="label">Critical and high findings</div>
-    <div class="value{{ ' has-spark' if summary.severe_trend }}"><span>{{ summary.severe }}</span>{% if summary.severe_trend %}{{ sparkline(summary.severe_trend.values, label=summary.severe_trend.label)|safe }}{% endif %}</div>
-    <div class="foot">across {% if rollup.pending %}the {{ summary.severe_clients|plural('client') }} ready so far{% elif summary.findings_closed %}the {{ summary.severe_clients|plural('client') }} whose findings you can open{% else %}{{ group_scope.group.name if group_scope and group_scope.group else 'all clients' }}{% endif %}</div></div>{% endif %}
-  {% if can('reports.tenant') %}<div class="tile"><div class="label">Average Secure Score</div>
-    <div class="value{{ ' has-spark' if summary.score_trend }}"><span>{{ '%g%%'|format(summary.avg_score|round(1)) if summary.avg_score is not none else '–' }}</span>{% if summary.score_trend %}{{ sparkline(summary.score_trend.values, label=summary.score_trend.label)|safe }}{% endif %}</div>
-    <div class="foot">{% if summary.scored %}across {{ summary.scored|plural('client') }} with a score{% else %}no scores collected yet{% endif %}</div></div>{% endif %}
-</div>
 {% else %}
-{{ across_counts(rollup) }}
 {% endif %}
 {% include "_since.html" %}
 
@@ -254,10 +239,8 @@
 {% else %}
 <div class="card flush" data-compare>
   <div class="card-head toolbar compare-head">
-    <div>
-      <h2>Compare clients <span class="count-badge">{{ rollup.rows|length }}</span></h2>
-      <p class="muted small m0">{{ rollup.description|ours }}</p>
-    </div>
+    <h2 class="sr-only">Compare clients</h2>
+    {{ across_counts(rollup) }}
     <div class="toolbar-actions">
       {% if rollup.rows|length > 5 %}<input class="search sm" type="search" data-filter="compare-table{{ '' if detail else ' rollup-table' }}" placeholder="Filter clients…" aria-label="Filter clients">{% endif %}
       {{ table_downloads() }}

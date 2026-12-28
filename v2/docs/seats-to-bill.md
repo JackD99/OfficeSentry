@@ -14,7 +14,7 @@ It's for your team. Your clients never see it: not in the client portal, not in 
 
 ## One client
 
-Open a client from that list, or **Seats to bill** under Reports on the client's Overview. Below the figures are:
+Open a client from that list, or **Seats to bill** on the client's Reports tab. Below the figures are:
 
 - **Changed since** last month: who was added, who no longer counts, and why.
 - **People counted** and **People left out**, then the same for computers, and for shared mailboxes if you charge for them. Everyone is in one of the two lists.

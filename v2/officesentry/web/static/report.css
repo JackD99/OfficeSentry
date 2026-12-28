@@ -667,12 +667,23 @@ body.preview.editable .block, body.preview.editable .block-note[id] { cursor: po
 body.preview.editable .block:hover, body.preview.editable .block-note[id]:hover { outline-color: var(--accent-soft); }
 body.preview.editable .is-selected, body.preview.editable .is-selected:hover { outline-color: var(--accent); }
 body.preview.editable .cover { cursor: pointer; }
+/* Something in a block that can be left out (designs.Part): outlined under the pointer, with a button to hide it. */
+body.preview.editable .part-on { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+body.preview.editable .part-going { opacity: .25; }
+.part-hide { position: absolute; z-index: 5; display: inline-flex; align-items: center; gap: 4px; height: 24px; margin: 0; padding: 0 9px 0 7px; border: 0; border-radius: 4px; background: var(--accent); color: var(--accent-text); font: 600 12px/1 var(--font); cursor: pointer; white-space: nowrap; }
+.part-hide[hidden] { display: none; }
+/* Landscape, for wide tables: the sheet on its side, under a band of a cover. */
+@page landscape { size: A4 landscape; margin: 18mm 14mm 15mm; }
+@page landscape:first { margin-top: 12mm; @top-left { content: none; } @top-right { content: none; } }
+body.pdf article.wide:not(.document), body.pdf article.wide:not(.document) .cover.compact { page: landscape; }
+body.report:not(.pdf) article.wide:not(.document) { max-width: 1120px; }
 /* A compact cover on screen: the band PDFs put at the top of page one. */
 body.report:not(.pdf) .cover.compact .cover-band { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: var(--space-4); padding: 22px 48px; }
 body.report:not(.pdf) .cover.compact .cover-logo { margin: 0; min-height: 0; flex: none; }
 body.report:not(.pdf) .cover.compact .cover-logo img { height: 28px; }
 body.report:not(.pdf) .cover.compact h1 { font-size: 1.5rem; margin-bottom: 0; }
 body.report:not(.pdf) .cover.compact .cover-meta { grid-template-columns: repeat(4, minmax(0, 1fr)); padding-top: var(--space-3-5); padding-bottom: var(--space-3-5); }
+.block > .kpis + .doc-section { margin-top: var(--space-5); }
 .block.half .kpis { grid-template-columns: 1fr 1fr; }
 .block-note { border: 1px dashed var(--border-strong); border-radius: var(--radius); padding: var(--space-2-5) var(--space-3-5); margin: 0 0 var(--space-4); color: var(--muted); font-size: .9em; background: var(--surface-2); }
 .block-note strong { color: var(--text-2); }

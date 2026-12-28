@@ -17,14 +17,13 @@
     <div class="small">Decide once for a problem, for as many clients as you like.{% if backlog.accepted %} Another {{ backlog.accepted|counted('old finding') }} {{ 'is an accepted risk' if backlog.accepted == 1 else 'are accepted risks' }}, so {{ "it isn't" if backlog.accepted == 1 else "they aren't" }} counted here until {{ 'its' if backlog.accepted == 1 else 'their' }} review date.{% endif %}</div></div>
 </div>
 {% if backlog.found %}
-<div class="tiles">
-  {% for key, label in states.items() %}{% set n = backlog.count(key) %}
-  <a class="tile link{% if key == 'needs' and n %} tone-warn{% endif %}" href="{{ url_for('old_findings.index', show=none if key == 'needs' else key) }}#problems"{% if key == show %} aria-current="true"{% endif %}>
-    <div class="label"><span>{{ label }}</span>{{ icon('arrow', 'go') }}</div><div class="value">{{ '{:,}'.format(n) }}</div><div class="foot">{{ feet[key] }}</div></a>
-  {% endfor %}
-</div>
-<section class="card flush" id="problems">
-  <div class="card-head toolbar"><div><h2>{{ states[show] }} <span class="count-badge">{{ groups|length|plural('check') }}</span></h2>
+<section class="card flush table-card has-lead" id="problems">
+  <div class="card-head toolbar"><div><h2 class="sr-only">{{ states[show] }} <span>{{ groups|length|plural('check') }}</span></h2>
+    <nav class="strip" aria-label="What to show">
+      {% for key, label in states.items() %}{% set n = backlog.count(key) %}
+      <a class="pick-one{% if key == 'needs' and n %} warn{% endif %}{{ ' none' if not n }}" href="{{ url_for('old_findings.index', show=none if key == 'needs' else key) }}#problems" title="{{ feet[key] }}"{% if key == show %} aria-current="true"{% endif %}>{{ label }} <span class="n">{{ '{:,}'.format(n) }}</span></a>
+      {% endfor %}
+    </nav>
     {% if show == 'outside' %}<p class="muted small m0">These are still problems. They count in the grade, the standard, reviews and insurance answers as before, and clients aren't told.</p>{% endif %}</div>
     {% if groups|length > 8 %}<div class="toolbar-actions"><input class="search sm" type="search" data-filter="old-findings" placeholder="Filter…" aria-label="Filter by check"></div>{% endif %}</div>
   {% if groups %}
@@ -35,8 +34,8 @@
     {% for grp in groups %}{% set n, at, beyond = grp.found|length, grp.clients|length, grp.beyond|length %}
     {% set href = url_for('old_findings.check', key=grp.key, show=none if show == 'needs' else show) %}
     <tr data-name="{{ (grp.title ~ ' ' ~ grp.category)|lower }}">
-      <td class="wrap"><a class="strong" href="{{ href }}">{{ grp.title }}</a><span class="sub muted">{{ grp.category }}</span>
-        {% if show == 'needs' and beyond %}<span class="sub"><a href="{{ url_for('old_findings.check', key=grp.key, pick='beyond') }}">Not in the standard at {{ beyond|plural('client') }}</a></span>{% endif %}</td>
+      <td class="wrap"><a class="strong" href="{{ href }}">{{ grp.title }}</a><span class="sub muted">{{ grp.category }}
+        {%- if show == 'needs' and beyond %}, <a href="{{ url_for('old_findings.check', key=grp.key, pick='beyond') }}">not in the standard at {{ beyond|plural('client') }}</a>{% endif %}</span></td>
       <td data-label="Severity"><span class="sevtext {{ grp.severity }}">{{ grp.severity|capitalize }}</span></td>
       <td class="num" data-label="Findings">{{ '{:,}'.format(n) }}</td>
       <td class="num" data-label="Clients">{{ at }}</td>

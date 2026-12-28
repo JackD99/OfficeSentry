@@ -18,6 +18,25 @@ class Job:
 
 JOBS: tuple[Job, ...] = (
     Job(
+        "support-calls",
+        "Answering support calls",
+        "What people ring about most.",
+        (
+            "health-open",
+            "signins-locked-out",
+            "methods-no-reset",
+            "mailbox-access-all",
+            "mail-phones-held",
+            "quarantine-waiting",
+            "mail-by-day",
+            "recycled-files-lately",
+            "auto-replies",
+            "memberships",
+            "licences-bought",
+            "recovery-keys",
+        ),
+    ),
+    Job(
         "leaver",
         "Someone is leaving",
         "What's still open, and who takes it over.",
@@ -93,7 +112,7 @@ JOBS: tuple[Job, ...] = (
             "renewal-costs",
             "renewals-fewer",
             "spare-never-needed",
-            "licences-month-down",
+            "licences-by-month",
             "cheaper-licences",
             "licence-overlaps",
             "copilot-unused",

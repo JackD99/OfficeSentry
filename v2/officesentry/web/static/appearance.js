@@ -1,4 +1,4 @@
-/* Appearance on My account: a small preview of the layout, light or dark and colour being chosen, and what's changed
+/* Appearance on My account: a small preview of the layout, row height, light or dark and colour being chosen, and what's changed
  * but not saved, with Cancel to put it back. The rest of the page keeps the saved look until Save. No dependencies.
  *
  * The preview has its own colours: tokens.css and themes.css set them on the page's root, so the rules for the look
@@ -14,7 +14,7 @@
 
   function picked(name) { return form.querySelector('input[name="' + name + '"]:checked'); }
   function look() {
-    return ['design', 'theme', 'accent'].map(picked).filter(Boolean).map(function (el) { return el.getAttribute('data-label'); }).join(', ');
+    return ['design', 'rows', 'theme', 'accent'].map(picked).filter(Boolean).map(function (el) { return el.getAttribute('data-label'); }).join(', ');
   }
   /* The colours (--name: value) of the top-level rules with one of these selectors, the later selector winning. */
   function colours(selectors) {
@@ -40,6 +40,7 @@
     var chosen = colours(dark ? [':root', ':root[data-theme="dark"]', ':root[data-theme="dark"]' + accent] : [':root', accent]);
     Object.keys(chosen).forEach(function (name) { preview.style.setProperty(name, chosen[name]); });
     preview.setAttribute('data-layout', picked('design').value);
+    preview.setAttribute('data-rows', picked('rows').value);
     preview.setAttribute('aria-label', 'Preview: ' + look());
     preview.hidden = false;
   }

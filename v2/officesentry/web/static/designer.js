@@ -4,12 +4,14 @@
  * and reordered by drag, with buttons for the same (keyboards, phones). A small screen shows the layout or the
  * preview, and on a phone the palette opens as a list for the place a block should go. Every change can be undone
  * (the Undo and Redo buttons, Ctrl+Z and Ctrl+Shift+Z outside a text box). The preview is the report page
- * in an iframe (scaled to fit by app.js); clicking a block there opens its settings here. */
+ * in an iframe (scaled to fit by app.js); clicking a block there opens its settings here, and pointing at anything
+ * that can be left out (designs.Part) offers to hide it. The preview also says what each block has to choose from:
+ * its tables, columns and figures depend on the client, so only the drawn report knows them. */
 (function () {
   var root = document.getElementById('designer');
   if (!root) return;
   var data = JSON.parse(document.getElementById('designer-data').textContent);
-  var doc = data.doc, widgets = {}, MAX_BLOCKS = data.max_blocks;
+  var doc = data.doc, widgets = {}, MAX_BLOCKS = data.max_blocks, revision = data.revision;
   data.palette.forEach(function (g) { g.widgets.forEach(function (w) { widgets[w.key] = w; }); });
   var icons = {};
   var iconTemplate = document.getElementById('designer-icons');
@@ -54,14 +56,17 @@
     if (b.settings.heading && w.fields.some(function (f) { return f.key === 'heading'; })) parts.push(b.settings.heading);
     w.fields.forEach(function (f) {
       var v = b.settings[f.key];
-      if (f.key === 'heading' || f.type === 'textarea' || f.type === 'checkbox') return;
-      if (f.type === 'select') { var o = f.options.filter(function (x) { return String(x[0]) === String(v); })[0]; if (o && f.key !== 'style') parts.push(o[1]); }
+      if (f.key === 'heading' || f.type === 'textarea' || f.type === 'checkbox' || !f.drawn) return;
+      if (f.type === 'figures') { if (v && v.length) parts.push(v.map(figureName).join(', ')); return; }
+      if (f.type === 'select') { var o = f.options.filter(function (x) { return String(x[0]) === String(v); })[0]; if (o && !/^(style|order|only|source)$/.test(f.key)) parts.push(o[1]); }
       else if (f.type === 'multiselect' && Array.isArray(v) && v.length && v.length < f.options.length) {
         parts.push(f.options.filter(function (x) { return v.indexOf(x[0]) !== -1; }).map(function (x) { return x[1]; }).join(', '));
       }
     });
+    if (b.hide && b.hide.length) parts.push(b.hide.length + ' hidden');
     return parts.join(' · ');
   }
+  function figureName(ref) { return ref.slice(ref.indexOf('|') + 1); }
   // What a block is called where its card isn't in sight (its buttons' labels, where a drop will land). Blocks of
   // one kind are told apart by what they're set to, or by number when that's the same too.
   function blockName(b) {
@@ -144,8 +149,22 @@
     return wrap;
   }
 
+  function options(select, list, value) {
+    var groups = {};
+    list.forEach(function (o) {
+      var op = el('option', '', o[1]); op.value = o[0];
+      if (String(o[0]) === String(value)) op.selected = true;
+      if (!o[2]) { select.appendChild(op); return; }
+      if (!groups[o[2]]) { groups[o[2]] = el('optgroup'); groups[o[2]].label = o[2]; select.appendChild(groups[o[2]]); }
+      groups[o[2]].appendChild(op);
+    });
+  }
+
   function field(b, f) {
     var wrap = el('label'), id = 'f-' + b.id + '-' + f.key, v = b.settings[f.key];
+    if (f.type === 'tables') return live(b, function () { return tablesField(b, f, id); });
+    if (f.type === 'column') return live(b, function () { return columnField(b, f, id); });
+    if (f.type === 'figures') return figuresField(b, f, id);
     if (f.type === 'checkbox') {
       wrap.className = 'check';
       var c = el('input'); c.type = 'checkbox'; c.id = id; c.checked = !!v;
@@ -181,7 +200,8 @@
         // A choice the editor no longer offers (an add-on's report while it's off) stays chosen until changed.
         var kept = el('option', '', 'Not available'); kept.value = v; kept.selected = true; input.appendChild(kept);
       }
-      f.options.forEach(function (o) { var op = el('option', '', o[1]); op.value = o[0]; if (String(o[0]) === String(v)) op.selected = true; input.appendChild(op); });
+      if (!v && f.options[0] && f.options[0][2]) { var none = el('option', '', 'Choose a report'); none.value = ''; none.selected = true; input.appendChild(none); }
+      options(input, f.options, v);
     } else if (f.type === 'textarea') {
       input = el('textarea'); input.rows = 5; input.value = v || '';
     } else {
@@ -193,6 +213,13 @@
       input.addEventListener(input.tagName === 'SELECT' ? 'change' : 'input', function () {
         remember(b.id, input.tagName === 'SELECT' ? null : id);
         b.settings[f.key] = f.type === 'number' ? inRange(f, input.value) : input.value;
+        // Another report has other tables and columns, so what was chosen from the last one goes.
+        if (f.key === 'report' || f.key === 'topic') {
+          b.hide = [];
+          if (b.settings.tables) { b.settings.tables = []; b.settings.sort = ''; }
+          delete known[b.id];
+          drawParts();
+        }
         changed(false);
       });
       // Leaving a number box shows what was kept (a number past its range is saved as the nearest end).
@@ -200,6 +227,199 @@
       wrap.appendChild(input);
     }
     if (f.help) wrap.appendChild(el('span', 'hint', f.help));
+    return wrap;
+  }
+
+  // -- What a block shows ----------------------------------------------------------------------------
+  // {parts, columns} for each block, as the preview last drew it, and the folds somebody opened.
+  var known = {}, unfolded = {};
+  function learn() {
+    var d = previewDoc(); if (!d) return;
+    d.querySelectorAll('[data-parts]').forEach(function (x) {
+      try { known[x.id.slice(1)] = JSON.parse(x.getAttribute('data-parts')); } catch (e) {}
+    });
+  }
+  function partsOf(b) { return (known[b.id] || {}).parts || []; }
+  function shown(b, part) {
+    if (!part.setting) return (b.hide || []).indexOf(part.key) === -1;
+    var list = b.settings[part.setting] || [];
+    // Until somebody picks its tables, a block has the report's first ones: the preview knows which.
+    return part.setting === 'tables' && !list.length ? part.shown : list.indexOf(part.value) !== -1;
+  }
+  // Shows or hides some parts of a block, as one step to undo. False when it can't: a table block needs a table.
+  function setParts(b, parts, on, words) {
+    var all = partsOf(b), wanted = parts.filter(function (p) { return shown(b, p) !== on; });
+    if (!wanted.length) return true;
+    var picks = {};
+    wanted.forEach(function (p) { if (p.setting) picks[p.setting] = true; });
+    var next = {};
+    Object.keys(picks).forEach(function (key) {
+      var list = (b.settings[key] || []).slice();
+      if (key === 'tables' && !list.length) list = all.filter(function (p) { return p.setting === key && p.shown; }).map(function (p) { return p.value; });
+      wanted.forEach(function (p) {
+        if (p.setting !== key) return;
+        var i = list.indexOf(p.value);
+        if (on && i === -1) list.push(p.value); else if (!on && i !== -1) list.splice(i, 1);
+      });
+      next[key] = list;
+    });
+    if (next.tables && !next.tables.length) { say('This block needs one of its tables. Remove the block to take them all out.', 'failed'); return false; }
+    remember(b.id);
+    Object.keys(next).forEach(function (key) { b.settings[key] = next[key]; });
+    var hide = (b.hide || []).slice();
+    wanted.forEach(function (p) {
+      if (p.setting) return;
+      var i = hide.indexOf(p.key);
+      if (on && i !== -1) hide.splice(i, 1); else if (!on && i === -1) hide.push(p.key);
+    });
+    b.hide = hide;
+    changed(!!words, words ? { id: b.id, words: words } : null);
+    if (words) notice = 'Saved. ' + words;
+    return true;
+  }
+
+  // Something drawn from what the preview knows: made again when that changes (drawParts).
+  function live(b, make) {
+    var box = el('div', 'live');
+    box.redraw = function () { box.textContent = ''; var x = make(); if (x) box.appendChild(x); };
+    box.redraw();
+    return box;
+  }
+  function drawParts() {
+    var had = document.activeElement, id = had && had.id;
+    list.querySelectorAll('.live').forEach(function (x) { x.redraw(); });
+    if (id && had !== document.activeElement) { var back = document.getElementById(id); if (back) back.focus({ preventScroll: true }); }
+  }
+  function tick(id, text, on, fn) {
+    var lab = el('label', 'check'), c = el('input');
+    c.type = 'checkbox'; c.id = id; c.checked = on;
+    c.addEventListener('change', function () { if (!fn(c.checked)) c.checked = !c.checked; drawParts(); });
+    lab.appendChild(c); lab.appendChild(el('span', '', text));
+    return lab;
+  }
+
+  function tablesField(b, f, id) {
+    var tables = partsOf(b).filter(function (p) { return p.setting === f.key; });
+    if (tables.length < 2) return null;  // nothing to choose between
+    var wrap = el('fieldset', 'multi');
+    wrap.appendChild(el('legend', '', f.label));
+    tables.forEach(function (p, i) { wrap.appendChild(tick(id + '-' + i, p.name, shown(b, p), function (on) { return setParts(b, [p], on); })); });
+    return wrap;
+  }
+
+  function columnField(b, f, id) {
+    var columns = (known[b.id] || {}).columns || [], v = b.settings[f.key] || '';
+    if (!columns.length && !v) return null;
+    var wrap = el('label', '', f.label), input = el('select'), list = columns.map(function (c) { return [c, c]; });
+    if (v && columns.indexOf(v) === -1) list.push([v, v + ' (nothing here)']);
+    input.id = id;
+    options(input, [['', "The report's own order"]].concat(list), v);
+    input.addEventListener('change', function () { remember(b.id); b.settings[f.key] = input.value; changed(true); });
+    wrap.appendChild(input);
+    return wrap;
+  }
+
+  // Everything else a block can leave out, in a fold for each sort: "Columns, 5 of 6 shown".
+  function partsBox(b, w) {
+    var box = el('div', 'layout-parts'), groups = {}, order = [], seen = {};
+    var drawn = {};
+    w.fields.forEach(function (f) { drawn[f.key] = f.type !== 'number'; });
+    partsOf(b).forEach(function (p) {
+      seen[p.key] = true;
+      if (p.setting && drawn[p.setting]) return;  // it has a field of its own above
+      if (!groups[p.group]) { groups[p.group] = []; order.push(p.group); }
+      groups[p.group].push(p);
+    });
+    // Hidden, but not something this client has: still here to be put back.
+    var away = (b.hide || []).filter(function (k) { return !seen[k]; }).map(function (k) {
+      return { key: k, name: k.slice(Math.max(k.indexOf(':'), k.lastIndexOf('|')) + 1) || k, setting: '' };
+    });
+    if (away.length && known[b.id]) { groups['Hidden, and nothing to show here'] = away; order.push('Hidden, and nothing to show here'); }
+    if (!order.length) return box;
+    box.appendChild(el('p', 'parts-title', 'Show or hide'));
+    order.forEach(function (name, g) {
+      var parts = groups[name], n = parts.filter(function (p) { return shown(b, p); }).length, key = b.id + '/' + name;
+      var fold = el('details', 'parts'), head = el('summary', '', name), id = 'p-' + b.id + '-' + g;
+      head.id = id;
+      head.appendChild(el('span', 'n' + (n < parts.length ? ' some' : ''), n === parts.length ? (n === 1 ? 'Shown' : 'All shown') : n ? n + ' of ' + parts.length + ' shown' : 'Hidden'));
+      fold.open = !!unfolded[key];
+      fold.addEventListener('toggle', function () { unfolded[key] = fold.open; });
+      fold.appendChild(head);
+      var inside = el('div', 'parts-list');
+      if (parts.length > 2) {
+        var all = tick(id + '-all', 'Show all', n === parts.length, function (on) { return setParts(b, parts, on); });
+        all.classList.add('all'); all.firstChild.indeterminate = n > 0 && n < parts.length;
+        inside.appendChild(all);
+      }
+      parts.forEach(function (p, i) { inside.appendChild(tick(id + '-' + i, p.name, shown(b, p), function (on) { return setParts(b, [p], on); })); });
+      fold.appendChild(inside);
+      box.appendChild(fold);
+    });
+    return box;
+  }
+
+  // Figures from any report: those chosen, each with its report, then a report to pick more from. What a report has is
+  // asked for once for each client.
+  var picking = {}, offered = {};
+  function figuresField(b, f, id) {
+    var titles = {}, chosen = b.settings[f.key] || [];
+    f.options.forEach(function (o) { titles[o[0]] = o[1]; });
+    var wrap = el('fieldset', 'multi');
+    wrap.appendChild(el('legend', '', f.label));
+    var rows = el('ul', 'figure-list');
+    function put(next, act) { remember(b.id); b.settings[f.key] = next; changed(true); if (act) act(); }
+    chosen.forEach(function (ref, i) {
+      var li = el('li'), what = el('div', 'what', figureName(ref)), key = ref.slice(0, ref.indexOf('|'));
+      what.appendChild(el('span', '', titles[key] || 'A report that isn’t available'));
+      li.appendChild(what);
+      var up = iconButton('up', 'Move up', 'Move up: ' + figureName(ref), function () {
+        var next = chosen.slice(); next.splice(i - 1, 0, next.splice(i, 1)[0]); put(next);
+      }, i === 0);
+      var gone = iconButton('close', 'Take out', 'Take out: ' + figureName(ref), function () {
+        put(chosen.filter(function (x) { return x !== ref; }));
+      });
+      up.id = id + '-up-' + i; gone.id = id + '-out-' + i;
+      delete up.dataset.act; delete gone.dataset.act;
+      li.appendChild(up); li.appendChild(gone); rows.appendChild(li);
+    });
+    wrap.appendChild(rows);
+    var pick = el('select'), lab = el('label', '', 'Add from'), found = el('div', 'figure-picks');
+    pick.id = id; options(pick, [['', 'Choose a report']].concat(f.options), picking[b.id] || '');
+    lab.appendChild(pick); wrap.appendChild(lab);
+    found.setAttribute('aria-live', 'polite');
+    wrap.appendChild(found);
+    if (f.help) wrap.appendChild(el('span', 'hint', f.help));
+    function offer() {
+      var key = picking[b.id], at = tenantId() + '/' + key;
+      found.textContent = '';
+      if (!key) return;
+      if (!offered[at]) {
+        found.appendChild(el('p', 'hint m0', data.tenant ? 'Loading…' : 'Figures can be picked once there\'s data.'));
+        if (!data.tenant) return;
+        fetch(root.dataset.figures + '?tenant=' + tenantId() + '&report=' + encodeURIComponent(key), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+          .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+          .then(function (answer) { offered[at] = answer.figures; if (picking[b.id] === key && found.isConnected) offer(); })
+          .catch(function (e) {
+            if (picking[b.id] !== key) return;
+            found.textContent = '';
+            found.appendChild(el('p', 'hint m0', String(e.message) === '403' ? "You can't open this report here." : "Couldn't read this report's figures. Choose it again to retry."));
+          });
+        return;
+      }
+      if (!offered[at].length) { found.appendChild(el('p', 'hint m0', 'This report has no headline figures here.')); return; }
+      offered[at].forEach(function (x, i) {
+        var ref = key + '|' + x.label, on = chosen.indexOf(ref) !== -1;
+        var row = tick(id + '-pick-' + i, x.label, on, function (add) {
+          if (add && chosen.length >= f.max) { say('A block holds ' + f.max + ' figures at most. Take one out to add another.', 'failed'); return false; }
+          put(add ? chosen.concat(ref) : chosen.filter(function (y) { return y !== ref; }));
+          return true;
+        });
+        row.appendChild(el('span', 'n', x.value));
+        found.appendChild(row);
+      });
+    }
+    pick.addEventListener('change', function () { picking[b.id] = pick.value; offer(); });
+    offer();
     return wrap;
   }
 
@@ -255,7 +475,11 @@
     if (b.id === selected) {
       var settings = el('div', 'layout-settings');
       if (!w.fields.length && !w.halfable) settings.appendChild(el('p', 'hint m0', w.description));
-      w.fields.forEach(function (f) { settings.appendChild(field(b, f)); });
+      w.fields.forEach(function (f) {
+        if (!f.drawn || (f.key === 'order' && !b.settings.sort)) return;
+        settings.appendChild(field(b, f));
+      });
+      settings.appendChild(live(b, function () { return partsBox(b, w); }));
       if (w.halfable) {
         settings.appendChild(segmented('w-' + b.id, 'Width', [['full', 'Full width'], ['half', 'Half width']], b.width || 'full',
           function (value) { setWidth(b, value); }, 'Two half-width blocks in a row sit side by side.'));
@@ -375,27 +599,33 @@
   }
 
   // -- Saving and the preview ----------------------------------------------------------------------
-  var saveAgain = document.getElementById('save-again');
+  var saveAgain = document.getElementById('save-again'), openTheirs = document.getElementById('open-theirs'), keepMine = document.getElementById('keep-mine');
+  var clash = false, over = false;  // somebody else saved since: nothing more is saved until one of the two is chosen
   function say(text, cls) { status.textContent = text; status.className = 'designer-status' + (cls ? ' ' + cls : ''); }
   function coverSub() {
     var title = doc.settings.title || document.getElementById('design-name').value;
-    document.getElementById('cover-sub').textContent = title + (doc.settings.cover === 'compact' ? ' · band on page one' : '');
+    document.getElementById('cover-sub').textContent = title + (doc.settings.page === 'landscape' ? ' · landscape' : doc.settings.cover === 'compact' ? ' · band on page one' : '') +
+      (document.getElementById('design-folder').value ? ' · in ' + document.getElementById('design-folder').value : '');
   }
   // `blocks`: the list of blocks changed too, not only a setting. `what`: what just happened, for `just`.
   function changed(blocks, what) {
     dirty = true; notice = '';
     if (blocks) { just = what || null; draw(); } else coverSub();
+    if (clash) return;
     say('Unsaved changes', 'pending');
     clearTimeout(saveTimer);
     saveTimer = setTimeout(save, 700);
   }
   function save() {
+    if (clash) return;
     if (saving) { dirty = true; return; }
     clearTimeout(saveTimer);
     saving = true; dirty = false;
     say('Saving…', 'pending');
     var body = { settings: doc.settings, blocks: doc.blocks, name: document.getElementById('design-name').value,
-                 description: document.getElementById('design-description').value };
+                 description: document.getElementById('design-description').value,
+                 folder: document.getElementById('design-folder').value, revision: revision };
+    if (over) body.over = true;
     fetch(root.dataset.save, { method: 'POST', credentials: 'same-origin', body: JSON.stringify(body),
                                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json',
                                           'X-CSRFToken': token ? token.value : '' } })
@@ -403,17 +633,22 @@
         if (r.ok) return r.json();
         // A save the portal refuses (its answer says why) isn't tried again; anything else is.
         return r.json().catch(function () { return {}; }).then(function (answer) {
-          var e = new Error(r.status); e.refused = answer.error; throw e;
+          var e = new Error(r.status); e.refused = answer.error; e.clash = answer.conflict; throw e;
         });
       })
-      .then(function () {
-        saving = false; saveAgain.hidden = true;
+      .then(function (answer) {
+        saving = false; saveAgain.hidden = true; over = false; revision = answer.revision;
         if (dirty) { save(); return; }
         say(notice || 'Saved');
         reloadPreview();
       })
       .catch(function (e) {
         saving = false; dirty = true;  // not stored: leaving the page still asks first
+        if (e && e.clash) {
+          clash = true; say(e.refused, 'failed');
+          saveAgain.hidden = true; openTheirs.hidden = keepMine.hidden = false;
+          return;
+        }
         saveAgain.hidden = false;
         if (e && e.refused) { say(e.refused, 'failed'); return; }
         say("Couldn't save. Trying again…", 'failed');
@@ -421,6 +656,9 @@
       });
   }
 
+  function settled() { clash = false; openTheirs.hidden = keepMine.hidden = true; status.tabIndex = -1; status.focus(); }
+  openTheirs.addEventListener('click', function () { settled(); dirty = false; location.reload(); });
+  keepMine.addEventListener('click', function () { settled(); over = true; save(); });
   saveAgain.addEventListener('click', function () { status.tabIndex = -1; status.focus(); save(); });
 
   // The client picked to preview, as a number: it only ever goes into a URL as one.
@@ -433,6 +671,7 @@
   // scroll position, so the page doesn't flash white and jump back to the top on every change. If it can't be
   // drawn, the last one stays with a note: the design is saved, only its picture is old.
   var loading = null, slow = null, previewNote = document.getElementById('preview-note'), previewAgain = document.getElementById('preview-again');
+  if (previewNote && !window.matchMedia('(hover: hover)').matches) previewNote.textContent = previewNote.dataset.ready = previewNote.dataset.touch;
   function notePreview(text, failed) {
     clearTimeout(slow);
     if (!previewNote) return;
@@ -485,6 +724,9 @@
     var d = previewDoc(); if (!d || !d.body || d.body.dataset.wired || d.location.href === 'about:blank') return;
     d.body.dataset.wired = '1';
     d.body.classList.add('editable');
+    learn();
+    drawParts();
+    offerToHide(d);
     d.addEventListener('click', function (e) {
       if (e.target.closest('a')) e.preventDefault();
       var hit = e.target.closest('.block[id], .block-note[id]');
@@ -493,6 +735,41 @@
     });
     markPreview();
   }
+  // Pointing at a figure, a column or anything else that can go shows a button that hides it. By touch and keyboard the
+  // same is under the block's settings, Show or hide.
+  function offerToHide(d) {
+    if (!window.matchMedia('(hover: hover)').matches) return;
+    var btn = d.createElement('button'), on = null, at = null;
+    btn.type = 'button'; btn.className = 'part-hide'; btn.hidden = true; btn.tabIndex = -1; btn.textContent = '✕ Hide';
+    d.body.appendChild(btn);
+    function off() { if (on) on.classList.remove('part-on'); on = at = null; btn.hidden = true; }
+    d.addEventListener('mouseover', function (e) {
+      if (btn.contains(e.target)) return;
+      var hit = e.target.closest('[data-part]'), home = hit && hit.closest('[data-parts]');
+      if (hit === on) return;
+      off();
+      var b = home && doc.blocks[blockAt(home.id.slice(1))];
+      var part = b && partsOf(b).filter(function (p) { return p.key === hit.getAttribute('data-part'); })[0];
+      if (!part) return;
+      on = hit; at = { b: b, part: part };
+      on.classList.add('part-on');
+      btn.title = 'Hide ' + part.name + (/^(Figures|Headline figures|Tables|Columns)/.test(part.group) ? '' : ': ' + part.group.toLowerCase());
+      btn.setAttribute('aria-label', btn.title);
+      btn.hidden = false;
+      var box = hit.getBoundingClientRect(), view = preview.contentWindow;
+      btn.style.left = Math.max(4, Math.min(box.right, d.documentElement.clientWidth - 4) - btn.offsetWidth) + view.scrollX + 'px';
+      btn.style.top = Math.max(2, box.top - 14) + view.scrollY + 'px';
+    });
+    d.documentElement.addEventListener('mouseleave', off);
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (!at) return;
+      var hit = on, was = at;
+      off();
+      if (setParts(was.b, [was.part], false, 'Hid ' + btn.title.slice(5) + '.')) hit.classList.add('part-going');
+    });
+  }
+
   if (preview) {
     preview.addEventListener('load', wirePreview, { once: true });
     if (previewDoc() && previewDoc().readyState === 'complete') wirePreview();
@@ -664,19 +941,28 @@
       remember(); doc.settings.cover = r.value; syncCover(); changed(false);
     });
   });
+  var shapes = document.querySelectorAll('input[name=page-shape]');
+  shapes.forEach(function (r) {
+    r.addEventListener('change', function () { if (r.checked) { remember(); doc.settings.page = r.value; syncCover(); changed(false); } });
+  });
   function syncCover() {
     bound.forEach(function (fn) { fn(); });
-    var style = doc.settings.cover || 'full';
+    var lying = doc.settings.page === 'landscape', style = lying ? 'compact' : doc.settings.cover || 'full';
+    shapes.forEach(function (r) { r.checked = r.value === (doc.settings.page || 'portrait'); });
+    document.getElementById('cover-field').hidden = lying;
     styles.forEach(function (r) { r.checked = r.value === style; });
     // The contents list is on a cover page of its own; a band has no room for it.
     document.getElementById('cover-contents-label').hidden = style === 'compact';
   }
   syncCover();
   document.getElementById('design-name').addEventListener('input', function () { changed(false); });
+  document.getElementById('design-folder').addEventListener('change', function () { changed(false); });
   document.getElementById('design-description').addEventListener('input', function () { changed(false); });
   var tenantPick = document.getElementById('preview-tenant');
   if (tenantPick) tenantPick.addEventListener('change', function () {
     data.tenant = tenantId();
+    known = {};
+    if (selected !== null) draw();
     ['open-pdf', 'open-page'].forEach(function (id) {
       var a = document.getElementById(id);
       if (a) a.href = a.dataset.pattern.replace('/tenants/0/', '/tenants/' + tenantId() + '/');

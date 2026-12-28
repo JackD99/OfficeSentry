@@ -1,0 +1,13 @@
+{#- A small picture of a custom report's first page (designs.sketch): where its blocks are and what sort each is. -#}
+{% macro sketch(shapes) -%}
+<svg class="sketch" viewBox="0 0 100 128" aria-hidden="true">
+{%- for s in shapes %}{% set x, y, w, h = s.x, s.y, s.w, s.h %}
+{%- if s.shape == 'cover' %}<rect class="cover" width="100" height="20"/>
+{%- elif s.shape == 'title' %}<rect class="ink" x="{{ x }}" y="{{ y }}" width="{{ w // 2 }}" height="5" rx="1"/>
+{%- elif s.shape == 'bar' %}<rect class="soft" x="{{ x }}" y="{{ y }}" width="{{ w }}" height="{{ h }}" rx="2"/>
+{%- elif s.shape == 'boxes' %}{% for n in range(3) %}<rect class="soft" x="{{ x + n * 29 }}" y="{{ y }}" width="26" height="{{ h }}" rx="2"/>{% endfor %}
+{%- elif s.shape == 'chart' %}<path class="line" d="M{{ x }} {{ y + h - 3 }} L{{ x + w * 0.3 }} {{ y + h * 0.55 }} L{{ x + w * 0.6 }} {{ y + h * 0.65 }} L{{ x + w }} {{ y + 3 }}"/><rect class="soft" x="{{ x }}" y="{{ y + h - 1 }}" width="{{ w }}" height="1.5"/>
+{%- elif s.shape == 'table' %}<rect class="ink" x="{{ x }}" y="{{ y }}" width="{{ w }}" height="3"/>{% for n in range((h - 4) // 5) %}<rect class="soft" x="{{ x }}" y="{{ y + 6 + n * 5 }}" width="{{ w }}" height="2"/>{% endfor %}
+{%- else %}{% for n in range(h // 5) %}<rect class="soft" x="{{ x }}" y="{{ y + n * 5 }}" width="{{ (w * 0.6)|int if loop.last else w }}" height="2.5"/>{% endfor %}{% endif %}
+{%- endfor %}</svg>
+{%- endmacro %}

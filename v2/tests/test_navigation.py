@@ -183,13 +183,13 @@ def test_report_picker_lists_custom_reports_and_saved_views(client, db, seeded):
 
 
 def _directory(page: str) -> str:
-    return page.split('id="report-directory"')[1].split('class="report-about"')[0]
+    return re.split('id="(?:report-directory|client-reports)"', page)[1].split("</main>")[0]
 
 
 def test_reports_tab_opens_on_the_catalogue(client, db, vault, seeded):
     """The Reports tab is the client's report catalogue: the summaries, the MSP's custom reports and the
-    person's saved views, then every detail report by group, with one search box; the overview's Reports card
-    is the same list. A key that isn't there shows it too."""
+    person's saved views, then every detail report by group, with one search box. A key that isn't
+    there shows it too."""
     alpha = seeded
     auditdata.everywhere(db, vault)  # the add-on's report too
     azuredata.everywhere(db)  # and Azure's
@@ -201,20 +201,21 @@ def test_reports_tab_opens_on_the_catalogue(client, db, vault, seeded):
         "/reports/mailboxes/views",
         data={"name": "Leaving us", "query": "f=forwarding/outside-the-organisation:Yes", "tenant_id": alpha},
     )
-    for url in (f"/tenants/{alpha}/data", f"/tenants/{alpha}", f"/tenants/{alpha}/data?key=nothing"):
+    for url in (f"/tenants/{alpha}/data", f"/tenants/{alpha}/data?key=nothing"):
         page = client.get(url).get_data(as_text=True)
         directory = _directory(page)
         hrefs = re.findall(r'href="(/tenants/[^"]+)"', directory)
-        assert hrefs[:3] == [f"/tenants/{alpha}/report", f"/tenants/{alpha}/evidence", f"/tenants/{alpha}/projects"]
+        first = hrefs.index(f"/tenants/{alpha}/report")
+        assert hrefs[first + 1 : first + 3] == [f"/tenants/{alpha}/evidence", f"/tenants/{alpha}/projects"]
         assert {f"/tenants/{alpha}/data/{k}" for k in data_reports.REPORTS if registry.main_of(k) == k} <= set(hrefs)
-        assert f"/tenants/{alpha}/designs/{did}" in hrefs and f"/tenants/{alpha}/designs" in hrefs
+        assert f"/tenants/{alpha}/designs/{did}" in hrefs
         view = f"/tenants/{alpha}/data/mailboxes?f=forwarding%2Foutside-the-organisation%3AYes"
         assert any(h.startswith(view) for h in hrefs)
         assert "New custom report" in directory and 'href="/reporting/designs"' in directory
-        assert 'data-report-search="report-directory"' in page and ">Your views</h3>" in directory
+        assert re.search('data-report-search="(report-directory|client-reports)"', page)
+        assert re.search(r"Your views</h[23]>", directory)
     page = client.get(f"/tenants/{alpha}/data").get_data(as_text=True)
     assert _active(_tab_bar(page)) == ["Reports"] and '<nav class="report-menu"' not in page
-    assert re.search(r"\d+ reports on .*(?:'|&#39;)s data\. Pick one, or search", page)
     # A client account gets its own areas, and neither custom reports nor anyone's views.
     make_user(db, "client", role="client", tenants=[alpha])
     client.post("/logout")
@@ -229,8 +230,8 @@ def test_tenant_header_pins_its_tab_bar(client, db, seeded):
     make_user(db, "admin")
     login(client, "admin")
     page = client.get(f"/tenants/{alpha}").get_data(as_text=True)
-    head = re.search(r'<header class="tenant-head" data-pin>(.*?)</header>', page, re.S).group(1)
-    assert '<nav class="tabs"' in head and '<span class="pin-name" aria-hidden="true">' in head
+    head = re.search(r'<header class="tenant-head[^"]*" data-pin>(.*?)</header>', page, re.S).group(1)
+    assert '<nav class="tabs"' in head and "Alpha Ltd" in head
 
 
 @pytest.mark.parametrize("role", ["analyst", "client"])
@@ -265,8 +266,8 @@ def test_landmarks(client, db, seeded):
     assert all('aria-label="' in a for a in asides) and len(set(asides)) == len(asides)
     assert person.count('<header class="topbar') == 1
     assert 'class="skip-link" href="#main"' in person and '<main id="main"' in person
-    dashboard = client.get("/").get_data(as_text=True)
-    assert re.search(r'<span class="sevbar" role="img" aria-label="\d+ critical, \d+ high', dashboard)
+    overview = client.get(f"/tenants/{alpha}").get_data(as_text=True)
+    assert re.search(r'<span class="sevbar" role="img" aria-label="\d+ critical, \d+ high', overview)
 
 
 def _menu(page: str) -> tuple[list[str], list[str]]:
@@ -371,7 +372,7 @@ def test_a_page_opened_from_a_list_says_where_it_came_from(client, db, seeded):
     for url, back in backs.items():
         page = client.get(url).get_data(as_text=True)
         assert f'<div class="crumbs">{back}</div>' in page, url
-        assert page.count("<h1") == 1 and f"<h1>{'Alpha Ltd'}</h1>" in page, url  # the client's name
+        assert page.count("<h1") == 1 and re.search(r"<h1[^>]*>Alpha Ltd</h1>", page), url  # the client's name
         assert ">Back</a>" not in page, url
     sid = db.execute(
         "INSERT INTO email_schedules (kind, tenant_id, reports, include_xlsx, frequency, day_of_week, day_of_month,"

@@ -41,11 +41,6 @@ people.add(
     "phone-work-app-people", "All", "People with work apps on a phone", "And which apps each of them uses.",
     words="who uses mobile byod personal phone count users",
 )  # fmt: skip
-people.add(
-    "phone-work-app-people-many", "Two or more", "People with work apps on two or more phones",
-    "One is often an old phone they gave away. Ask, then wipe it.", least={"phones": 2}, sort="-phones",
-    words="second phone tablet old handset multiple",
-)  # fmt: skip
 
 mail = topic("device-people").family(
     "Work mail on phones", "Whether a policy protects the mail people read on a phone.", "phone-work-mail",

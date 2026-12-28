@@ -22,7 +22,7 @@ def test_tenants_page_opens_and_downloads_each_monthly_review(client, db, two_te
     page = client.get("/").get_data(as_text=True)
     assert f'href="/tenants/{alpha}/report.pdf"' in page and f'href="/tenants/{alpha}"' in page  # PDF, overview
     assert f'href="/tenants/{bravo}/report.pdf"' not in page  # nothing to download before consent
-    assert "across 1 client with a score" in page and "1 up to date" in page
+    assert re.search(r'show=behind[^>]*>Not up to date <span class="n">\d', page)
     assert client.get(f"/tenants/{alpha}/report.pdf").status_code == 200
 
 
@@ -37,9 +37,9 @@ def test_overview_without_data_says_so_once(client, db, two_tenants):
     archived = client.get(f"/tenants/{bravo}").get_data(as_text=True)
     assert archived.count("No data yet") == 1 and "setup onboarding" not in archived
     for page in (empty, archived):
-        assert "<h2>Needs attention</h2>" not in page and "Since " not in page and "Not collected yet" not in page
+        assert ">To fix<" not in page and "Since " not in page and "Not collected yet" not in page
     full = client.get(f"/tenants/{alpha}").get_data(as_text=True)
-    assert "No data yet" not in full and "<h2>Needs attention</h2>" in full
+    assert "No data yet" not in full and ">To fix" in full
     assert f'href="/tenants/{alpha}/changes"' in full  # the Since card leads to the Changes tab
 
 
@@ -109,7 +109,7 @@ def test_users_tab_counts_read_naturally(client, db, two_tenants):
     make_user(db, "admin")
     login(client, "admin")
     page = client.get(f"/tenants/{alpha}/users").get_data(as_text=True)
-    assert "2 members, 1 guest<" in page and "1 guests" not in page
+    assert 'title="2 members, 1 guest"' in page and "1 guests" not in page
 
 
 def test_changes_use_the_same_labels_on_overview_and_changes_tab(client, db, two_tenants):

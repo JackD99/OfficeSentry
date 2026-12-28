@@ -135,6 +135,24 @@ def test_the_portal_draws_the_choice_and_reports_keep_their_own(client, db):
     assert (row["theme"], row["accent"]) == ("light", "bottle")
 
 
+def test_row_height_follows_the_person_and_standard_is_the_layouts_own(client, db, two_tenants):
+    make_user(db, "ana", role="analyst", all_tenants=True)
+    login(client, "ana")
+    assert "data-rows" not in client.get("/account").get_data(as_text=True).split(">", 2)[1]
+    for rows, stored in (("tight", "tight"), ("roomy", "roomy"), ("standard", None)):
+        assert client.post("/account/appearance", data={"theme": "light", "rows": rows}).status_code == 302
+        assert db.execute("SELECT row_height FROM users WHERE username = 'ana'").fetchone()[0] == stored
+        page = client.get("/").get_data(as_text=True)
+        opening = re.search(r"<html[^>]*>", page).group()
+        assert (f'data-rows="{rows}"' in opening) == (stored is not None)
+    # Saving something else keeps it, and so does a page from before the choice existed.
+    client.post("/account/appearance", data={"theme": "light", "rows": "tight"})
+    client.post("/account/appearance", data={"theme": "dark"})
+    assert 'data-rows="tight"' in client.get("/").get_data(as_text=True)
+    # The style guide's sample client report never takes it.
+    assert "data-rows" not in client.get("/styleguide/report").get_data(as_text=True)
+
+
 def test_saving_names_what_was_saved_beside_the_choices(client, db, two_tenants):
     alpha, _ = two_tenants
     make_user(db, "ana", role="analyst", all_tenants=True)
@@ -143,7 +161,10 @@ def test_saving_names_what_was_saved_beside_the_choices(client, db, two_tenants)
     assert saved.headers["Location"].endswith("/account#appearance")
     page = client.get("/account").get_data(as_text=True)
     section = page[page.index('id="appearance"') :]
-    assert "Saved: Compact, Dark, Bottle green." in section and "client reports keep your branding" in section
+    assert (
+        "Saved: Compact, Standard rows, Dark, Bottle green." in section
+        and "client reports keep your branding" in section
+    )
     assert "Saved:" not in client.get("/account").get_data(as_text=True)  # once
     client.post("/logout")
     make_user(db, "client", role="client", tenants=[alpha])
@@ -156,7 +177,13 @@ def test_saving_names_what_was_saved_beside_the_choices(client, db, two_tenants)
 def test_nonsense_is_refused(client, db):
     make_user(db, "ana", role="analyst", all_tenants=True)
     login(client, "ana")
-    for form in ({"theme": "sepia"}, {"theme": "dark", "accent": "orange"}, {"theme": "dark", "design": "neon"}, {}):
+    for form in (
+        {"theme": "sepia"},
+        {"theme": "dark", "accent": "orange"},
+        {"theme": "dark", "design": "neon"},
+        {"theme": "dark", "rows": "huge"},
+        {},
+    ):
         assert client.post("/account/appearance", data=form).status_code == 400
     row = db.execute("SELECT theme, accent FROM users WHERE username = 'ana'").fetchone()
     assert (row["theme"], row["accent"]) == ("system", "green")
@@ -167,11 +194,18 @@ def test_a_client_chooses_light_or_dark_only(client, db, two_tenants):
     make_user(db, "client", role="client", tenants=[alpha])
     login(client, "client")
     page = client.get("/account").get_data(as_text=True)
-    assert "Light or dark" in page and 'name="accent"' not in page and 'name="design"' not in page
-    posted = client.post("/account/appearance", data={"theme": "dark", "accent": "plum", "design": "previous"})
+    assert (
+        "Light or dark" in page
+        and 'name="accent"' not in page
+        and 'name="design"' not in page
+        and 'name="rows"' not in page
+    )
+    posted = client.post(
+        "/account/appearance", data={"theme": "dark", "accent": "plum", "design": "previous", "rows": "roomy"}
+    )
     assert posted.status_code == 302
-    row = db.execute("SELECT theme, accent FROM users WHERE username = 'client'").fetchone()
-    assert (row["theme"], row["accent"]) == ("dark", "harbour")
+    row = db.execute("SELECT theme, accent, row_height FROM users WHERE username = 'client'").fetchone()
+    assert (row["theme"], row["accent"], row["row_height"]) == ("dark", "harbour", None)
     assert client.post("/design", data={"to": "previous", "next": "/"}).status_code == 302
     assert 'data-design="compare"' in client.get("/").get_data(as_text=True)
     page = client.get("/account").get_data(as_text=True)

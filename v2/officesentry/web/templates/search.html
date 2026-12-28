@@ -77,31 +77,34 @@
 </section>
 {% endif %}
 {% if places_first %}{{ place_list() }}{% endif %}
-{% for grp in groups %}
-<section class="card search-group">
-  <div class="card-head">
-    <h2><a href="{{ url_for('tenants.tenant', tenant_id=grp.tenant.id) }}">{{ grp.tenant.name }}</a></h2>
-    <span class="meta">{{ grp.hits|length }}{% if grp.capped %}+{% endif %} {{ 'match' if grp.hits|length == 1 and not grp.capped else 'matches' }}</span>
-  </div>
-  <ul class="list">
-    {% for hit in grp.hits[:shown] %}
-    <li>
-      <span class="pill">{{ hit.label }}</span>
-      <div class="grow">
-        <a class="title" href="{{ hit.href }}">{{ hit.title }}</a>
-        {% if hit.detail %}<div class="desc">{{ hit.detail }}</div>{% endif %}
-      </div>
-      {% if hit.everywhere and can_open(hit.everywhere) %}<a class="small" href="{{ hit.everywhere }}" title="Every client that has this app">Every client</a>{% endif %}
-    </li>
+{#- Everything found in the clients' data, on one list: whose it is, what it is and its name. -#}
+{% if groups %}
+<section class="card flush table-card has-lead found" aria-labelledby="found-data">
+  <div class="card-head"><h2 id="found-data">{{ 'In the latest data' if one else 'In clients\' data' }}</h2>
+    <span class="meta">{{ groups|map(attribute='hits')|map('length')|sum }}{{ '+' if groups|selectattr('capped')|list }} {{ 'match' if groups|length == 1 and groups[0].hits|length == 1 and not groups[0].capped else 'matches' }}{% if not one and groups|length > 1 %} at {{ groups|length|plural('client') }}{% endif %}</span></div>
+  <div class="table-scroll">
+  <table class="stack-sm">
+    <thead><tr><th>Name</th><th>What</th><th>Details</th>{% if not one %}<th>Client</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for grp in groups %}{% for hit in grp.hits[:shown] %}
+    <tr>
+      <td class="name"><a class="strong row-open" href="{{ hit.href }}">{{ hit.title|wrappable }}</a></td>
+      <td data-label="What" class="nowrap">{{ hit.label }}</td>
+      <td data-label="Details" class="wrap">{{ hit.detail|wrappable if hit.detail }}{% if hit.everywhere and can_open(hit.everywhere) %} <a class="small" href="{{ hit.everywhere }}" title="Every client that has this app">Every client</a>{% endif %}</td>
+      {% if not one %}<td data-label="Client"><a href="{{ url_for('tenants.tenant', tenant_id=grp.tenant.id) }}">{{ grp.tenant.name }}</a></td>{% endif %}
+    </tr>
     {% endfor %}
-  </ul>
-  {% if grp.hits|length > shown %}
-  <p class="search-more"><a href="{{ url_for('search.index', q=q, tenant=grp.tenant.id) }}">{{ grp.hits|length - shown }}{% if grp.capped %}+{% endif %} more in {{ grp.tenant.name }}</a></p>
-  {% elif grp.capped %}
-  <p class="search-more muted">Showing the first {{ grp.hits|length }}. Search for something more specific.</p>
-  {% endif %}
+    {% if grp.hits|length > shown %}
+    <tr class="row-note"><td colspan="{{ 3 if one else 4 }}"><div class="note"><a href="{{ url_for('search.index', q=q, tenant=grp.tenant.id) }}">{{ grp.hits|length - shown }}{% if grp.capped %}+{% endif %} more in {{ grp.tenant.name }}</a></div></td></tr>
+    {% elif grp.capped %}
+    <tr class="row-note"><td colspan="{{ 3 if one else 4 }}"><div class="note muted">Showing the first {{ grp.hits|length }} in {{ grp.tenant.name }}. Search for something more specific.</div></td></tr>
+    {% endif %}
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
 </section>
-{% endfor %}
+{% endif %}
 {% if places and not places_first %}{{ place_list() }}{% endif %}
 {% endif %}
 {% endblock %}

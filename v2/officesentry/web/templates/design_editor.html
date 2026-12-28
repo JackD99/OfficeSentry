@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf, page_link with context %}
 {% block title %}{{ design.name }} · Custom reports{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='designer.css') }}">{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('reports.overview') }}">Reports</a><span>/</span><a href="{{ url_for('designs.index') }}">Custom reports</a><span>/</span><span>{{ design.name }}</span></div>
 
 <h1 class="sr-only">Edit report: {{ design.name }}</h1>
-<div class="designer" id="designer" data-view="layout" data-save="{{ url_for('designs.save', design_id=design.id) }}" data-preview="{{ url_for('designs.preview', design_id=design.id) }}">
+<div class="designer" id="designer" data-view="layout" data-save="{{ url_for('designs.save', design_id=design.id) }}" data-preview="{{ url_for('designs.preview', design_id=design.id) }}" data-figures="{{ url_for('designs.figures', design_id=design.id) }}">
   {{ csrf() }}
   <div class="designer-bar">
     <label class="designer-name"><span class="sr-only">Report name</span>
@@ -19,6 +20,8 @@
       </span>
       <span class="designer-status" id="designer-status" role="status" aria-live="polite">Saved</span>
       <button type="button" class="sm" id="save-again" hidden>Save again</button>
+      <button type="button" class="sm" id="open-theirs" hidden>Open theirs</button>
+      <button type="button" class="sm" id="keep-mine" hidden>Keep mine</button>
     </div>
     {% if tenants %}
     <label class="designer-tenant">Preview on
@@ -27,13 +30,14 @@
       </select></label>
     {% if pdf_available and tenant and can_open('designs.tenant_design_pdf', tenant_id=tenant.id, design_id=design.id) %}<a class="btn sm" id="open-pdf" href="{{ url_for('designs.tenant_design_pdf', tenant_id=tenant.id, design_id=design.id) }}" data-pattern="{{ url_for('designs.tenant_design_pdf', tenant_id=0, design_id=design.id) }}">{{ icon('download') }} PDF</a>{% endif %}
     {% endif %}
-    <a class="btn sm ghost" href="{{ url_for('designs.index') }}">Done</a>
+    <a class="btn sm" href="{{ url_for('designs.versions', design_id=design.id) }}" title="Look at an earlier version, or go back to it">{{ icon('clock') }} Versions</a>
+    <a class="btn sm primary" href="{{ url_for('designs.index', folder=design.folder or none) }}">Done</a>
   </div>
 
   <div class="designer-body">
     <aside class="designer-palette" aria-label="Blocks to add">
       <div class="designer-pane-title">Blocks</div>
-      <p class="hint">Drag a block into the layout, or press Add.</p>
+      <p class="hint">Drag one in, or press +.</p>
       <label class="palette-search"><span class="sr-only">Find a block</span>
         {{ icon('search') }}<input type="search" id="palette-search" placeholder="Find a block" autocomplete="off"></label>
       {% for group in palette %}
@@ -43,7 +47,7 @@
         <div class="palette-item" draggable="true" data-kind="{{ w.key }}" title="{{ w.description|ours }}">
           <span class="palette-grip" aria-hidden="true">{{ icon('grip') }}</span>
           <span class="palette-text"><span class="palette-title">{{ w.title|ours }}</span><span class="palette-desc">{{ w.description|ours }}</span></span>
-          <button type="button" class="sm ghost palette-add" data-add="{{ w.key }}" aria-label="Add {{ w.title|ours }}">Add</button>
+          <button type="button" class="sm ghost palette-add" data-add="{{ w.key }}" aria-label="Add {{ w.title|ours }}">{{ icon('plus') }}</button>
         </div>
         {% endfor %}
       </div>
@@ -60,7 +64,16 @@
         <div class="layout-settings" id="cover-settings" hidden>
           <label>Title <input type="text" id="cover-title" maxlength="120" placeholder="{{ design.name }}"><span class="hint">Placeholders: {{ placeholders }}.</span></label>
           <label>Subtitle <input type="text" id="cover-subtitle" maxlength="{{ text_max }}" placeholder="{month}"></label>
-          <fieldset class="seg-field"><legend>Cover</legend>
+          <label>Folder <input type="text" id="design-folder" maxlength="{{ folder_max }}" value="{{ design.folder }}" list="folder-names" placeholder="None"></label>
+          <datalist id="folder-names">{% for name in folders %}<option value="{{ name }}">{% endfor %}</datalist>
+          <fieldset class="seg-field"><legend>Page</legend>
+            <span class="seg sm">
+              <label><input type="radio" name="page-shape" value="portrait"><span>Portrait</span></label>
+              <label><input type="radio" name="page-shape" value="landscape"><span>Landscape</span></label>
+            </span>
+            <span class="hint">Landscape gives wide tables more room. Its cover is a band on page one.</span>
+          </fieldset>
+          <fieldset class="seg-field" id="cover-field"><legend>Cover</legend>
             <span class="seg sm">
               <label><input type="radio" name="cover-style" value="full"><span>Page of its own</span></label>
               <label><input type="radio" name="cover-style" value="compact"><span>Band on page one</span></label>
@@ -75,13 +88,13 @@
         </div>
       </div>
       <ol class="layout-list" id="layout-list" aria-label="Blocks in order"></ol>
-      <div class="layout-empty" id="layout-empty" tabindex="-1" hidden>Nothing here yet. <span class="on-wide">Drag a block in from the left, or press Add on one.</span><span class="on-phone">Press Add block to start.</span></div>
+      <div class="layout-empty" id="layout-empty" tabindex="-1" hidden>Nothing here yet. <span class="on-wide">Drag a block in from the left, or press + on one.</span><span class="on-phone">Press Add block to start.</span></div>
       <button type="button" class="layout-add-end" id="add-end">{{ icon('plus') }} Add block</button>
     </section>
 
     <section class="designer-preview" aria-label="Preview">
       <div class="designer-pane-title">Preview
-        {% if tenant %}<span class="muted small" id="preview-note" data-ready="Click a block to change it">Click a block to change it</span>
+        {% if tenant %}<span class="muted small" id="preview-note" data-ready="Click a block to change it, or point at a figure to hide it" data-touch="Tap a block to change it or hide its figures">Click a block to change it, or point at a figure to hide it</span>
         <button type="button" class="sm" id="preview-again" hidden>Refresh preview</button>
         <span class="spacer"></span>
         <a class="small" id="open-page" href="{{ url_for('designs.tenant_design', tenant_id=tenant.id, design_id=design.id) }}" data-pattern="{{ url_for('designs.tenant_design', tenant_id=0, design_id=design.id) }}" target="_blank" rel="noopener">Open full size {{ icon('external') }}</a>{% endif %}
@@ -108,7 +121,7 @@
 </dialog>
 
 <template id="designer-icons">{% for n in ('plus', 'up', 'down', 'half', 'copy', 'close') %}<span data-icon="{{ n }}">{{ icon(n) }}</span>{% endfor %}</template>
-<script type="application/json" id="designer-data">{{ {"doc": doc, "palette": palette, "tenant": tenant.id if tenant else none, "max_blocks": max_blocks}|tojson }}</script>
+<script type="application/json" id="designer-data">{{ {"doc": doc, "palette": palette, "tenant": tenant.id if tenant else none, "max_blocks": max_blocks, "revision": design.revision}|tojson }}</script>
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='designer.js') }}" nonce="{{ csp_nonce }}"></script>

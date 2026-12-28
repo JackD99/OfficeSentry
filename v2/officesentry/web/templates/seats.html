@@ -30,15 +30,14 @@
 </div>
 {% if late %}<div class="callout">{{ icon('clock') }}<div>{{ late|plural('client') }} still being counted in the background. Open this page again in a few minutes to see {{ 'it' if late == 1 else 'them' }}.</div></div>{% endif %}
 
-<nav class="subtabs" aria-label="Show">
-  <a href="{{ url_for('seats.index', month=month) }}"{% if not show %} class="active" aria-current="page"{% endif %}>All <span class="n">{{ every|length }}</span></a>
-  {% for key, label, n in shows if n or key == show %}<a href="{{ url_for('seats.index', month=month, show=key) }}"{% if key == show %} class="active" aria-current="page"{% endif %}>{{ label }} <span class="n">{{ n }}</span></a>{% endfor %}
-</nav>
-
 {% set ticks = rows|selectattr('tenant.id', 'in', may_record)|list %}
-<section class="card flush">
+<section class="card flush table-card has-lead">
   <div class="card-head toolbar">
-    <h2>{{ month_words(month) }} <span class="count-badge">{{ rows|length }}</span></h2>
+    <nav class="strip" aria-label="What to show">
+  <a class="pick-one" href="{{ url_for('seats.index', month=month) }}"{% if not show %} aria-current="true"{% endif %}>All <span class="n">{{ every|length }}</span></a>
+  {% for key, label, n in shows if n or key == show %}<a class="pick-one" href="{{ url_for('seats.index', month=month, show=key) }}"{% if key == show %} aria-current="true"{% endif %}>{{ label }} <span class="n">{{ n }}</span></a>{% endfor %}
+</nav>
+    <h2 class="sr-only">{{ month_words(month) }} <span class="count-badge">{{ rows|length }}</span></h2>
     <div class="toolbar-actions">
       {% if rows|length > 8 %}<input class="search sm" type="search" data-filter="seats-table" placeholder="Filter…" aria-label="Filter by client">{% endif %}
       {{ downloads([('XLSX', url_for('seats.index_download', ext='xlsx', month=month), 'Every client, with agreed numbers and prices: for your team, not for a client'),
@@ -51,7 +50,7 @@
     {% for r in ticks %}<input type="hidden" name="digest-{{ r.tenant.id }}" value="{{ r.digest }}">{% endfor %}
   </form>{% endif %}
   <div class="table-scroll">
-  <table class="stack-sm sortable" id="seats-table">
+  <table class="stack-sm sortable{{ ' ticks' if ticks }}" id="seats-table">
     <thead><tr>{% if ticks %}<th class="tick-col"><span class="sr-only">Select</span></th>{% endif %}
       <th aria-sort="none"><button type="button" class="sort">Client</button></th>
       {% for line in lines %}<th class="num" aria-sort="none"><button type="button" class="sort">{{ titles[line] }}</button></th>{% endfor %}

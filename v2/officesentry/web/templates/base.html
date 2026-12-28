@@ -2,7 +2,7 @@
 {% from "_demo_tour.html" import tour_bar, tour_picker, tour_words %}
 <!doctype html>
 {#- The person's own light or dark and colour theme (Account, Appearance; web/appearance.py). -#}
-<html lang="en" data-design="{{ look.design }}"{% if look.theme %} data-theme="{{ look.theme }}"{% endif %}{% if look.accent %} data-accent="{{ look.accent }}"{% endif %}>
+<html lang="en" data-design="{{ look.design }}"{% if look.rows %} data-rows="{{ look.rows }}"{% endif %}{% if look.theme %} data-theme="{{ look.theme }}"{% endif %}{% if look.accent %} data-accent="{{ look.accent }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='app-previous.css' if look.design == 'previous' else 'app.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='shared.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='menu.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='pages.css') }}">
   {% if not brand.is_default %}<link rel="stylesheet" href="{{ url_for('branding.brand_css', v=brand.version) }}">{% endif %}
   {% if current_user and current_user.role != 'client' %}<link rel="stylesheet" href="{{ url_for('static', filename='layouts.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='graphs.css') }}">
@@ -153,7 +154,8 @@
 <div class="app">
   <header class="topbar{{ ' has-client' if open_client and menu_staff }}">
     {{ menu_brand_mark() }}
-    {% if open_client and menu_staff %}<a class="bar-client" href="{{ url_for('tenants.tenant', tenant_id=open_client.id) }}">{{ open_client.name }}</a>{% endif %}
+    {% if open_client and menu_staff %}<a class="bar-client" href="{{ url_for('tenants.tenant', tenant_id=open_client.id) }}"><span>{{ open_client.name }}</span>{{ icon('chevron', 'turns') }}</a>
+    {%- if can('reports.security', open_client.id) %}{% set menu_letter = client_grade(open_client.id) %}{% if menu_letter %}<a class="grade sm bar-grade {{ menu_letter|lower }}" href="{{ url_for('grade.page', tenant_id=open_client.id) }}"><span class="sr-only">Grade </span>{{ menu_letter }}</a>{% endif %}{% endif %}{% endif %}
     <nav class="nav bar-nav" aria-label="Main">
       {% for e in MENU_MAIN %}{{ menu_nav_link(e) }}
       {% endfor %}
@@ -173,6 +175,7 @@
       </div>
     </nav>
     {{ menu_account_list() }}
+    {% if menu_staff %}<div class="bar-find">{{ menu_find(form=false) }}</div>{% endif %}
     <details class="mobile-bar">
       <summary><span class="when-shut">{{ icon('menu') }} Menu</span><span class="when-open">{{ icon('close') }} Close</span></summary>
       <div class="phone-panel">
@@ -238,12 +241,12 @@
       </nav>
       <div class="settings-body">
       {% endif %}
-      {#- The other pages of the place that's open (web/places.py), with how much is waiting on each. -#}
-      {% if menu_staff and work_places().here %}{% with links = work_places().links() %}{% if links %}
+      {#- The other pages of the place that's open (web/places.py), with how much is waiting on each. Today draws it beside its own controls. -#}
+      {% block places %}{% if menu_staff and work_places().here %}{% with links = work_places().links() %}{% if links %}
       <nav class="tab-pages places" aria-label="{{ work_places().here.title }}">
         {% for v in links %}<a href="{{ v.href }}"{% if v.on %} class="active" aria-current="page"{% endif %}{% if v.count %} title="{{ v.words }}"{% endif %}>{{ v.title }}{% if v.count %} <span class="n" aria-hidden="true">{{ '{:,}'.format(v.count) }}</span><span class="sr-only">, {{ v.words }}</span>{% endif %}</a>
         {% endfor %}
-      </nav>{% endif %}{% endwith %}{% endif %}
+      </nav>{% endif %}{% endwith %}{% endif %}{% endblock %}
       {{ menu_flashes() }}
       {% block content %}{% endblock %}
       {% if setting_here %}</div></div>{% endif %}
@@ -265,12 +268,13 @@
   /* Tab bars scroll sideways on phones: show the open tab, and again once the fonts are in, since they set
      the tabs a little wider or narrower than the fallback font the page first draws in. */
   function showOpenTab() {
-    document.querySelectorAll('.tabs a.active, .places a.active, .report-groups-bar a.active, nav[aria-label="Settings"] a.active').forEach(function (a) {
+    document.querySelectorAll('.tabs a.active, .tab-pages a.active, .subtabs a.active, .jump-counts a.active, .strip a[aria-current], .report-groups-bar a.active, nav[aria-label="Settings"] a.active').forEach(function (a) {
       var bar = a.parentNode;
       if (bar.scrollWidth > bar.clientWidth) bar.scrollLeft = a.offsetLeft - (bar.clientWidth - a.offsetWidth) / 2;
     });
   }
   showOpenTab();
+  document.addEventListener('rows-loaded', showOpenTab);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(showOpenTab);
 </script>
 <script src="{{ url_for('static', filename='scrollers.js') }}" nonce="{{ csp_nonce }}"></script>

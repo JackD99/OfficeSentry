@@ -18,11 +18,6 @@ enrolled.add(
     words="enrollment type method automatic manual bulk provisioning package dem profile name byod zero touch",
 )  # fmt: skip
 enrolled.add(
-    "device-enrolment-manager", "Enrolment manager", "Devices enrolled with an enrolment manager account",
-    "One account enrolled them all, so none has a person of its own and some protection can't be set.",
-    only={"how-it-was-enrolled": "Enrolment manager account"}, words="dem device enrollment manager shared kiosk",
-)  # fmt: skip
-enrolled.add(
     "device-enrolment-unsupervised", "Not supervised", "Company iPhones and iPads that aren't supervised",
     "Much less can be managed. It only changes when the phone is wiped and set up again through Apple.",
     only={"owner": "Company", "supervised": "No"}, show=("supervised", "enrolment-profile"),

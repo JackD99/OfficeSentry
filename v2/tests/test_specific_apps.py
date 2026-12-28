@@ -49,7 +49,6 @@ CASES = {
         },
         ["Graph Explorer"],
     ),
-    "apps-managed-identities": ({"service_principal": {"sp-survey": {"type": "ManagedIdentity"}}}, [SURVEY]),
     "apps-same-name": ({"service_principal": {"sp-survey": {"displayName": "zoom"}}}, [ZOOM, "zoom"]),
     "apps-off-access": (
         {"service_principal": {"sp-survey": {"accountEnabled": False}, "sp-evil": {"accountEnabled": False}}},

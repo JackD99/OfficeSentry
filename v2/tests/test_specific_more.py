@@ -49,15 +49,6 @@ def _addresses(*rows: tuple[str, str]) -> dict:
 
 # What Microsoft says (its kind, then its ID), and the names of the rows the report should then find.
 CASES = {
-    "device-enrolment-manager": (
-        {
-            "managed_device": {
-                PC: {"deviceEnrollmentType": "deviceEnrollmentManager"},
-                OTHER_PC: {"deviceEnrollmentType": "userEnrollment"},
-            }
-        },
-        ["LAPTOP-ANN"],
-    ),
     "device-enrolment-unsupervised": (
         {
             "managed_device": {
@@ -134,7 +125,6 @@ CASES = {
         {"service_principal": {"sp-zoom": {"microsoftStatus": "DisabledDueToViolationOfServicesAgreement"}}},
         ["Zoom"],
     ),
-    "app-sign-on-hidden": ({"service_principal": {"sp-zoom": {"hidden": True}}}, ["Zoom"]),
     "certificates-in-use-ending": (_certificates((20, True), (900, False)), ["Zoom"]),
     "certificates-nobody-told": (
         {
@@ -192,7 +182,7 @@ def test_it_finds_its_rows_and_no_others(db, seeded, monkeypatch, key):
 
 # A kind, the fields a refusal leaves out of it, and the reports that then can't say "None".
 UNREAD = [
-    ("managed_device", ("deviceEnrollmentType",), ["device-enrolment-manager"]),
+    ("managed_device", ("deviceEnrollmentType",), []),
     ("managed_device", ("isSupervised",), ["device-enrolment-unsupervised"]),
     ("managed_device", ("deviceCategoryDisplayName",), ["device-enrolment-no-category", "device-categories"]),
     ("managed_device", ("androidSecurityPatchLevel",), ["phones-old-patch"]),
@@ -203,7 +193,10 @@ UNREAD = [
     (
         "service_principal",
         ("signOn", "microsoftStatus", "hidden", "signInHost", "told"),
-        ["app-sign-on-password", "app-sign-on-blocked", "app-sign-on-hidden"],
+        [
+            "app-sign-on-password",
+            "app-sign-on-blocked",
+        ],
     ),
     (
         "application",

@@ -1,0 +1,39 @@
+{#- A custom report's earlier versions (reports/design_versions.py): the list, and the one chosen drawn on a client. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf with context %}
+{% block title %}Versions of {{ design.name }} · Custom reports{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='designer.css') }}">{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('designs.index') }}">Custom reports</a><span>/</span><a href="{{ url_for('designs.edit', design_id=design.id) }}">{{ design.name }}</a><span>/</span><span>Versions</span></div>
+<div class="list-bar"><h1>Versions</h1><div class="toolbar-actions"><a class="btn sm" href="{{ url_for('designs.edit', design_id=design.id) }}">{{ icon('edit') }} Edit the report</a></div></div>
+{% if not versions %}
+<div class="card empty"><h3>No earlier versions yet</h3><p>Once somebody changes this report, how it was is kept here and can be brought back.</p></div>
+{% else %}
+{% set newest = versions[0][0] %}
+<div class="versions-body">
+  <section class="card flush">
+    <h2 class="sr-only">All versions</h2>
+    <ol class="version-list">
+      {% for v, doc, said in versions %}
+      <li{% if v.id == chosen.id %} class="on"{% endif %}>
+        <a class="when" href="{{ url_for('designs.versions', design_id=design.id, version=v.id) }}"{% if v.id == chosen.id %} aria-current="true"{% endif %}>{{ v.label or ('Now' if loop.first else v.saved_at|when) }}</a>
+        <span class="what">{{ said }}</span>
+        <span class="muted small">{% if v.label or loop.first %}{{ v.saved_at|when }}, {% endif %}{{ v.saved_by or 'before versions were kept' }}</span>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+  <section class="version-shown" aria-label="The version chosen">
+    <div class="version-bar">
+      {% if chosen.id != newest.id %}
+      <form method="post" action="{{ url_for('designs.restore_version', design_id=design.id, version_id=chosen.id) }}">{{ csrf() }}<button class="primary">{{ icon('undo') }} Go back to this version</button></form>
+      {% endif %}
+      <form method="post" action="{{ url_for('designs.name_version', design_id=design.id) }}">{{ csrf() }}<input type="hidden" name="version" value="{{ chosen.id }}">
+        <input type="text" name="label" value="{{ chosen.label }}" maxlength="{{ label_max }}" placeholder="Name it, such as Sent in June" aria-label="A name for this version"><button>Save name</button></form>
+    </div>
+    {% if preview_url %}<div class="paper" data-paper><iframe title="This version, on {{ tenant.name }}" src="{{ preview_url }}"></iframe></div>{% endif %}
+  </section>
+</div>
+<p class="footnote">Half an hour of one person's changes is one version. The last {{ kept }} are kept, and every one with a name.</p>
+{% endif %}
+{% endblock %}

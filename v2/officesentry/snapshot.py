@@ -7,6 +7,7 @@ from functools import cached_property
 
 from . import day_pictures, outsiders, store
 from .devices import parse_ts
+from .ordering import rows_in_order_of
 
 
 def own_app_ids(conn) -> set[str]:
@@ -48,6 +49,8 @@ class TenantSnapshot:
         # What a report worked out from the tenant's earlier runs, by its own keys. What changed shares one
         # between the snapshots it compares, so they don't each read the same history.
         self.memo: dict = {}
+        # The snapshot this one is compared with: a list that holds the same things in both is given in its order.
+        self.beside: TenantSnapshot | None = None
         self.asked: set[str] = set()  # the collectors something asked about, read or not (``new_rows``)
 
     @cached_property
@@ -164,6 +167,8 @@ class TenantSnapshot:
                 rows = self._with_outsiders(rows)
             elif key == ("site_access", "site"):
                 rows = outsiders.counted_in_sites(rows, self.objects("groups", "group") or [])
+            if self.beside is not None:
+                rows = rows_in_order_of(rows, self.beside.objects(collector, kind) or [])
             self._objects[key] = rows
         return self._objects[key]
 

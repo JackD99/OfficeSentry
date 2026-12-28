@@ -27,12 +27,7 @@ details.callout > :is(p, ul) { margin: var(--space-2) 0 0; }
 .report-scope button.link { min-height: 0; padding: 0; font-size: inherit; line-height: inherit; }
 
 /* -- One client's report (data_report.html) -----------------------------------------------------------------
-   The client is a line at the top with its switcher, so the report's name is the largest text on the page. */
-.tenant-head.slim .page-head { align-items: center; margin-bottom: var(--space-2); }
-.tenant-head.slim .head-title { align-items: center; }
-.tenant-head.slim .client-name { color: var(--text); font-size: var(--fs-md); font-weight: 600; overflow-wrap: anywhere; }
-.tenant-head.slim .up { color: var(--muted); font-size: var(--fs-sm); }
-.tenant-head.slim .up::after { content: "/"; margin-left: var(--space-2); }
+   The client is in the header, so the report's name is the largest text on the page. */
 .report-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3) var(--space-6); margin-bottom: var(--space-4); }
 .report-name { flex: 1 1 24rem; min-width: 0; }
 .report-name h1 { margin: 0; overflow-wrap: anywhere; }
@@ -62,36 +57,22 @@ td del { margin-right: var(--space-0-5); color: var(--muted); }
 td .pill.accent { vertical-align: 1px; }
 tr.is-selected td .pill.accent { background: var(--surface); }
 .report-side { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); }
-.report-side .date-pick { margin: 0; flex-wrap: nowrap; }
 .report-side .toolbar-actions { justify-content: flex-end; }
-.more-actions, .report-side .date-pick .short { display: none; }
 @media (max-width: 1100px) {
   .report-top { flex-wrap: wrap; }
   .report-side { align-items: flex-start; }
   .report-side .toolbar-actions { justify-content: flex-start; }
 }
 @media (max-width: 640px) {
-  .tenant-head.slim .up, .tenant-head.slim .sub, .tenant-head.slim .actions { display: none; }
-  .tenant-head.slim .head-title { flex: 1; justify-content: flex-start; }
   /* One line of tabs that moves sideways: the next one shows at the edge. */
   .tabs a { display: flex; align-items: center; min-height: 44px; }
-  .tenant-head.slim .tabs { flex-wrap: nowrap; overflow-x: auto; margin-bottom: var(--space-3); }
   .report-menu-sm { margin-bottom: var(--space-3); }
   .report-top { gap: var(--space-3); }
   .report-name { flex-basis: 100%; }
-  .report-side, .report-side .date-pick, .report-side .date-pick label { width: 100%; }
-  .report-side .date-pick label { flex: 1; min-width: 0; white-space: nowrap; }
-  .report-side .date-pick input { flex: 1; min-width: 0; min-height: 44px; }
-  .report-side .date-pick button { min-height: 44px; }
-  .report-side .date-pick .long { display: none; }
-  .report-side .date-pick .short { display: inline; }
+  .report-side { width: 100%; }
   .report-side .toolbar-actions { width: 100%; }
   .report-side .toolbar-actions :is(.btn, button) { min-height: 44px; }
   /* Used less often: behind one labelled button. */
-  .report-side .on-wide { display: none; }
-  .more-actions { display: inline-block; }
-  .more-actions > summary { display: inline-flex; align-items: center; }
-  .more-actions .menu-panel :is(a, button) { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2); width: 100%; min-height: 44px; padding: var(--space-1-5) var(--space-2); border: 0; background: none; color: var(--text); font-size: var(--fs-base); font-weight: 400; text-align: left; }
   /* A figure whose line drops below it still sits level with the figure beside it. */
   .report-main .tile .value.has-spark { align-self: first baseline; }
 }
@@ -258,15 +239,12 @@ table:has(.line-actions) .row-action { width: 1%; min-width: 0; padding-left: 0;
   .deadline-group summary, .ledger-seen > summary { padding-inline: var(--space-4); }
 }
 /* Projects: the statuses beside the kind of project, and a line over each status's rows. */
-.projects-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-6); margin-bottom: var(--space-4); }
-.projects-bar > * { margin: 0; }
-.projects-bar select { max-width: 100%; }
-.projects-list .status-row th { padding-block: var(--space-2-5); background: var(--surface-2); color: var(--text); font-weight: 600; text-align: left; }
+:is(.projects-list, .packs) .status-row th { padding-block: var(--space-2-5); background: var(--surface-2); color: var(--text); font-weight: 600; text-align: left; }
 .projects-list tbody:not(:has(tr[data-name]:not([hidden]))) { display: none; }  /* a search left none of its rows */
 .projects-list .sub .sevtext { margin-right: var(--space-1); }
 @media (max-width: 640px) {
-  .projects-list .status-row { padding: 0; }
-  .projects-list .status-row th { display: block; }
+  :is(.projects-list, .packs) .status-row { padding: 0; }
+  :is(.projects-list, .packs) .status-row th { display: block; }
 }
 /* Microsoft's changes: the plan, one change's clients, and the note for each. */
 .change-plan td.when { overflow-wrap: normal; }
@@ -305,8 +283,8 @@ table:has(.line-actions) .row-action { width: 1%; min-width: 0; padding-left: 0;
 @media (max-width: 640px) { .jump-counts .lead { flex-basis: 100%; } .jump-counts a { min-height: 32px; } }
 
 /* -- Lists of reports (_report_list.html): the Reports page, a client's Reports tab and its overview --------------
-   Names in short groups, down columns. What each shows is one line under them (.report-about, tables.js); a search,
-   a question's own list and a phone put it with the name instead. */
+   Names in short groups, down columns. What each shows is one line above them (.report-about, tables.js); a search,
+   a question's own list and Show descriptions put it with the name instead. */
 .report-columns { columns: 5 200px; column-gap: var(--space-6); }
 .report-columns .report-group { break-inside: avoid; padding-bottom: var(--space-5); }
 .report-columns :is(h2, h3) { display: flex; align-items: baseline; gap: var(--space-2); margin: 0 0 var(--space-1); font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
@@ -340,13 +318,19 @@ table:has(.line-actions) .row-action { width: 1%; min-width: 0; padding-left: 0;
 :is(.searching, .one-by-one) .set-aside > ul { columns: auto; padding-top: 0; }
 .unread-tag { margin-left: var(--space-1); padding: 0 5px; border-radius: var(--radius-xs); background: var(--warn-soft); color: var(--warn); font-size: var(--fs-2xs); font-weight: 600; line-height: 18px; white-space: nowrap; }
 @media (max-width: 640px) { .set-aside > summary { min-height: 44px; align-items: center; } }
-.report-about { position: sticky; bottom: 0; min-height: 2.9em; margin: 0; padding: var(--space-2) 0; border-top: 1px solid var(--border); background: var(--surface); color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
+.report-columns :is(h2, h3) .icon { flex: none; align-self: center; width: 15px; height: 15px; color: var(--accent); }
+.picker-list li .n { margin-left: var(--space-1); color: var(--muted); font-size: var(--fs-xs); }
+.report-about { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); min-height: 2.9em; color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
+.report-about p { margin: 0; }
 .report-about strong { color: var(--text); font-weight: 600; }
+.report-about button { flex: none; min-height: 0; padding-block: 0; line-height: inherit; }
+.library-bar .report-about { flex: 1 0 100%; }
+.library-bar:has(~ .searching) [data-describe] { display: none; }
 .report-all:not(.card) { padding-top: var(--space-4); border-top: 1px solid var(--border); }
 
 /* A search's results and a question's reports: a row each, with what it shows and the same report for every client. */
 :is(.searching, .one-by-one) .report-columns { columns: auto; }
-:is(.searching, .one-by-one) .report-about { display: none; }
+.searching .report-about { display: none; }
 :is(.searching, .one-by-one) .report-columns li { display: grid; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr) auto; gap: 0 var(--space-5); align-items: baseline; padding: var(--space-1-5) 0; border-top: 1px solid var(--border); }
 :is(.searching, .one-by-one) .report-columns li[hidden] { display: none; }
 :is(.searching, .one-by-one) .report-columns li > a:first-child { padding: 0; color: var(--text); font-weight: 600; }
@@ -381,11 +365,12 @@ table:has(.line-actions) .row-action { width: 1%; min-width: 0; padding-left: 0;
 .lib-area.job li > a:first-child::before { content: counter(job) ". " / ""; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .lib-fold { display: contents; }
 .lib-fold .chev { display: none; } /* folds only on a phone, though the window may have been that narrow before */
-@media (hover: none) { .report-about { display: none; } }
 @media (max-width: 640px) {
-  .report-about { display: none; }
+  .report-about { align-items: center; min-height: 0; }
+  .report-about button { min-height: 40px; }
   .report-all:not(.card) .report-columns { columns: 2 8rem; column-gap: var(--space-4); }
-  .searching .report-all .report-columns { columns: auto; }
+  :is(.searching, .one-by-one) .report-all .report-columns { columns: auto; }
+  :is(.searching, .one-by-one) .report-all .report-columns li:not([hidden]) { display: block; }
   .library .report-own .report-group { display: block; margin-bottom: var(--space-3); }
   .library .report-own h3 { margin-bottom: var(--space-1); }
   .library .report-own .opts { flex-wrap: nowrap; margin-right: calc(-1 * var(--space-4)); padding-right: var(--space-4); overflow-x: auto; scrollbar-width: none; }
@@ -480,19 +465,9 @@ label.choice.of-page { margin-left: var(--space-6); }
 .kv-lines dt { color: var(--muted); }
 .kv-lines dd { margin: 0; overflow-wrap: anywhere; }
 
-/* The report editor: what just happened to a block, where it happened, with its Undo. */
-.layout-just { margin: 0; padding: 0 var(--space-3) var(--space-2) 38px; font-size: var(--fs-sm); color: var(--muted); }
-li.layout-just { padding: var(--space-1) var(--space-3) var(--space-3); list-style: none; }
-.layout-just button.link { min-height: 24px; }
-@media (max-width: 760px) {
-  p.layout-just { padding-left: var(--space-3); }
-  .designer-foot .designer-save { flex: 1 1 auto; max-width: 100%; } /* a sentence takes a line of its own */
-  .layout-just button.link { min-height: 36px; padding: 0 var(--space-2); }
-}
-
 /* Reviews: the client and who it goes to are the words to read, so they aren't the columns that give way. */
 @media (min-width: 641px) { .tick-col { width: 1%; } }
-@media (min-width: 641px) { .queue-table td[data-label="Client"], .queue-table td[data-label="Goes to"] { min-width: 8.4em; } }
+@media (min-width: 641px) { .queue-table td[data-label="Client"], .queue-table td[data-label="Goes to"] { min-width: 11em; } }
 
 /* The Reviews list says what's new for each client; one client's review has that first, and what's the same folded. */
 .queue-table .new-lines { margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); overflow-wrap: anywhere; }
@@ -923,3 +898,75 @@ svg.in-place .unread { fill: var(--border); }
 }
 .fam-next .more { align-self: center; padding: 3px var(--space-1); font-size: var(--fs-sm); }
 .lib-near { margin: var(--space-5) 0 var(--space-2); font-size: var(--fs-md); }
+
+/* -- Rows to pick from (_list_row.html): one line each on a laptop, with the same parts in the same place on every page.
+   Clients and the reports are tables, and take their row height from --row-h too. ----------------------------------- */
+:root { --row-h: 36px; }
+:root[data-design="previous"] { --row-h: 32px; }
+.row-list { --row-name: 14.5rem; --row-figure: 9.5rem; --row-mark: 5rem; margin: 0; padding: 0; list-style: none; }
+.list-row { position: relative; display: grid; grid-template-columns: var(--row-name) minmax(0, 1fr) minmax(var(--row-figure), auto); align-items: baseline; gap: 0 var(--space-4); min-height: var(--row-h); padding: calc((var(--row-h) - 1.45em) / 2) var(--space-5); border-top: 1px solid var(--border); font-size: var(--fs-base); line-height: 1.45; }
+:root[data-design="previous"] .row-list { --row-name: 13rem; --row-figure: 8.5rem; }
+.row-list.marked .list-row { grid-template-columns: var(--row-mark) var(--row-name) minmax(0, 1fr) minmax(var(--row-figure), auto); }
+.row-list.short .list-row { grid-template-columns: minmax(0, 1fr) auto; }
+.row-list.short.marked .list-row { grid-template-columns: var(--row-mark) minmax(0, 1fr) auto; }
+.row-list.short .row-say { display: none; }
+.row-list:first-child > .list-row:first-child { border-top: 0; }
+.row-name { min-width: 0; color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+/* The name's link covers its row, so the row is the target and a screen reader still hears only the name. */
+a.row-name::after { content: ""; position: absolute; inset: 0; }
+.row-name:focus-visible { outline: none; }
+a.row-name:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
+.list-row:has(a.row-name):hover { background: var(--accent-soft); }
+.list-row:hover a.row-name { text-decoration: none; }
+.row-say { min-width: 0; color: var(--text-2); overflow-wrap: break-word; text-wrap: pretty; }
+.row-say.about { font-style: italic; }
+.row-say a, .row-figure a { position: relative; z-index: 1; }
+.row-figure { color: var(--muted); font-size: var(--fs-sm); text-align: right; white-space: nowrap; }
+.row-figure strong { color: var(--text); font-size: var(--fs-base); font-weight: 600; font-variant-numeric: tabular-nums; }
+.list-row.needs .row-figure strong { color: var(--sev-high); }
+.row-head { display: flex; align-items: center; gap: var(--space-2); min-height: calc(var(--row-h) + var(--space-2)); padding: 0 var(--space-5); }
+.row-head h2, .row-head h3 { display: flex; flex: none; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--fs-md); font-weight: 600; }
+.row-head .icon { flex: none; width: 18px; height: 18px; color: var(--accent); }
+.row-head .n { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.row-head-end { margin-left: auto; font-size: var(--fs-sm); }
+.row-head + .row-list > .list-row:first-child { border-top: 1px solid var(--border); }
+@media (max-width: 640px) {
+  .row-list .list-row, .row-list.marked .list-row, .row-list.short .list-row, .row-list.short.marked .list-row { grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: 1px var(--space-3); min-height: 56px; padding: var(--space-2) var(--space-4); }
+  .row-list :is(.row-mark, .row-say) { grid-column: 1 / -1; }
+  .row-list .row-mark { order: -1; }
+  .row-list .row-say { order: 1; }
+  .row-list .row-say:empty { display: none; }
+  .row-list .row-figure { max-width: 48vw; white-space: normal; }
+  .row-head { min-height: 48px; padding: 0 var(--space-4); }
+}
+.row-tag { margin-left: var(--space-1); color: var(--muted); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; }
+
+/* -- A client's Reports page (report_index.html): the menu of subjects beside the list, a picker where there's no room -- */
+.report-browse { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.browse-menu { position: sticky; top: calc(var(--pin-h, var(--bar-h, 0px)) + var(--space-3)); display: flex; flex-direction: column; gap: var(--space-2); max-height: calc(100vh - var(--bar-h, 0px) - var(--space-6)); }
+.browse-menu .library-search { flex: none; max-width: none; width: 100%; margin: 0; }
+.browse-menu nav { min-height: 0; overflow-y: auto; }
+.browse-menu ul { margin: 0; padding: 0; list-style: none; }
+.browse-menu ul + ul { margin-top: var(--space-1-5); padding-top: var(--space-1-5); border-top: 1px solid var(--border); }
+:root[data-design="previous"] .report-browse { grid-template-columns: 14rem minmax(0, 1fr); }
+.browse-menu a { display: flex; align-items: center; gap: var(--space-2); min-height: calc(var(--row-h) - 4px); padding: 0 var(--space-2-5); border-radius: var(--radius-sm); color: var(--text-2); font-weight: 500; line-height: 1.25; }
+.browse-menu a:hover { background: var(--accent-soft); color: var(--text); text-decoration: none; }
+.browse-menu a[aria-current] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+.browse-menu a .icon { flex: none; width: 17px; height: 17px; color: var(--accent); }
+.browse-menu a .n { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); font-weight: 400; font-variant-numeric: tabular-nums; }
+.browse-pick { display: none; margin: 0; }
+.browse-list { min-width: 0; }
+.browse-list .card { margin-bottom: var(--space-3); scroll-margin-top: calc(var(--pin-h, var(--bar-h, 0px)) + var(--space-3)); }
+.browse-list .browse-empty { margin: 0; padding: var(--space-3) var(--space-5); border-top: 1px solid var(--border); }
+.browse-late { margin: 0 0 var(--space-2); }
+#client-reports:focus { outline: none; }
+@media (max-width: 1100px) { :root .browse-list .row-list { --row-name: 11rem; --row-figure: 8rem; } }
+@media (max-width: 960px) {
+  .report-browse, :root[data-design="previous"] .report-browse { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .browse-menu { position: static; max-height: none; }
+  .report-browse.ready .browse-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }
+  .report-browse.ready nav { display: none; }
+  .report-browse.ready .browse-pick { display: block; }
+  .browse-pick select { width: 100%; min-height: 44px; margin: 0; }
+}
+@media (max-width: 640px) { .report-browse.ready .browse-menu { grid-template-columns: minmax(0, 1fr); } }

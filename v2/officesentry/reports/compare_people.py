@@ -628,6 +628,7 @@ def one_person(
     as What changed reads them (``whole``), so what one night only read in part doesn't look like a change."""
     now = now or datetime.now(UTC)
     then, latest = TenantSnapshot(conn, tenant, as_of=as_of, whole=True), TenantSnapshot(conn, tenant, whole=True)
+    then.beside = latest
     before, after = find_user(then, user_id), find_user(latest, user_id)
     if before is None or after is None:
         return None

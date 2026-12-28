@@ -11,16 +11,17 @@
    none (a client's report offers a schedule to whoever manages its emails); empty_note: the words when the
    person has no views yet. team: a detail report's team default (reports.defaults.Chosen), offered to whoever
    holds settings.manage, or none where reports have no defaults. make_check: the page that makes one of our own
-   checks of the filter (web/own_checks.py), for whoever may. #}
-{% macro saved_views(saved, view_query, key, on_view=none, tenant=none, placeholder='e.g. Forwarding outside', base='', save_action='', email=none, email_label='Email this view on a schedule', empty_note='', team=none, make_check='') -%}
+   checks of the filter (web/own_checks.py), for whoever may. inside: it's a part of a menu the page already has. #}
+{% macro saved_views(saved, view_query, key, on_view=none, tenant=none, placeholder='e.g. Forwarding outside', base='', save_action='', email=none, email_label='Email this view on a schedule', empty_note='', team=none, make_check='', inside=false) -%}
 {% set base = base or request.path %}{% set sep = '&' if '?' in base else '?' %}
 {% set kept = on_view if on_view and not on_view.changed else none %}
 {% set team_on = team is not none and team.applied %}
 {% set manages = team is not none and can('settings.manage') %}
 {% if email is none %}{% set email = ('email.new_schedule', {'tenant_id': tenant.id}) if tenant and can('emails.manage', tenant.id) else false %}{% endif %}
+{% if inside %}<div class="menu-group" id="views-menu">{% else %}
 <details class="menu" id="views-menu">
   <summary class="btn sm{{ ' on' if view_query }}" title="Save the filters, columns and sort you use often">{{ icon('eye') }} {{ (on_view.name ~ (', changed' if on_view.changed else '')) if on_view else ('Team default' if team_on else ('Custom view' if view_query else 'Views')) }}</summary>
-  <div class="menu-panel right">
+  <div class="menu-panel right">{% endif %}
     <div class="menu-head"><strong>Saved views</strong>{% if view_query %}<a href="{{ base }}{{ (sep ~ 'default=off') if team is not none and team.default }}" data-view>Reset</a>{% endif %}</div>
     {% if team is not none and team.default %}
     <div class="view-row{{ ' on' if team_on }}">
@@ -49,8 +50,8 @@
     {% if view_query and not on_view %}
     {{ _save_form(view_query, save_action or url_for('views.save', key=key), tenant, placeholder) }}
     {% endif %}
-  </div>
-</details>
+  </div>{% if not inside %}
+</details>{% endif %}
 {%- endmacro %}
 
 {% macro _save_form(view_query, action, tenant, placeholder, label='Save this view as') -%}

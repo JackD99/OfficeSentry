@@ -9,6 +9,115 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
+## [2.30.0] - 2026-12-28
+
+**A new look on every page: the answer first, one list, and less in the way.** Clients is one row for each client with every figure
+in it, a client's Reports page says what each report found, and custom reports can show exactly what you want them to. No client has
+to approve anything again.
+
+### Action required
+
+None. The first time you open a client's Reports page after the update, some reports may have only their names. The sentences fill in
+within a few minutes.
+
+### New Microsoft permissions
+
+None. Office Sentry reads nothing new from your clients.
+
+### Database upgrade
+
+Yes, applied on start as usual, after a copy of the database is made. 2.29.0 refuses the upgraded database, so going back means
+restoring that copy. Migration 131 adds each person's row height. Migration 132 adds folders, versions and *Removed* to custom
+reports, and what each one has shown. Your custom reports stay as they are. Both take a moment, whatever the size of the database.
+
+### Added
+
+- **Hide any figure in a custom report.** Point at it in the preview and press *Hide*: the change under a number, its bar, a column of
+  a table, a whole tile, a row count. On a phone, tick what to show under the block's *Show or hide*. Undo brings it back, and the
+  figures that stay are the same as everywhere else.
+- **Figures from any report.** A new block for custom reports puts headline numbers from different reports side by side.
+- **More choice in a table block.** Pick which of a report's tables to show, all rows or only the flagged ones, the column to sort by,
+  and whether to include its chart and headline figures.
+- **Landscape custom reports,** for wide tables, and lists and bold in your own text.
+- **Folders for custom reports,** and a small picture of each one's first page in the list.
+- **Versions of a custom report.** Look at how it was, on any client, and go back to it. The last 40 are kept, and any you give a name
+  stay until the report is deleted.
+- **Filters on Clients.** *Critical or high*, *Score fell*, *MFA under 75%* and *Not up to date* each say how many clients they'd leave,
+  and **Columns** hides the figures you don't use. Your browser remembers the columns.
+- **Choose how tall rows are.** Your account's **Appearance** has *Tight*, *Standard* and *Roomy* rows beside the two layouts, light or
+  dark, and the colour. It's *Standard* until you change it, and phones keep rows a thumb can hit.
+- **Ready to send to a client**, above the results when you search the report library: the finished reports on that subject.
+- **Team only** marks the library reports that can't be emailed or scheduled, in search results and on the report.
+- **Answering support calls**, a list of library reports for a helpdesk, under *By job*.
+
+### Changed
+
+Pages:
+
+- **Clients is one row for each client with every figure in it:** grade, findings by how serious they are, new and fixed, Secure Score,
+  MFA, admins, users, inactive accounts and licence waste. Each figure opens what it counts. The first row adds them up. In Modern this
+  replaces the panel that opened beside the list. Comparisons under Reports keep theirs.
+- **A client's pages start with one line instead of a block:** the client's name, which opens the list of clients, the grade, the tabs
+  and the monthly review. It stays in view as you scroll. On a phone the bar at the top does this.
+- **A client's overview leads with what to fix,** worst first, beside its figures and what changed in the last 30 days. The list of
+  reports that was under it is on the **Reports** tab.
+- **Today is one list with a line for each thing:** how serious it is, whose it is, what happened and when. Things you've seen, and
+  things fixed or snoozed, are folded under it. Trouble at Microsoft that touches many clients is one line.
+- **The other pages follow the same rules.** The figures above a list are now its filters, in the list's own head: Findings, Coming
+  up, Projects, Renewals, Seats to bill, Old findings, People, Mailboxes, Groups and Sites. *Coming up* has the kind of item as one
+  choice, **Type**, in place of two rows of links. Long text in a row is two lines until you open it.
+- **Evidence and certifications is one table:** each pack with its verdict, what it found and its controls.
+- **Search lists everything it finds in clients' data in one table,** with the client beside each, instead of a box for each client.
+- **Downloads are one *Download* button everywhere.** It says what each format holds.
+- **On a phone,** each row of filters or tabs is one line that moves sideways, and a row of a list is its name and a line or two.
+
+Reports:
+
+- **A client's Reports page says what every report found.** Each report is a line with its answer in a sentence and its main figure, in the
+  same groups as the report library, with a menu of subjects beside it. *Needs somebody* leaves only the reports whose figure is a problem
+  and that list something serious. The search narrows the list as you type. Reports with nothing to show for that client are together at
+  the end and say why. The menu also has your favourites, recently viewed and custom reports. No report's address changed. People who
+  sign in for a client see what each report is about, with its figure.
+- **What a report shows no longer covers the list.** It's said above the list, on Reports. *Show descriptions* puts it beside every name,
+  which also works on a phone or tablet, and your browser remembers it.
+- **A report shows one table at a time.** The row above it has a choice for each table and each figure that counts part of one, with how
+  many there are. *Chart* and *Notes* show or hide the chart and what each row means, and your browser remembers which you use. Clients
+  who sign in start with both on. Printing and downloads have every table, as before.
+- **A report's name opens the list of reports,** for one client or across all of them, in place of the *Change report* button, which
+  Clients still has. *Recently viewed* in the list says which reports are from the library.
+- **Searching the report library finds the right report first far more often.** Ask a whole question, use another form of a word, or
+  misspell it. Reports about who changed something come lower unless that's what you asked.
+- **226 library reports that repeated part of another are now a filter on that one**, which leaves about 1,500. Old links, pins, recent
+  reports and schedules open the wider report with the filter on, so they show the same rows.
+
+Custom reports:
+
+- **A custom report you remove waits in *Removed* for 30 days.** *Put back* restores it with its versions. It still comes out of the
+  plans and schedules that sent it, so tick it there again.
+- **Files sent from a custom report ask for the access of every report it has shown.** For one deleted before this version, that's every
+  report area on that client.
+- **Starting a custom report shows what each starting point looks like,** and asks for a name and folder there.
+- **Two people editing the same custom report no longer replace each other's work without knowing.** The second is told, and picks
+  which to keep. The other one stays in *Versions*.
+
+### Removed
+
+- **Start here** on a client's Reports page. *Needs somebody* replaces it, for every report instead of a few.
+
+### Fixed
+
+- Unticking every figure in a custom report's *Key figures* block now shows none. It used to bring all six back.
+- **Everybody with admin rights** says how many people, groups and apps with rights in Exchange or Intune it couldn't list, and names them.
+- **Exchange's own admin groups no longer counts people who only hold a role in Entra ID,** such as Security Administrator, Compliance
+  Administrator or Global Reader. A group that somebody put inside another one in Exchange is listed, because it gives everyone with
+  that role more than Entra ID says. The figure is right from the next nightly read.
+- **Sign-ins without MFA lists only the apps and countries of those sign-ins,** and when the last one was. It listed everything the
+  account had used. In the same report, unusual countries lists only the apps, addresses and cities of the sign-ins that got in, not of
+  failed tries. Both are right once the client's sign-ins are next read. On earlier days the first table says *Not known* where the
+  sign-ins without MFA weren't kept apart.
+- **What changed no longer reports a list that Microsoft gave in another order,** such as somebody's MFA methods, a group's owners or
+  the words in an inbox rule. The overnight changes, and comparing a person with an earlier day, had the same fault.
+
 ## [2.29.0] - 2026-12-28
 
 **Over 1,700 reports in the library, and more about each client once you've told them.** 457 are new. 338 of them work straight
@@ -4979,6 +5088,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
+[2.30.0]: https://github.com/JackD99/OfficeSentry/compare/v2.29.0...v2.30.0
 [2.29.0]: https://github.com/JackD99/OfficeSentry/compare/v2.27.0...v2.29.0
 [2.27.0]: https://github.com/JackD99/OfficeSentry/compare/v2.26.0...v2.27.0
 [2.26.0]: https://github.com/JackD99/OfficeSentry/compare/v2.25.0...v2.26.0

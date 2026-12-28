@@ -238,7 +238,7 @@ def test_today_page_draws_the_line_between_new_and_seen(client, db, two_tenants)
         page.index('data-kind="finding"') < page.index("1 item already seen or older") < page.index("ledger-line seen")
     )
     assert '<time class="when"' in page and 'class="sevtext critical">Critical</span>' in page
-    assert "Needs review" in page and ">Review<" in page  # the part, and what the line's button does
+    assert "Needs review" in page and 'data-opens title="Review' in page  # the part, and what the line does
 
 
 def test_waiting_for_consent_is_on_today(db, two_tenants):

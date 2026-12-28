@@ -669,7 +669,7 @@ def test_the_front_pages_figures_are_on_the_demos_own_pages(demo):
         page = visitor.get(url).get_data(as_text=True)
         return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", page.split("<main", 1)[1])).split())
 
-    listed = words("/")
+    listed = re.sub(r" (critical|high|medium|low)(?= )", "", words("/"))  # each figure says which it is
     for client in saved["clients"]:
         counts = f" {' '.join(str(n) for n in client['open'])} "
         rows = [listed[m.start() :][:400] for m in re.finditer(re.escape(client["name"]), listed)]

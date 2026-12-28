@@ -166,9 +166,7 @@ EVERY_WAY = (
 FINDS = {
     "licensed-people": "ann, bob, cat, dan, den, eve, fay, hal, hub, info, ivy, joe, kept, lou, van",
     "licensed-people-several": "ann, cat, hal, ivy, lou",
-    "licensed-people-no-main": "dan, eve, fay, hub, info, joe, kept",
     "licensed-admins": "ann, cat",
-    "licensed-country-differs": "cat",
     "licences-by-department": EVERY_WAY,
     "licences-odd-one-out": (
         "DYN365_ENTERPRISE_SALES, Domestic Calling Plan, Exchange Online (Plan 1), Microsoft 365 Copilot, "
@@ -213,7 +211,6 @@ FINDS = {
     "use-starters": "hal",
     "use-blocked": "bob",
     "use-no-licence": "gus",
-    "use-missing": "den, hub, info, kept, lou, van",
     "never-installed": "ann, bob, cat, fay, hal, ivy",
     "installed-no-licence": "ivy, kim",
     "copilot-one-app": "cat",
@@ -223,7 +220,6 @@ FINDS = {
 # The same, from three months of history.
 HISTORY = {
     "licence-numbers": "Exchange Online (Plan 1), Microsoft 365 Business Premium, Power BI Pro",
-    "licence-numbers-down": "Microsoft 365 Business Premium",
     "licence-swaps": "cat, gus",
     "spare-since": "Exchange Online (Plan 1), Microsoft 365 Business Premium, Power BI Pro, Visio Plan 2",
     "spare-never-needed": "Visio Plan 2",

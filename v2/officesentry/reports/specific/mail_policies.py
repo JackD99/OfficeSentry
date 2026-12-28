@@ -198,7 +198,7 @@ calendars = topic("mail-settings").family(
 calendars.add(
     "calendar-sharing-policies", "All", "How much of their calendar people may share outside",
     "By policy, and whether anybody with a link can open it.",
-    words="sharing policy free busy external anonymous public link publish",
+    words="sharing policy free busy external anonymous public link publish calendar",
 )  # fmt: skip
 calendars.add(
     "calendar-linked-organisations", "Linked organisations", "Organisations that can see when people are free",

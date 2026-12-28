@@ -88,7 +88,8 @@ def test_the_order_says_nothing_about_closed_findings(client, db, two_tenants, s
     monkeypatch.setattr(rollups, "review_rollup", worse_bravo)
 
     def order():
-        return [int(i) for i in re.findall(r'<tr id="compare-(\d+)"', client.get("/").get_data(as_text=True))]
+        page = client.get("/").get_data(as_text=True)
+        return [int(i) for i in re.findall(r'<tr data-name="[^"]*">.*?href="/tenants/(\d+)"', page, re.S)]
 
     signed_in()
     assert order() == [bravo, alpha]

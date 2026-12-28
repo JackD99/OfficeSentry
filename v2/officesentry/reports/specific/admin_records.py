@@ -36,11 +36,6 @@ sites.add(
     only={"part": ar.REQUESTS}, words="access request approve accepted denied",
 )  # fmt: skip
 sites.add(
-    "site-admin-invitations", "Invitations blocked", "Invitations SharePoint stopped",
-    "Who tried to share outside and couldn't. They may need another way.", only={"part": ar.INVITED},
-    words="external sharing blocked guest", also=("who-shares",),
-)  # fmt: skip
-sites.add(
     "site-admin-sharing", "Sharing options", "Who changed whether a site's members can share",
     "And who gets the requests for access.", only={"part": ar.SITE_RULES}, words="members can share site settings",
     also=("sharing-settings",),
@@ -49,16 +44,6 @@ sites.add(
     "site-admin-access-rules", "Access rules", "Who changed what personal computers may open in SharePoint",
     "And which networks people can open it from.", only={"part": ar.ACCESS_RULES},
     words="unmanaged device network location policy", also=("sharing-settings",),
-)  # fmt: skip
-sites.add(
-    "site-admin-sync", "Sync blocked", "Computers kept from syncing files",
-    "Somebody tried on a computer that isn't allowed.", only={"part": ar.SYNC},
-    words="onedrive unmanaged client domain",
-    also=("onedrive",),
-)  # fmt: skip
-sites.add(
-    "site-admin-hubs", "Hub sites", "Sites joined to a hub, or taken off one", "It changes their menu and search.",
-    only={"part": ar.HUBS}, words="hub registered associated intranet",
 )  # fmt: skip
 sites.add(
     "site-admin-lists", "Lists", "Lists created, deleted and brought back", "Who deleted this SharePoint list?",
@@ -73,10 +58,6 @@ sites.add(
     "site-admin-versions", "Old versions", "Old versions of files cleared out",
     "What can't be gone back to now. Ransomware does this too.", only={"part": ar.VERSIONS},
     words="version history trimmed limit", also=("old-versions",),
-)  # fmt: skip
-sites.add(
-    "site-admin-migrations", "Migrations", "Files moved in by a migration", "When each job finished, and who ran it.",
-    only={"part": ar.MIGRATED}, words="migration job import completed",
 )  # fmt: skip
 
 labels = topic("activity-files").family(
@@ -140,17 +121,8 @@ boxes.add(
     also=("mailbox-access",),
 )  # fmt: skip
 boxes.add(
-    "mailbox-admin-rules", "Rules switched off", "Inbox rules that were switched off",
-    "Still there, and can be switched on again.", only={"part": ar.RULES}, words="disabled inbox rule",
-    also=("inbox-rules",),
-)  # fmt: skip
-boxes.add(
     "mailbox-admin-phones", "Phones", "Phones wiped or removed from mail", "And changes to which phones may have it.",
     only={"part": ar.PHONES}, words="mobile device activesync wipe quarantine", also=("mail-apps",),
-)  # fmt: skip
-boxes.add(
-    "mailbox-admin-rooms", "Rooms", "Meeting rooms whose booking was changed", "Why a room stopped taking bookings.",
-    only={"part": ar.ROOMS}, words="room equipment resource calendar", also=("shared-mailboxes",),
 )  # fmt: skip
 boxes.add(
     "mailbox-admin-replies", "Automatic replies", "Automatic replies set for somebody else",
@@ -168,10 +140,6 @@ lists = topic("activity-mail").family(
 lists.add(
     "list-admin-lists", "Distribution lists", "Who changed a distribution list or its members",
     "Who put this person on the list.", only={"part": ar.MAIL_LISTS}, words="group member added removed",
-)  # fmt: skip
-lists.add(
-    "list-admin-contacts", "Contacts", "Who changed a mail contact", "Mail to it may go somewhere else now.",
-    only={"part": ar.CONTACTS}, words="external mail user address",
 )  # fmt: skip
 
 # -- Exchange for everybody ------------------------------------------------------------------------------------------
@@ -210,11 +178,6 @@ everybody.add(
     "mail-admin-domains", "Domains", "Who changed the email settings of a domain",
     "Forwarding and replies outside, and DKIM.", only={"part": ar.DOMAINS}, words="remote accepted dkim auto forward",
     also=("mail-domains",),
-)  # fmt: skip
-everybody.add(
-    "mail-admin-everybody", "For everybody", "Who changed an Exchange setting for everybody",
-    "One change, every mailbox.",
-    only={"part": ar.EVERYBODY}, words="organization transport config sharing policy", also=("mail-settings",),
 )  # fmt: skip
 everybody.add(
     "mail-admin-keeping", "Keeping", "Who changed journaling or how long mail is kept",

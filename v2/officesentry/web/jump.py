@@ -746,7 +746,7 @@ def recently():
     rows = []
     for r in recent.everywhere(current=recent.page_of(request.args.get("at", ""))):
         kind = "report" if r.kind == "data" else r.kind
-        detail = f"Report · {r.area}" if r.kind == "data" else r.area
+        detail = {"data": "Report · ", "specific": "Report library · "}.get(r.kind, "") + r.area
         rows.append(Row(kind if r.client else "across", r.title, r.href, r.where, detail))
     clients = {t["id"]: t["name"] for t in visible_tenants(g.db, g.user)}
     places = [_place(href, clients) for href in request.args.getlist("open")[:MAX_PLACES]]

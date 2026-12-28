@@ -44,22 +44,6 @@ files.add(
     words="exe pst bak accdb which files",
 )  # fmt: skip
 files.add(
-    "notable-files-programs", "Programs", "Largest programs and scripts in SharePoint",
-    "Check that whoever put each one there meant to.", only={"kind": ["Programs", "Scripts"]}, sort="-size",
-    words="exe msi ps1 bat installer malware",
-)  # fmt: skip
-files.add(
-    "notable-files-archives", "Archives", "Largest mail archives and backups in SharePoint",
-    "Bring a PST back into Outlook, and move a backup to backup storage.",
-    only={"kind": ["Mail archives", "Backups and disk images"]}, sort="-size",
-    words="pst ost bak vhdx iso space", also=("storage",),
-)  # fmt: skip
-files.add(
-    "notable-files-databases", "Databases", "Largest databases in SharePoint",
-    "Two people opening a synced copy can damage one. Ask who still uses it.", only={"kind": "Databases"},
-    sort="-size", words="access accdb quickbooks qbw",
-)  # fmt: skip
-files.add(
     "files-long-paths", "Long paths", "Files with paths over 400 letters",
     "They may not open, sync or move. Shorten the folder names.", table="files-with-paths-over-400-letters",
     sort="-letters", words="file name length limit sync error", also=("libraries",),

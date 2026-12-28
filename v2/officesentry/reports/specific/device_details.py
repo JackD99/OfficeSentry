@@ -15,7 +15,8 @@ kinds.add(
     "device-details", "All", "Every managed device in detail",
     "Make, model, serial number, protection and problems, side by side.",
     words="asset register inventory hardware full list export windows mac macs macos iphone ipad android phones "
-    "tablets who has person owner laptops desktops virtual machines company healthy",
+    "tablets who has person owner laptops desktops virtual machines company healthy of all devices "
+    "computers serial",
 )  # fmt: skip
 kinds.add(
     "device-details-servers", "Servers", "Servers in Intune",
@@ -32,11 +33,6 @@ kinds.add(
     "device-details-exchange", "Exchange only", "Devices only Exchange manages",
     "Old mail rules look after these, not Intune, so Intune's policies don't reach them.",
     only={"managed-by": "Exchange only"}, show=("managed-by",), words="eas activesync",
-)  # fmt: skip
-kinds.add(
-    "device-details-config-manager", "Configuration Manager", "Computers Configuration Manager also manages",
-    "Two systems share these. Check which one looks after updates.",
-    has={"managed-by": "Configuration Manager"}, show=("managed-by",), words="sccm co-management comanaged",
 )  # fmt: skip
 
 
@@ -77,11 +73,6 @@ space.add(
     most={"free-space": "9%"}, sort="free-space", show=("free-space", "drive-gb"), words="disk storage full low",
     also=("updates",),
 )  # fmt: skip
-space.add(
-    "device-space-small", "Small drives", "Devices with a drive of 128 GB or less",
-    "Little room for Windows, email and synced files.",
-    most={"drive-gb": 130}, sort="drive-gb", show=("free-space", "drive-gb"), words="disk size ssd",
-)  # fmt: skip
 
 speed = topic("health").family(
     "Starting up and crashing", "How long each Windows computer takes to start, and how often it crashes.", REPORT,
@@ -95,11 +86,6 @@ speed.add(
     "computer-speed-start", "Slow to start", "Computers that take over a minute to start",
     "Look at the drive first, then at what starts with Windows.",
     least={"start-seconds": 61}, sort="-start-seconds", words="boot slow startup slowest",
-)  # fmt: skip
-speed.add(
-    "computer-speed-sign-in", "Slow sign-in", "Computers that take over 30 seconds to sign in",
-    "Often sign-in scripts, policies or too many programs that start by themselves.",
-    least={"sign-in-seconds": 31}, sort="-sign-in-seconds", words="logon login slow",
 )  # fmt: skip
 speed.add(
     "computer-speed-crashes", "Crashed", "Computers with a blue screen in the last 30 days",
@@ -172,16 +158,6 @@ behind.add(
     "versions-behind", "All behind", "Devices on an older version than others here",
     "Another device here already has something newer.", only={"behind": "Yes"},
     words="outdated update patch macs macos iphone ipad ios android latest newest",
-)  # fmt: skip
-behind.add(
-    "versions-behind-windows", "Windows", "Windows computers behind on monthly updates",
-    "Another computer on the same release has a later update.", only={"behind": "Yes"}, has={"system": "Windows"},
-    words="patch tuesday cumulative security update build",
-)  # fmt: skip
-behind.add(
-    "versions-behind-whole", "A whole version", "Phones, tablets and Macs a whole version behind",
-    "iOS 17 when others have iOS 18, for example.", least={"whole-versions-behind": 1},
-    sort="-whole-versions-behind", words="major outdated ios macos android two versions",
 )  # fmt: skip
 
 # -- Entra ID's records ----------------------------------------------------------------------------

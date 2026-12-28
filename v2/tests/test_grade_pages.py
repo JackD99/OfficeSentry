@@ -95,9 +95,9 @@ def test_the_overview_leads_with_the_grade_and_every_client_page_carries_it(clie
     make_user(db, "admin")
     login(client, "admin")
     page = _page(client, f"/tenants/{alpha}")
-    tiles = page.split('<div class="tiles">')[1].split("</div>\n</div>")[0]
-    assert tiles.index('<div class="label">Grade') < tiles.index("Secure Score")
-    assert f'href="/tenants/{alpha}/grade"' in tiles and 'class="grade e"' in tiles
+    tiles = page.split('<ul class="figure-list">')[1].split("</ul>")[0]
+    assert tiles.index(">Grade</a>") < tiles.index("Secure Score")
+    assert f'href="/tenants/{alpha}/grade"' in tiles and 'class="grade xs e"' in tiles
     assert "First graded this month" in tiles
     # The header's badge reads the row the overview just stored, on this and every other client page.
     assert f'class="grade sm e" href="/tenants/{alpha}/grade"' in page

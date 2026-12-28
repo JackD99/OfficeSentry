@@ -1,4 +1,4 @@
-"""Staff design switches and the two views of a filtered client list."""
+"""Staff design switches and a filtered client list."""
 
 import pytest
 import screenshots
@@ -9,7 +9,7 @@ from tests.browser.test_pages import _axe
 from tests.conftest import PASSWORD, make_user
 
 
-def test_client_search_in_both_tables_and_past_show_all(browser, cfg, db, connection_id):
+def test_client_search_on_the_clients_page_and_settings(browser, cfg, db, connection_id):
     make_user(db, "staff", all_tenants=True)
     for i in range(12):
         store.create_tenant(db, f"North Dental Group {i:02}", f"north{i}.onmicrosoft.com", connection_id)
@@ -18,33 +18,67 @@ def test_client_search_in_both_tables_and_past_show_all(browser, cfg, db, connec
         server.beat()
         screenshots.sign_in(context, server.url, "staff", PASSWORD)
         page = context.new_page()
-        for path in ("/", "/admin/tenants"):
-            page.goto(server.url + path)
-            search = page.get_by_role("searchbox", name="Filter clients")
-            table = page.locator("table.compare-table")
-            if path == "/admin/tenants":
-                expect(table.locator("tr.over-cap").last).to_be_hidden()
-            last = table.locator("tr[data-inspect]").last
-            name = last.locator("td a").first.inner_text()
-            number = name.split()[-1]
-            search.fill(f"{number}   NORTH")
-            expect(table.locator("tr[data-inspect]:visible")).to_have_count(1)
-            expect(last).to_be_visible()
-            # On a phone the details open only when someone picks a client.
-            pick = last.locator("[data-pick]")
-            expect(pick).to_have_attribute("aria-pressed", "false")
-            pick.click()
-            expect(pick).to_have_attribute("aria-pressed", "true")
-            expect(page.locator("[data-panel]:visible h2")).to_have_text(name)
-            page.locator(".full-comparison summary").click()
-            full = page.locator(".full-comparison tbody tr:visible")
-            expect(full).to_have_count(1)
-            expect(full).to_contain_text(name)
-            search.fill("no matching clients")
-            expect(page.locator("[data-compare] .no-rows")).to_be_visible()
-            expect(page.locator("[data-panel]:visible")).to_have_count(0)
-            search.fill("")
-            expect(table.locator("tr.is-selected")).to_have_count(0)
+        page.goto(server.url + "/")
+        search = page.get_by_role("searchbox", name="Find a client")
+        rows = page.locator("#clients-table tbody tr[data-name]")
+        last = rows.last
+        name = last.locator("td a").first.inner_text()
+        search.fill(f"{name.split()[-1]}   NORTH")
+        expect(page.locator("#clients-table tbody tr[data-name]:visible")).to_have_count(1)
+        expect(last).to_be_visible()
+        search.fill("no matching clients")
+        expect(page.locator("#t-clients .no-rows")).to_be_visible()
+
+        page.goto(server.url + "/admin/tenants")
+        search = page.get_by_role("searchbox", name="Filter clients")
+        table = page.locator("table.compare-table")
+        expect(table.locator("tr.over-cap").last).to_be_hidden()
+        last = table.locator("tr[data-inspect]").last
+        name = last.locator("td a").first.inner_text()
+        search.fill(f"{name.split()[-1]}   NORTH")
+        expect(table.locator("tr[data-inspect]:visible")).to_have_count(1)
+        # On a phone the details open only when someone picks a client.
+        pick = last.locator("[data-pick]")
+        expect(pick).to_have_attribute("aria-pressed", "false")
+        pick.click()
+        expect(pick).to_have_attribute("aria-pressed", "true")
+        expect(page.locator("[data-panel]:visible h2")).to_have_text(name)
+        search.fill("no matching clients")
+        expect(page.locator("[data-compare] .no-rows")).to_be_visible()
+        expect(page.locator("[data-panel]:visible")).to_have_count(0)
+        search.fill("")
+        expect(table.locator("tr.is-selected")).to_have_count(0)
+
+
+@pytest.mark.parametrize("layout", ["compare", "previous"])
+@pytest.mark.parametrize("width", [390, 1280, 1440])
+def test_a_client_is_one_row_and_a_report_shows_one_table(browser, site, width, layout):
+    """The list starts on the first screen, a choice shows its own table, and what was hidden comes back."""
+    server, ids, passwords = site
+    with browser.new_context(viewport={"width": width, "height": 900}) as context:
+        screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
+        context.add_cookies([{"name": "officesentry_design", "value": layout, "url": server.url}])
+        page = context.new_page()
+        page.goto(server.url + "/")
+        assert page.locator("#clients-table tbody tr").first.bounding_box()["y"] < 300
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        if width > 640:
+            page.locator("#client-columns summary").click()
+            page.locator("#client-columns").get_by_role("checkbox", name="Waste").uncheck()
+            expect(page.locator('#clients-table [data-col="waste"]').first).to_be_hidden()
+            page.reload()  # the browser keeps it
+            expect(page.locator('#clients-table [data-col="waste"]').first).to_be_hidden()
+        page.goto(f"{server.url}/tenants/{ids[0]}/data/mfa")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        shown = page.locator(".table-panel:visible")
+        expect(shown).to_have_count(1)
+        first = shown.get_attribute("data-table")
+        other = page.locator(".table-panel:visible .strip a[href^='#']:not([aria-current])").first
+        other.click()
+        expect(shown).to_have_count(1)
+        assert shown.get_attribute("data-table") != first
+        page.go_back()
+        expect(page.locator(f'.table-panel[data-table="{first}"]')).to_be_visible()
 
 
 def test_across_report_details_follow_the_selected_client(browser, site):
@@ -118,7 +152,7 @@ def test_comparison_headings_keep_their_words_whole(browser, site, width):
     with browser.new_context(viewport={"width": width, "height": 900}) as context:
         screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
         page = context.new_page()
-        for path in ("/", "/across/mfa", "/across/evidence"):
+        for path in ("/across/mfa", "/across/evidence"):
             page.goto(server.url + path)
             page.locator("#compare-table [data-pick]").nth(1).click()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), path
@@ -181,19 +215,13 @@ def test_demo_layout_stays_in_the_browser_and_selects_only_server_rendered_revie
         expect(page.locator("#rollup-table")).to_be_visible()
         expect(page.locator("#compare-table")).to_have_count(0)
 
-        _choose(page, "Modern")
-        page.goto(server.url + "/")
-        expect(page.locator("#compare-table")).to_be_visible()
-        review = page.locator("[data-demo-review]:visible")
-        for tenant_id in (*two_tenants, pending):
-            row = page.locator(f"#compare-{tenant_id}")
-            row.evaluate("el => el.dataset.review = 'https://invalid.example/'")
-            row.locator("[data-pick]").click()
-            if tenant_id == pending:
-                expect(review).to_have_count(0)
-            else:
-                expect(review).to_have_count(1)
-                expect(review).to_have_attribute("href", f"/tenants/{tenant_id}/report")
+        for layout in ("Modern", "Compact"):
+            _choose(page, layout)
+            page.goto(server.url + "/")
+            review = page.locator("[data-demo-review]")  # the first client that has one, never the one with no data
+            expect(review).to_have_count(1)
+            assert review.get_attribute("href") in {f"/tenants/{t}/report" for t in two_tenants}
+            assert pending not in two_tenants
 
 
 def test_a_wide_table_says_how_many_columns_are_out_of_sight(browser, site):
@@ -201,7 +229,7 @@ def test_a_wide_table_says_how_many_columns_are_out_of_sight(browser, site):
     with browser.new_context(viewport={"width": 820, "height": 1180}, reduced_motion="reduce") as context:
         screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
         page = context.new_page()
-        page.goto(f"{server.url}/tenants/{ids[0]}/data/auth-methods")
+        page.goto(f"{server.url}/tenants/{ids[0]}/data/mailbox-permissions")
         page.evaluate("document.fonts.ready")
         nav = page.locator(".wide-nav:visible").last
         box = page.locator(".wide-nav:visible + .table-scroll").last
@@ -246,7 +274,7 @@ def test_a_reports_first_figure_is_on_a_phones_first_screen(browser, site):
         screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
         page = context.new_page()
         page.goto(f"{server.url}/tenants/{ids[0]}/data/secure-score")
-        assert page.locator(".report-main .tile .value").first.bounding_box()["y"] < 600
+        assert page.locator(".facts a, .facts b, .facts strong").first.bounding_box()["y"] < 600
         more = page.locator(".more-actions summary")
         more.click()
         expect(page.locator(".more-actions").get_by_role("link", name="Compare all clients")).to_be_visible()
@@ -309,8 +337,8 @@ def test_open_menus_and_selection_across_breakpoint(browser, site):
     with browser.new_context(viewport={"width": 1366, "height": 900}, color_scheme="light") as context:
         screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
         page = context.new_page()
-        page.goto(server.url)
-        pick = page.locator("#compare-table [data-pick]").nth(1)
+        page.goto(server.url + "/across/mfa")
+        pick = page.locator("[data-compare] [data-pick]").nth(1)
         pick.click()
         for menu in (".more-nav", ".account-menu", ".mobile-bar"):
             if menu == ".mobile-bar":
@@ -325,14 +353,15 @@ def test_open_menus_and_selection_across_breakpoint(browser, site):
 
 def test_inspection_panel_stays_below_masthead_when_scrolling(browser, site):
     server, _, passwords = site
-    with browser.new_context(viewport={"width": 1366, "height": 900}) as context:
+    with browser.new_context(viewport={"width": 1600, "height": 900}) as context:
         screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
         page = context.new_page()
-        page.goto(server.url)
+        page.goto(server.url + "/across/mfa")
+        page.locator("[data-compare] [data-pick]").first.click()
         panel = page.locator(".inspect-side.is-pinned")
         expect(panel).to_be_visible()
         # Give the short demo table enough room to scroll without triggering the long-list layout.
-        page.locator("#compare-table").evaluate("table => table.style.height = '150vh'")
+        page.locator("[data-compare] table").first.evaluate("table => table.style.height = '150vh'")
         start = panel.bounding_box()["y"]
         offset = panel.evaluate("el => parseFloat(getComputedStyle(el).top)")
         for distance in (100, 350):

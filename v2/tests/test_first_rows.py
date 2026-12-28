@@ -17,7 +17,7 @@ from tests.conftest import login, make_user
 
 # Page, the list's name in the address, the rows it opens with, its table, and its download.
 LISTS = [
-    ("/", "clients", first_rows.CLIENTS, "rollup-table", None),
+    ("/", "clients", first_rows.CLIENTS, "clients-table", None),
     ("/across/checks", "check-matrix", first_rows.CHECKS, "check-matrix", "/across/checks.csv"),
     ("/across/mfa", "clients", first_rows.CLIENTS, "rollup-table", "/across/mfa.csv"),
     ("/admin/tenants", "clients", first_rows.CLIENTS, "tenant-table", None),
@@ -37,7 +37,8 @@ def _page(client, address: str) -> str:
 
 def _clients(page: str, table: str) -> set[str]:
     """The clients with a row in this table."""
-    table = "compare-table" if 'id="compare-table"' in page else table  # Modern's own
+    if 'id="compare-table"' in page:  # Modern's own
+        table = "compare-table"
     body = page.split(f'id="{table}"', 1)[1].split("</table>")[0]
     return {f"Client {n}" for n in re.findall(r'<tr[^>]* data-name="client (\d+)', body)}
 

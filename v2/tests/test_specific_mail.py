@@ -106,8 +106,6 @@ CASES = [
      {RULE: [rule("Bin it", {"delete": True}), rule("Gone for good", {"permanentDelete": True}),
              rule("Read it", {"markAsRead": True})]},
      ["Bin it", "Gone for good"]),
-    ("lists-one-member", {LIST: [group("One", "UserMailbox"), group("Two", *["UserMailbox"] * 2), group("None yet")]},
-     ["One"]),
     ("lists-inside-lists",
      {LIST: [group("Outer", "UserMailbox", "MailUniversalDistributionGroup", "GroupMailbox"),
              group("People", "UserMailbox", "MailContact")]},
@@ -116,9 +114,6 @@ CASES = [
      {PHONE: [{"_id": "new", "FriendlyName": "New", "FirstSyncTime": ago(2)},
               {"_id": "old", "FriendlyName": "Old", "FirstSyncTime": ago(60)}]},
      ["New"]),
-    ("mail-phones-no-mailbox",
-     {PHONE: [{"_id": "left", "FriendlyName": "Left", "mailboxGone": True}, {"_id": "here", "FriendlyName": "Here"}]},
-     ["Left"]),
     ("threats-sent-from-here",
      {THREATS: [{"_id": ago(2)[:10], "counts": [["in", "phish", "Bulk", 4], ["out", "phish", "Bulk", 1],
                                                 ["within", "malware", "Bulk", 2]]}]},
@@ -127,17 +122,17 @@ CASES = [
      {POLICY: [{"_id": "anti_malware:S", "Name": "Standard Preset", "IsDefault": False,
                 "RecommendedPolicyType": "Standard"}, {"_id": "anti_malware:D"}]},
      ["Standard Preset"]),
-    ("flow-rules-exceptions", {FLOW: [flow("Some", ExceptIfFrom=["ann@x.com"]), flow("Everybody")]}, ["Some"]),
     ("flow-rules-approval",
      {FLOW: [flow("Ask", ModerateMessageByUser=["ann@x.com"]), flow("Tag", PrependSubject="Hi")]},
      ["Ask"]),
-    ("flow-rules-encrypt",
-     {FLOW: [flow("Lock", ApplyOME=True), flow("Refuse", RejectMessageReasonText="No")]}, ["Lock"]),
     ("connectors-not-encrypted",
      {CONNECTOR: [{"_id": "in:open", "Name": "Open", "RequireTls": False}, {"_id": "in:tls", "Name": "Encrypted"}]},
      ["Open"]),
 ]  # fmt: skip
-NAMED = {"inbox-rules-delete": 1, "mail-phones-new": 1, "mail-phones-no-mailbox": 1}  # which column has the name
+NAMED = {
+    "inbox-rules-delete": 1,
+    "mail-phones-new": 1,
+}  # which column has the name
 
 
 @pytest.mark.parametrize(("key", "data", "expected"), CASES, ids=[c[0] for c in CASES])

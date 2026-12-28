@@ -80,7 +80,7 @@ def toggle(key: str):
                 "INSERT OR IGNORE INTO report_favourites (user_id, report_key, created_at) VALUES (?, ?, ?)",
                 (user_id, key, utcnow()),
             )
-        flash(f"{title} is in your favourites, first under Change report on every client.", "success")
+        flash(f"{title} is in your favourites, first in the list of reports on every client.", "success")
     else:
         with transaction(g.db):
             g.db.executemany(

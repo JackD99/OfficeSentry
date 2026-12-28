@@ -114,7 +114,7 @@ def opens_file(kind: str, tenant_id: int) -> bool:
     # A column from another report is only for a portal that shows that report.
     if not is_staff() and not all(map(opens_on(tenant_id), report_access.kind_reports(kind)[1:])):
         return False
-    return _opens(kind, tenant_id)
+    return all(can(cap, tenant_id) for cap in report_access.issued_file_capabilities(g.db, kind))
 
 
 def may_send_view(key: str, query: str, s=None, *, tenant_id: int | None = None) -> bool:
@@ -375,11 +375,11 @@ def report_history(tenant_id: int):
 
 
 def _file_needs(tenant_id: int, report_id: int, **_) -> tuple[str, ...]:
-    """``needs(also=...)`` for an issued file: what its report needs (``_needs``), once the file is looked up."""
+    """``needs(also=...)`` for an issued file: what its report needs, once the file is looked up."""
     row = g.db.execute(
         "SELECT kind FROM issued_reports WHERE id = ? AND tenant_id = ?", (report_id, tenant_id)
     ).fetchone()
-    return tuple(sorted(_needs(row["kind"]))) if row else ()
+    return tuple(sorted(report_access.issued_file_capabilities(g.db, row["kind"]))) if row else ()
 
 
 @bp.get("/tenants/<int:tenant_id>/report-history/<int:report_id>")

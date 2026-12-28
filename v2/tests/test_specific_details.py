@@ -46,15 +46,6 @@ CASES = {
         [BOB],
     ),
     "device-details-exchange": ({"managed_device": {"md3": {"managementAgent": "eas"}}}, [PHONE]),
-    "device-details-config-manager": (
-        {
-            "managed_device": {
-                "md1": {"managementAgent": "configurationManagerClientMdm"},
-                "md2": {"managementAgent": "mdm"},
-            }
-        },
-        [ANN],
-    ),
     "device-names-default": (
         {
             "managed_device": {
@@ -68,18 +59,10 @@ CASES = {
         {"managed_device": {"again": {"like": "md1", "deviceName": "NEW-NAME"}}},
         [ANN, "NEW-NAME"],
     ),
-    "device-space-small": (
-        {"managed_device": {"md1": {"totalStorageSpaceInBytes": 128 * 10**9, "freeStorageSpaceInBytes": 10**10}}},
-        [ANN],
-    ),
     "computer-speed-never-restarted": ({"device_performance": {"md1": {"restarts": 0}}}, [ANN]),
     "defender-missing": (
         {"weakness_device": {"m-ann": {"entraId": "somebody-else", "name": "other-computer"}}},
         [ANN],
-    ),
-    "versions-behind-whole": (
-        {"managed_device": {"a": _phone("New", "iOS", "19.1"), "b": _phone("Newish", "iOS", "19.0")}},
-        [PHONE],
     ),
     # Nobody has used either for 200 days, and one still holds a recovery key.
     "device-tidy-safe": (
@@ -111,10 +94,6 @@ CASES = {
         {"compliance_policy": {"cp-win": {"lastModifiedDateTime": "2020-01-01T10:00:00Z"}}},
         ["Windows baseline"],
     ),
-    "every-policy-same-name": (
-        {"settings_policy": {"sc-av": {"name": "windows baseline "}}},
-        ["Windows baseline", "windows baseline "],
-    ),
     "policy-groups-deleted": (
         {"compliance_policy": {"cp-win": {"assignments": _to("gone")}}},
         ["Windows baseline"],
@@ -134,13 +113,6 @@ CASES = {
         },
         ["Firewall on public networks"],
     ),
-    "software-storage": (_app("Dropbox"), ["Dropbox"]),
-    "software-vpn": (_app("NordVPN 7.12"), ["NordVPN 7.12"]),
-    "software-torrents": (_app("qBittorrent 4.6.2"), ["qBittorrent 4.6.2"]),
-    "software-hacking": (_app("Wireshark 4.2.0 x64"), ["Wireshark 4.2.0 x64"]),
-    "software-games": (_app("Steam"), ["Steam"]),
-    "software-passwords": (_app("KeePassXC"), ["KeePassXC"]),
-    "software-antivirus": (_app("McAfee LiveSafe"), ["McAfee LiveSafe"]),
     "software-runtimes": (_app("Java 8 Update 401 (64-bit)"), ["Java 8 Update 401 (64-bit)"]),
     "software-databases": (_app("MySQL Server 8.0"), ["MySQL Server 8.0"]),
     "software-paid": (_app("Adobe Photoshop 2025"), ["Adobe Photoshop 2025"]),

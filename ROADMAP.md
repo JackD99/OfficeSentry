@@ -7,11 +7,19 @@ Ideas and questions are welcome in
 
 What has already shipped is in the [changelog](CHANGELOG.md).
 
-## Now: 2.29
+## Now: 2.30
 
-2.29 is the current release. It adds to the report library, still with no new permissions:
+2.30 is the current release. It gives every page the same clear look, with nothing new to approve:
 
-- **Over 1,700 reports**, with new ones about email, devices, files, Teams, alerts and licences.
+- **Every client on one row**, with every figure in it, and lists whose counts are their filters.
+- **A client's Reports page that says what every report found**, in a sentence each.
+- **Custom reports that show exactly what you want**: hide any figure, mix figures from different reports, and go back to an earlier
+  version.
+- **An easier report library to search**, with reports that repeated each other together, which leaves about 1,500.
+
+2.29 adds to the report library, still with no new permissions:
+
+- **More than 400 new reports**, with ones about email, devices, files, Teams, alerts and licences.
 - **What changed overnight** in mailboxes, forwarding, inbox rules, sharing and more, and who makes the changes.
 - **Extra data**, off for each client until you tick that they've been told: the apps on each company computer, who changed what in
   Intune, Exchange and SharePoint, and what was behind each security alert.

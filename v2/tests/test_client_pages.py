@@ -3,12 +3,10 @@ goes to and when, and approving, queueing and sending as separate steps."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import re
 from html import unescape
 
 from officesentry import month_end, store
-from officesentry.checks import RULES
-from officesentry.reports import behind, data_reports
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.test_month_end import this_month
@@ -52,13 +50,15 @@ def test_every_page_of_a_client_says_how_old_its_data_is(client, db, two_tenants
     seed_tenant(db, alpha)
     make_user(db, "admin")
     login(client, "admin")
-    for path in ("", "/findings", "/changes", "/data", "/users", "/grade"):
+    for path in ("", "/findings", "/changes", "/data", "/users", "/grade", "/data/mfa"):
         assert "Data from <time" in _text(client.get(f"/tenants/{alpha}{path}")), path
-    report = _text(client.get(f"/tenants/{alpha}/data/mfa"))  # a report says its own, once
-    assert "Last read <time" in report and "Data from <time" not in report
+    # A report says when its own rows were read too, which can be another day.
+    assert "Last read <time" in _text(client.get(f"/tenants/{alpha}/data/mfa"))
     # Nothing collected: it says so, and claims no date.
     page = _text(client.get(f"/tenants/{beta}"))
-    assert "Data from <time" not in page and 'class="data-age"' in page
+    assert "Data from <time" not in page and re.search(
+        r'class="sub">\s*<a class="pill \w+" href="[^"]+/collection"', page
+    )
     # A client's people see when, not how collection is going.
     make_user(db, "client", role="client", tenants=[alpha])
     client.post("/logout")
@@ -115,7 +115,7 @@ def test_an_approved_month_without_a_date_still_opens(client, db, two_tenants):
     assert steps == {"Prepared": "ok", "Approved": "ok", "Sent": ""}
     make_user(db, "admin")
     login(client, "admin")
-    assert "Review for Alpha Ltd" in _text(client.get(f"/tenants/{alpha}"))
+    assert "Review and annotate" in _text(client.get(f"/tenants/{alpha}"))
 
 
 def test_an_automatic_plan_gives_its_next_date_and_zone(db, two_tenants):
@@ -151,7 +151,7 @@ def test_reviews_leads_with_whats_left_or_why_nothing_is(client, db, two_tenants
     page = _text(client.get(f"/reporting/{this_month()}/{alpha}"))
     assert "All reviews" in page and f'href="/reporting/{this_month()}"' in page and "Where it's got to" in page
     page = _text(client.get(f"/tenants/{alpha}"))
-    assert "Review for " in page and f"/reporting/{this_month()}/{alpha}" in page
+    assert 'id="review"' in page and f"/reporting/{this_month()}/{alpha}" in page
 
 
 def test_reviews_are_for_staff_who_review(client, db, two_tenants):
@@ -162,22 +162,3 @@ def test_reviews_are_for_staff_who_review(client, db, two_tenants):
     login(client, "client")
     page = _text(client.get(f"/tenants/{alpha}"))
     assert "/reporting/" not in page and "Review and annotate" not in page
-
-
-def test_the_reports_tab_starts_with_those_behind_the_worst_findings(client, db, two_tenants):
-    alpha, beta = two_tenants
-    seed_tenant(db, alpha)
-    assert set(behind.REPORT) <= {r.key for r in RULES} and set(behind.REPORT.values()) <= set(data_reports.REPORTS)
-    now = datetime.now(UTC)
-    worst = behind.worst(db, alpha, now, opens=lambda key: True)
-    assert worst and worst[0].severity == "critical" and len({w.key for w in worst}) == len(worst) <= 4
-    assert behind.worst(db, beta, now, opens=lambda key: True) == []
-    # Never one the person can't open, nor a check left out of the client's copy.
-    assert worst[0].key not in {w.key for w in behind.worst(db, alpha, now, opens=lambda key: key != worst[0].key)}
-    checks = {k for k, report in behind.REPORT.items() if report == worst[0].key}
-    assert worst[0].key not in {w.key for w in behind.worst(db, alpha, now, opens=lambda key: True, without=checks)}
-    make_user(db, "admin")
-    login(client, "admin")
-    page = _text(client.get(f"/tenants/{alpha}/data"))
-    first = page.index(f"/tenants/{alpha}/data/{worst[0].key}")
-    assert page.index("Start here") < first < page.index("<h2>Reports</h2>")
