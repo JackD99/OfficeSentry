@@ -282,6 +282,25 @@ def search(q: str, among: Iterable[Entry]) -> Found:
     return out
 
 
+READY = 0.55  # how well one to send a client fits before a search names it
+READY_MOST = 3
+
+
+def ready(q: str, found: Found, keys: Iterable[str]) -> list[str]:
+    """The reports made to be sent to a client that answer the same question, best first, for above what a search finds
+    in the library: by their own names, and by the rows the best of the library's are from."""
+    tokens = [t for t in dict.fromkeys(tokens_of(EVERYWHERE.sub(" ", _plainly(q)))) if t not in ASKING | LINKING]
+    behind: dict[str, float] = {}
+    for n, (best, *_) in enumerate(found.exact[:FEW]):
+        behind[best.report] = max(behind.get(best.report, 0), 0.6 - 0.1 * n)
+    points = {}
+    for key in keys:
+        title = tuple(w for w in words_of(_plainly(REPORTS[key][0])) if w not in LINKING | ASKING)
+        named = sum(max((_fits(t, w, t == tokens[-1]) for w in title), default=0) for t in tokens)
+        points[key] = behind.get(key, 0) + (named / len(tokens) if tokens else 0)
+    return sorted((k for k, p in points.items() if p >= READY), key=lambda k: -points[k])[:READY_MOST]
+
+
 def _families(points: dict[str, float]) -> list[list[Entry]]:
     found: dict[int, tuple[Family, list[Entry]]] = {}
     for key in sorted(points, key=lambda k: -points[k]):

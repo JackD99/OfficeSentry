@@ -23,6 +23,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from .. import delivery
 from ..db import audit, transaction, utcnow
 from ..reports import answers, branding, data_reports, kept_rows, month_changes, tables, unsure, views
+from ..reports.registry import REPORTS
 from ..reports.specific import (
     CATEGORIES,
     ENTRIES,
@@ -45,6 +46,7 @@ from ..text import plural
 from . import as_of, recent, row_details, saved_views
 from .access import (
     can,
+    can_open,
     is_staff,
     need_also,
     needs,
@@ -57,7 +59,7 @@ from .access import (
 )
 from .groups import group_aware, scope, scoped_tenants
 from .printing import file_response, pdf_response
-from .reports import rows_there
+from .reports import report_groups, rows_there
 
 bp = Blueprint("specific", __name__)
 
@@ -106,12 +108,15 @@ def retired_href(key: str, tenant_id: int | None) -> str:
 
 def follows_retired(view):
     """For a page or a file: an old address goes on to the report that has its rows now, keeping what else was asked.
-    ``needs(also=by_entry)`` has already asked what that one needs, and it asks again when it opens."""
+    It sends on only somebody who could open that one, which asks again when it opens."""
 
     @wraps(view)
     def on(key: str, **values):
         if (old := RETIRED.get(key)) is None:
             return view(key=key, **values)
+        tenant = tenant_or_404(values["tenant_id"])["id"] if "tenant_id" in values else None
+        _entry_or_404(old.into, tenant)
+        require(*by_entry(key), tenant_id=tenant)
         asked = list(request.args.items(multi=True))
         said = {name for name, _ in asked}
         asked += [(n, v) for n, v in parse_qsl(old.query) if n not in ("sort", "top", "count") or n not in said]
@@ -308,6 +313,7 @@ def index():
     lists.count([e for f in [*shown, *near] for e in f])
     return render_template(
         "specific_search.html",
+        ready=_ready(q, hits, lists.tenant_id) if category is None else [],
         lines=[_result(lists, f) for f in shown],
         near=[_result(lists, f) for f in near],
         found=len(found),
@@ -317,6 +323,17 @@ def index():
         category=category,
         **page,
     )
+
+
+def _ready(q: str, hits: find.Found, tenant_id: int | None) -> list[tuple[str, str, str]]:
+    """(name, address, what it's for) of the reports to send a client that answer what was typed."""
+    mine = {key: about for group in report_groups(tenant_id) for key, _title, about, *_ in group.reports}
+    page = (
+        (lambda key: url_for("across.rollup", key=key))
+        if tenant_id is None
+        else (lambda key: url_for("reports.data_report", tenant_id=tenant_id, key=key))
+    )
+    return [(REPORTS[k][0], page(k), mine[k]) for k in find.ready(q, hits, mine) if can_open(page(k))]
 
 
 def _result(lists: Lists, entries: list[Entry]) -> Line:

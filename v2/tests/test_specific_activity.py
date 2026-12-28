@@ -11,8 +11,8 @@ from officesentry import directory_access as access
 from officesentry import directory_changes as changes
 from officesentry import directory_objects as objects
 from officesentry import events, store
-from officesentry.reports import data_reports
-from officesentry.reports.specific import ENTRIES
+from officesentry.reports import data_reports, views
+from officesentry.reports.specific import ENTRIES, RETIRED
 from officesentry.reports.specific.judge import judge
 from tests.adminactivitydata import (
     ADMIN,
@@ -115,11 +115,9 @@ def test_accounts_are_in_the_reports_that_ask_for_them(log):
     assert log.rows("changes-accounts-created") == ["joiner@x.com", "synced@x.com", "ann@x.com"]
     assert log.rows("changes-accounts-deleted") == ["guest_out.example#EXT#@x.com", "moved@x.com", "gone@x.com"]
     assert log.rows("changes-guests-deleted") == ["guest_out.example#EXT#@x.com"]
-    assert log.rows("changes-accounts-deleted-for-good") == ["gone@x.com"]
     assert log.rows("changes-accounts-restored") == ["moved@x.com"]
     assert log.rows("changes-accounts-blocked") == log.rows("changes-accounts-unblocked") == ["leaver@x.com"]
     assert log.rows("changes-accounts-by-app") == ["joiner@x.com"]
-    assert log.rows("changes-accounts-by-sync") == ["moved@x.com", "synced@x.com"]
     assert log.rows("changes-accounts-sync-deleted") == ["moved@x.com"]
     assert log.rows("changes-accounts-failed", "Why it didn't work") == ["Insufficient privileges"]
 
@@ -281,7 +279,6 @@ def test_policies_say_what_changed_and_how_long_they_were_off(log):
     assert log.rows("changes-ca-added", on) == log.rows("changes-ca-off", on) == ["MFA for all"]
     assert log.rows("changes-ca-off", "After") == ["State: Off"]
     assert log.rows("changes-ca-on", "Before") == ["State: Off"]
-    assert len(log.rows("changes-ca-report-only", on)) == 1
     assert log.rows("changes-ca-exceptions", "After") == ["Users excluded: u1, u2"]
     assert log.rows("changes-ca-places", on) == ["Head office"]
     assert log.rows("changes-ca-times-off", "Off for") == ["Still off", "24 hours"]
@@ -307,8 +304,6 @@ def test_a_setting_never_shows_what_could_be_a_secret(log):
     assert log.rows("changes-domains-sign-in", "Details changed") == ["Signing certificate"]
     assert log.rows("changes-settings-people-may", "After") == ["Allow invites from: everyone"]
     assert log.rows("changes-domains-added", "On") == ["new.com"]
-    assert log.rows("changes-role-rules-units", "On") == ["Board"]
-    assert log.rows("changes-settings-company", "On") == []  # Microsoft writes one of these when nothing changed
     assert "HIDE" not in str([s.rows for s in log.report("log-settings").sections])
 
 
@@ -353,8 +348,6 @@ def test_apps_approved_changed_and_given_out(log):
     assert log.rows("changes-apps-addresses", "After") == ["https://b.example"]
     assert log.rows("changes-apps-opened", "Change") == ["App switched off", "Opened to other organisations"]
     assert log.rows("changes-apps-owners", "Detail") == ["ann@x.com"]
-    assert log.rows("changes-apps-permission-gone", "App") == ["Mail Sync Pro"]
-    assert log.rows("changes-apps-permission-gone", "Detail") == ["Mail.Read"]
     assert log.rows("changes-app-people-given", "Person or group") == ["ann@x.com"]
     assert log.rows("changes-app-people-given", "App") == ["Payroll"]
 
@@ -502,29 +495,23 @@ def _support(activity):
 CASES = {
     "changes-accounts-created": _user("Add user"),
     "changes-accounts-deleted": _user("Delete user"),
-    "changes-accounts-deleted-for-good": _user("Hard Delete user"),
     "changes-accounts-restored": _user("Restore user"),
     "changes-accounts-blocked": _user("Disable account"),
     "changes-accounts-unblocked": _user("Enable account"),
     "changes-guests-deleted": lambda name, when: [user_event("Delete user", when, BOSS, f"{name}_out.example#EXT#")],
     "changes-accounts-short": _then(_user("Add user"), _user("Delete user"), 1.0),
     "changes-accounts-by-app": _user("Add user", AN_APP),
-    "changes-accounts-by-sync": _user("Add user", SYNC),
     "changes-accounts-sync-deleted": _user("Delete user", SYNC),
     "changes-accounts-failed": _user("Delete user", **REFUSED),
     "changes-sign-in-names": _user(EDIT, BOSS, prop("UserPrincipalName", ["b@x.com"], ["a@x.com"])),
-    "changes-names": _user(EDIT, BOSS, prop("DisplayName", ["B"], ["A"])),
     "changes-jobs": _user(EDIT, BOSS, prop("JobTitle", ["B"], ["A"])),
     "changes-email-addresses": _user(EDIT, BOSS, prop("ProxyAddresses", ["smtp:b@x.com"], [])),
     "changes-phones": _user(EDIT, BOSS, prop("Mobile", ["1"], ["2"])),
     "changes-guest-to-member": _user(EDIT, BOSS, prop("UserType", ["Member"], ["Guest"])),
     "changes-member-to-guest": _user(EDIT, BOSS, prop("UserType", ["Guest"], ["Member"])),
-    "changes-details-by-app": _user(EDIT, AN_APP, prop("Department", ["B"], ["A"])),
-    "changes-details-by-sync": _user(EDIT, SYNC, prop("Department", ["B"], ["A"])),
     "changes-passwords-admin": _user("Reset user password"),
     "changes-passwords-self": _user("Reset password (self-service)"),
     "changes-passwords-changed": _user("Change user password"),
-    "changes-passwords-must-change": _user("Set force change user password"),
     "changes-passwords-unlocked": _user("Unlock user account (self-service)"),
     "changes-passwords-stopped": _user("Blocked from self-service password reset"),
     "changes-signed-out": _user("Update StsRefreshTokenValidFrom Timestamp"),
@@ -536,7 +523,6 @@ CASES = {
     "changes-methods-after-reset": _then(_user("Reset user password"), ADDED_METHOD, HOUR),
     "changes-methods-swapped": _then(_user("Admin deleted security info"), ADDED_METHOD, 10 * MINUTE),
     "changes-methods-pass": _user("Admin registered temporary access pass method for user"),
-    "changes-methods-default": _user("User changed default security info"),
     "changes-methods-passwordless": _user("Add Windows Hello for Business credential"),
     "changes-methods-passwordless-gone": _user("Delete Passkey (device-bound)"),
     "changes-per-user-mfa": _user("Disable Strong Authentication"),
@@ -558,7 +544,6 @@ CASES = {
     "changes-roles-failed": _role("Add member to role", **REFUSED),
     "changes-ca-added": _policy("Add conditional access policy"),
     "changes-ca-off": _policy(UPDATE_CA, {"state": "disabled"}, {}),
-    "changes-ca-report-only": _policy(UPDATE_CA, {"state": "enabledForReportingButNotEnforced"}, {"state": "disabled"}),
     "changes-ca-on": _policy(UPDATE_CA, {}, {"state": "disabled"}),
     "changes-ca-deleted": _policy("Delete conditional access policy"),
     "changes-ca-exceptions": _policy(UPDATE_CA, SOMEBODY_LEFT_OUT, NOBODY_LEFT_OUT),
@@ -574,12 +559,8 @@ CASES = {
     "changes-settings-app-rules": _setting("App approval rules"),
     "changes-settings-device-rules": _setting("Device joining rules"),
     "changes-settings-organisations": _setting("Trust with other organisations"),
-    "changes-settings-sign-in-page": _setting("Sign-in page"),
     "changes-settings-sync": _setting("Directory sync"),
     "changes-settings-local-sign-in": _setting("Sign-in through the local server"),
-    "changes-settings-company": _thing("Set Company Information", "Directory", prop("DisplayName", ["B"], ["A"])),
-    "changes-settings-directory": _setting("Directory settings"),
-    "changes-settings-advice": _setting("Microsoft's advice dismissed"),
     "changes-settings-failed": _thing("Set password policy", "Domain", **REFUSED),
     "changes-domains-added": _setting("Domain added"),
     "changes-domains-removed": _setting("Domain removed"),
@@ -590,29 +571,18 @@ CASES = {
     "changes-rules-defaults": _setting("Security defaults"),
     "changes-rules-certificates": _setting("Certificate sign-in"),
     "changes-rules-risk": _setting("Risk policies"),
-    "changes-rules-cut-off": _setting("How fast access is cut off"),
-    "changes-rules-web": _setting("Web and private access"),
-    "changes-terms": _setting("Terms of use"),
     "changes-terms-accepted": _setting("Terms accepted"),
-    "changes-terms-declined": _setting("Terms declined"),
     "changes-role-rules-pim": _setting("PIM settings"),
     "changes-role-rules-custom": _setting("Custom roles"),
-    "changes-role-rules-warnings": _setting("PIM warnings"),
     "changes-role-rules-azure": _setting("Admin of all Azure"),
-    "changes-role-rules-units": _setting("Administrative units"),
     "changes-apps-for-all": _app("Consent to application", "ServicePrincipal", *CONSENTED),
     "changes-apps-for-one": _app("Consent to application", "ServicePrincipal", *FOR_ONE),
     "changes-apps-own-access": _app(GIVEN_ROLE, "ServicePrincipal", *OWN_ACCESS),
     "changes-apps-powerful": _app("Consent to application", "ServicePrincipal", *CONSENTED),
-    "changes-apps-permission-gone": _thing(
-        "Remove app role assignment from service principal", "ServicePrincipal",
-        prop("ServicePrincipal.DisplayName", None, "changes-apps-permission-gone"),
-    ),
     "changes-apps-secrets": _app(CERTIFICATES, "Application", prop("KeyDescription", [A_KEY], NO_KEY)),
     "changes-apps-secrets-gone": _app(CERTIFICATES, "Application", prop("KeyDescription", NO_KEY, [A_KEY])),
     "changes-apps-owners": _thing("Remove owner from service principal", "ServicePrincipal"),
     "changes-apps-registered": _thing("Add application", "Application"),
-    "changes-apps-first": _thing("Add service principal", "ServicePrincipal"),
     "changes-apps-addresses": _thing("Update application", "Application", prop("AppAddress", *ADDRESSES)),
     "changes-apps-opened": _thing("Update service principal", "ServicePrincipal", SWITCHED_OFF),
     "changes-apps-failed": _thing("Delete application", "Application", **REFUSED),
@@ -622,14 +592,10 @@ CASES = {
     "changes-groups-deleted": _thing("Hard Delete group", "Group"),
     "changes-groups-restored": _thing("Restore group", "Group"),
     "changes-groups-public": _thing("Update group", "Group", prop("Visibility", ["Public"], ["Private"])),
-    "changes-groups-private": _thing("Update group", "Group", prop("Visibility", ["Private"], ["Public"])),
     "changes-groups-owners": _thing("Add owner to group", "Group"),
     "changes-groups-renamed": _thing("Update group", "Group", prop("Mail", ["b@x.com"], ["a@x.com"])),
     "changes-groups-rule": _thing("Update group", "Group", prop("MembershipRule", ["b"], ["a"])),
     "changes-groups-licences": _thing("Set group license", "Group"),
-    "changes-groups-labels": _thing("Assign label to group", "Group"),
-    "changes-groups-renewed": _thing("Renew group", "Group"),
-    "changes-groups-by-app": _thing("Add group", "Group", by=AN_APP),
     "changes-groups-failed": _thing("Add group", "Group", **REFUSED),
     "changes-members-added": _joined("Add member to group"),
     "changes-members-removed": _joined("Remove member from group"),
@@ -647,14 +613,12 @@ CASES = {
     "changes-guests-failed": _user("Invite external user", **REFUSED),
     "changes-devices-added": _thing("Register device", "Device"),
     "changes-devices-deleted": _thing("Unregister device", "Device"),
-    "changes-devices-restored": _thing("Restore device", "Device"),
     "changes-devices-hands": _thing("Remove registered users from device", "Device"),
     "changes-devices-not-compliant": _thing("Device no longer compliant", "Device"),
     "changes-devices-not-managed": _thing("Device no longer managed", "Device"),
     "changes-devices-keys-read": _thing("Read BitLocker key", "Device"),
     "changes-devices-keys": _thing("Add BitLocker key", "Device"),
     "changes-devices-local-read": _thing("Recover device local administrator password", "Device"),
-    "changes-devices-local-changed": _thing("Update device local administrator password", "Device"),
     "changes-devices-failed": _thing("Delete device", "Device", **REFUSED),
     "changes-app-sync-settings": _thing("Disable/pause provisioning configuration", "ServicePrincipal"),
     "changes-app-sync-trouble": _thing("Quarantine", "ServicePrincipal"),
@@ -763,9 +727,14 @@ def test_every_event_about_access_is_a_row_in_its_words(log):
 
 def test_every_word_for_a_change_is_in_a_report():
     """A change nobody can ask for would only ever be found by reading them all."""
+    folded = [views.View.parse(old.query) for old in RETIRED.values() if ENTRIES[old.into] in OURS]
     asked = {
-        v for e in OURS for (_, column), values in e.view.filters.items() if column == "change" for v in values
-    }  # fmt: skip
+        v
+        for view in [*(e.view for e in OURS), *folded]
+        for (_, column), values in view.filters.items()
+        if column == "change"
+        for v in values
+    }
     said = {
         *changes.ACCOUNTS.values(),
         *changes.PASSWORDS.values(),

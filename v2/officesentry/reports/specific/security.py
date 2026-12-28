@@ -449,6 +449,14 @@ names.add(
     words="expired lapsed suspended redemption",
 )
 names.add(
+    "domain-names-check-paid",
+    "Check it's paid",
+    "Domain names to check are paid for",
+    "The registry extended them, but that can be undone.",
+    only={"renewal": "Check it's paid for"},
+    words="auto renew grace period invoice",
+)
+names.add(
     "domain-names-no-date",
     "No date",
     "Domain names with no end date to go by",

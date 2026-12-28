@@ -104,7 +104,7 @@ changes.add(
     words="enrollment autopilot restrictions hardware hash",
 )  # fmt: skip
 changes.add(
-    "intune-changes-roles", "Intune roles", "Who gave out or changed an Intune role",
+    "intune-changes-roles", "Intune roles", "Who changed an Intune role, or who has one",
     "These roles can wipe every device.", only={"part-of-intune": words.ROLES}, words="rbac permissions helpdesk admin",
     also=("changes-admin", "intune-admins"),
 )  # fmt: skip

@@ -1,6 +1,6 @@
 # The report library
 
-**Reports** has the pages you'd send to a client. The **Report library** has the detail behind them: over 1,700
+**Reports** has the pages you'd send to a client. The **Report library** has the detail behind them: about 1,500
 specific reports, each the answer to one question. "Who can search everybody's mail?" "Which leavers still have a
 licence?" "Which apps stop working this month?"
 
@@ -12,15 +12,28 @@ Open **Report library** in the menu, or press `g` then `l`.
 
 - **Search** in your own words. It looks at names, descriptions and the words people use for the same thing, so "2fa" and
   "ownerless team" find what they should.
+  <!-- since 2.30.0 -->
+  You can ask a whole question, such as "who can read everyone's email", and a small spelling mistake doesn't matter.
+  **Ready to send to a client**, above the results, has the finished reports on that subject.
+  <!-- /since -->
 - **Browse** by category, such as *Admin rights* or *Mailboxes*. Each line is one page. The buttons beside it are other
   questions about the same data, each with its number.
 - **By job**, when you have a task and not a question: *Someone is leaving*, *Suspected break-in*, *A renewal is coming*,
   *Taking on a client*. Each is a short list to go through in order.
 
+<!-- since 2.30.0 -->
+*Answering support calls* is the list for a helpdesk.
+<!-- /since -->
+
 Pick a client under **Show for** to see that client's numbers, or **All clients** to add them up. An orange number means
 some of its rows need somebody.
 
 **Pin** a report to keep it at the top of the library.
+
+<!-- since 2.30.0 -->
+Some reports were folded into a wider one that shows the same rows with a filter. Their old links, pins and schedules open
+that one with the filter on.
+<!-- /since -->
 
 ## Read one
 
@@ -42,6 +55,10 @@ spreadsheet or CSV with the same rows. **All clients** opens the same question f
 
 Some reports are about one person, or could embarrass somebody if they were sent by mistake. Those stay on screen, and the
 buttons that would send them aren't there.
+
+<!-- since 2.30.0 -->
+They're marked **Team only**, in search results and on the report.
+<!-- /since -->
 
 ## Who sees what
 

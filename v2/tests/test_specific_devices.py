@@ -39,7 +39,6 @@ CASES = {
         {"configuration_profile": {"ep-win": {"settings": {"storageBlockRemovableStorage": True}}}},
         ["Windows firewall"],
     ),
-    "autopilot-no-tag": ({"autopilot_device": {"ap-box": {"groupTag": ""}}}, ["PF4K1M2N"]),
     "antivirus-cleaning": ({"antivirus_state": {"md1": {"deviceState": "rebootPending"}}}, ["LAPTOP-ANN"]),
     "laptops-can-upgrade": (
         {"windows_readiness": {"md2": {"eligibility": "capable", "failed": []}}},
@@ -47,10 +46,6 @@ CASES = {
     ),
     "threats-allowed": ({"device_threat": {"2147694406:md1": {"state": "allowed"}}}, ["LAPTOP-ANN"]),
     "threats-ransomware": ({"device_threat": {"2147735503:md2": {"category": "ransom"}}}, ["LAPTOP-BOB"]),
-    "weak-software-oldest": (
-        {"weak_software": {"va-_-foxit-_-pdf_reader": {"first": days_ago(120)[:10]}}},
-        ["Foxit PDF Reader"],
-    ),
 }
 
 

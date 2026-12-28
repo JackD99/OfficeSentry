@@ -286,16 +286,12 @@ SECOND = {
 # Each entry that keeps only some rows: the column that says which, and what's in it.
 FINDS = {
     "noticed-forwarding": ("Mailbox", ["in@x.com", "out@x.com"]),
-    "noticed-mailboxes-gone": ("Mailbox", ["gone@x.com"]),
-    "noticed-mailboxes-type": ("Mailbox", ["type@x.com"]),
     "noticed-holds-off": ("Mailbox", ["free@x.com"]),
     "noticed-ways-in-on": ("Mailbox", ["on@x.com"]),
     "noticed-mailbox-access-given": ("Person", ["ann", "new", "sender"]),
     "noticed-rules-outside": ("Rule", ["Out"]),
     "noticed-rules-hiding": ("Rule", ["Hide"]),
-    "noticed-lists-opened": ("List", ["Staff"]),
     "noticed-mail-rules": ("After", ["Prepend subject: [B]"]),
-    "noticed-connectors": ("Name", ["Relay"]),
     "noticed-allowed": ("Who or what", ["listed.com", "new@y.com"]),
     "noticed-sites-opened": ("Site", ["open"]),
     "noticed-site-admins": ("Who", ["bob@x.com"]),

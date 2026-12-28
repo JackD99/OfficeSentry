@@ -2,10 +2,11 @@
 a report that's still here, so it opens that report with the same filter on, and shows the rows it always did.
 
 An address never changes (``entry.py``): a pin, a bookmark or somebody's list of what they opened last may have it. So
-a report that goes is moved here, and its key is never used again. What people typed to find it still finds the one it went
-into (``find.py``). A scheduled email never had a library address: it keeps the rows' own report and filters.
+a report that goes is moved here, and its key is never used again. What people typed to find it still finds the one it
+went into (``find.py``). A scheduled email never had a library address: it keeps the rows' own report and filters.
 
-Who may open one is what the report it went into asks (``web/specific.by_entry``), never what the old one did."""
+Who may open one is what the report it went into asks (``web/specific.by_entry``), never what the old one did.
+"""
 
 from __future__ import annotations
 
@@ -721,12 +722,6 @@ RETIRED: dict[str, Retired] = {
         "Microsoft posts whose act-by date has passed",
         "f=every-post%2Fdate-passed%3AYes&sort=every-post%2Fact-by%3Aasc",
         "message center centre missed overdue late",
-    ),
-    "domain-names-check-paid": Retired(
-        "domain-names",
-        "Domain names to check are paid for",
-        "f=every-domain-name%2Frenewal%3ACheck+it%27s+paid+for",
-        "auto renew grace period invoice",
     ),
     "tenant-settings-unknown": Retired(
         "tenant-settings",

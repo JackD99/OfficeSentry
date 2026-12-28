@@ -53,7 +53,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   forms people type, such as CA sessions, PIM or EXO, and takes a whole question:
   "who hasn't used their licence" finds *Licence waste*. When no report has every
   word, it shows the closest ones and says so.
-- **Report library** (`/library`, staff, `g l`): over 1,700 specific reports, each one question asked of rows
+- **Report library** (`/library`, staff, `g l`): about 1,500 specific reports, each one question asked of rows
   Office Sentry already has ([how it works](docs/report-library.md)). An entry is a named set of filters on a detail
   report's table, or on a *source*: a table built only for the library (`reports/specific/*_tables.py`). It has the
   permissions of what its rows come from, and a source can be kept to staff, to one client at a time or out of emails.
@@ -61,6 +61,10 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   Counts are made after each collection. "None" is only said when everything the entry reads was read.
   `reports/specific/entry.py` says how to write one, and `tests/test_library_rows.py` fails for one that has never
   found anything.
+  <!-- since 2.30.0 -->
+  `reports/specific/retired.py` lists the ones folded into another: add a report there when you take it out, so old links,
+  pins and schedules open the rows it had.
+  <!-- /since -->
 - **Clients** (`/`): every client you look after, worst first, in a comparison
   of the monthly review's figures. Select a client to inspect its findings,
   collection health and review PDF beside the list, or under the client on a
