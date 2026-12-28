@@ -23,7 +23,7 @@ such group has no standard, and the page says how many of those there are.
 
 ## See who is below it
 
-**Clients → Change report → Our standard** lists every client you see, those missing the most first.
+On **Clients**, open the name at the top of the page and pick **Our standard**. It lists every client you see, those missing the most first.
 
 | Result | What it means |
 |---|---|

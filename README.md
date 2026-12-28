@@ -183,9 +183,18 @@ people without MFA with their last sign-in.
 | **AI tools** | which AI tools people have connected or installed, what each can reach, who approved it |
 | **Alerts and awareness** | Microsoft Defender's incidents and alerts, service health, the message centre, Secure Score, phishing simulations and training |
 
+New in 2.30:
+
+- **A new look on every page**: the answer first, one list on each page, and its counts are its filters. Pick how tall rows are.
+- **Every client on one row**, with every figure in it, and each figure opens what it counts.
+- **A client's Reports page says what every report found**, in a sentence, with the ones that need somebody a press away.
+- **Custom reports show exactly what you want.** Hide any figure, mix figures from different reports, turn the page sideways, and go
+  back to an earlier version.
+- **A report library that's easier to search.** Reports that repeated each other are together, which leaves about 1,500.
+
 New in 2.29:
 
-- **Over 1,700 reports in the library**, with new ones about email, devices, files, Teams, phones, alerts and licences.
+- **More than 400 new reports in the library**, with ones about email, devices, files, Teams, phones, alerts and licences.
 - **What changed overnight** in mailboxes, forwarding, inbox rules, sharing and mail protection, and who makes the changes.
 - **More read, with nothing new to approve**: what Intune sends out, what kinds of file fill each site, how Defender rates each
   device, and what each email policy does.

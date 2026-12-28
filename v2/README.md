@@ -72,7 +72,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   hides what you don't read, and each row has its review as a PDF. *Download*
   covers every client in the list. "…" holds the office board, connection health,
   prospect check and adding a client.
-  Its *Change report* menu swaps the table to any other report for every client
+  The page's name opens the list of reports, which swaps the table to any other for every client
   (`/across/<report>`): the insurance evidence pack and every detail report
   (its headline figures as the columns), limited to the clients you can see.
   Each says which clients it covers, the date of their data and how the rows are
