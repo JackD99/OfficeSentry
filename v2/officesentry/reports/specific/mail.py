@@ -20,16 +20,6 @@ size.add(
     least={"used": "100%"}, words="quota exceeded can't send",
 )  # fmt: skip
 size.add(
-    "mailboxes-most-items", "Most items", "Mailboxes with over 100,000 items",
-    "Outlook slows down with this many, whatever the size.", least={"items": 100000}, sort="-items",
-    words="slow outlook",
-)  # fmt: skip
-size.add(
-    "mailboxes-deleted-space", "Deleted mail", "Mailboxes holding the most deleted mail",
-    "Space in Recoverable Items, which people can't see. A hold makes it grow.", sort="-recoverable-items", top=25,
-    words="recoverable items dumpster",
-)  # fmt: skip
-size.add(
     "mailboxes-almost-empty", "Almost empty", "People's mailboxes with hardly any mail",
     "Under 50 items: somebody new, or a mailbox nobody uses.", only={"type": "User"}, most={"items": 49}, sort="items",
     words="unused inactive",
@@ -113,11 +103,6 @@ boxes.add(
 boxes.add(
     "mailboxes-same-name", "Same name", "Mailboxes that share a name", "People will pick the wrong one in Outlook.",
     only={"same-name-as-another": "Yes"}, show=("name", "department"), sort="name", words="duplicate display names",
-)  # fmt: skip
-boxes.add(
-    "mailboxes-synced", "From your own server", "Mailboxes managed from on-premises Active Directory",
-    "Change these on your own server. Microsoft 365 won't let you.", only={"synced-from-ad": "Yes"},
-    show=("synced-from-ad",), words="hybrid dirsync ad connect", also=("directory-sync",),
 )  # fmt: skip
 boxes.add(
     "mailboxes-admins", "Admins", "Admin accounts with a mailbox",
@@ -277,10 +262,6 @@ forwarding.add(
     only={"outside-the-organisation": "No"}, words="internal cover",
 )  # fmt: skip
 forwarding.add(
-    "forwarding-no-copy", "No copy kept", "Forwarding that keeps no copy",
-    "Nothing stays in the mailbox to look back at.", only={"keeps-a-copy": "No"}, words="redirect missing mail",
-)  # fmt: skip
-forwarding.add(
     "forwarding-policy", "What's allowed", "Is forwarding outside allowed?",
     "The settings that decide it. The strictest one wins.", table="what-stops-forwarding",
     words="outbound spam policy remote domain", also=("mail-settings",),
@@ -322,11 +303,6 @@ odd.add(
     "How payment fraud is hidden. Check these today.", has={"why-it-stands-out": "mentioning"},
     words="invoice payment bank fraud bec",
 )  # fmt: skip
-odd.add(
-    "inbox-rules-blank-name", "Hardly a name", "Suspicious inbox rules with hardly a name",
-    "Called something like “.”, so nobody notices them.", has={"why-it-stands-out": "deliberately blank"},
-    words="dot unnamed",
-)  # fmt: skip
 
 away = topic("auto-replies").family(
     "Automatic replies", "Out-of-office replies that are on or coming up.", "auto-replies",
@@ -362,10 +338,6 @@ lists.add(
     only={"members": "0"}, words="empty groups dl",
 )  # fmt: skip
 lists.add(
-    "lists-one-member", "One member", "Distribution lists with one person on them",
-    "An extra address on their mailbox does the same job.", only={"members": "1"}, words="groups dl single",
-)  # fmt: skip
-lists.add(
     "lists-no-owner", "No owner", "Distribution lists without an owner",
     "Nobody here answers for who is on it, or only leavers do.", table="lists-that-need-attention",
     only={"why": ["No owner", "Only leavers own it"]}, words="ownerless groups dl",
@@ -390,16 +362,6 @@ lists.add(
     words="gal groups dl",
 )  # fmt: skip
 lists.add(
-    "lists-give-access", "Also give access", "Distribution lists that also give access",
-    "Mail-enabled security groups: joining the list can open files too.", only={"type": "Mail-enabled security"},
-    show=("type",), words="mail enabled security groups dl",
-)  # fmt: skip
-lists.add(
-    "lists-leaver-owned", "Only leavers own it", "Distribution lists only leavers own",
-    "Give each one a new owner.", table="lists-that-need-attention", only={"why": "Only leavers own it"},
-    words="owner left groups dl", also=("leavers",),
-)  # fmt: skip
-lists.add(
     "lists-unused", "No mail lately", "Distribution lists nobody writes to",
     "No mail for as long as we've watched, up to 90 days. Probably safe to remove.",
     table="lists-that-need-attention", has={"why": "No mail in"}, words="unused stale groups dl",
@@ -408,7 +370,13 @@ lists.add(
 members = topic("mail-lists").family(
     "List members", "Who is on each list.", "distribution-lists", "members"
 )  # fmt: skip
-members.add("list-members", "All", "Who is on each distribution list", "A row for each member.", words="groups dl distribution group members")
+members.add(
+    "list-members",
+    "All",
+    "Who is on each distribution list",
+    "A row for each member.",
+    words="groups dl distribution group members",
+)
 members.add(
     "lists-inside-lists", "Lists inside lists", "Lists and groups inside distribution lists",
     "Everybody on the inner one gets this mail too.",
@@ -448,10 +416,6 @@ phones.add(
     "mail-phones-built-in-app", "Built-in mail app", "Phones using their own mail app",
     "Outlook can be protected and wiped by itself. These apps can't.",
     only={"app": "Mail app (ActiveSync)"}, words="mobile apple mail gmail native",
-)  # fmt: skip
-phones.add(
-    "mail-phones-no-mailbox", "Mailbox gone", "Phones left over from deleted mailboxes", "Safe to tidy away.",
-    only={"account": "Mailbox no longer exists"}, words="mobile orphaned activesync",
 )  # fmt: skip
 
 outlooks = topic("mail-apps").family(
@@ -509,7 +473,8 @@ ways.add(
 ways.add(
     "smtp-auth-senders", "What uses SMTP AUTH", "What sends mail with SMTP AUTH",
     "Printers, scanners and apps that stop when it's turned off.", table="legacy-sign-ins-in-the-last-30-days",
-    only={"client": "Authenticated SMTP"}, sort="-last-success", words="legacy authentication device printer printers scanner scan to email copier app sending",
+    only={"client": "Authenticated SMTP"}, sort="-last-success",
+    words="legacy authentication device printer printers scanner scan to email copier app sending",
 )  # fmt: skip
 
 # -- Email security: threats ---------------------------------------------------------------------
@@ -542,7 +507,8 @@ held = topic("mail-threats").family(
 )
 held.add(
     "quarantine-waiting", "Waiting", "Quarantined messages people have asked for",
-    "Somebody is waiting for an answer before it's deleted.", words="release request email mail stuck in quarantine blocked held missing",
+    "Somebody is waiting for an answer before it's deleted.",
+    words="release request email mail stuck in quarantine blocked held missing",
 )  # fmt: skip
 held.add(
     "quarantine-waiting-threats", "Waiting, risky", "Release requests for phishing or malware",
@@ -561,8 +527,13 @@ held.add(
 links = topic("mail-threats").family(
     "Dangerous links", "Links Microsoft judged dangerous, and who clicked.", "email-threats", "dangerous-links-clicked"
 )
-links.add("links-clicked", "All", "Dangerous links people clicked", "Most were stopped. Each says what happened.",
-    words="who clicked a phishing link")
+links.add(
+    "links-clicked",
+    "All",
+    "Dangerous links people clicked",
+    "Most were stopped. Each says what happened.",
+    words="who clicked a phishing link",
+)
 links.add(
     "links-went-on", "May have gone on", "People who may have got past a link warning",
     "Ask what they typed, change their password, and check their sign-ins.",
@@ -597,11 +568,6 @@ weaker = topic("mail-protection").family(
 weaker.add(
     "mail-settings-weaker", "All", "Email settings weaker than Microsoft recommends",
     "Its Standard and Strict levels beside what's set now.", words="configuration analyzer baseline",
-)  # fmt: skip
-weaker.add(
-    "mail-settings-below-standard", "Below Standard", "Email settings below Microsoft's Standard level",
-    "What Microsoft advises for most people. Start here.", only={"flag": ["medium", "low"]},
-    words="configuration analyzer baseline",
 )  # fmt: skip
 
 past = topic("mail-exceptions").family(
@@ -689,11 +655,6 @@ domains.add(
     words="mta-sts tls dns",
 )  # fmt: skip
 domains.add(
-    "mail-domains-tls-reports", "No TLS reports", "Domains not told when encryption fails",
-    "TLS-RPT sends a daily report of failed deliveries.", only={"tls-rpt": ["Missing", "Fail"]},
-    words="tls-rpt dns",
-)  # fmt: skip
-domains.add(
     "mail-domains-unused", "Unused, open", "Unused domains other people can send as",
     "They get no mail, so nobody notices. Lock each with two DNS records.",
     only={"receives-mail-via": "Doesn't receive mail"}, but={"what-to-fix": "Nothing"}, words="parked dns spoofing",
@@ -720,17 +681,9 @@ flow.add(
     words="transport scl bypass whitelist",
 )  # fmt: skip
 flow.add(
-    "flow-rules-exceptions", "With exceptions", "Mail flow rules with exceptions", "Who or what each rule leaves out.",
-    but={"except-if": ""}, words="transport except",
-)  # fmt: skip
-flow.add(
     "flow-rules-approval", "Need approval", "Mail flow rules that hold mail for approval",
     "Why a message is waiting, and who can let it go.", has={"then": "Holds it for approval"},
     words="transport moderation",
-)  # fmt: skip
-flow.add(
-    "flow-rules-encrypt", "Encrypt", "Mail flow rules that encrypt mail", "Which mail is encrypted by itself.",
-    has={"then": "Encrypts it"}, words="transport encryption ome",
 )  # fmt: skip
 flow.add(
     "flow-rules-off", "Off or testing", "Mail flow rules that are off or only testing",

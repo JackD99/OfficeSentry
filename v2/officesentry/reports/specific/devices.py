@@ -149,11 +149,6 @@ encryption.add(
     "If one asks for its key, everything on it is lost. Save it now.",
     only={"encrypted": "Yes", "recovery-key-saved": "No"}, words="missing bitlocker escrow locked out",
 )  # fmt: skip
-encryption.add(
-    "recovery-keys-many", "Several keys", "Computers with several recovery keys",
-    "Each time it's encrypted again, another is saved. Use the newest.",
-    least={"keys-saved": 3}, sort="-keys-saved", words="duplicate bitlocker keys",
-)  # fmt: skip
 encrypted = topic("encryption").family(
     "Encryption", "Which computers would give up their files if stolen.", "devices", "managed-devices"
 )
@@ -306,10 +301,6 @@ autopilot.add(
     "autopilot-gone", "No longer in Intune", "Autopilot computers no longer in Intune",
     "If it was sold, remove it, or it sets itself up as yours again.", only={"state": "No longer in Intune"},
     words="retired wiped sold orphan",
-)  # fmt: skip
-autopilot.add(
-    "autopilot-no-tag", "No group tag", "Autopilot computers with no group tag",
-    "If your profiles go by tag, these won't get one.", only={"group-tag": ""}, words="order id profile",
 )  # fmt: skip
 joining = topic("policies").family(
     "Who may enrol", "Which devices Intune lets people add.", "autopilot", "who-may-enrol"

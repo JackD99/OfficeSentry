@@ -27,11 +27,6 @@ accounts.add(
     "A deleted account can be brought back for 30 days.", only={"change": "Deleted"}, words="removed users audit",
 )  # fmt: skip
 accounts.add(
-    "changes-accounts-deleted-for-good", "Deleted for good", "Accounts that can't be brought back",
-    "Deleted a second time, by a person or by Microsoft after 30 days.", only={"change": "Deleted for good"},
-    words="hard delete purged permanently",
-)  # fmt: skip
-accounts.add(
     "changes-accounts-restored", "Restored", "Deleted accounts that were brought back",
     "Check a leaver's account wasn't restored by mistake.", only={"change": "Restored"}, words="undelete recovered",
 )  # fmt: skip
@@ -60,11 +55,6 @@ accounts.add(
     words="automation service principal hr provisioning",
 )  # fmt: skip
 accounts.add(
-    "changes-accounts-by-sync", "By directory sync", "Accounts directory sync added or removed",
-    "What came from the client's own servers.", only={"done-by": "Directory sync"},
-    words="entra connect active directory hybrid", also=("directory-sync",),
-)  # fmt: skip
-accounts.add(
     "changes-accounts-sync-deleted", "Deleted by sync", "Accounts directory sync deleted",
     "Somebody deleted or moved these on the server. Many at once is worth a call.",
     only={"done-by": "Directory sync", "change": "Deleted"}, words="entra connect active directory ou scope",
@@ -91,10 +81,6 @@ details.add(
     words="upn renamed username",
 )  # fmt: skip
 details.add(
-    "changes-names", "Names", "People whose name was changed", "A new surname, or an account handed to somebody else.",
-    only={"change": "Name"}, words="display name renamed reused",
-)  # fmt: skip
-details.add(
     "changes-jobs", "Jobs", "People who moved job, office or manager",
     "Check they still need the groups and files from the last one.", only={"change": "Job details"},
     words="department title mover transfer",
@@ -118,15 +104,6 @@ details.add(
     "Often somebody who has left and still helps out.", only={"change": "Member made a guest"},
     words="external user type converted", also=("guests",),
 )  # fmt: skip
-details.add(
-    "changes-details-by-app", "By an app", "People's details changed by an app", "Which app edits accounts, and what.",
-    only={"done-by": "App"}, words="automation hr service principal",
-)  # fmt: skip
-details.add(
-    "changes-details-by-sync", "By directory sync", "People's details changed by directory sync",
-    "What came over from the client's own servers.", only={"done-by": "Directory sync"},
-    words="entra connect active directory hybrid", also=("directory-sync",),
-)  # fmt: skip
 
 # -- Passwords and sign-in methods ---------------------------------------------------------------
 
@@ -148,11 +125,6 @@ passwords.add(
 passwords.add(
     "changes-passwords-changed", "Changed", "People who changed their own password",
     "They knew the old one. Look for it after a reset.", only={"change": "Changed by the person"}, words="new password",
-)  # fmt: skip
-passwords.add(
-    "changes-passwords-must-change", "Must change", "People told to pick a new password",
-    "Set to choose a new one when they next sign in.", only={"change": "Must be changed at next sign-in"},
-    words="force change expired",
 )  # fmt: skip
 passwords.add(
     "changes-passwords-unlocked", "Unlocked", "People who unlocked their own account",
@@ -217,10 +189,6 @@ methods.add(
     "changes-methods-pass", "Temporary passes", "Temporary passes that were issued",
     "A pass signs in without any other method until it runs out.", only={"change": "Temporary pass issued"},
     words="tap temporary access pass",
-)  # fmt: skip
-methods.add(
-    "changes-methods-default", "Default changed", "People who changed how they're asked",
-    "They get a different prompt from now on.", only={"change": "Default method changed"}, words="default mfa method",
 )  # fmt: skip
 methods.add(
     "changes-methods-passwordless", "Passwordless added", "Passkeys and other passwordless sign-in set up",

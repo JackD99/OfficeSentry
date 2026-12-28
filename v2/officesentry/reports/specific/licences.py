@@ -18,7 +18,8 @@ bought = topic("bought").family(
 )  # fmt: skip
 bought.add(
     "licences-bought", "All", "Every licence and how many are left", "Check here before promising one to a starter.",
-    words="licenses skus products subscriptions seats available owned do we have a spare licence free left for new starter",
+    words="licenses skus products subscriptions seats available owned do we have a spare licence free left for "
+    "new starter",
 )  # fmt: skip
 bought.add(
     "licences-none-left", "None or few left", "Licences with none or hardly any left",
@@ -42,11 +43,6 @@ bought.add(
     "licences-free", "Free", "Free licences", "They cost nothing, and people often sign up for them on their own.",
     only={"price-month": "Free"}, sort="-assigned", words="self service sign-up viral trial flow power bi",
 )  # fmt: skip
-bought.add(
-    "licences-company-wide", "For the whole company", "Licences for the company, not for people",
-    "Storage, capacity and the like. Nobody is given one.", only={"assigned": ""},
-    words="tenant level capacity storage add-on not per user",
-)  # fmt: skip
 
 months = topic("bought").family(
     "Licences month by month", "How many were bought and given out at the end of each month.",
@@ -57,15 +53,6 @@ months.add(
     "This month is so far. History starts when Office Sentry first read this client.",
     words="history trend growth licence count over time billing more given out first seen added",
 )  # fmt: skip
-months.add(
-    "licences-month-down", "Fewer given out", "Months when fewer licences were given out",
-    "Check the number bought came down too.", most={"change-in-assigned": -1},
-    words="decrease reduction history leavers",
-)  # fmt: skip
-months.add(
-    "licences-month-full", "None spare", "Months with no spare licences", "How often this client runs out.",
-    most={"available": 0}, words="ran out full history short",
-)  # fmt: skip
 
 # -- Renewals and dates ----------------------------------------------------------------------------
 
@@ -75,7 +62,9 @@ renewals = topic("renewals").family(
 )  # fmt: skip
 renewals.add(
     "renewals", "All", "Every subscription and its next date", "The soonest first.",
-    sort="next-renewal-or-end", words="expiry expiring renewal date billing calendar subscriptions list when does their licence renew contract end",
+    sort="next-renewal-or-end",
+    words="expiry expiring renewal date billing calendar subscriptions list when does their licence renew "
+    "contract end",
 )  # fmt: skip
 renewals.add(
     "renewals-90", "Next 90 days", "Subscriptions with a date in the next 90 days", "Time to plan any changes.",
@@ -108,11 +97,6 @@ renewals.add(
 renewals.add(
     "subscriptions-new", "Started lately", "Subscriptions started in the last 30 days", "Check them against the order.",
     age={"started": "lt30"}, sort="-started", words="new purchase bought recently added",
-)  # fmt: skip
-renewals.add(
-    "subscriptions-no-date", "No date", "Subscriptions with no renewal date",
-    "Microsoft gives no date for these. Look in the billing pages or Partner Center.",
-    but={"status": "Ended"}, age={"next-renewal-or-end": "none"}, words="missing unknown date perpetual",
 )  # fmt: skip
 
 # -- Who holds what --------------------------------------------------------------------------------
@@ -186,11 +170,6 @@ problems.add(
     has={"what-it-means": "Isn't sold for use"}, words="usage location prohibited region",
 )  # fmt: skip
 problems.add(
-    "licence-errors-address", "Same address twice", "Licences stopped by an address used twice",
-    "Two accounts have the same email address.", only={"problem": "Licence error"},
-    has={"what-it-means": "Clashes with another account"}, words="proxy address uniqueness duplicate email",
-)  # fmt: skip
-problems.add(
     "licence-given-twice", "Given twice", "Licences given by hand and by a group",
     "Leaving the group won't take it away, which is how leavers keep licences.",
     only={"problem": "Directly and by group"}, words="duplicate direct and inherited both",
@@ -212,11 +191,6 @@ givers.add(
     "licence-groups-errors", "With errors", "Groups that couldn't give everyone a licence",
     "Somebody in the group has gone without.",
     least={"errors": 1}, sort="-errors", words="failed problem group licensing",
-)  # fmt: skip
-givers.add(
-    "licence-groups-nobody", "Nobody licensed", "Licence groups that give nobody a licence",
-    "Left over, or not working. Check before removing one.", most={"people-licensed-through-it": 0},
-    words="empty unused group",
 )  # fmt: skip
 givers.add(
     "licence-groups-by-hand", "Filled by hand", "Licence groups filled by hand",
@@ -247,7 +221,8 @@ waste = topic("waste").family(
 )
 waste.add(
     "waste", "All", "Waste for each paid licence", "Spares, and those on blocked or quiet accounts.",
-    words="unused licenses saving money cost unassigned spare blocked quiet unpriced no price fully used licences wasted",
+    words="unused licenses saving money cost unassigned spare blocked quiet unpriced no price fully used "
+    "licences wasted",
     also=("costs",),
 )  # fmt: skip
 
@@ -320,11 +295,6 @@ covers.add(
     "licence-features-missing", "Not covered", "Features no licence here brings", "What a bigger plan would add.",
     only={"covered": "No"}, words="missing gap upgrade entra intune defender",
 )  # fmt: skip
-covers.add(
-    "licence-features-nobody", "Covers nobody", "Features paid for that cover nobody",
-    "The licence is there, and no active person has it.", only={"covered": "Yes"}, most={"people-covered": 0},
-    words="unused security licence unassigned",
-)  # fmt: skip
 
 inside = topic("covers").family(
     "What each licence includes", "The features inside each licence this client has.",
@@ -354,7 +324,8 @@ services = topic("usage").family(
 )
 services.add(
     "service-use", "All", "How many people use each service", "Email, Teams, OneDrive, SharePoint and Office apps.",
-    words="adoption active users share percentage low underused training are people using teams outlook onedrive actually",
+    words="adoption active users share percentage low underused training are people using teams outlook "
+    "onedrive actually",
 )  # fmt: skip
 
 last = topic("usage").family(
@@ -483,11 +454,6 @@ copilot.add(
     "copilot-stopped", "Stopped", "People who tried Copilot and stopped", "Find out why before the renewal.",
     age={"last-used-copilot": "gt30"}, sort="last-used-copilot", words="gave up inactive ai dropped",
 )  # fmt: skip
-copilot.add(
-    "copilot-not-reported", "Not reported yet", "People Microsoft's Copilot report doesn't list yet",
-    "Usually a new licence. Look again in a few days.", only={"last-used-copilot": "Not in Microsoft's report yet"},
-    words="new missing unknown ai",
-)  # fmt: skip
 
 idle = topic("copilot").family(
     "Copilot licences nobody uses", "Licences to move to someone else, or drop.", "copilot", "unused-copilot-licences",
@@ -583,13 +549,4 @@ savings.add(
     "Nobody uses them, or they're bigger than they need to be.", only={"what-it-takes": "Stop or shrink it",
     "dismissed": "No"},
     words="unused idle right-size waste",
-)  # fmt: skip
-savings.add(
-    "azure-savings-ahead", "Pay ahead", "Azure costs that drop if you pay ahead",
-    "Cheaper by the month, in return for a promise of a year or more.",
-    only={"what-it-takes": "Pay ahead", "dismissed": "No"}, words="reservation reserved instance savings plan",
-)  # fmt: skip
-savings.add(
-    "azure-savings-dismissed", "Dismissed", "Azure savings somebody turned down", "Check the reason still holds.",
-    only={"dismissed": "Yes"}, show=("dismissed",), words="ignored postponed rejected",
 )  # fmt: skip

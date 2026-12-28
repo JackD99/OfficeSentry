@@ -11,15 +11,6 @@ sites.add(
     "sites", "All", "All SharePoint sites", "Every site, largest first.", words="spo team communication list",
 )  # fmt: skip
 sites.add(
-    "sites-no-group", "Without a group", "Team sites without a Microsoft 365 group",
-    "Older sites. Who can open them is set on each site, not by a group.",
-    only={"type": "Team site (no group)"}, words="classic standalone",
-)  # fmt: skip
-sites.add(
-    "sites-communication", "Communication", "Communication sites", "Usually the intranet: few write, everybody reads.",
-    only={"type": "Communication site"}, words="intranet news",
-)  # fmt: skip
-sites.add(
     "sites-empty", "No files", "Sites with no files in them", "Set up, and never filled. Check before you remove one.",
     but={"type": "System"}, most={"files": 0}, words="empty unused",
 )  # fmt: skip
@@ -42,16 +33,8 @@ unused.add(
     words="inactive stale quiet dormant",
 )  # fmt: skip
 unused.add(
-    "sites-unused-180", "6 months", "Sites not used for 6 months", "Agree with the owner what to keep.",
-    age={"last-activity": "gt180"}, sort="last-activity", words="inactive stale 180 days",
-)  # fmt: skip
-unused.add(
     "sites-unused-year", "A year", "Sites not used for a year", "Ready to archive, once somebody says so.",
     age={"last-activity": "gt365"}, sort="last-activity", words="inactive stale archive old",
-)  # fmt: skip
-unused.add(
-    "sites-never-used", "No use recorded", "Sites with no use recorded", "Microsoft has no last use for these.",
-    age={"last-activity": "none"}, words="never inactive empty",
 )  # fmt: skip
 unused.add(
     "sites-unused-shared", "Still open outside", "Unused sites that can still be shared outside",
@@ -125,11 +108,6 @@ reach.add(
     only={"external-sharing-on": "No"}, least={"guests": 1}, sort="-guests", words="external outside leftover",
     also=("guest-access",),
 )  # fmt: skip
-reach.add(
-    "sites-access-unknown", "Not known", "Sites where we can't tell if everyone can get in",
-    "Microsoft didn't say. Check these by hand.", only={"everyone-in-the-organisation": "Unknown"},
-    words="unread missing",
-)  # fmt: skip
 
 grants = topic("site-access").family(
     "What each site grants", "Every person, group and link a site lets in.", "site-access", "access-by-site"
@@ -137,16 +115,6 @@ grants = topic("site-access").family(
 grants.add(
     "site-grants", "All", "Everything each site grants", "One line for each person, group or link.",
     words="permissions access",
-)  # fmt: skip
-grants.add(
-    "site-grants-people", "One by one", "People given access to a site one by one",
-    "Easy to forget, because no group lists them.", only={"how": ["Person", "Guest"]},
-    words="direct individual unique permissions",
-)  # fmt: skip
-grants.add(
-    "site-grants-groups", "Other groups", "Other groups that open a site",
-    "Whoever is added to the group gets the site too.", only={"how": "Microsoft 365 or security group"},
-    words="security group",
 )  # fmt: skip
 grants.add(
     "site-grants-links", "By link", "Sites opened by a sharing link", "Whoever has the link gets in this way.",
@@ -180,15 +148,6 @@ inside.add(
     "Which group on which site, and what it lets them do.", only={"type": "Everyone"},
     words="all users except external public",
 )  # fmt: skip
-inside.add(
-    "site-people-security-groups", "Security groups", "Security groups used in site groups",
-    "Check who is in the group as well.", only={"type": "Security group"}, words="nested access",
-)  # fmt: skip
-inside.add(
-    "site-people-other-groups", "Extra groups", "People in extra groups made on a site",
-    "Not the site's Owners, Members or Visitors. The name rarely says what it allows.",
-    only={"role-on-the-site": "Other group"}, words="custom sharepoint permissions",
-)  # fmt: skip
 
 person = topic("site-access").family(
     "Sites for each person", "How many sites each person is in, and which.", "site-permissions", "access-by-person"
@@ -201,10 +160,6 @@ person.add(
     "sites-by-person-outside", "Outside", "Which sites each person outside can open",
     "Take off the ones whose work is done.", only={"outside-the-organisation": "Yes"}, words="external guests",
     also=("guest-access",),
-)  # fmt: skip
-person.add(
-    "sites-by-person-most", "Most sites", "People who can open the most sites",
-    "Access piles up as people move around.", sort="-sites", top=25, words="access creep",
 )  # fmt: skip
 person.add(
     "sites-by-person-owners", "Owners", "People who own a site, and which", "Who to ask about each one.",
@@ -222,11 +177,6 @@ groups.add(
     most={"people-and-groups-in-it": 0}, words="unused no members",
 )  # fmt: skip
 groups.add(
-    "site-groups-hidden", "Hidden", "SharePoint groups that hide who is in them",
-    "Only its owner can see. Change the group's setting to check it.",
-    only={"people-and-groups-in-it": "Hidden by the group"}, words="membership unread",
-)  # fmt: skip
-groups.add(
     "site-groups-guests", "With guests", "SharePoint groups that have guests",
     "And which guests they are.", but={"guests": ["None", "Unknown"]}, words="external outside",
     also=("guest-access",),
@@ -239,10 +189,6 @@ libraries = topic("libraries").family(
 )
 libraries.add(
     "libraries", "All", "All document libraries", "Largest first.", words="folders documents storage",
-)  # fmt: skip
-libraries.add(
-    "libraries-empty", "Empty", "Libraries with no files in them", "Made, and never used.",
-    most={"files": 0}, words="unused",
 )  # fmt: skip
 libraries.add(
     "libraries-many-files", "Too big to sync", "Libraries too big to sync well",
@@ -298,10 +244,6 @@ old_versions.add(
     words="version history space",
 )  # fmt: skip
 old_versions.add(
-    "versions-files-500", "500 versions or more", "Files with 500 versions or more",
-    "Set a version limit on their library.", least={"version": 500}, sort="-version", words="version history limit",
-)  # fmt: skip
-old_versions.add(
     "versions-libraries", "Libraries", "Libraries with over 1 GB of old versions", "Where a version limit frees most.",
     table="libraries", least={"older-versions": "1 GB"}, sort="-older-versions", words="version history limit space",
 )  # fmt: skip
@@ -317,17 +259,9 @@ big.add(
     "files-largest", "All", "The largest files", "With who changed each one last.", words="biggest huge space over 1 gb"
 )
 big.add(
-    "files-largest-zip", "ZIP files", "Large ZIP files", "Often a backup or an old copy of what's already here.",
-    has={"file": ".zip"}, words="archive compressed backup",
-)  # fmt: skip
-big.add(
     "files-largest-pst", "Outlook files", "Large Outlook data files",
     "Old mailboxes saved as a PST. They sync badly, and nobody can search them.",
     has={"file": ".pst"}, words="pst email archive mail",
-)  # fmt: skip
-big.add(
-    "files-largest-video", "Videos", "Large videos", "MP4 files, such as meeting recordings.",
-    has={"file": ".mp4"}, words="mp4 recording media",
 )  # fmt: skip
 big.add(
     "folders-largest", "Folders", "The largest folders", "A folder inside another counts in both.",
@@ -342,10 +276,6 @@ stale.add(
     words="stale old archive cleanup",
 )  # fmt: skip
 stale.add(
-    "files-untouched-1gb", "Over 1 GB", "Files over 1 GB not changed for two years", "The quickest space to get back.",
-    least={"size": "1 GB"}, sort="-size", words="stale old archive cleanup",
-)  # fmt: skip
-stale.add(
     "sites-untouched", "Sites", "Sites with over 1 GB of old files", "Not changed for two years. Largest first.",
     table="sites-by-storage", least={"untouched-2-years": "1 GB"}, sort="-untouched-2-years",
     words="stale old archive cleanup",
@@ -357,17 +287,13 @@ bins = topic("recycle-bins").family(
 )  # fmt: skip
 bins.add(
     "recycled-files", "Largest items", "The largest things in recycle bins",
-    "They leave by themselves 93 days after they were deleted.", words="deleted restore recover file files get back undelete lost",
+    "They leave by themselves 93 days after they were deleted.",
+    words="deleted restore recover file files get back undelete lost",
 )  # fmt: skip
 bins.add(
     "recycled-files-lately", "Deleted lately", "Large things deleted in the last 30 days",
     "Was it meant? It can still be restored.", age={"deleted": "lt30"}, sort="-deleted",
     words="restore recover recent deleted a file files get back undelete lost",
-)  # fmt: skip
-bins.add(
-    "recycled-files-going", "Going soonest", "Large deleted files that go for good soonest",
-    "93 days after they were deleted, nobody can get them back.", sort="deleted", top=25,
-    words="restore recover expire last chance",
 )  # fmt: skip
 bins.add(
     "recycled-sites", "Sites", "Sites with over 1 GB in the recycle bin", "Empty it to get the space back now.",
@@ -394,11 +320,6 @@ drives.add(
     "onedrives-quiet", "90 days", "OneDrives not used for 90 days",
     "The person may have left, or save files somewhere else.",
     only={"account": "Enabled"}, age={"last-activity": "gt90"}, sort="last-activity", words="inactive unused stale",
-)  # fmt: skip
-drives.add(
-    "onedrives-no-activity", "No active files", "OneDrives with no files used this month",
-    "Nothing opened, changed or synced in 30 days.",
-    only={"account": "Enabled"}, most={"active-files-30-days": 0}, words="inactive adoption",
 )  # fmt: skip
 drives.add(
     "onedrives-too-big-to-sync", "Too big to sync", "OneDrives too big to sync well",

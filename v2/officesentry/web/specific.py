@@ -15,15 +15,29 @@ from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from functools import cache
-from urllib.parse import urlencode
+from functools import cache, wraps
+from urllib.parse import parse_qsl, urlencode
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, session, url_for
 
 from .. import delivery
 from ..db import audit, transaction, utcnow
 from ..reports import answers, branding, data_reports, kept_rows, month_changes, tables, unsure, views
-from ..reports.specific import CATEGORIES, ENTRIES, JOBS, Category, Entry, Family, Job, Topic, across, counts, find
+from ..reports.specific import (
+    CATEGORIES,
+    ENTRIES,
+    JOBS,
+    RETIRED,
+    Category,
+    Entry,
+    Family,
+    Job,
+    Topic,
+    across,
+    counts,
+    current,
+    find,
+)
 from ..reports.specific.judge import as_report, judge, opening
 from ..reports.specific.said import flagged, said, said_across, urgent
 from ..snapshot import TenantSnapshot
@@ -73,7 +87,7 @@ def opened(tenant_id: int | None) -> list[Entry]:
 
 def by_entry(key: str, **_) -> tuple[str, ...]:
     """``needs(also=by_entry)``: what the report an entry's rows are from needs, and what it needs itself."""
-    entry = ENTRIES.get(key)
+    entry = ENTRIES.get(current(key))
     return tuple(dict.fromkeys((*report_capabilities(entry.report), *entry.needs))) if entry else ()
 
 
@@ -82,6 +96,28 @@ def _entry_or_404(key: str, tenant_id: int | None = None) -> Entry:
     if entry is None or not rows_there(entry.report, tenant_id) or (entry.staff_only and not is_staff()):
         abort(404)
     return entry
+
+
+def retired_href(key: str, tenant_id: int | None) -> str:
+    """Where a report that was folded into another opens: that one, with the filter that shows the same rows."""
+    old = RETIRED[key]
+    return f"{href(ENTRIES[old.into], tenant_id)}?{old.query}"
+
+
+def follows_retired(view):
+    """For a page or a file: an old address goes on to the report that has its rows now, keeping what else was asked.
+    ``needs(also=by_entry)`` has already asked what that one needs, and it asks again when it opens."""
+
+    @wraps(view)
+    def on(key: str, **values):
+        if (old := RETIRED.get(key)) is None:
+            return view(key=key, **values)
+        asked = list(request.args.items(multi=True))
+        said = {name for name, _ in asked}
+        asked += [(n, v) for n, v in parse_qsl(old.query) if n not in ("sort", "top", "count") or n not in said]
+        return redirect(f"{url_for(request.endpoint, key=old.into, **values)}?{urlencode(asked)}")
+
+    return on
 
 
 def _record(entry: Entry, tenant, how: str) -> None:
@@ -222,14 +258,21 @@ def _choice() -> tuple[object, list, bool]:
 
 def _mine(lists: Lists, there: dict[str, Entry]) -> tuple[list[Chip], list[Chip]]:
     """The reports this person pinned, and those they opened last."""
-    pins = [there[k] for k in pinned() if k in there]
+    pins = [k for k in _pins() if current(k) in there]
     rows = g.db.execute(
         "SELECT report_key FROM recent_reports WHERE user_id = ? AND report_key LIKE ? ORDER BY id DESC",
         (g.user["id"], f"{PIN}%"),
     )
     seen = dict.fromkeys(r[0].removeprefix(PIN) for r in rows)
-    last = [there[k] for k in seen if k in there and there[k] not in pins][:6]
-    return [lists.chip(e, e.title) for e in pins], [lists.chip(e, e.title) for e in last]
+    last = [k for k in seen if current(k) in there and current(k) not in map(current, pins)][:6]
+
+    def chip(key: str) -> Chip:
+        entry = there[current(key)]
+        if (old := RETIRED.get(key)) is None:
+            return lists.chip(entry, entry.title)
+        return Chip(entry, old.title, retired_href(key, lists.tenant_id), title=f"Now part of {entry.title}")
+
+    return [chip(k) for k in pins], [chip(k) for k in last]
 
 
 @bp.get("/library")
@@ -404,6 +447,7 @@ def _own_view(entry: Entry) -> views.View:
 
 @bp.get("/tenants/<int:tenant_id>/library/<key>")
 @needs(kind="staff", also=by_entry)
+@follows_retired
 def report(tenant_id: int, key: str):
     t = tenant_or_404(tenant_id)
     entry = _entry_or_404(key, t["id"])
@@ -485,6 +529,8 @@ def schedule(tenant_id: int, key: str):
     """Email it on a schedule: kept as one of the person's views of the detail report, which is what the schedule form
     sends, and which they can rename or delete with their others."""
     t = tenant_or_404(tenant_id)
+    if key in RETIRED:  # pressed on a page from before it was folded into another: that one has the button
+        return redirect(retired_href(key, t["id"]))
     entry = _entry_or_404(key, t["id"])
     require(*by_entry(key), tenant_id=t["id"])
     page = href(entry, t["id"])
@@ -513,6 +559,7 @@ def _download(tenant_id: int, key: str):
 
 @bp.get("/tenants/<int:tenant_id>/library/<key>.pdf")
 @needs("export", kind="staff", also=by_entry)
+@follows_retired
 def report_pdf(tenant_id: int, key: str):
     t, day, shown = _download(tenant_id, key)
     resp = pdf_response("reports/detail.html", tables.filename(key, t["name"], on=day.on), report=shown, day=day)
@@ -523,6 +570,7 @@ def report_pdf(tenant_id: int, key: str):
 @bp.get("/tenants/<int:tenant_id>/library/<key>.csv", defaults={"ext": "csv"})
 @bp.get("/tenants/<int:tenant_id>/library/<key>.xlsx", defaults={"ext": "xlsx"})
 @needs("export", kind="staff", also=by_entry)
+@follows_retired
 def report_file(tenant_id: int, key: str, ext: str):
     t, day, shown = _download(tenant_id, key)
     resp = _file(shown, tables.filename(key, t["name"], on=day.on), ext)
@@ -552,6 +600,7 @@ def _everywhere(key: str, wait: float | None) -> tuple[Entry, across.Everywhere]
 
 @bp.get("/across/library/<key>")
 @needs("clients.compare", kind="staff", also=by_entry)
+@follows_retired
 @group_aware
 def everywhere(key: str):
     if not _entry_or_404(key).across:
@@ -594,6 +643,7 @@ def _one_at_a_time(key: str):
 @bp.get("/across/library/<key>.xlsx", defaults={"ext": "xlsx"})
 @bp.get("/across/library/<key>.pdf", defaults={"ext": "pdf"})
 @needs("clients.compare", "export", kind="staff", also=by_entry)
+@follows_retired
 @group_aware
 def everywhere_file(key: str, ext: str):
     if not _entry_or_404(key).across:
@@ -611,7 +661,12 @@ def everywhere_file(key: str, ext: str):
 
 
 def pinned() -> list[str]:
-    """The keys of the entries this person pinned, in that order (once per request)."""
+    """The keys of the entries this person pinned, in that order. One that was folded into another is that one."""
+    return list(dict.fromkeys(map(current, _pins())))
+
+
+def _pins() -> list[str]:
+    """What this person pinned, by the key it had then (once per request)."""
     if "specific_pins" not in g:
         rows = g.db.execute(
             "SELECT report_key FROM report_favourites WHERE user_id = ? AND report_key LIKE ?"
@@ -626,13 +681,15 @@ def pinned() -> list[str]:
 @needs(kind="staff", also=by_entry)
 def pin(key: str):
     """Pin a report to the top of the library (``on=1``), or take it down (``on=0``)."""
+    key = current(key)
     entry = _entry_or_404(key)
     need_also(*by_entry(key))
     back = safe_next(request.form.get("next"), url_for("specific.index"))
     if request.form.get("on") != "1":
         with transaction(g.db):
-            g.db.execute(
-                "DELETE FROM report_favourites WHERE user_id = ? AND report_key = ?", (g.user["id"], PIN + key)
+            g.db.executemany(
+                "DELETE FROM report_favourites WHERE user_id = ? AND report_key = ?",
+                [(g.user["id"], PIN + k) for k in _pins() if current(k) == key],
             )
         flash(f"{entry.title} is no longer pinned.", "success")
     elif len(pinned()) >= MAX_PINS and key not in pinned():

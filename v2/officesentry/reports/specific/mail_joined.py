@@ -17,11 +17,6 @@ limits.add(
     "Set by hand, or by a smaller licence. They'll fill up first.", only={"limit": "Smaller"},
     show=("stops-sending-at", "licensed"), words="quota",
 )  # fmt: skip
-limits.add(
-    "mailboxes-larger-limit", "Larger than usual", "Mailboxes with a larger size limit than most",
-    "Often a bigger licence. Check it's still needed.", only={"limit": "Larger"},
-    show=("stops-sending-at", "licensed"), words="quota",
-)  # fmt: skip
 
 openers = topic("shared-mailboxes").family(
     "Who looks after them", "How many people can open each shared mailbox.", LIST, "every-mailbox",
@@ -43,10 +38,6 @@ openers.add(
     "mailboxes-many-people", "Five or more", "Mailboxes five or more people can open",
     "Check they all still need it.", least={"people-who-can-open-it": 5},
     show=("people-who-can-open-it", "who-can-open-it"), sort="-people-who-can-open-it", words="too many full access",
-)  # fmt: skip
-openers.add(
-    "booking-pages", "Booking pages", "Mailboxes behind booking pages", "Microsoft Bookings makes one for each page.",
-    only={"type": "Booking page"}, show=("name",), words="bookings scheduling calendar",
 )  # fmt: skip
 
 crowded = topic("inbox-rules").family("Rules in each mailbox", "How many rules each has.", LIST, "every-mailbox")
@@ -304,11 +295,6 @@ daily.add(
     "threats-each-day", "Each day", "Phishing, malware and spam caught each day", "A jump can be an attack under way.",
     words="trend chart",
 )  # fmt: skip
-daily.add(
-    "threats-worst-days", "Worst days", "Days when the most phishing was caught",
-    "Match these with what people reported.",
-    least={"phishing": 1}, sort="-phishing", top=10, words="attack peak",
-)  # fmt: skip
 
 clickers = topic("mail-threats").family(
     "People who click", "Who clicks dangerous links, and where they lead.", ATTACKS,
@@ -344,5 +330,6 @@ own_limits.add(
 own_limits.add(
     "mailboxes-refuse-outside", "Refuse outside mail", "Mailboxes that refuse mail from outside",
     "Why a customer's message bounces.", has={"who-can-write-to-it": "Only people inside"},
-    words="bounce internal only require sender authentication bounced bouncing undelivered ndr rejected customer emails",
+    words="bounce internal only require sender authentication bounced bouncing undelivered ndr rejected "
+    "customer emails",
 )  # fmt: skip

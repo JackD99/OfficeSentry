@@ -21,11 +21,6 @@ apps.add(
     words="empty deleted group broken assignment",
 )  # fmt: skip
 apps.add(
-    "intune-apps-everyone", "Installed for all", "Apps Intune installs on everything",
-    "A bad version of one of these is everywhere at once.", has={"installed-for": "All "},
-    words="all devices all users required mandatory",
-)  # fmt: skip
-apps.add(
     "intune-apps-not-ready", "Not ready", "Apps in Intune that can't be installed yet",
     "Their file never finished uploading. Upload it again.", only={"ready-to-install": "No"},
     show=("ready-to-install",), words="failed upload content not published processing",

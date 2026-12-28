@@ -14,43 +14,9 @@ kinds.add(
     table="kinds-of-file-on-each-site", words="types extensions",
 )  # fmt: skip
 kinds.add(
-    "file-kinds-media", "Video, sound, pictures", "Sites with the most video, sound and pictures",
-    "Often the quickest space to get back.", table="kinds-of-file-on-each-site",
-    only={"kind": ["Video", "Audio", "Pictures"]}, sort="-size", words="media mp4 photos recordings",
-)  # fmt: skip
-kinds.add(
     "file-kinds-old-office", "Old Office files", "Sites with old Office files",
     "Saved as .doc, .xls or .ppt. Two people can't work in one together.", table="kinds-of-file-on-each-site",
     only={"kind": "Old Office files"}, sort="-files", words="legacy 97 2003 convert coauthoring autosave",
-)  # fmt: skip
-kinds.add(
-    "file-kinds-mail", "Mail archives", "Sites with Outlook data files",
-    "Whole mailboxes saved as a PST or OST. Bring them back into Outlook, then delete them.",
-    table="kinds-of-file-on-each-site", only={"kind": "Mail archives"}, sort="-size", words="pst ost import",
-)  # fmt: skip
-kinds.add(
-    "file-kinds-backups", "Backups", "Sites with backups and disk images",
-    "Large, never opened, and better kept in backup storage.", table="kinds-of-file-on-each-site",
-    only={"kind": "Backups and disk images"}, sort="-size", words="bak vhdx iso vmdk",
-)  # fmt: skip
-kinds.add(
-    "file-kinds-zip", "Zipped files", "Sites with zipped files", "Often a copy of files that are there already.",
-    table="kinds-of-file-on-each-site", only={"kind": "Zipped files"}, sort="-size", words="zip rar 7z compressed",
-)  # fmt: skip
-kinds.add(
-    "file-kinds-programs", "Programs and scripts", "Sites with programs and scripts",
-    "Files that can run. Check somebody means to share them this way.", table="kinds-of-file-on-each-site",
-    only={"kind": ["Programs", "Scripts"]}, sort="-files", words="exe msi ps1 bat malware installer",
-)  # fmt: skip
-kinds.add(
-    "file-kinds-databases", "Databases", "Sites with database files",
-    "Access, QuickBooks and the like. They get damaged when two people open a synced copy.",
-    table="kinds-of-file-on-each-site", only={"kind": "Databases"}, sort="-files", words="accdb mdb qbw sql",
-)  # fmt: skip
-kinds.add(
-    "file-kinds-drawings", "Drawings", "Sites with drawings and design files",
-    "CAD files often link to each other, and the links can break when they're synced.",
-    table="kinds-of-file-on-each-site", only={"kind": "Drawings and design"}, sort="-size", words="cad dwg autocad",
 )  # fmt: skip
 kinds.add(
     "file-endings", "Every ending", "Every file ending in SharePoint", "Such as .docx and .pdf, commonest first.",
@@ -122,11 +88,6 @@ versions.add(
     only={"keeps-older-versions": "Yes"}, most={"at-most": 99}, sort="at-most", words="history limit ransomware",
 )  # fmt: skip
 versions.add(
-    "library-versions-many", "Over 500", "Libraries that keep over 500 versions",
-    "More than Microsoft's usual. Each one takes up storage.", least={"at-most": 501}, sort="-at-most",
-    words="version history limit space",
-)  # fmt: skip
-versions.add(
     "library-versions-drafts", "Drafts", "Libraries that use drafts",
     "“I can't see your file” is often because nobody has published it yet.", only={"drafts": "Yes"},
     words="minor versions publish check in approval",
@@ -139,18 +100,6 @@ settings = topic("sites").family(
 settings.add(
     "file-settings", "All", "SharePoint and OneDrive settings", "And what each one means.", words="admin centre tenant"
 )
-settings.add(
-    "file-settings-sites", "Sites", "Settings for sites", "Who can make one, storage and signing out.",
-    only={"area": "Sites"}, words="create site idle sign out storage limit legacy authentication",
-)  # fmt: skip
-settings.add(
-    "file-settings-sync", "Syncing", "Settings for syncing files", "Which computers can sync, and what's left out.",
-    only={"area": "Syncing"}, words="onedrive app domain joined mac excluded", also=("onedrive",),
-)  # fmt: skip
-settings.add(
-    "file-settings-onedrive", "OneDrive", "Settings for OneDrive", "Space, and how long a leaver's is kept.",
-    only={"area": "OneDrive"}, words="retention quota deleted user", also=("onedrive",),
-)  # fmt: skip
 
 kept = topic("onedrive").family(
     "When leavers' OneDrives go", "The day each one is due to be deleted.", "onedrive-kept",
@@ -159,8 +108,4 @@ kept = topic("onedrive").family(
 kept.add(
     "onedrive-kept", "All", "When each leaver's OneDrive goes", "For accounts deleted in the last 30 days.",
     words="retention offboarding deleted user",
-)  # fmt: skip
-kept.add(
-    "onedrive-kept-week", "This week", "Leavers' OneDrives that go this week", "Move what's needed now.",
-    most={"days-left": 7}, sort="days-left", words="retention offboarding deleted user urgent",
 )  # fmt: skip

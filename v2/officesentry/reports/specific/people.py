@@ -53,10 +53,6 @@ details.add(
     "Missing from every list or group that goes by department.",
     only={"type": "Member", "department": ""},
 )  # fmt: skip
-details.add(
-    "accounts-no-job-title", "No job title", "Staff with no job title set", "What they do isn't filled in.",
-    only={"type": "Member", "job-title": ""}, show=("job-title",), sort="department",
-)  # fmt: skip
 
 signed = topic("last-use").family(
     "Last sign-in", "When each account was last used, from the latest list of accounts.", "all-users", "every-account"
@@ -216,10 +212,6 @@ visitors.add(
     age={"invited": "lt30"}, sort="-invited", words="external new recent",
 )  # fmt: skip
 visitors.add(
-    "guests-over-a-year", "Over a year old", "Guests invited over a year ago", "Do they still need to be here?",
-    age={"invited": "gt365"}, sort="invited", words="external old review",
-)  # fmt: skip
-visitors.add(
     "guests-blocked", "Blocked", "Guests blocked from signing in", "Turned off, but never removed.",
     only={"sign-in-allowed": "No"}, words="external disabled",
 )  # fmt: skip
@@ -335,7 +327,8 @@ methods.add(
 )  # fmt: skip
 methods.add(
     "methods-no-reset", "Can't reset password", "People who can't reset their own password",
-    "They call you when they forget it.", only={"self-service-reset": "No"}, words="sspr self-service helpdesk password reset not working self service",
+    "They call you when they forget it.", only={"self-service-reset": "No"},
+    words="sspr self-service helpdesk password reset not working self service",
 )  # fmt: skip
 methods.add(
     "codes-ending", "Losing codes", "People losing text and voice codes", "What they use stops working on this date.",
@@ -354,17 +347,9 @@ age.add(
     words="last changed",
 )
 age.add(
-    "password-year-old", "Over a year", "Passwords not changed for over a year", "Fine with MFA, a risk without.",
-    age={"password-last-changed": "gt365"}, sort="password-last-changed", words="old stale",
-)  # fmt: skip
-age.add(
     "password-old-no-mfa", "Old, no MFA", "Old passwords with no MFA behind them",
     "If one leaked, it still works.", age={"password-last-changed": "gt365"}, only={"mfa-set-up": "No"},
     sort="password-last-changed", words="stale leaked risk",
-)  # fmt: skip
-age.add(
-    "password-changed-lately", "Changed lately", "Passwords changed in the last 30 days", "Newest first.",
-    age={"password-last-changed": "lt30"}, sort="-password-last-changed", words="reset recent",
 )  # fmt: skip
 age.add(
     "password-never-expires", "Never expires", "Accounts whose password never expires",
@@ -486,14 +471,6 @@ every.add(
     words="access permissions",
 )
 every.add(
-    "groups-m365",
-    "Microsoft 365",
-    "Microsoft 365 groups",
-    "With a shared mailbox and files.",
-    only={"kind": ["Microsoft 365 group", "Team"]},
-    words="unified office 365",
-)
-every.add(
     "groups-dynamic",
     "Kept by a rule",
     "Dynamic groups that fill themselves by a rule",
@@ -526,15 +503,6 @@ every.add(
     age={"created": "lt30"},
     sort="-created",
     words="recent",
-)
-every.add(
-    "groups-largest",
-    "Largest",
-    "The largest groups",
-    "Most members first.",
-    sort="-members",
-    top=25,
-    words="biggest members",
 )
 owners = topic("group-owners").family(
     "Group owners", "Teams and groups with too few owners, or the wrong ones.", "groups", "needs-attention",
@@ -812,14 +780,6 @@ policies.add(
     "ca-policies", "All", "All Conditional Access policies", "Who each applies to and what it needs.", words="ca rules"
 )
 policies.add(
-    "ca-policies-on",
-    "On",
-    "Policies that are on",
-    "What's really enforced.",
-    only={"state": "On"},
-    words="ca enabled enforced",
-)
-policies.add(
     "ca-policies-exclusions",
     "With exceptions",
     "Policies that leave somebody out",
@@ -834,14 +794,6 @@ policies.add(
     "And from where.",
     only={"requires": "Block"},
     words="ca deny",
-)
-policies.add(
-    "ca-policies-mfa",
-    "Asking for MFA",
-    "Policies that ask for MFA",
-    "And who they cover.",
-    only={"requires": "MFA"},
-    words="ca 2fa require",
 )
 covered = topic("conditional-access").family(
     "Who is covered", "Which accounts no policy protects.", "conditional-access", "coverage-by-account"

@@ -35,14 +35,6 @@ points.add(
     but={"user-impact": ["Low", ""]},
     words="user impact plan recommendations",
 )
-points.add(
-    "score-half-done",
-    "Half done",
-    "Secure Score controls only partly in place",
-    "Somebody started these. Finish them for the rest of the points.",
-    least={"points-now": 0.01},
-    words="partial incomplete recommendations",
-)
 moved = topic("secure-score").family(
     "What moved the score", "Controls whose points changed lately.", "secure-score", "changes-in-the-last-30-days"
 )
@@ -69,19 +61,15 @@ moved.add(
     only={"what-happened": "Gained points"},
     words="improved better progress",
 )
-moved.add(
-    "score-microsoft-changed",
-    "Microsoft's doing",
-    "Secure Score controls Microsoft added or removed",
-    "The score moved because the list did, not the client.",
-    only={"what-happened": ["Microsoft started counting it", "Microsoft stopped counting it"]},
-    words="new retired deprecated list",
-)
 months = topic("secure-score").family(
     "Secure Score by month", "Where the score stood at each month's end.", "secure-score", "month-by-month"
 )
 months.add(
-    "score-months", "All", "Secure Score by month", "The last score of each month.", words="history trend over time secure score graph"
+    "score-months",
+    "All",
+    "Secure Score by month",
+    "The last score of each month.",
+    words="history trend over time secure score graph",
 )
 
 # -- Alerts and incidents ------------------------------------------------------------------------
@@ -120,23 +108,6 @@ flagged.add(
     age={"created-utc": "gt30"},
     sort="created-utc",
     words="defender stale old forgotten backlog",
-)
-flagged.add(
-    "alerts-naming-people",
-    "Name a person",
-    "Open alerts that name a person",
-    "Check their sign-ins, inbox rules and MFA methods.",
-    but={"accounts": ""},
-    words="defender user account compromised",
-)
-flagged.add(
-    "alerts-naming-devices",
-    "Name a device",
-    "Open alerts that name a device",
-    "Check what Defender found on each one.",
-    but={"devices": ""},
-    words="defender computer laptop endpoint malware",
-    also=("protection",),
 )
 closed = topic("past-alerts").family(
     "Alerts resolved lately", "Closed in the last 30 days, and how each ended.", "security-alerts", "recently-resolved"
@@ -256,14 +227,6 @@ loss.add(
     words="dlp purview audit only",
 )
 loss.add(
-    "dlp-policies-some-left-out",
-    "Some left out",
-    "Data loss policies that leave somebody out",
-    "Check each exception is still needed.",
-    has={"covers": "all but"},
-    words="dlp purview excluded exceptions",
-)
-loss.add(
     "dlp-policies-only-chosen",
     "Only some covered",
     "Data loss policies that cover only chosen people or sites",
@@ -311,22 +274,6 @@ acts.add(
     words="dlp purview bypass exception",
 )
 acts.add(
-    "dlp-rules-tell-nobody",
-    "Tell nobody",
-    "Data loss rules that tell nobody",
-    "Neither the person nor an admin hears about it.",
-    but={"what-it-does": ["Tells the person", "Alerts an admin"]},
-    words="dlp purview silent alert notify",
-)
-acts.add(
-    "dlp-rules-off",
-    "Switched off",
-    "Data loss rules that are switched off",
-    "Their policy may be on, but these do nothing.",
-    only={"on": "No"},
-    words="dlp purview disabled",
-)
-acts.add(
     "dlp-rules-copilot",
     "Copilot",
     "Data loss rules that keep things from Copilot",
@@ -360,14 +307,6 @@ labels.add(
     words="purview unpublished unused",
 )
 labels.add(
-    "labels-off",
-    "Switched off",
-    "Sensitivity labels that are switched off",
-    "Still there, but nobody can choose them.",
-    only={"who-can-use-it": "Switched off"},
-    words="purview disabled",
-)
-labels.add(
     "labels-encrypt",
     "Encrypt",
     "Sensitivity labels that encrypt",
@@ -392,14 +331,6 @@ offered.add(
     "Files and emails can go without a label.",
     only={"must-choose-one": "No"},
     words="purview mandatory optional required",
-)
-offered.add(
-    "label-policies-no-reason",
-    "No reason asked",
-    "Label policies that let people lower a label without a reason",
-    "Nobody can tell later why it was changed.",
-    only={"must-say-why-to-lower-it": "No"},
-    words="purview downgrade justification",
 )
 offered.add(
     "labels-automatic",
@@ -437,22 +368,6 @@ kept.add(
     "They keep nothing and delete nothing.",
     only={"state": "Off"},
     words="purview disabled",
-)
-kept.add(
-    "retention-only-chosen",
-    "Only some covered",
-    "Retention policies for only chosen people or sites",
-    "Anybody new isn't covered until they're added.",
-    has={"covers": "chosen"},
-    words="purview scoped",
-)
-kept.add(
-    "retention-some-left-out",
-    "Some left out",
-    "Retention policies that leave somebody out",
-    "What they delete isn't kept.",
-    has={"covers": "all but"},
-    words="purview excluded exceptions",
 )
 kept.add(
     "retention-locked",
@@ -502,14 +417,6 @@ warns.add(
     only={"emails": "Nobody"},
     words="purview alert policies notification recipients",
 )
-warns.add(
-    "alert-rules-own",
-    "Made here",
-    "Alert rules an admin made",
-    "Not Microsoft's own. Is each still wanted?",
-    only={"set-up-by": "An admin"},
-    words="purview alert policies custom",
-)
 
 # -- Domain names --------------------------------------------------------------------------------
 
@@ -540,14 +447,6 @@ names.add(
     "Email and websites on them may have stopped.",
     only={"renewal": ["Ran out", "On hold", "No record of it"]},
     words="expired lapsed suspended redemption",
-)
-names.add(
-    "domain-names-check-paid",
-    "Check it's paid",
-    "Domain names to check are paid for",
-    "The registry extended them, but that can be undone.",
-    only={"renewal": "Check it's paid for"},
-    words="auto renew grace period invoice",
 )
 names.add(
     "domain-names-no-date",
@@ -640,15 +539,6 @@ outages.add(
     table="status-now",
     words="up down operational",
 )
-outages.add(
-    "health-services-trouble",
-    "Services in trouble",
-    "Microsoft services with a problem now",
-    "Not fully working at the moment.",
-    table="status-now",
-    only={"flag": "medium"},
-    words="down degraded",
-)
 over = topic("service-health").family(
     "Problems that are over", "What Microsoft fixed in the last 30 days.", "service-health", "recently-resolved"
 )
@@ -728,23 +618,6 @@ behind.add(
     "Everything a Microsoft deadline affects",
     "One line each. OneDrives that are too full are only in the full report.",
     words="retirement impact list",
-)
-behind.add(
-    "deadlines-computers",
-    "Computers",
-    "Computers a Microsoft deadline affects",
-    "Their version of Windows stops getting updates.",
-    only={"kind": "Computer"},
-    words="windows end of support retirement",
-    also=("updates",),
-)
-behind.add(
-    "deadlines-other",
-    "Everything else",
-    "Apps, groups and policies a Microsoft deadline affects",
-    "What has to be changed rather than explained.",
-    but={"kind": ["Person", "Account", "Computer"]},
-    words="retirement impact",
 )
 
 coming = topic("microsoft-changes").family(
@@ -831,14 +704,6 @@ chosen.add(
     only={"flag": ["medium", "low"]},
     words="entra defaults hardening weak",
 )
-chosen.add(
-    "tenant-settings-unknown",
-    "Not reported",
-    "Tenant settings Microsoft didn't report",
-    "Look at these in the admin centre.",
-    only={"value": "Not reported"},
-    words="entra defaults unknown missing",
-)
 allowed = topic("people-may").family(
     "What staff may do", "Things anybody here can do by default.", "tenant-settings", "settings"
 )
@@ -900,14 +765,6 @@ abroad.add(
     words="cross-tenant b2b compliant hybrid",
 )
 abroad.add(
-    "other-orgs-automatic",
-    "Let in automatically",
-    "Organisations whose invitations are accepted automatically",
-    "Their people, or yours there, are never asked.",
-    but={"invitations-redeemed-automatically": "No"},
-    words="cross-tenant b2b redeem consent sync",
-)
-abroad.add(
     "other-orgs-providers",
     "Service providers",
     "Organisations set up as a service provider",
@@ -955,14 +812,6 @@ control.add(
     words="rbac leavers disabled",
     also=("leavers",),
 )
-control.add(
-    "azure-switched-on",
-    "Only when needed",
-    "People who switch their Azure access on when they need it",
-    "Safer than having it all the time.",
-    only={"when": "When switched on"},
-    words="rbac pim eligible just in time",
-)
 given = topic("azure-access").family(
     "Azure roles given out", "Each role, to a person, group or app.", "azure-security", "every-role-given-out"
 )
@@ -993,14 +842,6 @@ given.add(
     "Whoever can add members decides who gets in.",
     only={"what-they-are": "Group"},
     words="rbac",
-)
-given.add(
-    "azure-roles-custom",
-    "Made here",
-    "Azure roles the client made",
-    "Check what each allows: Microsoft doesn't keep these up to date.",
-    has={"role": "(their own)"},
-    words="rbac custom role",
 )
 given.add(
     "azure-roles-ending",
@@ -1136,14 +977,6 @@ machines.add(
     only={"updates": "Restart needed"},
     words="vm virtual machine reboot pending",
 )
-machines.add(
-    "azure-servers-unchecked",
-    "Updates not checked",
-    "Azure servers nobody has checked for updates",
-    "Not lately, or never.",
-    only={"updates": ["Never checked", "Not checked lately"]},
-    words="vm virtual machine patch unknown",
-)
 saved = topic("azure-backup").family(
     "Azure backups", "What's backed up, and how safe the copies are.", "azure-backup", "everything-backed-up"
 )
@@ -1226,22 +1059,6 @@ named.add(
     least={"alerts": 2},
     words="defender repeat targeted",
 )
-named.add(
-    "alert-people-high",
-    "High severity",
-    "People named in a high severity alert",
-    "Including alerts already resolved.",
-    only={"highest-severity": "High"},
-    words="defender serious",
-)
-named.add(
-    "alert-people-strangers",
-    "Not an account here",
-    "Names in alerts that aren't an account here",
-    "A computer's own account, or one that's been deleted.",
-    only={"account-now": "Not an account here"},
-    words="defender local deleted unknown",
-)
 machines_named = topic("alerts").family(
     "Devices in alerts", "Every device Defender's alerts name.", "alert-devices", "devices-in-alerts"
 )
@@ -1254,28 +1071,12 @@ machines_named.add(
     also=("protection",),
 )
 machines_named.add(
-    "alert-devices-again",
-    "More than once",
-    "Devices named in more than one alert",
-    "If it keeps happening, wipe it and start again.",
-    least={"alerts": 2},
-    words="defender repeat infected",
-)
-machines_named.add(
     "alert-devices-unmanaged",
     "Not in Intune",
     "Devices in alerts that aren't in Intune",
     "You can't set rules for these, or wipe them, from here.",
     only={"in-intune": "No"},
     words="defender unmanaged unenrolled",
-)
-machines_named.add(
-    "alert-devices-failing",
-    "Not compliant",
-    "Devices in alerts that don't meet your rules",
-    "Fix what they fail before closing the alert.",
-    only={"compliant": "Not compliant"},
-    words="defender compliance",
 )
 
 patterns = topic("alerts").family(
@@ -1313,14 +1114,6 @@ speed.add(
     "How long each alert took to resolve",
     "The slowest first.",
     words="defender response time mttr sla days",
-)
-speed.add(
-    "alerts-time-slow",
-    "Over a week",
-    "Alerts that took over a week to resolve",
-    "Were they seen late, or hard to fix?",
-    least={"days": 7},
-    words="defender response time slow sla",
 )
 held = topic("incidents").family(
     "What's in each incident",
@@ -1360,14 +1153,6 @@ controls.add(
     words="complete finished done",
 )
 controls.add(
-    "score-controls-none",
-    "Not started",
-    "Secure Score controls with no points at all",
-    "Nothing has been done about these yet.",
-    only={"in-place": "No"},
-    words="zero missing",
-)
-controls.add(
     "score-areas",
     "By area",
     "Secure Score by area",
@@ -1377,14 +1162,6 @@ controls.add(
 )
 daily = topic("secure-score").family("Secure Score by day", "Every day on record.", "score-detail", "day-by-day")
 daily.add("score-days", "All", "Secure Score by day", "The newest first.", words="history daily trend")
-daily.add(
-    "score-days-down",
-    "It fell",
-    "Days the Secure Score fell",
-    "Then look at what moved the score.",
-    most={"change": -0.1},
-    words="history drop dropped decrease",
-)
 
 looked = topic("data-loss").family(
     "What rules look for",
@@ -1509,15 +1286,6 @@ posts = topic("microsoft-changes").family(
 )
 posts.add("posts", "All", "Every Microsoft post", "The newest first.", words="message center centre announcement")
 posts.add(
-    "posts-late",
-    "Date has passed",
-    "Microsoft posts whose act-by date has passed",
-    "Was it done?",
-    only={"date-passed": "Yes"},
-    sort="act-by",
-    words="message center centre missed overdue late",
-)
-posts.add(
     "posts-retiring",
     "Being retired",
     "What Microsoft is retiring",
@@ -1543,14 +1311,6 @@ once.add(
     "Who to talk to, the most deadlines first.",
     words="users people retirement impact",
 )
-once.add(
-    "deadline-people-several",
-    "More than one",
-    "People affected by more than one Microsoft deadline",
-    "Sort it all out in one call.",
-    least={"changes": 2},
-    words="users retirement several",
-)
 
 # -- From the details kept since 2.28 ------------------------------------------------------------
 
@@ -1564,16 +1324,6 @@ held.add(
     only={"status": OPEN_INCIDENTS},
     sort="-priority",
     words="defender xdr priority score triage",
-)
-held.add(
-    "incidents-top-priority",
-    "Top priority",
-    "Open incidents Microsoft puts top",
-    "It scores these over 85 out of 100.",
-    only={"status": OPEN_INCIDENTS},
-    least={"priority": 86},
-    sort="-priority",
-    words="defender xdr urgent critical priority score",
 )
 automatic = topic("alerts").family(
     "What Defender did by itself",
@@ -1633,14 +1383,6 @@ sooner.add(
     "The longest first.",
     words="dwell time detection delay first activity",
 )
-sooner.add(
-    "alerts-delay-day",
-    "Over a day",
-    "Alerts raised more than a day after it started",
-    "Look at what happened in between, not only the alert.",
-    least={"hours-before": 24},
-    words="dwell time detection delay slow late",
-)
 means = topic("past-alerts").family("Attack methods", "What attackers tried here.", "alert-causes", "attack-methods")
 means.add(
     "attack-methods",
@@ -1648,22 +1390,6 @@ means.add(
     "Attack methods seen",
     "The most used first.",
     words="mitre att&ck technique tactics",
-)
-means.add(
-    "attack-methods-open",
-    "Still open",
-    "Attack methods in open alerts",
-    "What somebody may be trying now.",
-    least={"open": 1},
-    words="mitre att&ck technique current",
-)
-means.add(
-    "attack-methods-people",
-    "Several people",
-    "Attack methods used on several people",
-    "Worth warning everybody about.",
-    least={"people": 2},
-    words="mitre att&ck technique campaign training",
 )
 called = topic("past-alerts").family(
     "Named malware and attackers", "Threats Microsoft knew by name.", "alert-causes", "named-malware-and-attackers"
@@ -1683,14 +1409,6 @@ called.add(
     only={"what-it-is": "Attacker"},
     words="threat actor group nation state",
 )
-called.add(
-    "named-threats-open",
-    "Still open",
-    "Named malware and attackers in open alerts",
-    "Not dealt with yet.",
-    least={"open": 1},
-    words="threat family actor virus current",
-)
 
 guards = topic("secure-score").family(
     "Secure Score by threat", "Which controls would stop what.", "score-detail", "every-control"
@@ -1702,50 +1420,6 @@ guards.add(
     "One control can guard against several of these, so don't add them up.",
     table="points-by-threat",
     words="risk category attack",
-)
-for _key, _threat, _button, _title, _about in (
-    (
-        "accounts",
-        "Stolen accounts",
-        "Stolen accounts",
-        "Controls that stop stolen accounts",
-        "Do these before anything else.",
-    ),
-    ("data", "Stolen data", "Stolen data", "Controls that stop data being stolen", "Mostly sharing, apps and devices."),
-    (
-        "passwords",
-        "Guessed passwords",
-        "Guessed passwords",
-        "Controls that stop guessed passwords",
-        "MFA does most of it.",
-    ),
-    ("insider", "Somebody inside", "Somebody inside", "Controls against somebody inside", "For staff who mean harm."),
-    ("deletion", "Deleted data", "Deleted data", "Controls that stop data being deleted", "Check the backups as well."),
-    (
-        "admin",
-        "Gaining admin rights",
-        "Gaining admin rights",
-        "Controls that stop people gaining admin rights",
-        "One small way in shouldn't open everything.",
-    ),
-):
-    guards.add(
-        f"score-threat-{_key}",
-        _button,
-        f"{_title}, not finished",
-        _about,
-        only={"guards-against": _threat},
-        but={"in-place": "Yes"},
-        sort="-points-left",
-        words="threat risk improve recommendations",
-    )
-controls.add(
-    "score-controls-extra",
-    "Beyond the basics",
-    "Secure Score controls beyond the basics",
-    "Microsoft calls these defense in depth or advanced. Do the core ones first.",
-    only={"level": ["Extra", "Advanced"]},
-    words="tier defense in depth advanced",
 )
 others = topic("secure-score").family(
     "Compared with others",
@@ -1760,14 +1434,6 @@ others.add(
     "By area. The furthest behind comes first.",
     words="benchmark average peers industry size",
 )
-others.add(
-    "score-behind",
-    "Behind",
-    "Where the Secure Score is behind similar organisations",
-    "A good place to start a conversation.",
-    only={"compared": "Behind"},
-    words="benchmark average peers below worse",
-)
 marks = topic("secure-score").family(
     "Marked controls", "What somebody said doesn't need doing.", "score-marks", "marked-controls"
 )
@@ -1779,28 +1445,12 @@ marks.add(
     words="ignored accepted risk third party exception",
 )
 marks.add(
-    "score-marked-elsewhere",
-    "Another product",
-    "Controls covered by another product",
-    "Check the client still has it.",
-    only={"marked": "Covered by another product"},
-    words="third party mitigated exception",
-)
-marks.add(
     "score-marked-ignored",
     "Ignored",
     "Controls the client chose to ignore",
     "Keep a note of why: an insurer may ask.",
     only={"marked": "Ignored"},
     words="accepted risk exception",
-)
-marks.add(
-    "score-marked-old",
-    "Over a year ago",
-    "Controls marked over a year ago",
-    "Ask whether the reason still holds.",
-    age={"when-utc": "gt365"},
-    words="stale review ignored exception",
 )
 
 writes_to = topic("tenant-settings").family(
@@ -1854,14 +1504,6 @@ filled.add(
     only={"filled-in": "No"},
     words="technical security privacy contact missing empty",
 )
-filled.add(
-    "privacy-contact",
-    "Privacy",
-    "Privacy contact and statement",
-    "GDPR audits often ask for both.",
-    only={"detail": [security_tables.PRIVACY, "Privacy statement"]},
-    words="gdpr dpo data protection officer url policy",
-)
 
 behind = topic("alerts").family(
     "What's behind the alerts",
@@ -1895,46 +1537,3 @@ behind.add(
     least={"open-alerts": 1},
     words="evidence remediation pending approval active unremediated",
 )
-for _key, _what, _button, _title, _about, _words in (
-    (
-        "files",
-        alert_items.FILE,
-        "Files",
-        "Harmful files in alerts",
-        "Search for the hash in Defender to see where else it is.",
-        "malware hash sha256 virus",
-    ),
-    (
-        "links",
-        alert_items.LINK,
-        "Links",
-        "Harmful links in alerts, by domain",
-        "Block the domain if nobody needs it.",
-        "phishing url website domain",
-    ),
-    (
-        "addresses",
-        alert_items.ADDRESS,
-        "Addresses",
-        "Attackers' addresses in alerts",
-        "Check the sign-ins from each one.",
-        "ip attacker sign-in",
-    ),
-    (
-        "apps",
-        alert_items.APP,
-        "Apps",
-        "Harmful apps in alerts",
-        "Is the app still allowed here?",
-        "oauth consent cloud enterprise",
-    ),
-):
-    behind.add(
-        f"alert-items-{_key}",
-        _button,
-        _title,
-        _about,
-        only={"what-it-is": alert_items.WHAT[_what]},
-        show=("app-id",) if _what == alert_items.APP else (),
-        words=f"evidence indicator ioc {_words}",
-    )

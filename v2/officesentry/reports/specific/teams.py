@@ -16,18 +16,6 @@ teams.add(
     "teams-busiest", "Busiest", "The busiest teams", "Most active people in 90 days.",
     least={"active-people-90-days": 1}, sort="-active-people-90-days", top=25, words="active usage adoption",
 )  # fmt: skip
-teams.add(
-    "teams-most-channels", "Most channels", "Teams with the most channels", "Hard to follow once there are dozens.",
-    sort="-channels", top=25, words="sprawl", also=("channels",),
-)  # fmt: skip
-teams.add(
-    "teams-most-apps", "Most apps", "Teams with the most apps", "Ask which they still use.",
-    least={"apps": 1}, sort="-apps", top=25, words="add-ins bots", also=("team-apps",),
-)  # fmt: skip
-teams.add(
-    "teams-general-only", "One channel", "Teams with only one channel", "A group chat might do the job.",
-    least={"channels": 1}, most={"channels": 1}, words="general sprawl", also=("channels",),
-)  # fmt: skip
 idle = topic("teams").family("Unused teams", "Teams nobody has used for 90 days.", "teams", "inactive-teams")
 idle.add(
     "teams-unused", "90 days", "Teams not used for 90 days", "Ask the owner, then archive.",
@@ -97,14 +85,6 @@ channels.add(
     "channels-one-owner", "One owner", "Private and shared channels with one owner",
     "One leaver away from having none.", least={"owners": 1}, most={"owners": 1}, words="teams single",
 )  # fmt: skip
-channels.add(
-    "channels-new", "New this month", "Private and shared channels made in the last 30 days", "Newest first.",
-    age={"created": "lt30"}, sort="-created", words="teams recent",
-)  # fmt: skip
-channels.add(
-    "channels-not-read", "Not read", "Channels whose members we couldn't read", "Check these in Teams.",
-    only={"members": "Not read"}, words="teams unread unknown",
-)  # fmt: skip
 others = topic("channels").family(
     "People outside in channels", "Guests and other companies' people.", "teams",
     "guests-and-people-from-other-organisations", also=("guest-access",),
@@ -132,14 +112,6 @@ apps.add(
     "Not from the store or your company's app list. Ask who added it.", only={"source": "Custom upload"},
     words="sideloaded custom unapproved",
 )  # fmt: skip
-apps.add(
-    "team-apps-own", "Your own", "Your company's own apps in teams", "From the company's own app list.",
-    only={"source": "Your organisation"}, words="custom line of business",
-)  # fmt: skip
-apps.add(
-    "team-apps-store", "From the store", "Store apps in teams", "Each one can see some of what's in the team.",
-    only={"source": "Teams store"}, words="third-party",
-)  # fmt: skip
 
 # -- Phones --------------------------------------------------------------------------------------
 
@@ -147,10 +119,6 @@ numbers = topic("phone-numbers").family(
     "Phone numbers", "Every Teams number, and who has it.", "phone-numbers", "phone-numbers"
 )
 numbers.add("phone-numbers", "All", "All phone numbers", "Who or what each one rings.", words="teams telephone did")
-numbers.add(
-    "phone-numbers-people", "People", "Phone numbers people have", "One line for each person's number.",
-    only={"used-for": "A person"}, words="teams direct dial user",
-)  # fmt: skip
 numbers.add(
     "phone-numbers-free", "Free", "Phone numbers nobody has", "Ready for the next starter.",
     only={"used-for": "Nobody"}, words="unassigned spare available",
@@ -160,25 +128,8 @@ numbers.add(
     only={"used-for": "Auto attendant or call queue"}, words="ivr reception hunt group",
 )  # fmt: skip
 numbers.add(
-    "phone-numbers-conferences", "Conferences", "Phone numbers for dialling into meetings", "Audio conferencing.",
-    only={"used-for": "Audio conferencing"}, words="dial-in bridge",
-)  # fmt: skip
-numbers.add(
-    "phone-numbers-private", "Private lines", "Private phone lines", "A second number only some callers know.",
-    only={"line": "Private line"}, show=("line",), words="second line",
-)  # fmt: skip
-numbers.add(
     "phone-numbers-not-working", "Not working yet", "Phone numbers that aren't working yet",
     "Still being set up, or setting up failed.", but={"state": "Working"}, words="pending failed assignment",
-)  # fmt: skip
-numbers.add(
-    "phone-numbers-calling-plan", "Calling Plan", "Phone numbers bought from Microsoft", "On a Calling Plan.",
-    only={"provided-by": "Calling Plan"}, words="carrier",
-)  # fmt: skip
-numbers.add(
-    "phone-numbers-operator", "Your operator", "Phone numbers from a phone company",
-    "Through Operator Connect or your own line.", only={"provided-by": ["Operator Connect", "Direct Routing"]},
-    words="carrier sbc sip trunk",
 )  # fmt: skip
 spare = topic("phone-numbers").family(
     "Unused phone numbers", "Numbers nobody has, or that a leaver still has.", "phone-numbers", "numbers-nobody-uses",

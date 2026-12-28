@@ -124,11 +124,14 @@ def rows_page(key: str, tenant_id: int, query: str = "") -> str:
     """Where a detail report's rows open, or the library's own: there, on the report in it that asks for them."""
     if registry.source_of(key) is None:
         return url_for("reports.data_report", tenant_id=tenant_id, key=key)
-    from ..reports.specific import ENTRIES
+    from ..reports.specific import ENTRIES, RETIRED
 
     made = [e for e in ENTRIES.values() if e.report == key]
-    entry = next((e for e in made if e.query == query), made[0])
-    return url_for("specific.report", tenant_id=tenant_id, key=entry.key)
+    entry = next((e.key for e in made if e.query == query), "")
+    if not entry and query:  # a view kept of one that was folded into another since: its address goes there
+        kept = {e.key for e in made}
+        entry = next((k for k, r in RETIRED.items() if r.into in kept and r.query == query), "")
+    return url_for("specific.report", tenant_id=tenant_id, key=entry or made[0].key)
 
 
 def report_groups(tenant_id: int | None = None) -> list:

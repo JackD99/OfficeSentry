@@ -22,20 +22,9 @@ licensed.add(
     least={"paid-licences": 2}, sort="-paid-licences", words="multiple licences several add-ons stacked",
 )  # fmt: skip
 licensed.add(
-    "licensed-people-no-main", "No main plan", "People with a licence but no main plan",
-    "Visio or Power BI on its own is fine. An add-on on its own may do nothing.", only={"main-plan": ""},
-    words="add-on only orphan standalone base licence",
-)  # fmt: skip
-licensed.add(
     "licensed-admins", "Admins", "Admins with a paid licence",
     "An account used only for admin work rarely needs a mailbox or Office.", but={"admin-roles": ""},
     show=("admin-roles",), words="administrator privileged role separate admin account", also=("admins",),
-)  # fmt: skip
-licensed.add(
-    "licensed-country-differs", "Country differs", "People whose licence country isn't their address",
-    "Some services depend on the licence's country. Check it's right.", only={"countries": "Different"},
-    show=("licence-country", "address-country"), words="usage location mismatch country region wrong",
-    also=("given-out",),
 )  # fmt: skip
 
 split = topic("holders").family(
@@ -88,10 +77,6 @@ changed = topic("bought").family(
 changed.add(
     "licence-numbers", "All", "Every change in the number of licences", "Check them against your orders.",
     words="quantity seats purchased history increase decrease bought more recent billing reconcile",
-)  # fmt: skip
-changed.add(
-    "licence-numbers-down", "Cut down", "Times the number of licences was cut", "Check nobody was left without one.",
-    most={"difference": -1}, words="decrease reduced seats removed history",
 )  # fmt: skip
 
 swaps = topic("holders").family(
@@ -338,11 +323,6 @@ quiet.add(
     "use-no-licence", "No licence", "People using Microsoft 365 with no paid licence",
     "A licence taken away lately, or a free one.", only={"paid-licences": ""}, age={"last-used": "lt30"},
     words="unlicensed activity",
-)  # fmt: skip
-quiet.add(
-    "use-missing", "Not reported", "Licensed people missing from Microsoft's usage figures",
-    "New accounts, and ones Microsoft leaves out. They aren't in any total.",
-    only={"quiet-for": "Not in Microsoft's report"}, words="missing incomplete data gap",
 )  # fmt: skip
 
 desktop = topic("office-apps").family(

@@ -24,11 +24,6 @@ every.add(
     words="graph explorer powershell first party consent",
 )  # fmt: skip
 every.add(
-    "apps-managed-identities", "Managed identities", "Managed identities in Azure",
-    "Azure resources that sign in as themselves, with no secret to look after.", only={"kind": "Managed identity"},
-    words="msi azure system assigned", also=("azure-access",),
-)  # fmt: skip
-every.add(
     "apps-unverified", "Maker not checked", "Apps whose maker Microsoft hasn't checked",
     "Look the maker up before you trust the name.",
     only={"maker-checked-by-microsoft": ["No", "It doesn't say who made it"]},
@@ -51,11 +46,6 @@ used.add(
     "apps-unused", "Not used", "Apps nobody has used for 90 days", "Remove them, or ask whoever added them.",
     only={"activity": [OVER, NEVER], "kind": ["From a supplier", "Made here"], "switched-on": "Yes"},
     sort="last-used", words="inactive stale clean up cleanup",
-)  # fmt: skip
-used.add(
-    "apps-running-alone", "Run by themselves", "Apps that sign in with nobody there",
-    "Backups, scripts and links between systems.", has={"used": "On its own"}, sort="-last-used",
-    words="daemon service background app-only",
 )  # fmt: skip
 
 risky = topic("app-access").family(
@@ -117,18 +107,14 @@ held.add(
     },
     words="ews exchange web services full control legacy",
 )  # fmt: skip
-held.add(
-    "permissions-stay", "Stays signed in", "Apps that stay connected when people sign out",
-    "They keep working for that person until somebody removes them.", only={"permission": "offline_access"},
-    words="offline access refresh token",
-)  # fmt: skip
 
 reach = topic("app-access").family(
     "What apps can get to", "Which apps can reach each kind of data.", IN_DETAIL, "what-each-app-may-do"
 )
 reach.add(
     "apps-email", "Email", "Apps that can reach email", "By itself means every mailbox, not only one person's.",
-    only={"reaches": "Email"}, words="mail read mailbox exchange imap everyone's email everybody's mail.read oauth", also=("mailbox-access",),
+    only={"reaches": "Email"},
+    words="mail read mailbox exchange imap everyone's email everybody's mail.read oauth", also=("mailbox-access",),
 )  # fmt: skip
 reach.add(
     "apps-send-email", "Send email", "Apps that can send email", "Somebody can be written to as if from your people.",
@@ -301,10 +287,6 @@ people.add(
 agents = topic("ai-tools").family("AI agents", "Agents that have their own account here.", "agents", "ai-agents")
 agents.add(
     "ai-agents", "All", "All AI agents", "What made each one, and whether it's on.", words="agent id copilot bots"
-)  # fmt: skip
-agents.add(
-    "ai-agents-new", "New this month", "AI agents made in the last 30 days", "Find out what each one is for.",
-    age={"created": "lt30"}, sort="-created", words="recent agent id",
 )  # fmt: skip
 agents.add(
     "ai-agents-risky", "Look at first", "AI agents to look at first",

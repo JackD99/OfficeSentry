@@ -39,11 +39,6 @@ each.add(
     "computer-app-lists", "All", "What's installed on each company computer",
     "Useful before you replace or rebuild one.", words="software list rebuild replace migrate new laptop audit",
 )  # fmt: skip
-each.add(
-    "computer-app-lists-most", "Most apps", "Company computers with the most apps",
-    "More to keep up to date, and often slower.", sort="-apps", top=25, words="bloat cluttered clean up",
-    also=("health",),
-)  # fmt: skip
 
 check = topic("software").family(
     "Computers to check", "Company computers with software you may not want there.", REPORT, "software-to-check"

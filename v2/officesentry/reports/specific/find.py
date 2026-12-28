@@ -23,8 +23,10 @@ from ...typed import LINKING, fold, slips, slips_allowed, tokens_of, words_of
 from ..registry import KEYWORDS, REPORTS, SOURCES
 from .entry import ENTRIES, Entry, Family
 from .jobs import JOBS
+from .retired import RETIRED
 
 NAME, WORDS, REST = 1.0, 0.8, 0.3
+WAS = 0.6  # the name of a report that was folded into it
 STARTS = 0.05  # the first word typed starts the title
 WHOLE = 0.1  # a family's whole table, before its parts
 COVERS = 0.5  # how much of the title was typed, at most
@@ -36,12 +38,17 @@ CLOSE = 0.5  # how much of what was typed a close one has, by how much each word
 
 # Words of a question that say nothing about which report answers it, besides those every search leaves out (LINKING).
 ASKING = frozenset(
-    "i we us me my you your he she him her them someone somebody please about get got getting have had having would could "
-    "should will actually really tomorrow today now one some thing things tell give see want know help report "
-    "reports company client their's too more also enabled setup set nobody but if or than into over just by up was were".split()
+    "i we us me my you your he she him her them someone somebody please about get got getting have had having would "
+    "could should will actually really tomorrow today now one some thing things tell give see want know help report "
+    "reports company client their's too more also enabled setup set nobody but if or than into over just by up was "
+    "were".split()
 )
-FILLING = frozenset("within days day each every all day-by-day whose switched turned".split())  # and of a title, that nobody types
-DENYING = frozenset("no not never without isn't aren't hasn't haven't don't doesn't can't missing off unused nobody".split())
+FILLING = frozenset(
+    "within days day each every all day-by-day whose switched turned".split()
+)  # and of a title, that nobody types
+DENYING = frozenset(
+    "no not never without isn't aren't hasn't haven't don't doesn't can't missing off unused nobody".split()
+)
 
 CHANGING = frozenset(
     "change changed changes who's when added removed deleted gave given made turned switched reset history yesterday "
@@ -183,14 +190,19 @@ def _index() -> _Index:
     if (known := _indexes.get(len(ENTRIES))) is not None:
         return known
     index, denies = _Index({}, {}, frozenset()), set()
+    was: dict[str, str] = {}
+    for r in RETIRED.values():
+        was[r.into] = f"{was.get(r.into, '')} {r.title} {r.words}"
     for e in ENTRIES.values():
         within = f"{e.label} {e.family.title} {' '.join(f'{t.title} {t.category.title}' for t in e.topics)}"
         data = SOURCES[e.report].title if e.source else f"{REPORTS[e.report][0]} {KEYWORDS.get(e.report, '')}"
         rest = f"{e.about} {within} {data}"
-        for text, weight in ((rest, REST), (e.words, WORDS), (e.title, NAME)):
+        for text, weight in ((rest, REST), (was.get(e.key, ""), WAS), (e.words, WORDS), (e.title, NAME)):
             for word in words_of(_plainly(text)):
                 index.words.setdefault(word, {})[e.key] = weight
-        index.titles[e.key] = tuple(w for w in words_of(_plainly(e.title)) if w not in LINKING | ASKING | FILLING | DENYING and not w.isdigit())
+        index.titles[e.key] = tuple(
+            w for w in words_of(_plainly(e.title)) if w not in LINKING | ASKING | FILLING | DENYING and not w.isdigit()
+        )
         if DENYING & {*words_of(f"{e.label} {e.title}")}:
             denies.add(e.key)
     index.denies = frozenset(denies)

@@ -34,11 +34,6 @@ actions.add(
     words="lost mode stolen find pin remote lock",
 )  # fmt: skip
 actions.add(
-    "intune-devices-restarted", "Restarted or synced", "Devices restarted, synced or renamed from Intune",
-    "Who did what to this computer, and when.",
-    only={"change": [words.RESTARTED, words.SHUT_DOWN, words.SYNCED, words.RENAMED]}, words="reboot shut down name",
-)  # fmt: skip
-actions.add(
     "intune-devices-keys", "Keys changed", "Recovery keys and local passwords changed from Intune",
     "Should follow whenever somebody has read one.", only={"change": [words.KEY_ROTATED, words.PASSWORD_ROTATED]},
     words="bitlocker rotated laps local admin", also=("encryption",),
@@ -122,11 +117,6 @@ changes.add(
     "intune-changes-approval", "Second admin", "Changes that needed a second admin",
     "Who set it up, who asked and who said yes.", only={"part-of-intune": words.APPROVAL},
     words="multi admin approval request approved",
-)  # fmt: skip
-changes.add(
-    "intune-changes-by-app", "By an app", "Intune changes made by an app",
-    "Another tool with this much control should be one you know.", only={"done-by": "App"},
-    words="automation service principal rmm",
 )  # fmt: skip
 
 # -- Accounts in other systems -------------------------------------------------------------------------------------
