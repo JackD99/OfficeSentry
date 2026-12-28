@@ -129,6 +129,9 @@ def test_nothing_is_asked_or_kept_until_the_client_has_been_told(db, two_tenants
     alpha = two_tenants[0]
     assert collect(db, alpha) == "succeeded"
     assert commands == [] and left(db) == set()
+    assert [r["state"] for r in stored(db, alpha, me.OFF)] == [
+        "off"
+    ]  # or the run would count as one to compare with for good
     for entry in (e for e in ENTRIES.values() if e.source and me.KEY in e.source.collectors):
         assert report(db, alpha, entry.key).unavailable, entry.key
 

@@ -22,6 +22,7 @@ from .email_threats import LISTS
 
 KEY = "mail_extras"
 STATUS = "mail_extras_status"
+OFF = "mail_extras_off"  # says a client hasn't been told, so it isn't extra data itself
 BLOCKED, PROTECTED, SPOOFED, PRIORITY = "blocked_entry", "protected_person", "spoofed_sender", "priority_person"
 # What each list is called where the client's switch is kept.
 ITEMS = {
@@ -90,6 +91,8 @@ class MailExtras(Collector):
         on = {kind for kind, item in ITEMS.items() if ctx.keeps_extra(item)}
         if not on:
             ctx.log("Not switched on for this client, so nothing was asked")
+            # A run that stores nothing at all would count as one to compare with for good.
+            ctx.objects(OFF, [("status", {"state": "off"})])
             return
         if ctx.capabilities.get("exchange") is False:
             ctx.log("Tenant has no Exchange Online licence; nothing to collect")
