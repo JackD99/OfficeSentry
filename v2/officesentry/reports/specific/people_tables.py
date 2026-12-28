@@ -11,6 +11,7 @@ from datetime import datetime
 from ... import outsiders
 from ...licences import is_stale
 from ...snapshot import TenantSnapshot
+from ...text import listed, plural
 from ...values import as_text
 from ..all_users import _sign_in
 from ..data_reports import DataReport, Section
@@ -37,13 +38,28 @@ def _said(known: bool | None) -> str | bool:
     return "Unknown" if known is None else known
 
 
-def _elsewhere(snap: TenantSnapshot, users: dict[str, dict], report: DataReport) -> dict[str, dict[str, list[str]]]:
-    """Admin rights Entra ID doesn't list, by person: {id: {Exchange: [group], Intune: [role]}}. Says what it couldn't
-    read, so somebody missing here isn't taken for somebody without rights."""
+def _elsewhere(
+    snap: TenantSnapshot, users: dict[str, dict], holders: set[str], report: DataReport
+) -> dict[str, dict[str, list[str]]]:
+    """Admin rights Entra ID doesn't list, by person: {id: {Exchange: [group], Intune: [role]}}. ``holders``: the people
+    who hold a role there. Says what it couldn't read and who it can't place, so somebody missing here isn't taken for
+    somebody without rights."""
     out: dict[str, dict[str, list[str]]] = {}
+    unplaced: dict[str, str] = {}  # people who aren't among the accounts read, by id or name
+    others: dict[str, str] = {}  # groups and apps, which aren't people
 
-    def add(uid: str | None, where: str, name: str) -> None:
-        if uid in users:
+    def add(uid: str | None, where: str, name: str, member: dict) -> None:
+        kind = as_text(member.get("type"))
+        shown = (
+            as_text(member.get("address") or member.get("userPrincipalName"))
+            or as_text(member.get("name") or member.get("displayName"))
+            or uid
+            or "Unknown"
+        )
+        if uid not in users and uid not in holders:
+            apart = "Group" in kind or "List" in kind or "ServicePrincipal" in kind
+            (others if apart else unplaced)[uid or shown] = shown
+        else:
             held = out.setdefault(uid, {}).setdefault(where, [])
             if name not in held:
                 held.append(name)
@@ -64,7 +80,7 @@ def _elsewhere(snap: TenantSnapshot, users: dict[str, dict], report: DataReport)
         if not g.get("membersRead") or (g.get("memberCount") or 0) > len(members):
             unread.append(f"everybody in {name}, in Exchange")
         for m in members:
-            add(as_text(m.get("id")) or by_address.get(as_text(m.get("address")).lower()), EXCHANGE, name)
+            add(as_text(m.get("id")) or by_address.get(as_text(m.get("address")).lower()), EXCHANGE, name, m)
 
     status = (snap.objects("intune_roles", "intune_role_status") or [None])[0]
     if status is None and snap.capabilities.get("intune") is not False:
@@ -78,10 +94,20 @@ def _elsewhere(snap: TenantSnapshot, users: dict[str, dict], report: DataReport)
             if group.get("members") is None and not group.get("deleted"):
                 unread.append(f"who holds {role}, in Intune")
             for m in group.get("members") or []:
-                add(m.get("id"), INTUNE, role)
+                add(m.get("id"), INTUNE, role, m)
     if unread:
         report.notes.append(
             "These couldn't be read, so somebody may be missing: " + ", ".join(sorted(set(unread))) + "."
+        )
+    if n := len(unplaced):
+        report.notes.append(
+            f"{plural(n, 'person', 'people')} with admin rights in Exchange or Intune {'is' if n == 1 else 'are'} left "
+            f"out, because the account couldn't be read: {listed(sorted(unplaced.values()))}."
+        )
+    if n := len(others):
+        report.notes.append(
+            f"{plural(n, 'group or app', 'groups or apps')} with admin rights in Exchange {'is' if n == 1 else 'are'} "
+            f"left out, and who's behind {'it' if n == 1 else 'them'} can't be told: {listed(sorted(others.values()))}."
         )
     return out
 
@@ -98,7 +124,8 @@ def admin_people(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
     if roles is None or users is None:
         report.unavailable = NO_ROLES if roles is None else NO_USERS
         return
-    reg, elsewhere = Registration(snap), _elsewhere(snap, users, report)
+    admins = {pid for pid, p in roles.items() if p["type"] == "user"}
+    reg, elsewhere = Registration(snap), _elsewhere(snap, users, admins, report)
     details = {d["_id"]: d for d in snap.objects("user_details", "person") or [] if d.get("_id")}
     outside = outsiders.outside_members(snap)
     if reg.note:
@@ -127,7 +154,7 @@ def admin_people(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         filter_columns=("Kind", "Admin in", "MFA set up", "Sign-in"),
         about=("Account",),
     )
-    people = {pid for pid, p in roles.items() if p["type"] == "user"} | elsewhere.keys()
+    people = admins | elsewhere.keys()
     rows = []
     for pid in people:
         u, held = users.get(pid, {}), roles.get(pid)

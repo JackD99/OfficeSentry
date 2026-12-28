@@ -317,20 +317,40 @@
       if (input.value) run();
     });
   }
-  /* The line under a list of report names: what the one under the pointer, or the keyboard, shows. */
+  /* The line above a list of report names: what the one under the pointer, or the keyboard, shows, until both have
+   * left the list. Its button puts every description beside its name, and this browser remembers that. */
   function about(root) {
     root.querySelectorAll('[data-about]').forEach(function (line) {
       var list = document.getElementById(line.getAttribute('data-about'));
       if (!list) return;
+      var rest = line.querySelector('p'), tells = line.querySelector('.tells'), button = line.querySelector('[data-describe]');
+      var kept = 'office-sentry-describe-' + list.id;
+      function describe(on) {
+        list.classList.toggle('one-by-one', on);
+        button.textContent = on ? 'Hide descriptions' : 'Show descriptions';
+        if (on) back();
+      }
+      function back() { rest.hidden = false; tells.hidden = true; }
       function tell(e) {
         var item = e.target.closest('li[data-name]'), text = item && item.querySelector('.desc');
-        if (!text) return;
+        if (!text || list.matches('.one-by-one, .searching')) return;
         var name = document.createElement('strong');
         name.textContent = item.querySelector('.title').textContent;
-        line.replaceChildren(name, ' ' + text.textContent.trim());
+        tells.replaceChildren(name, ' ' + text.textContent.trim());
+        rest.hidden = true;
+        tells.hidden = false;
       }
       list.addEventListener('mouseover', tell);
       list.addEventListener('focusin', tell);
+      list.addEventListener('mouseleave', back);
+      list.addEventListener('focusout', function (e) { if (!list.contains(e.relatedTarget)) back(); });
+      button.hidden = false;
+      button.addEventListener('click', function () {
+        var on = !list.classList.contains('one-by-one');
+        describe(on);
+        try { localStorage.setItem(kept, on ? '1' : ''); } catch (e) { /* not kept */ }
+      });
+      try { if (localStorage.getItem(kept)) describe(true); } catch (e) { /* names only */ }
     });
   }
   function autosubmit(root) {

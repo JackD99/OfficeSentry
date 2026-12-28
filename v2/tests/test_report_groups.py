@@ -8,6 +8,7 @@ from pathlib import Path
 
 from officesentry import permissions
 from officesentry.reports import data_reports, designs, library, registry
+from officesentry.reports.specific import CATEGORIES
 from officesentry.web import jump
 from officesentry.web.reports import report_capability
 from tests.conftest import login, make_user
@@ -31,6 +32,11 @@ def test_every_report_is_in_one_short_group():
     assert "more" not in {g.key for g in data_reports.grouped()}
 
 
+def test_a_group_is_a_category_of_the_library_with_the_same_name():
+    """Somebody who knows one of the two lists knows the other."""
+    assert {key: title for key, title, _keys in registry.SECTIONS} == {c.key: c.title for c in CATEGORIES}
+
+
 def test_a_report_nobody_placed_still_lists(monkeypatch):
     monkeypatch.setattr(registry, "SECTIONS", registry.SECTIONS[1:])
     more = data_reports.grouped()[-1]
@@ -47,8 +53,8 @@ def test_groups_dont_decide_who_opens_a_report():
             assert report_capability(key) == (declared.capability or permissions.AREA_CAPABILITY[area.key])
     listed = [key for area in data_reports.by_area() for key, _title, _about in area.reports]
     assert sorted(listed) == sorted(data_reports.REPORTS)
-    alerts = next(keys for group, _title, keys in registry.SECTIONS if group == "alerts")
-    assert {registry.DECLARED[key].group for key in alerts} == {"identity", "tenant", "files"}
+    alerts = next(keys for group, _title, keys in registry.SECTIONS if group == "security")
+    assert len({registry.DECLARED[key].group for key in alerts}) > 1
 
 
 def test_a_role_sees_its_own_reports_in_each_group(client, db, two_tenants):
@@ -74,7 +80,7 @@ def test_the_reports_page_lists_groups_questions_and_whats_new(client, db, two_t
     login(client, "admin")
     page = _html(client, "/reports")
     for title in ("Sign-in and MFA", "Email security and delivery", "Licences and usage"):
-        assert f'<h2>{title}<span class="n">' in page
+        assert re.search(rf'<h2><svg.*?</svg>{title}<span class="n">', page), title
     assert re.search(r'id="area-questions" data-search-only hidden', page)
     asked = _html(client, f"/reports?by=question&tenant={alpha}")
     assert 'id="area-questions">' in asked and re.search(r'id="area-sign-in" data-search-only hidden', asked)

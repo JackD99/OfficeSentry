@@ -38,6 +38,7 @@
     <noscript><button class="btn sm">Show</button></noscript>
   </form>
   {% endif %}
+  {% if not use and not by_question %}{{ about_line('library') }}{% endif %}
 </div>
 
 <p class="muted no-match" hidden>Nothing matches that. Try a word like mailbox, admin, guest or licence.</p>
@@ -71,7 +72,7 @@
   <div class="report-columns">
     {% for area in areas %}
     <section class="report-group lib-area{{ ' job' if use }}" id="area-{{ area.key }}"{% if by_question %} data-search-only hidden{% endif %}>
-      <h2>{{ area.title }}<span class="n">{{ area.entries|length }}</span></h2>
+      <h2>{% if section_icon(area.key) %}{{ icon(section_icon(area.key)) }}{% endif %}{{ area.title }}<span class="n">{{ area.entries|length }}</span></h2>
       <ul>{% for e in area.entries %}{{ report_item(e, e.href, tenant, e.across, group.name if group else '') }}{% endfor %}</ul>
     </section>
     {% endfor %}
@@ -93,7 +94,6 @@
     </section>
     {% endif %}
   </div>
-  {% if not use and not by_question %}{{ about_line('library') }}{% endif %}
   </div>
 </div>
 <p class="footnote">{% if tenant %}Reports open for <strong>{{ tenant.name }}</strong>.{% else %}Reports open across {{ 'the clients in ' ~ group.name if group else 'all your clients' }}, one row per client{% if custom %}; a custom report opens on your first client{% endif %}.{% endif %}</p>

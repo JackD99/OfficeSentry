@@ -84,7 +84,7 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "sign-in",
         "Sign-in and MFA",
-        ("mfa", "auth-methods", "conditional-access", "ca-in-practice", "legacy-auth", "hybrid"),
+        ("mfa", "auth-methods", "sign-ins", "conditional-access", "ca-in-practice", "legacy-auth", "hybrid"),
     ),
     (
         "admin-rights",
@@ -92,9 +92,9 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("admins", "routes-to-admin", "pim-activations", "access-reviews", "intune-admins", "admin-units"),
     ),
     (
-        "alerts",
-        "Alerts and activity",
-        ("people-first", "security-alerts", "risky-users", "sign-ins", "admin-activity", "files-and-mailboxes"),
+        "security",
+        "Security and alerts",
+        ("people-first", "security-alerts", "risky-users", "secure-score", "data-protection"),
     ),
     (
         "outside",
@@ -160,18 +160,12 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ),
     ),
     (
-        "whole-tenant",
-        "The whole tenant",
-        (
-            "secure-score",
-            "tenant-settings",
-            "data-protection",
-            "domain-names",
-            "microsoft-deadlines",
-            "service-health",
-        ),
+        "settings",
+        "Settings and service health",
+        ("tenant-settings", "domain-names", "microsoft-deadlines", "service-health"),
     ),
     ("azure", "Azure", ("azure-overview", "azure-security", "azure-backup")),
+    ("activity", "Activity", ("admin-activity", "files-and-mailboxes")),
 )
 SECTION_MOST = 9  # a group longer than this is split
 
