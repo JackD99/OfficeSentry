@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from urllib.parse import quote
 
 from .. import computer_apps as ca
-from .. import store
+from .. import extra_data, store
 from ..devices import is_company, parse_ts
 from ..graph import GraphError, LicenseRequired, PermissionMissing, unanswered
 from ..snapshot import TenantSnapshot
@@ -85,13 +85,17 @@ class ComputerApps(Collector):
             ctx.log("Tenant has no Intune licence; there are no computers to read apps from")
             self._status(ctx, ca.UNAVAILABLE)
             return
-        managed = TenantSnapshot(ctx.conn, ctx.tenant).objects("devices", "managed_device")
+        snap = TenantSnapshot(ctx.conn, ctx.tenant)
+        managed = snap.objects("devices", "managed_device")
         if managed is None:
             ctx.log("Intune's devices haven't been read, so it isn't known which computers to ask about")
             self._status(ctx, ca.FAILED)
             return
         computers = {d["_id"]: d for d in managed if ca.eligible(d)}
-        last = store.latest_run(ctx.conn, ctx.tenant["id"], self.key)
+        # Nothing is carried on from a reading somebody has asked to have deleted. It can still be there when the
+        # client was told again straight away.
+        gone = extra_data.why_not(snap, ca.EXTRA, self.key)
+        last = None if gone else store.latest_run(ctx.conn, ctx.tenant["id"], self.key)
         earlier = store.run_objects(ctx.conn, last["id"], ca.APPS) if last else []
         kept = {
             d["_id"]: {k: v for k, v in d.items() if not k.startswith("_")}

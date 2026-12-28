@@ -8,7 +8,7 @@ import pytest
 import responses
 
 from officesentry import computer_apps as ca
-from officesentry import store
+from officesentry import extra_data, store
 from officesentry.collectors import REGISTRY
 from officesentry.collectors.base import RunContext
 from officesentry.graph import GraphClient
@@ -147,6 +147,21 @@ def test_one_that_hasnt_checked_in_since_is_left_alone(night):
     assert not after["asked"] and after[ca.APPS]["md1"]["apps"] == before[ca.APPS]["md1"]["apps"]
     again = night(devices=[_device("md1", synced=NOW + timedelta(hours=1))])
     assert len(again["asked"]) == 1
+
+
+def test_what_is_to_be_deleted_isnt_carried_on(db, night):
+    """Told again before the delete has run: every computer is asked about again, and one that fails has nothing."""
+    first = night(devices=[_device("md1"), _device("md2")])
+    assert len(first[ca.APPS]) == 2
+    extra_data.stop(db, night.tenant, "priya", delete=True)
+    told(db, night.tenant)
+    was, again = "2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z"
+    db.execute("UPDATE runs SET created_at = ?, started_at = ?", (was, was))
+    db.execute("UPDATE extra_data_told SET told_at = ?", (was,))
+    db.execute("UPDATE extra_data_told SET stopped_at = ?, forget_at = ? WHERE stopped_at IS NOT NULL", (again, again))
+    db.execute("UPDATE extra_data_told SET told_at = ? WHERE stopped_at IS NULL", (again,))
+    found = night(devices=[_device("md1", synced=NOW - timedelta(days=9)), _device("md2")], status={"md2": 503})
+    assert set(found[ca.APPS]) == {"md1"} and len({u for u in found["asked"] if "md1" in u}) == 1
 
 
 def test_an_app_keeps_its_number_and_goes_when_no_computer_has_it(night):
