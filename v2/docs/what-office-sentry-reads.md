@@ -535,12 +535,13 @@ If you've been told, Office Sentry also keeps:
   long paths: the name, where it is and who last changed it.
 - Changes to your SharePoint sites, lists and labels, your mailboxes and
   distribution lists, and your email protection and Exchange settings: what
-  was changed, when and by whom. Only if you approved the audit log add-on.
+  was changed, when and by whom. Only from now on, and kept as long as the rest
+  of the audit log. Only if you approved the audit log add-on.
 - Changes made in Intune, which manages your devices: what was changed, when
   and by whom. Read back a year the first time, and kept for a year.
-- Accounts that Microsoft Entra created, switched off or removed in your other
-  systems by itself, and the ones it couldn't. Read back a month the first
-  time, and kept for a year.
+- Accounts and groups that Microsoft Entra created, switched off or removed in
+  your other systems by itself, and the ones it couldn't. Read back a month the
+  first time, and kept for a year.
 - Changes made to your Windows 365 Cloud PCs: what was changed, when and by
   whom. Read back a year the first time, and kept for a year.
 

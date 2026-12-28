@@ -52,7 +52,7 @@ copy takes about 0.3 GB. Allow 1 GB.
 
 <!-- since 2.29.0 -->
 **The Intune, provisioning and Windows 365 logs** take almost nothing: about 100 bytes a change, so a few MB a year for
-1,000 accounts.
+1,000 accounts. The admin changes the audit log add-on keeps for a client who's been told take about the same.
 
 <!-- /since -->
 **From 2.15, the sign-in history takes about twice the room**, since each sign-in is kept with its session, device, browser

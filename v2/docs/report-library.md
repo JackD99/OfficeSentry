@@ -67,6 +67,10 @@ They're kept for a year. They say who changed what and when, and which settings.
 kept for Intune's compliance rules: anywhere else it could be a password, a key or a script. Only your team sees these
 reports, and they can't be emailed.
 
+The [audit log add-on](audit-log-addon.md) keeps more too: changes to SharePoint sites, lists and labels, to mailboxes and
+distribution lists, and to Exchange's own settings. They start from when you ticked that the client was told, and are kept
+as long as the rest of what the add-on reads.
+
 Switch it off for a client and nothing more is kept. **Also delete what was kept** is ticked for you.
 
 <!-- /since -->

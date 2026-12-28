@@ -122,9 +122,11 @@ ITEMS = (
         "admin_records",
         "Admin changes",
         "Changes to your SharePoint sites, lists and labels, your mailboxes and distribution lists, and your email "
-        "protection and Exchange settings: what was changed, when and by whom.",
-        built=False,
+        "protection and Exchange settings: what was changed, when and by whom. Only from now on, and kept as long as "
+        "the rest of the audit log.",
+        built=True,
         with_addon=True,
+        logs=("adminrecords",),
     ),
     Item(
         "intune_log",
@@ -137,8 +139,8 @@ ITEMS = (
     Item(
         "provisioning_log",
         "Admin changes",
-        "Accounts that Microsoft Entra created, switched off or removed in your other systems by itself, and the ones "
-        "it couldn't. Read back a month the first time, and kept for a year.",
+        "Accounts and groups that Microsoft Entra created, switched off or removed in your other systems by itself, "
+        "and the ones it couldn't. Read back a month the first time, and kept for a year.",
         built=True,
         logs=("provisioning",),
     ),
@@ -204,6 +206,22 @@ def kept(conn, tenant_id: int) -> frozenset[str]:
 def keeps(conn, tenant_id: int, key: str) -> bool:
     item(key)  # a key that isn't on the list is a mistake in the code, not a "no"
     return key in kept(conn, tenant_id)
+
+
+def since(conn, tenant_id: int, key: str) -> str | None:
+    """When the client was told about ``key``, without a break since. A later tick, for a longer list, isn't one. None
+    while it isn't kept, for something that comes from before it could be asked for."""
+    if not keeps(conn, tenant_id, key):
+        return None
+    rows = conn.execute(
+        "SELECT * FROM extra_data_told WHERE tenant_id = ? ORDER BY stopped_at IS NULL DESC, id DESC", (tenant_id,)
+    ).fetchall()
+    first = rows[0]["told_at"]
+    for row in rows[1:]:
+        if row["stopped_at"] != first or key not in _items(row):
+            break
+        first = row["told_at"]
+    return first
 
 
 def withheld(conn, tenant_id: int, kind: str) -> bool:

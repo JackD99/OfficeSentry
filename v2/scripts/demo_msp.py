@@ -812,6 +812,7 @@ def audit_log(db, vault, ids: dict[str, int]) -> None:
     clients = [c for c in CLIENTS if c.audit_log]
     now = datetime.now(UTC)
     auditdata.addon_on(db, vault, [ids[c.name] for c in clients], started_at=iso(6 + 23 / 24))
+    demo_admin_logs.tell(db, [ids[c.name] for c in clients], now)  # before it's read
     for c in clients:
         t = {
             "name": c.name,

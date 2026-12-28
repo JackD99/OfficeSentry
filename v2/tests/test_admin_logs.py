@@ -59,11 +59,11 @@ def held(db, tenant_id, log, days=400) -> list[entries.Entry]:
     return list(entries.between(db, tenant_id, log, now - timedelta(days=days), now))
 
 
-def everything_on_disk(cfg) -> str:
-    """All that's in the data folder, with what's compressed opened."""
+def everything_on_disk(cfg, but: str = "") -> str:
+    """All that's in the data folder, with what's compressed opened. ``but`` is a store of the history to leave out."""
     out = []
     for path in cfg.data_dir.rglob("*"):
-        if not path.is_file():
+        if not path.is_file() or path.parent.name == but:
             continue
         raw = path.read_bytes()
         out.append(raw.decode("latin-1"))
