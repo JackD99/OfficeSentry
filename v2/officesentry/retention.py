@@ -31,10 +31,13 @@ isn't set means today's behaviour, so nothing changes on upgrade:
   always kept, since month-end reporting compares against it;
 * activity history (``events.py``, the monthly event files): raw sign-ins
   180 days, daily sign-in summaries 25 months, directory audit events
-  7 years and the audit log add-on's file and mailbox events 2 years.
+  7 years and the audit log add-on's file and mailbox events 2 years, with
+  its admin changes kept for clients who have been told (``extra_data.py``).
   These are the plan's recommended defaults (decision D18), so they
   apply from the upgrade on; a month older than its period is deleted as a
-  file, and rows of a tenant that no longer exists are swept away.
+  file, and rows of a tenant that no longer exists are swept away;
+* the Intune, provisioning and Windows 365 logs (``adminlogs/``): 12 months for
+  everybody, with no setting, because that's what clients are told.
 
 A client can have its own period for anything kept about it (``client_settings.RETENTION_KEYS``: all of these
 except run logs, the activity log and distributors' bills), one setting at a time; the rest follow the
@@ -562,11 +565,14 @@ def history_cutoffs(policy: Policy, now: datetime | None = None) -> dict[str, da
 
 
 HISTORY_STORES = {
-    "history_signin_days": "signins",
-    "history_daily_months": "daily",
-    "history_audit_years": "audits",
-    "history_activity_months": "activity",
+    "history_signin_days": ("signins",),
+    "history_daily_months": ("daily",),
+    "history_audit_years": ("audits",),
+    "history_activity_months": ("activity", "adminrecords"),  # both from the audit log add-on
 }
+# Stores with no setting, and the months each keeps. Clients are told how long (``extra_data.ITEMS``), so a longer time
+# would need them told again.
+FIXED_MONTHS = {"intune": 12, "provisioning": 12, "cloudpcs": 12}
 # Each log's history is the stores read from it: the sign-in log's is its sign-ins and their daily summaries.
 # The audit log add-on reads one log per content type (auditlog/feed.CONTENT_TYPES) into the activity store.
 HISTORY_SOURCES = {
@@ -668,13 +674,16 @@ def prune_history(
     else:
         cutoffs, own = keep_all, {tenant_id: history_cutoffs(p.policy(tenant_id), now)}
     out = {
-        key: events.prune(
-            conn,
-            HISTORY_STORES[key],
-            cutoffs[key],
-            dry_run=dry_run,
-            own={t: theirs[key] for t, theirs in own.items()},
-            keep=keep,
+        key: sum(
+            events.prune(
+                conn,
+                kept_in,
+                cutoffs[key],
+                dry_run=dry_run,
+                own={t: theirs[key] for t, theirs in own.items()},
+                keep=keep,
+            )
+            for kept_in in HISTORY_STORES[key]
         )
         for key in cutoffs
     }
@@ -688,6 +697,18 @@ def prune_history(
         )
         expected_changes.prune(conn, [(history_cutoffs(g, now)["history_audit_years"], w) for g, w in whose])
     return out
+
+
+def prune_fixed(conn, now: datetime | None = None, keep: Iterable[int] = ()) -> int:
+    """Delete what's older than it's ever kept from the logs in ``FIXED_MONTHS``, each of which then starts there.
+    ``keep`` is ``events.prune``'s. Returns rows deleted."""
+    now = now or datetime.now(UTC)
+    deleted = 0
+    for log_store, months in FIXED_MONTHS.items():
+        cutoff = _months_ago(now, months)
+        deleted += events.prune(conn, log_store, cutoff, keep=keep)
+        events.trim_coverage(conn, log_store, cutoff)
+    return deleted
 
 
 def _starts(cutoffs: dict[str, datetime | None], keys) -> datetime | None:
@@ -936,7 +957,7 @@ def apply(conn, cfg, now: datetime | None = None) -> dict[str, int]:
         done[key] = step()
         if done[key]:
             log.info("Retention: removed %s", plural(done[key], noun))
-    done |= dict.fromkeys((*HISTORY_STORES, "history_orphans"), 0)
+    done |= dict.fromkeys((*HISTORY_STORES, "history_fixed", "history_orphans"), 0)
     try:
         keep = backup_copies.kept_history(conn, cfg)
     except backup_signing.SigningKeyError:  # said on the Backups page. What a restore left out can't be told apart
@@ -946,6 +967,12 @@ def apply(conn, cfg, now: datetime | None = None) -> dict[str, int]:
         done[key] = n
         if n:
             log.info("Retention: removed %s from the activity history (%s)", plural(n, "row"), LABELS[key].lower())
+    done["history_fixed"] = prune_fixed(conn, now, keep)
+    if done["history_fixed"]:
+        log.info(
+            "Retention: removed %s from the Intune, provisioning and Windows 365 logs",
+            plural(done["history_fixed"], "change"),
+        )
     done["history_orphans"] = events.sweep(conn, keep)
     if done["history_orphans"]:
         log.info(
