@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from officesentry import client_portal, store
+from officesentry import client_portal, domain_lookups, store
 from officesentry.reports import answers, data_reports, precomputed, registry, report_lines
 from officesentry.web import client_reports
 from tests.conftest import login, make_user
@@ -117,6 +117,27 @@ def test_only_somebody_who_opens_them_all_gets_what_others_found(db, alpha):
         for other in registry.DECLARED[key].draws_on:
             assert other in entry["asked"]
     assert every["leavers"].say and not report_lines.Line(**kept["leavers"]["alone"]).say
+
+
+def test_the_worker_and_the_page_keep_the_same(db, alpha):
+    """The worker hands over a report that's already built, which has to count all that went into it too."""
+    precomputed.refresh(db, store.get_tenant(db, alpha))
+    stored = "SELECT data FROM summary_cache WHERE kind = 'lines'"
+    worker = json.loads(db.execute(stored).fetchone()["data"])
+    db.execute("DELETE FROM summary_cache WHERE kind = 'lines'")
+    _lines(db, alpha)
+    page = json.loads(db.execute(stored).fetchone()["data"])
+    assert {k: worker[k] for k in page} == page
+    for key, entry in worker.items():
+        for other in entry["asked"]:
+            if other in data_reports._quietly(key):
+                assert set(registry.DECLARED[other].draws_on) <= set(entry["asked"]), (key, other)
+
+
+def test_switching_domain_lookups_makes_them_again(db, alpha):
+    _lines(db, alpha)
+    domain_lookups.switch(db, not domain_lookups.enabled(db), "admin")
+    assert not db.execute("SELECT 1 FROM summary_cache WHERE kind = 'lines'").fetchone()
 
 
 def test_a_clients_own_people_get_descriptions(client, db, alpha):

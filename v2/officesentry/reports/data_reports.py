@@ -3066,8 +3066,9 @@ def whole(key: str, opens: Opens | None) -> bool:
 
 
 def draws_from(key: str) -> tuple[str, ...]:
-    """Every other report this one may show something of."""
-    return (*_draws_on(key), *_quietly(key))
+    """Every other report this one may show something of, with what those it only adds ``quietly`` draw on
+    themselves (``usable``)."""
+    return tuple(dict.fromkeys((*_draws_on(key), *(d for k in _quietly(key) for d in (k, *_draws_on(k))))))
 
 
 def fullest(key: str, opens: Opens | None) -> bool:
