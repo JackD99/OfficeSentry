@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from functools import cache
+from functools import lru_cache
 from math import log
 
 from ...typed import LINKING, fold, slips, slips_allowed, tokens_of, words_of
@@ -129,7 +129,7 @@ RAREST = 4.0  # what a word tells, at most: a rare one may only be a name
 ENDINGS = (("ies", "y"), ("er", ""), ("ing", ""), ("ed", ""), ("es", ""), ("s", ""), ("e", ""))
 
 
-@cache
+@lru_cache(maxsize=20_000)  # words people type are kept too, so it has to stop somewhere
 def _stem(word: str) -> str:
     """A word without its ending, so "forwards", "forwarded" and "forwarding" are one."""
     word = word.replace("'s", "").strip("'")
