@@ -53,3 +53,15 @@ reports here, in a list, a count or a search, and nobody sees a client they have
 The library asks for no new permissions. Its reports use what Office Sentry collects each night, some of it read only for
 the library: see [what Office Sentry reads](what-office-sentry-reads.md). The numbers are counted after each collection, so a
 report that a new version adds may stay empty until the next one.
+
+<!-- since 2.29.0 -->
+A few reports stay empty until you've ticked that the client has been told, under **Extra data** on their *Settings* tab.
+Two of them are about devices:
+
+- **Apps on each company computer**: which computers have an app, which are missing what the others have, and each one's
+  memory and Windows edition. Only computers Intune marks as the company's: never a phone, a personal device or one
+  whose owner isn't known. At least 50 computers are read each night, so a large client takes up to a week the first
+  time.
+- **Work apps on phones**: who uses Outlook, Teams and other apps under an app protection policy, and who reads work mail
+  without one. Never the phone's name or its other apps.
+<!-- /since -->

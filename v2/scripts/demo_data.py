@@ -2937,6 +2937,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
         extras[graphdata].setdefault(
             "SHAREPOINT_SETTINGS", graphdata.SHAREPOINT_SETTINGS | demo_files.settings(t["base"] == "contoso")
         )
+        seed |= ai
         demo_details.add(extras, seed, t["base"], t["name"], everyone)
         with Swapped(extras):
             seed_tenant(
@@ -2965,7 +2966,6 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 teams_kw={"groups": groups_activity(directory["GROUPS"] + group_extras["GROUPS"])},
                 # Without the licence Microsoft returns no reviews.
                 access_reviews=None if t.get("p2") else {"reviews": []},
-                **ai,
                 **seed,
             )
 
@@ -3484,6 +3484,7 @@ def add_tenant(db, connection_id: int, t: dict, now: datetime, **seed) -> int:
     tid = store.create_tenant(db, t["name"], f"{tenant_name(t)}.onmicrosoft.com", connection_id)
     db.execute("UPDATE tenants SET consented_at = ? WHERE id = ?", (utcnow(), tid))
     had_reports(db, tid)
+    demo_details.told(db, tid, _iso(now - timedelta(days=36)))
     collect(db, tid, t, now, first=True, **seed)
     backdate(db, tid, 35)
     activity_history(db, tid, t, now)

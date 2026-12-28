@@ -496,6 +496,7 @@ def add_client(db, connection_id: int, client: Client) -> int:
     joined = iso(client.since + 1)
     db.execute("UPDATE tenants SET created_at = ?, consented_at = ? WHERE id = ?", (joined, joined, tid))
     dd.had_reports(db, tid)
+    dd.demo_details.told(db, tid, joined)
     activity(db, tid, client)
     collected = ages(client)
     people = {k: p.name for k, p in client.roles.items()}

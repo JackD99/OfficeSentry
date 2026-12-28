@@ -226,6 +226,12 @@ def is_personal(device: dict) -> bool:
     return (device.get("managedDeviceOwnerType") or "").lower() == "personal"
 
 
+def is_company(device: dict) -> bool:
+    """An Intune device marked as the company's. One whose owner isn't known isn't."""
+    owner = device.get("managedDeviceOwnerType")
+    return isinstance(owner, str) and owner.lower() == "company"
+
+
 def is_server(device: dict) -> bool:
     """Windows Server, which Entra ID often records as just "Windows", as it does for domain controllers."""
     return "server" in (device.get("operatingSystem") or "").lower() or _is_server_2025(version(device))

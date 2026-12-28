@@ -300,7 +300,7 @@ From Office Sentry 2.10, *Software weaknesses* reads four lists from Microsoft D
 
 From Office Sentry 2.13, two permissions you've already approved read a little more, for *Routes to admin*, the report on who could end up with admin rights. `Application.Read.All` also reads who owns each app that holds an admin role or could give someone one, and who owns the apps among those owners (their name and sign-in name). `PrivilegedEligibilitySchedule.Read.AzureADGroup` also keeps who can make themselves an owner of a group that holds an admin role, not only a member.
 
-From Office Sentry 2.25, `DeviceManagementManagedDevices.Read.All` also reads which devices have an AI tool installed (such as ChatGPT or Ollama): each device's name and who uses it, for *AI tools and agents*. Office Sentry doesn't ask which devices have any other app. The same report uses the apps connected to your tenant and when each was last used, which it already reads. **Never** what anyone asked an AI tool, or what it answered. No new permission.
+From Office Sentry 2.25, `DeviceManagementManagedDevices.Read.All` also reads which devices have an AI tool installed (such as ChatGPT or Ollama), for *AI tools and agents*: the name of each device your organisation owns, and who uses it. Personal devices, and any whose owner Intune doesn't know, are only counted. Office Sentry doesn't ask which devices have any other app, unless you've been told about [extra data](#extra-data-once-youve-been-told), and then only for computers your organisation owns. The same report uses the apps connected to your tenant and when each was last used, which it already reads. **Never** what anyone asked an AI tool, or what it answered. No new permission.
 
 From Office Sentry 2.27, `Application.Read.All` also reads, for *Apps and consents*, which people and groups each app was given to, where an app isn't open to everyone, and who owns each app registered in your tenant (their name and sign-in name). *Sign-in activity* also says which sign-ins were on a device your organisation doesn't manage, from the sign-in records it already reads. No new permission.
 
@@ -524,10 +524,13 @@ If you've been told, Office Sentry also keeps:
 - Which of your people are marked as priority accounts in Microsoft 365.
 - What was behind a security alert: the file's fingerprint, the link's
   domain, the internet address or the app, where Microsoft calls it harmful.
-- Which apps are on each computer the company owns, with its memory and
-  Windows edition. Never personal devices or phones.
-- Which work apps people use on their phones, the kind of phone and when
-  each app last checked in. Never the phone's name or what's in the app.
+- Which apps, in which version, are on each computer the company owns, with
+  its memory and Windows edition. Never personal devices or phones. Only as
+  it was at the latest nightly reading.
+- Which work apps people use on their phones and in which version, the kind
+  of phone, whether it's been jailbroken, and when each app was first used
+  and last checked in. Never the phone's name or what's in the app. Only as
+  it was at the latest nightly reading.
 - Who last changed the files on each SharePoint site, and how many.
 - Files whose names look like passwords or keys: the name, where it is and
   who last changed it.

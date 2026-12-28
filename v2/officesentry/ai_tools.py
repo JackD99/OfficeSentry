@@ -25,8 +25,9 @@ from datetime import datetime
 from . import known_apps
 from .app_access import HIGH_RISK_PERMISSIONS
 from .db import utcnow
-from .devices import parse_ts
+from .devices import is_company, parse_ts
 from .snapshot import TenantSnapshot
+from .values import as_count
 
 # -- What a permission reaches ----------------------------------------------------------------------------------------
 
@@ -200,7 +201,8 @@ class Tool:
     last: datetime | None = None
     installed: bool = False
     installs: int = 0  # as Intune counts them, so a device with two versions counts twice
-    devices: dict[str, Device] = field(default_factory=dict)
+    devices: dict[str, Device] = field(default_factory=dict)  # the company's own, by name
+    unnamed: int = 0  # personal ones, or whose owner isn't known: counted, never named
     devices_unread: bool = False  # which devices isn't known for some of its versions
     allowed: Allowed | None = None
 
@@ -304,14 +306,22 @@ def _on_devices(snap: TenantSnapshot, out: dict[str, Tool]) -> None:
         tool.installed = True
         tool.installs += a.get("devices") or 0
     versions = {a["_id"]: a.get("version") for a in snap.objects("detected_apps", "detected_app") or []}
-    listed = set()
+    # Collections before 2.29 named every device, so whose each one is comes from the list of devices.
+    company = {d["_id"] for d in snap.objects("devices", "managed_device") or [] if is_company(d)}
+    listed, others = set(), {}
     for row in snap.objects("detected_apps", "ai_tool_devices") or []:
         if (tool := known.get(row["_id"])) is None or not isinstance(row.get("on"), list):
             continue
         listed.add(row["_id"])
+        tool.unnamed += as_count(row.get("others"))
         for d in row["on"]:
+            if "others" not in row and d["id"] not in company:
+                others.setdefault(tool.name, set()).add(d["id"])
+                continue
             device = tool.devices.setdefault(d["id"], Device(d["id"], d.get("name") or d["id"], d.get("user") or ""))
             if versions.get(row["_id"]):
                 device.versions.add(versions[row["_id"]])
+    for name, unnamed in others.items():
+        out[name].unnamed += len(unnamed)
     for app, tool in known.items():
         tool.devices_unread |= app not in listed

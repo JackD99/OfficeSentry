@@ -1,5 +1,6 @@
 """What the demo's detailed device and app reports read: how each device came into Intune, the apps Intune sends out and
-who gets them, what enrolment asks for, how people sign in to each app, and what the apps registered here ask for.
+who gets them, what enrolment asks for, how people sign in to each app, what the apps registered here ask for, the apps
+on each company computer and the work apps people use on phones.
 
 Used by ``demo_data.py`` and ``demo_world.py``, which add it to the fixtures of their clients. Every name is made up,
 except those of well-known apps.
@@ -10,7 +11,10 @@ from __future__ import annotations
 import zlib
 from datetime import UTC, datetime, timedelta
 
-from tests import autopilotdata, devicedata, graphdata, groupdata, intunedata, laptopdata, weaknessdata
+from officesentry import extra_data
+from officesentry.intune_apps import PHONE_APPS
+from tests import autopilotdata, devicedata, graphdata, groupdata, intunedata, laptopdata, trustdata, weaknessdata
+from tests.computerappsdata import GB, computer, used
 from tests.intuneappsdata import app, to
 
 GRAPH_ID = "00000003-0000-0000-c000-000000000000"
@@ -46,6 +50,11 @@ def add(swaps: dict, seed: dict, base: str, name: str, users: list[dict]) -> Non
         _enrolment(swaps, seed, groups)
         _custom(seed)
         seed["intune_apps_kw"] = _apps(swaps, seed, pick, groups, name)
+        seed["detected_apps"] = [*(seed.get("detected_apps") or trustdata.DETECTED_APPS), *_more_apps(swaps, pick)]
+        seed["computer_apps_kw"] = {
+            "computers": _on_computers(swaps, seed, pick),
+            "phones": _on_phones(swaps, pick, users),
+        }
 
 
 def _groups(swaps: dict) -> tuple[str, str, str]:
@@ -54,6 +63,94 @@ def _groups(swaps: dict) -> tuple[str, str, str]:
     ids = [g["id"] for g in _now(swaps, groupdata, "GROUPS")]
     filled = sorted((g for g in ids if members.get(g)), key=lambda g: -len(members[g]))
     return filled[0], filled[-1], next((g for g in ids if not members.get(g)), filled[-1])
+
+
+def told(db, tenant_id: int, at: str) -> None:
+    """The client was told about the extra data that's kept, on this day."""
+    extra_data.told(db, tenant_id, [i.key for i in extra_data.offered(db, tenant_id)], "demo")
+    for table, column in (("extra_data_told", "told_at"), ("audit_log", "ts")):
+        only = " AND action = 'extra_data_on'" if table == "audit_log" else ""
+        db.execute(f"UPDATE {table} SET {column} = ? WHERE tenant_id = ?{only}", (at, tenant_id))
+
+
+# -- What's on each computer and phone -------------------------------------------------------------
+
+
+def _more_apps(swaps: dict, pick) -> list[dict]:
+    """What nearly every computer has, and what somebody put on one or two of them."""
+    pcs = sum(d["operatingSystem"] == "Windows" for d in _now(swaps, devicedata, "MANAGED_DEVICES"))
+    if not pcs:
+        return []
+    rows = [
+        ("Microsoft Teams", "25290.205.4069.4894", pcs - 1, "Microsoft Corporation"),
+        ("Adobe Acrobat (64-bit)", "25.001.20756", max(1, round(pcs * 0.9)), "Adobe"),
+        ("Company Portal", "11.2.1495.0", pcs - 1, "Microsoft Corporation"),
+        ("Dropbox", "236.4.5918", max(1, pcs // 18), "Dropbox, Inc."),
+        ("Java 8 Update 401", "8.0.4010.10", max(1, pcs // 14), "Oracle Corporation"),
+        ("Steam", "2.10.91.91", 1, "Valve Corporation"),
+        ("NordVPN", "7.48.2.0", 1, "Nord Security"),
+        ("Nmap 7.98", "7.98", 1, "Nmap Project"),
+    ]
+    return [
+        trustdata._app(f"more{n}", name, version, on, maker)
+        for n, (name, version, on, maker) in enumerate(rows)
+        if n < 3 or pick("has", name) < 0.7
+    ]
+
+
+def _on_computers(swaps: dict, seed: dict, pick) -> list[dict]:
+    """The apps Installed apps lists, each on as many computers as it says, for the company's own. One computer was
+    never finished: it has none of what everybody else has."""
+    managed = [d for d in _now(swaps, devicedata, "MANAGED_DEVICES") if d["operatingSystem"] in ("Windows", "macOS")]
+    systems = {d["id"]: "macOS" if d["operatingSystem"] == "macOS" else "windows" for d in managed}
+    owned = [d for d in managed if d.get("managedDeviceOwnerType") == "company"]
+    unfinished = max((d["id"] for d in owned), key=lambda i: pick("unfinished", i), default=None)
+    on: dict[str, list[dict]] = {i: [] for i in systems}
+    for one in seed.get("detected_apps") or trustdata.DETECTED_APPS:
+        name, known = one["displayName"].strip(), (seed.get("on_devices") or {}).get(one["id"])
+        if known is not None:
+            chosen = [d["id"] for d in known]
+        else:
+            free = [
+                i
+                for i, system in systems.items()
+                if system == one["platform"] and i != unfinished and not any(a["displayName"] == name for a in on[i])
+            ]
+            chosen = sorted(free, key=lambda i: pick(name, i))[: one["deviceCount"]]
+        for i in chosen if name else ():
+            on[i].append(one)
+    out = []
+    for d in owned:
+        n = pick("memory", _model(d))
+        memory = 4 if n < 0.08 else 8 if n < 0.35 else 16 if n < 0.9 else 32
+        home = systems[d["id"]] == "windows" and pick("edition", d["id"]) > 0.95
+        out.append(computer(d["id"], *on[d["id"]], memory=memory * GB, sku=101 if home else 48))
+    return out
+
+
+def _model(device: dict) -> str:
+    return f"{device.get('manufacturer')} {device.get('model')}"
+
+
+def _on_phones(swaps: dict, pick, users: list[dict]) -> list[dict]:
+    """Outlook, Teams and more on the phones that read mail in the Outlook app, most of them under a policy."""
+    ours, managed = {u["id"] for u in users}, {}
+    for d in _now(swaps, devicedata, "MANAGED_DEVICES"):
+        managed.setdefault((d.get("userPrincipalName"), d["operatingSystem"]), d["id"])
+    names = {u["id"]: u["userPrincipalName"] for u in users}
+    out = []
+    for d in _now(swaps, graphdata, "EXCHANGE").get("Get-MobileDevice", ()):
+        who, tag, runs = d["Identity"].split("\\")[0], d["Guid"], d["DeviceOS"].split()[0]
+        n, ident = pick("work apps", tag), managed.get((names.get(who), runs))
+        if who not in ours or d["ClientType"] != "Outlook" or runs not in ("iOS", "Android") or (n > 0.8 and not ident):
+            continue
+        system, last = "ios" if runs == "iOS" else "android", 1 + int(n * 6) if n > 0.06 else 110
+        for name in ("Outlook", "Teams", *(["OneDrive"] if n < 0.4 else []), *(["Excel"] if n > 0.6 else [])):
+            app_id = PHONE_APPS[name][0 if system == "ios" else 1]
+            more = {"managedDeviceId": ident} if ident else {}
+            row = used(f"reg-{tag}-{name}", who, app_id, tag, system=system, days=last, **more)
+            out.append({**row, "flaggedReasons": ["rootedDevice"] if 0.5 < n < 0.51 else ["none"]})
+    return out
 
 
 # -- Devices ---------------------------------------------------------------------------------------
