@@ -80,17 +80,17 @@
 
 /* -- One client's report (data_report.html): its name and what can be done with it, what it says, then its rows ----- */
 .report-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-1); }
-.report-title { position: relative; display: flex; flex: 1 1 auto; align-items: center; min-width: 0; }
-.report-title h1 { margin: 0; overflow-wrap: anywhere; }
-.report-title .report-menu { margin: 0; }
+.report-heading { position: relative; display: flex; flex: 1 1 auto; align-items: center; min-width: 0; }
+.report-heading h1 { margin: 0; overflow-wrap: anywhere; }
+.report-heading .report-menu { margin: 0; }
 /* The name opens the menu of every report, not only its arrow. */
-.report-title .report-switch { position: static; }
-.report-title .report-switch > summary.btn { min-height: 0; margin: 0 0 0 var(--space-1); padding: var(--space-0-5); border: 0; background: none; box-shadow: none; }
-.report-title .report-switch > summary .chev { width: 20px; height: 20px; }
-.report-title .report-switch > summary::after { content: ""; position: absolute; inset: -2px auto -2px -6px; width: min(100%, calc(var(--title-w, 100%) + 12px)); border-radius: var(--radius-sm); }
-.report-title:not(:has(.report-switch[open])):hover .chev { color: var(--accent); }
-.report-title .report-switch > summary:focus-visible { outline: none; }
-.report-title .report-switch > summary:focus-visible .chev { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-xs); }
+.report-heading .report-switch { position: static; }
+.report-heading .report-switch > summary.btn { min-height: 0; margin: 0 0 0 var(--space-1); padding: var(--space-0-5); border: 0; background: none; box-shadow: none; }
+.report-heading .report-switch > summary .chev { width: 20px; height: 20px; }
+.report-heading .report-switch > summary::after { content: ""; position: absolute; inset: -2px auto -2px -6px; width: min(100%, calc(var(--title-w, 100%) + 12px)); border-radius: var(--radius-sm); }
+.report-heading:not(:has(.report-switch[open])):hover .chev { color: var(--accent); }
+.report-heading .report-switch > summary:focus-visible { outline: none; }
+.report-heading .report-switch > summary:focus-visible .chev { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-xs); }
 .report-bar > .toolbar-actions { flex: none; }
 .downloads-menu.always { display: inline-block; }
 .downloads-menu.always > .menu-panel { width: 260px; padding: var(--space-1); }
@@ -174,14 +174,14 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
 }
 @media (max-width: 640px) {
   .report-bar { align-items: center; margin-bottom: var(--space-2); }
-  .report-title { flex: 1 1 0; min-height: 44px; padding-right: var(--space-6); }
-  .report-title h1 { font-size: var(--fs-lg); overflow-wrap: break-word; }
+  .report-heading { flex: 1 1 0; min-height: 44px; padding-right: var(--space-6); }
+  .report-heading h1 { font-size: var(--fs-lg); overflow-wrap: break-word; }
   /* The phone's own list of reports, over the name: the name is what's tapped, and it's what a choice changes. */
-  .report-title .report-menu-sm { position: absolute; inset: 0; display: block; width: auto; margin: 0; }
-  .report-title .report-menu-sm label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .report-title .report-menu-sm select { width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-  .report-title::after { content: ""; position: absolute; right: 6px; top: 50%; width: 9px; height: 9px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: translateY(-70%) rotate(45deg); pointer-events: none; }
-  .report-title:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
+  .report-heading .report-menu-sm { position: absolute; inset: 0; display: block; width: auto; margin: 0; }
+  .report-heading .report-menu-sm label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .report-heading .report-menu-sm select { width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  .report-heading::after { content: ""; position: absolute; right: 6px; top: 50%; width: 9px; height: 9px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: translateY(-70%) rotate(45deg); pointer-events: none; }
+  .report-heading:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
   .report-bar > .toolbar-actions { flex-wrap: nowrap; gap: var(--space-1); width: auto; }
   .report-bar > .toolbar-actions > .btn, .report-bar > .toolbar-actions > .menu > summary.btn { min-width: 44px; min-height: 44px; justify-content: center; }
   .downloads-menu.always > .menu-panel { width: auto; }
@@ -199,7 +199,7 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
   .report-bar > .toolbar-actions .word, .report-bar .downloads-menu > summary .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .report-bar .downloads-menu > summary .chev { display: none; }
   /* A row is its name, then the rest of it as running words, each with its column's name: two or three lines. */
-  .has-lead table.stack-sm tbody tr:not(.row-note):not(.group-head):not(.inspect-slot) { position: relative; padding: var(--space-2) var(--space-10) var(--space-2) var(--space-4); }
+  .has-lead table.stack-sm tbody tr:not(.row-note):not(.group-head):not(.inspect-slot):not(.status-row) { position: relative; padding: var(--space-2) var(--space-10) var(--space-2) var(--space-4); }
   .has-lead table.stack-sm tbody tr:not(.row-note) > td:not(:first-child):not(.row-action):not(:has(> .pick)):not([colspan]) { display: inline; padding: 0; margin-right: var(--space-2-5); border: 0; color: var(--text-2); font-size: var(--fs-sm); text-align: left; white-space: normal; }
   .has-lead table.stack-sm tbody tr:not(.row-note) > td:not(:first-child):not(.row-action):not(:has(> .pick)):not([colspan])::before { display: inline; margin-right: var(--space-1); padding: 0; color: var(--muted); font-size: inherit; font-weight: 400; white-space: nowrap; }
   .has-lead table.stack-sm tbody tr:not(.row-note) > td:not(:first-child):not(.row-action):not(:has(> .pick)):not([colspan])::after { content: "\200B"; } /* somewhere to break the line between one field and the next */
@@ -471,3 +471,24 @@ main .tiles:not(.keep) .foot { grid-column: 1 / -1; }
 
 /* What's new in a review is a line each: the review has the rest. */
 @media (min-width: 641px) { .queue-table .new-lines li { display: -webkit-box; overflow: hidden; text-overflow: ellipsis; -webkit-box-orient: vertical; -webkit-line-clamp: 1; } }
+
+/* Dates to compare: the usual ones and two of your own, on one line. */
+.period-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); margin: 0 0 var(--space-3); }
+.period-bar > * { margin: 0; }
+
+@media (max-width: 640px) {
+  .tab-pages.places { float: none; margin: 0 calc(-1 * var(--space-4)) var(--space-3); padding-inline: var(--space-4); border-bottom: 1px solid var(--border); }
+  .places ~ .page-head { min-height: 0; border: 0; }
+  .places ~ .page-head > :is(.actions, .month-nav, .toolbar-actions) { width: 100%; margin: 0; }
+  :is(.subtabs, .jump-counts, .tab-pages) { flex-wrap: nowrap; margin-inline: calc(-1 * var(--space-4)); padding: 2px var(--space-4); overflow-x: auto; scrollbar-width: none; }
+  :is(.subtabs, .jump-counts, .tab-pages) > * { flex: none; }
+  .subtabs a, .jump-counts a { min-height: 40px; }
+  .tab-pages:not(.places) a { padding-block: var(--space-2-5); }
+  .across-top { flex-wrap: wrap; }
+  .across-top > .toolbar-actions { flex: 1 1 100%; flex-wrap: nowrap; }
+  .across-top .group-picker { flex: 1; min-width: 0; }
+  .across-top .group-picker select { min-width: 0; width: 100%; }
+  .report-says { flex-direction: column; }
+  .card.flush table.stack-sm tr.status-row { padding: 0; }
+  .card.flush table.stack-sm tr.status-row th { padding-inline: var(--space-4); }
+}

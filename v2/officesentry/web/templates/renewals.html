@@ -26,12 +26,12 @@
 {% if found.late %}<div class="callout">{{ icon('clock') }}<div>{{ found.late|length|plural('client') }} still being worked out in the background. Open this page again in a few minutes to see {{ 'it' if found.late|length == 1 else 'them' }}.</div></div>{% endif %}
 
 {% if every %}
-<nav class="subtabs" aria-label="Show">
-  <a href="{{ url_for('renewals.index') }}"{% if not show %} class="active" aria-current="page"{% endif %}>All <span class="n">{{ every|length }}</span></a>
-  {% for key, label, n in shows if n or key == show %}<a href="{{ url_for('renewals.index', show=key) }}"{% if key == show %} class="active" aria-current="page"{% endif %}>{{ label }} <span class="n">{{ n }}</span></a>{% endfor %}
+<section class="card flush table-card has-lead">
+  <div class="card-head toolbar"><nav class="strip" aria-label="What to show">
+  <a class="pick-one" href="{{ url_for('renewals.index') }}"{% if not show %} aria-current="true"{% endif %}>All <span class="n">{{ every|length }}</span></a>
+  {% for key, label, n in shows if n or key == show %}<a class="pick-one" href="{{ url_for('renewals.index', show=key) }}"{% if key == show %} aria-current="true"{% endif %}>{{ label }} <span class="n">{{ n }}</span></a>{% endfor %}
 </nav>
-<section class="card flush">
-  <div class="card-head toolbar"><h2>By date <span class="count-badge">{{ rows|length }}</span></h2>
+    <h2 class="sr-only">By date <span class="count-badge">{{ rows|length }}</span></h2>
     {% if rows|length > 8 %}<div class="toolbar-actions"><input class="search sm" type="search" data-filter="renewals-table" placeholder="Filter…" aria-label="Filter by client or licence"></div>{% endif %}</div>
   {% if rows %}
   <div class="table-scroll">

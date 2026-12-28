@@ -275,7 +275,9 @@
 {% set DOWNLOAD_TIPS = {'PDF': 'This page as a PDF', 'XLSX': 'This page as a spreadsheet', 'CSV': 'This table as CSV'} %}
 {% macro downloads(links, label='Download', menu=true) -%}
 {%- set shown = [] %}{% for link in links if link[1].startswith('#') or can_open(link[1]) %}{% set _ = shown.append(link) %}{% endfor %}
-{%- if shown and not (menu and shown|length > 1) %}
+{%- if menu and shown|length == 1 %}
+{%- set format, href, title = shown[0] %}<a class="btn sm" href="{{ href }}" title="{{ title or DOWNLOAD_TIPS.get(format, '') }}">{{ icon('download') }} {{ label }} <span>{{ format }}</span></a>
+{%- elif shown and not menu %}
 <div class="downloads{{ ' downloads-wide' if shown|length > 1 }}" role="group" aria-label="{{ label }}">
   <span class="downloads-label">{{ icon('download') }}<span>{{ label }}</span></span>
   {% for format, href, title in shown %}{% set title = title or DOWNLOAD_TIPS.get(format, '') %}<a href="{{ href }}"{% if title %} title="{{ title }}"{% endif %}>{{ format }}</a>{% endfor %}
@@ -323,7 +325,7 @@
 {% set favs = favourite_reports(tenant.id) %}
 {% set recents = recent_reports(tenant.id, tenant.name, current) %}
 {% if current == 'designs' or current.startswith('design:') %}{% set here.area = 'Custom reports' %}{% endif %}
-{% if title %}<div class="report-title"><h1>{{ title }}</h1>{% endif %}
+{% if title %}<div class="report-heading"><h1>{{ title }}</h1>{% endif %}
 <nav class="report-menu" aria-label="Reports">
   {% if not title %}<a class="skip-picker" href="#report">Skip to the report</a>{% endif %}
   <details class="menu report-switch" id="report-switch">

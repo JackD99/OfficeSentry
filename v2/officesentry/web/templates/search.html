@@ -79,9 +79,10 @@
 {% if places_first %}{{ place_list() }}{% endif %}
 {#- Everything found in the clients' data, on one list: whose it is, what it is and its name. -#}
 {% if groups %}
-<section class="card flush table-card found" aria-labelledby="found-data">
+<section class="card flush table-card has-lead found" aria-labelledby="found-data">
   <div class="card-head"><h2 id="found-data">{{ 'In the latest data' if one else 'In clients\' data' }}</h2>
     <span class="meta">{{ groups|map(attribute='hits')|map('length')|sum }}{{ '+' if groups|selectattr('capped')|list }} {{ 'match' if groups|length == 1 and groups[0].hits|length == 1 and not groups[0].capped else 'matches' }}{% if not one and groups|length > 1 %} at {{ groups|length|plural('client') }}{% endif %}</span></div>
+  <div class="table-scroll">
   <table class="stack-sm">
     <thead><tr><th>Name</th><th>What</th><th>Details</th>{% if not one %}<th>Client</th>{% endif %}</tr></thead>
     <tbody>
@@ -101,6 +102,7 @@
     {% endfor %}
     </tbody>
   </table>
+  </div>
 </section>
 {% endif %}
 {% if places and not places_first %}{{ place_list() }}{% endif %}

@@ -14,7 +14,7 @@
 {% set tabbed = key == 'old-findings' and work_places().links() %}
 <div class="report-bar across-top{{ ' page-head' if tabbed }}">
   {% if picker and main and not tabbed %}{{ across_picker(main_report(key), main, mode, title) }}
-  {% else %}<div class="report-title"><h1>{{ title }}</h1></div>{% endif %}
+  {% else %}<div class="report-heading"><h1>{{ title }}</h1></div>{% endif %}
   <div class="toolbar-actions actions">{{ group_picker() }}
     {{ client_tools(small=true) }}</div>
 </div>
@@ -85,7 +85,7 @@
   {% for e in area.entries if e.kind == 'data' and can(entry_capability(e)) %}{% set _ = entries.append((e.key, e.title, url_for('across.rows_index' if mode == 'rows' else 'across.rollup', key=e.key), e.description, e.search)) %}{% endfor %}
   {% if entries %}{% set _ = areas.append((area.key, area.title, entries)) %}{% endif %}
 {% endfor %}
-{% if title %}<div class="report-title"><h1>{{ title }}</h1>{% endif %}
+{% if title %}<div class="report-heading"><h1>{{ title }}</h1>{% endif %}
 <nav class="report-menu" aria-label="Reports">
   <details class="menu report-switch" id="report-switch">
     <summary class="btn sm" title="Every report, for every client side by side">{% if not title %}{{ icon('library') }}{% endif %}<span{% if title %} class="sr-only"{% endif %}>Change report</span>{{ icon('chevron', 'chev') }}</summary>

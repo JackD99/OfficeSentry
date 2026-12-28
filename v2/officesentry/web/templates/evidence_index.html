@@ -9,7 +9,8 @@
 <div class="report-bar">{{ report_picker(tenant, 'evidence', title='Evidence and certifications') }}</div>
 <div class="report-says"><p class="muted small m0">Pick what {{ tenant.name }} is going for. Each pack judges the scheme's controls from Microsoft 365 data, says what to fix, and gives the answers to paste into the form.</p></div>
 
-<div class="card flush table-card">
+<div class="card flush table-card has-lead">
+<div class="table-scroll">
 <table class="stack-sm packs">
   <thead><tr><th>Pack</th><th>Verdict</th><th>What it found</th><th>Controls</th></tr></thead>
   {% for title, results in groups %}
@@ -28,6 +29,7 @@
   </tbody>
   {% endfor %}
 </table>
+</div>
 </div>
 
 <p class="footnote">Verdicts come from Microsoft 365 settings and accounts read with read-only access. Oldest data used: {{ ts(oldest_data, 'not collected yet') }}.</p>
