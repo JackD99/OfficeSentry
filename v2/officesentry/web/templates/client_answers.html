@@ -20,7 +20,7 @@
     {{ answer_check(a, tenant, {'from': 'answers'}, managing) }}
     <div class="answer-actions">
       {{ answer_form(a, tenant, {'from': 'answers'}, answers, max_note) }}
-      {% if a.standard and not a.own %}
+      {% if a.standard and not a.own and (a.standard.used or managing) %}
       <form method="post" action="{{ url_for('standard_answers.use', tenant_id=tenant.id, topic=a.key) }}">{{ csrf() }}<button class="sm" name="use" value="{{ '0' if a.standard.used else '1' }}">{{ "Don't use the standard answer here" if a.standard.used else 'Use your standard answer' }}</button></form>
       {% endif %}
     </div>

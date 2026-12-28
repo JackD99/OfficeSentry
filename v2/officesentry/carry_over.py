@@ -678,6 +678,7 @@ def _documentation(conn) -> None:
     """Today's connection to Hudu or IT Glue, and which record there is each client's: made since the copy, one would
     be made a second time."""
     _take_settings(conn, ("documentation.",))
+    _clients_own(conn, (client_settings.PARTS_KEY,))  # what was left out of a record since isn't sent again
     _replace(conn, "documentation_companies", "1")
     _replace(conn, "documentation_clients", "tenant_id IN (SELECT id FROM main.tenants)")
     _replace(conn, "documentation_leftovers", "1")
@@ -740,7 +741,7 @@ def _tickets(conn, asked: Asked) -> None:
             _take_settings(conn, (f"{desk.key}.",))
             _replace(conn, f"{desk.key}_company_list", "1")
             _replace(conn, f"{desk.key}_companies", here)
-            _clients_tickets(conn, desk)
+            _clients_own(conn, desk.client_keys)  # the copy's can hold another account's IDs
             continue
         # Today's may be the intruder's, so it's the copy's, but only where both say the same. The others' tickets go to
         # the MSP's own company, or aren't made, until somebody matches them again.
@@ -760,11 +761,10 @@ def _tickets(conn, asked: Asked) -> None:
         )
 
 
-def _clients_tickets(conn, desk) -> None:
-    """Clients' own choices of ticket go with the connection's: the copy's can hold another account's IDs."""
+def _clients_own(conn, keys) -> None:
+    """Today's choices for one client of ``keys``, and none where today has none: they go with a connection's."""
     if not _columns(conn, "client_settings"):
         return
-    keys = tuple(desk.client_keys)
     marks = ",".join("?" * len(keys))
     conn.execute(f"DELETE FROM main.client_settings WHERE key IN ({marks})", keys)
     conn.execute(

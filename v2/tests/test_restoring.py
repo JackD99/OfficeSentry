@@ -853,6 +853,17 @@ def test_what_one_client_keeps_private_stays_private(install, db, two_tenants, w
     assert share_links.left_out(db, alpha) and not share_links.left_out(db, bravo)
 
 
+@pytest.mark.parametrize("before", [None, "tenant,admins"])
+def test_what_was_left_out_of_one_clients_record_stays_out(install, db, two_tenants, before):
+    alpha, _ = two_tenants
+    if before:
+        client_settings.save(db, alpha, client_settings.PARTS_KEY, before, "boss")
+    name = install.backup()
+    client_settings.save(db, alpha, client_settings.PARTS_KEY, "tenant", "boss")
+    assert install.restore(name)["state"] == "done"
+    assert client_settings.own(db, alpha, (client_settings.PARTS_KEY,)) == {client_settings.PARTS_KEY: "tenant"}
+
+
 def test_a_clients_own_queue_isnt_brought_back_from_another_account(install, db, two_tenants):
     alpha, bravo = two_tenants
     client_settings.save(db, alpha, "autotask.queue", "8", "boss")

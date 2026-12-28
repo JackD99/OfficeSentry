@@ -13,6 +13,7 @@ from officesentry.reports import evidence, evidence_answers, precomputed, scheme
 from officesentry.reports.evidence_base import NOT_KNOWN, YES, Answer, Override, Seen
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
+from tests.test_specific import _as, role_user
 
 PAGE = "/admin/standard-answers"
 WORDS = "Backed up daily by Datto, kept for a year."
@@ -339,3 +340,16 @@ def test_one_client_stops_using_a_standard_answer(client, db, two_tenants):
     assert _answer(db, alpha).text == WORDS
     assert client.post(url, data={"use": "maybe"}).status_code == 404
     assert client.post(f"/tenants/{alpha}/answers/nothing/standard", data={"use": "1"}).status_code == 404
+
+
+def test_only_who_writes_standard_answers_puts_one_on_another_clients_forms(client, db, two_tenants):
+    alpha, bravo = two_tenants
+    _lead(client, db)
+    _write(db, chosen=[bravo])
+    role_user(db, "one", {"findings.manage", "reports.security"}, [alpha])
+    one = _as(client, "one")
+    url = f"/tenants/{alpha}/answers"
+    page = one.get(url)
+    assert page.status_code == 200 and "Use your standard answer" not in page.text and WORDS not in page.text
+    assert one.post(f"{url}/backups/standard", data={"use": "1"}).status_code == 403
+    assert _answer(db, alpha).needs_input

@@ -141,11 +141,14 @@ def _state(a) -> str:
 @bp.post("/tenants/<int:tenant_id>/answers/<topic>/standard")
 @needs("findings.manage", "reports.security", kind="staff")
 def use(tenant_id: int, topic: str):
-    """Use a standard answer for this client, or stop."""
+    """Use a standard answer for this client, or stop. Whoever writes them chose its clients, and its words may be about
+    some of them, so only they put it on another's forms."""
     t = tenant_or_404(tenant_id)
     if topic not in evidence_answers.STANDARD or request.form.get("use") not in ("0", "1"):
         abort(404)
     on = request.form["use"] == "1"
+    if on:
+        _every_client_or_403()
     if standard_answers.use(g.db, topic, t["id"], on, g.user["username"]):
         flash(f"{t['name']} {'uses' if on else 'no longer uses'} your standard answer to this.", "success")
     return redirect(url_for(".client", tenant_id=t["id"], _anchor=f"answer-{topic}"))
