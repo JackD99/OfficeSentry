@@ -1,5 +1,5 @@
 """What each mailbox answers to, who may write to it, how long its mail is kept and what's recorded about it: settings
-read since 2.28. A mailbox stored before then hasn't got them, which is never read as "none"."""
+read since 2.29. A mailbox stored before then hasn't got them, which is never read as "none"."""
 
 from __future__ import annotations
 

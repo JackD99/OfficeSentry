@@ -215,7 +215,7 @@ RISKY_FILES = {
     "ace": "An old kind of archive, used to hide malware",
     "chm": "A help file that can run programs",
 }
-TYPES_KEPT = 50  # of a policy's file types before 2.28: a list of just that many may have been cut short
+TYPES_KEPT = 50  # of a policy's file types before 2.29: a list of just that many may have been cut short
 
 
 def _file_types(snap: TenantSnapshot, found: list[dict], parts: dict[str, str]) -> Section:

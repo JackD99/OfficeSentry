@@ -76,7 +76,7 @@ Office Sentry is built so that it can't change anything in your tenant.
   From 2.27 also `Get-RoleGroup` and `Get-RoleGroupMember`, which return
   Exchange's own admin groups, what each allows and who is in it.
 
-  From 2.28 also `Get-ActiveSyncDeviceAccessRule`, `Get-ActiveSyncOrganizationSettings`,
+  From 2.29 also `Get-ActiveSyncDeviceAccessRule`, `Get-ActiveSyncOrganizationSettings`,
   `Get-ApplicationAccessPolicy`, `Get-ArcConfig`, `Get-AuthenticationPolicy`,
   `Get-BlockedConnector`, `Get-BlockedSenderAddress`, `Get-DkimSigningConfig`,
   `Get-DynamicDistributionGroup`, `Get-ExternalInOutlook`, `Get-HostedConnectionFilterPolicy`,
@@ -283,7 +283,7 @@ From Office Sentry 2.25, `AuditLog.Read.All` keeps two more things, so a setting
 
 It also keeps, for the last 30 days, who signed in without the MFA, managed device or device code policy that's meant for them.
 
-From Office Sentry 2.28, permissions you've already approved read a little more, for the detailed reports in your MSP's report library. No new permission.
+From Office Sentry 2.29, permissions you've already approved read a little more, for the detailed reports in your MSP's report library. No new permission.
 
 - `Organization.Read.All`: which partner created each subscription, and the contacts your organisation has set for technical, security and privacy notices, with whether a security phone number is set (**never** the number).
 - `User.Read.All` and `Directory.Read.All`: which services are switched off inside each licence a person holds or a group gives.
@@ -429,7 +429,7 @@ scheduled, it keeps when the reply runs, whether it also answers people outside
 the organisation, and the first 300 characters of its message, so your MSP can
 see what it tells people.
 
-From 2.28 it also keeps, for each mailbox:
+From 2.29 it also keeps, for each mailbox:
 
 - its other addresses, its time zone and language, and the note Outlook shows people who write to it;
 - who may write to it, who approves its mail, and whether a copy is kept of mail sent from it by others;
