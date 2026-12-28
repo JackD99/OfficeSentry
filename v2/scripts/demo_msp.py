@@ -25,6 +25,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
+import demo_admin_logs
 import demo_ai
 import demo_data as dd
 import demo_domains
@@ -879,6 +880,7 @@ def populate(db, vault, cfg=None, *, clients: list[Client] | None = None, say=la
         ids[c.name] = add_client(db, cid, c)
         say(f"{c.name}: {len(c.staff_at(0))} people")
     defender_approvals(db, vault, ids)
+    demo_admin_logs.fill(db, list(ids.values()))
     demo_domains.fill(db, list(ids.values()))
     look = {
         "brand_name": "Harbour IT",

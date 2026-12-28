@@ -355,6 +355,28 @@ GRAPH: tuple[Endpoint, ...] = (
         "brings Microsoft's Deprecation and Sunset headers, and without SIGNIN_DETAILS when one is refused",
     ),
     Endpoint("/auditLogs/directoryAudits", V1, "AuditLog.Read.All", ("identity_reports_tenant", "identity_reports")),
+    # Only for clients told that these three logs are kept (collectors/admin_logs.py).
+    Endpoint(
+        "/auditLogs/provisioning",
+        V1,
+        "AuditLog.Read.All",
+        ("identity_reports_tenant", "identity_reports"),
+        fallback="Needs Entra ID P1; its reports say so",
+    ),
+    Endpoint(
+        "/deviceManagement/auditEvents",
+        V1,
+        "DeviceManagementApps.Read.All",
+        ("intune",),
+        fallback="Needs Intune; its reports say so",
+    ),
+    Endpoint(
+        "/deviceManagement/virtualEndpoint/auditEvents",
+        V1,
+        "CloudPC.Read.All",
+        ("cloud_pcs",),
+        fallback="Needs Windows 365; its reports say so",
+    ),
     Endpoint(
         "/reports/authenticationMethods/userRegistrationDetails",
         V1,

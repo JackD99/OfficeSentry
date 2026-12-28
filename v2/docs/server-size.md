@@ -50,6 +50,11 @@ more backups, add one backup's size for each.
 **With the audit log add-on**, a year of activity takes about 0.5 GB for every 1,000 accounts it covers, and its compressed
 copy takes about 0.3 GB. Allow 1 GB.
 
+<!-- since 2.29.0 -->
+**The Intune, provisioning and Windows 365 logs** take almost nothing: about 100 bytes a change, so a few MB a year for
+1,000 accounts.
+
+<!-- /since -->
 **From 2.15, the sign-in history takes about twice the room**, since each sign-in is kept with its session, device, browser
 and network. For a client with 2,000 people who each sign in five times a day, that's about 200 MB more at the default 180
 days. For the sizes above, add about 0.3, 2 and 9 GB. The disk to plan for still covers it.

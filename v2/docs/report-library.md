@@ -48,6 +48,28 @@ buttons that would send them aren't there.
 The library follows the access you've already given people. Somebody who can't open email reports doesn't see email
 reports here, in a list, a count or a search, and nobody sees a client they haven't been given.
 
+<!-- since 2.29.0 -->
+## Reports that wait until the client has been told
+
+A few reports keep more than the client was told when they approved Office Sentry. They stay empty until somebody ticks
+that the client has been told, on the client's **Settings** tab under **Extra data**, or for many at once in
+**Settings**, **Extra data**. There's a message ready to send, and nothing new to approve.
+
+Three of the logs behind them are Microsoft's own:
+
+| Log | First reading goes back | Needs |
+|---|---|---|
+| Changes made in Intune | A year | Intune |
+| Accounts Entra creates and removes in other apps | 30 days, all Microsoft keeps | Entra ID P1 |
+| Changes to Windows 365 Cloud PCs | A year, or as far as Microsoft has it | Windows 365 |
+
+They're kept for a year. They say who changed what and when, and which settings. What a setting was and became is only
+kept for Intune's compliance rules: anywhere else it could be a password, a key or a script. Only your team sees these
+reports, and they can't be emailed.
+
+Switch it off for a client and nothing more is kept. **Also delete what was kept** is ticked for you.
+
+<!-- /since -->
 ## Where the rows come from
 
 The library asks for no new permissions. Its reports use what Office Sentry collects each night, some of it read only for

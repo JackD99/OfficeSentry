@@ -129,20 +129,26 @@ ITEMS = (
     Item(
         "intune_log",
         "Admin changes",
-        "Changes made in Intune, which manages your devices: what was changed, when and by whom. Kept for a year.",
-        built=False,
+        "Changes made in Intune, which manages your devices: what was changed, when and by whom. "
+        "Read back a year the first time, and kept for a year.",
+        built=True,
+        logs=("intune",),
     ),
     Item(
         "provisioning_log",
         "Admin changes",
-        "Accounts that Microsoft Entra created, changed or removed in your other systems by itself. Kept for a year.",
-        built=False,
+        "Accounts that Microsoft Entra created, switched off or removed in your other systems by itself, and the ones "
+        "it couldn't. Read back a month the first time, and kept for a year.",
+        built=True,
+        logs=("provisioning",),
     ),
     Item(
         "cloud_pc_log",
         "Admin changes",
-        "Changes made to your Windows 365 Cloud PCs: what was changed, when and by whom. Kept for a year.",
-        built=False,
+        "Changes made to your Windows 365 Cloud PCs: what was changed, when and by whom. "
+        "Read back a year the first time, and kept for a year.",
+        built=True,
+        logs=("cloudpcs",),
     ),
 )
 

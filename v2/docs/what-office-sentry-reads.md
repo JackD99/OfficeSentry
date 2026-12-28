@@ -537,11 +537,12 @@ If you've been told, Office Sentry also keeps:
   distribution lists, and your email protection and Exchange settings: what
   was changed, when and by whom. Only if you approved the audit log add-on.
 - Changes made in Intune, which manages your devices: what was changed, when
-  and by whom. Kept for a year.
-- Accounts that Microsoft Entra created, changed or removed in your other
-  systems by itself. Kept for a year.
+  and by whom. Read back a year the first time, and kept for a year.
+- Accounts that Microsoft Entra created, switched off or removed in your other
+  systems by itself, and the ones it couldn't. Read back a month the first
+  time, and kept for a year.
 - Changes made to your Windows 365 Cloud PCs: what was changed, when and by
-  whom. Kept for a year.
+  whom. Read back a year the first time, and kept for a year.
 
 It still opens no email, file or chat for any of this, and changes nothing.
 
