@@ -108,6 +108,15 @@ Custom reports:
 
 - Unticking every figure in a custom report's *Key figures* block now shows none. It used to bring all six back.
 - **Everybody with admin rights** says how many people, groups and apps with rights in Exchange or Intune it couldn't list, and names them.
+- **Exchange's own admin groups no longer counts people who only hold a role in Entra ID,** such as Security Administrator, Compliance
+  Administrator or Global Reader. A group that somebody put inside another one in Exchange is listed, because it gives everyone with
+  that role more than Entra ID says. The figure is right from the next nightly read.
+- **Sign-ins without MFA lists only the apps and countries of those sign-ins,** and when the last one was. It listed everything the
+  account had used. In the same report, unusual countries lists only the apps, addresses and cities of the sign-ins that got in, not of
+  failed tries. Both are right once the client's sign-ins are next read. On earlier days the first table says *Not known* where the
+  sign-ins without MFA weren't kept apart.
+- **What changed no longer reports a list that Microsoft gave in another order,** such as somebody's MFA methods, a group's owners or
+  the words in an inbox rule. The overnight changes, and comparing a person with an earlier day, had the same fault.
 
 ## [2.29.0] - 2026-12-28
 
