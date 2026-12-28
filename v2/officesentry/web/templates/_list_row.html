@@ -1,0 +1,31 @@
+{#- One row of a list people pick from, the same wherever it's used: a mark, a name, a sentence and one figure, all in
+    their own columns. Each part can be left out. The whole row opens what it names. The styles are in
+    static/shared.css, "Rows to pick from".
+
+    <section class="card flush">
+      {{ row_head('Users', 5, 'users') }}
+      <ul class="row-list">
+        {{ list_row('All users', href, say='1 of 45 accounts is blocked.', figure='45', unit='accounts') }}
+      </ul>
+    </section>
+
+    Where every row has a mark, the list is "row-list marked". Where no row has a sentence, it's "row-list short", and
+    the name has the room. A list that needs other widths sets --row-name, --row-figure or --row-mark in the
+    stylesheet, never in a style attribute, which the pages don't allow. -#}
+{% from "_macros.html" import icon %}
+
+{#- mark: a severity (shown with its word) or, through ``caller``, anything else such as a grade. needs: the figure is
+    something for somebody to act on, which colour and a word for screen readers say. search: the words a search box finds
+    it by. attrs: a dict of any other attributes for the row. -#}
+{% macro list_row(name, href='', say='', figure='', unit='', needs=false, mark='', search='', attrs={}, title='') -%}
+<li class="list-row{% if needs %} needs{% endif %}"{% if search %} data-name="{{ search }}"{% endif %}{{ attrs|xmlattr }}>
+  {%- if caller or mark %}<span class="row-mark">{% if caller %}{{ caller() }}{% else %}<span class="sevtext {{ mark }}">{{ mark|capitalize }}</span>{% endif %}</span>{% endif %}
+  {%- if href %}<a class="row-name" href="{{ href }}"{% if title %} title="{{ title }}"{% endif %}>{{ name }}</a>{% else %}<span class="row-name">{{ name }}</span>{% endif %}
+  <span class="row-say">{{ say }}</span>
+  <span class="row-figure">{% if figure is not none and figure|string %}<strong>{{ figure }}</strong>{% endif %}{% if unit %} {{ unit }}{% endif %}{% if needs %}<span class="sr-only">, needs somebody</span>{% endif %}</span></li>
+{%- endmacro %}
+
+{#- The line above a group of rows: what they are, how many, and one link at the end (through ``caller``). -#}
+{% macro row_head(title, count=none, icon_name='', id='', level=2) -%}
+<div class="row-head"><h{{ level }}{% if id %} id="{{ id }}"{% endif %}>{% if icon_name %}{{ icon(icon_name) }}{% endif %}{{ title }}</h{{ level }}>{% if count is not none %}<span class="n">{{ count }}</span>{% endif %}{% if caller %}<span class="row-head-end">{{ caller() }}</span>{% endif %}</div>
+{%- endmacro %}
