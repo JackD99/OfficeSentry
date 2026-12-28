@@ -614,6 +614,10 @@ def test_one_sign_in_takes_defender_off_an_app_that_is_up_to_date(client, db, tw
     assert said not in page and "now asks for every permission it needs." in page  # nothing for a client to approve
     (detail,) = db.execute("SELECT detail FROM audit_log WHERE action = 'app_updated'").fetchone()
     assert detail.endswith("4 Defender permissions taken off")
+    named = [r["key"] for r in db.execute("SELECT key FROM settings WHERE key LIKE 'defender_off_main%'")]
+    assert named and main["client_id"] not in named[0]  # a support package has the names of settings
+    db.execute("UPDATE app_connections SET client_id = 'another-app' WHERE id = ?", (main["id"],))
+    assert not defender_app.on_main(db, store.get_connection(db, main["id"]))  # nobody has granted it anything yet
 
 
 @responses.activate

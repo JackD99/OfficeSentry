@@ -174,7 +174,7 @@ def update_app(conn, token: str, connection, actor: str, how: str, session: requ
         raise entra.SignInError(entra.update_problem(exc)) from exc
     permission_batch.mark_app(conn, connection["id"], actor, how)
     if updated.removed is not None:
-        defender_app.taken_off_main(conn, connection["client_id"])
+        defender_app.taken_off_main(conn, connection)
     return updated
 
 

@@ -72,8 +72,10 @@ class DefenderAppError(Exception):
 # -- The app ---------------------------------------------------------------------------------------------------
 
 
-def off_main_key(client_id: str) -> str:
-    return f"defender_off_main.{client_id.lower()}"
+def off_main_key(connection_id: int) -> str:
+    """The setting that holds the client ID of the app they were taken off, for a main app connection. It's named by the
+    connection because a support package has the names of settings in it, and leaves client IDs out."""
+    return f"defender_off_main.{connection_id}"
 
 
 def on_main(conn, connection) -> bool:
@@ -83,7 +85,8 @@ def on_main(conn, connection) -> bool:
     client_id = (connection["client_id"] or "").lower()
     if not client_id or shared_with_main(conn, client_id):
         return False
-    if conn.execute("SELECT 1 FROM settings WHERE key = ?", (off_main_key(client_id),)).fetchone():
+    done = conn.execute("SELECT value FROM settings WHERE key = ?", (off_main_key(connection["id"]),)).fetchone()
+    if done and done["value"] == client_id:
         return False
     for t in conn.execute("SELECT id FROM tenants WHERE connection_id = ?", (connection["id"],)):
         run = store.latest_run(conn, t["id"], "connection")
@@ -100,8 +103,11 @@ def shared_with_main(conn, client_id: str) -> bool:
     return any((c["client_id"] or "").lower() == client_id.lower() for c in connections(conn))
 
 
-def taken_off_main(conn, client_id: str) -> None:
-    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (off_main_key(client_id), utcnow()))
+def taken_off_main(conn, connection) -> None:
+    conn.execute(
+        "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
+        (off_main_key(connection["id"]), connection["client_id"].lower()),
+    )
 
 
 def connections(conn) -> list:
