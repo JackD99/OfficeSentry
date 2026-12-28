@@ -161,7 +161,7 @@ def cmd_setup_link(args, cfg):
 def cmd_create_app(args, cfg):
     """Create the multi-tenant read-only app (device sign-in). The portal's App connection page does the same."""
     from . import clouds
-    from .app_setup import register_app
+    from .app_setup import create_missing, register_app
     from .entra import SignInError, device_code_token
 
     with closing(connect(cfg.db_path)) as conn:
@@ -177,6 +177,8 @@ def cmd_create_app(args, cfg):
             sys.exit(str(exc))
         audit(conn, "cli", "connection_created", detail=f"{args.name} {app['appId']}")
         print(f"Created app {app['appId']} and app connection #{conn_id}.")
+        for name, why in create_missing(conn, vault, token, redirect_uri, cloud.key, "cli"):
+            print(f"{name}: {f'not created. {why}' if why else 'created too.'}")
         print("Next: add clients in the portal and send each client's admin its consent link.")
 
 

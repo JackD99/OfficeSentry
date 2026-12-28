@@ -539,7 +539,7 @@ def consent_callback():
     A link an admin opened from Office Sentry comes back to their own signed-in browser (``_consent_return``,
     admins only, which signs in anyone else first). A link sent to a client's administrator
     (``onboarding.client_link``) lands on a public thank-you page that records nothing itself; it only queues
-    a sign-in check, which is what records consent. The audit log add-on's client link
+    a sign-in check, which is what records consent. The audit log's client link
     (``audit_addon.client_link``) and the Defender app's (``defender_app.client_link``) work the same way, each with
     its own thank-you page."""
     from . import audit_addon, onboarding

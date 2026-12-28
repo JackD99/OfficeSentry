@@ -99,7 +99,7 @@ LIMITS: dict[str, Limit] = {
             "Exchange message trace",
             "https://learn.microsoft.com/powershell/module/exchangepowershell/get-messagetracev2",
         ),
-        # The audit log add-on's feed: a baseline per tenant that Microsoft raises for larger and E5 tenants.
+        # The audit log's feed: a baseline per tenant that Microsoft raises for larger and E5 tenants.
         Limit("audit_feed", 2_000, 60, "tenant", "Microsoft 365 audit log feed", FEED_DOCS),
         # Defender for Endpoint: Microsoft gives each call its own rate, by the minute and by the hour.
         Limit("defender_export", 30, 60, "api", "Defender for Endpoint exports", DEFENDER_DOCS),
@@ -355,7 +355,7 @@ GRAPH: tuple[Endpoint, ...] = (
         "brings Microsoft's Deprecation and Sunset headers, and without SIGNIN_DETAILS when one is refused",
     ),
     Endpoint("/auditLogs/directoryAudits", V1, "AuditLog.Read.All", ("identity_reports_tenant", "identity_reports")),
-    # Only for clients told that these three logs are kept (collectors/admin_logs.py).
+    # Unless it's switched off for the client (collectors/admin_logs.py).
     Endpoint(
         "/auditLogs/provisioning",
         V1,
@@ -560,7 +560,7 @@ GRAPH: tuple[Endpoint, ...] = (
         ("intune",),
         fallback="Which devices have an AI tool is shown as not known",
     ),
-    # The apps on each company-owned computer, for clients who have been told (collectors/computer_apps.py).
+    # The apps on each company-owned computer, unless it's switched off for the client (collectors/computer_apps.py).
     *(
         Endpoint(
             path,
@@ -678,7 +678,7 @@ GRAPH: tuple[Endpoint, ...] = (
             "androidManagedAppProtections/{id}/apps",
         )
     ),
-    Endpoint(  # which work apps people use on phones, for clients who have been told (collectors/phone_work_apps.py)
+    Endpoint(  # which work apps people use on phones: extra detail (collectors/phone_work_apps.py)
         "/deviceAppManagement/managedAppRegistrations",
         BETA,
         "DeviceManagementApps.Read.All",
@@ -1049,7 +1049,7 @@ EXCHANGE += tuple(
             ),
         ),
         (
-            "Asked only for a client marked as told about it; without it the detailed reports that use it say it "
+            "Not asked for a client whose extra detail is off; without it the detailed reports that use it say it "
             "couldn't be read",
             (
                 "Get-SpoofIntelligenceInsight",
@@ -1092,7 +1092,7 @@ SHAREPOINT: tuple[Endpoint, ...] = tuple(
     )
 )
 
-# The audit log add-on's Office 365 Management Activity feed (``auditlog/feed.py``), signed in as the add-on app,
+# The audit log's Office 365 Management Activity feed (``auditlog/feed.py``), signed in as the add-on app,
 # never the shared one. Paths are what follows ``/api/v1.0/<tenant>/activity/feed``. The two POSTs are the only
 # calls Office Sentry ever sends a client's Microsoft 365 that aren't reads, and only from an admin's action.
 _FEED_PERMISSION = "ActivityFeed.Read (Office 365 Management APIs)"

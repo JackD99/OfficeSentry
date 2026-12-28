@@ -1,4 +1,4 @@
-"""Email lists that name people or senders, kept only for a client who has been told (``extra_data.py``): what's on the
+"""Email lists that name people or senders, kept unless switched off for the client (``extra_data.py``): what's on the
 block list, whom a phishing policy protects by name, who sends with a faked address, and who is a priority account.
 
 Each is asked for only while it's switched on for this client, and nothing of one that's off is asked or stored. Every
@@ -82,7 +82,7 @@ class MailExtras(Collector):
     title = "Email block list and protected people"
     description = (
         "What's on the block list, whom phishing policies protect by name, who sends with a faked address, and "
-        "priority accounts. Only for clients marked as told about it (needs Global Reader)."
+        "priority accounts. Not for clients whose extra detail is off (needs Global Reader)."
     )
     permissions = ("Exchange.ManageAsApp",)
     needs = ("exchange",)

@@ -6,7 +6,7 @@ it, ``cfg.worker_concurrency`` collector threads each claim and execute runs
 (one tenant per thread at a time, see ``store.claim_next_run``) and
 ``TASK_THREADS`` task threads run ``tasks.py`` work (month-end approvals,
 due report emails and each tenant's precomputed cross-tenant rows), two more read
-the audit log add-on's clients through the day (``auditlog/day.py``) and ``daytime.THREADS`` every client's
+the audit log's clients through the day (``auditlog/day.py``) and ``daytime.THREADS`` every client's
 security data (``daytime.py``), while the main thread does the once-a-minute
 housekeeping, so a long collection or a month-end of PDFs doesn't hold up the
 schedule. Every thread has its own SQLite connection. Claimed runs and tasks
@@ -46,6 +46,7 @@ from . import (
     defender_app,
     delivery,
     download_limits,
+    extra_data,
     faults,
     findings,
     formatting,
@@ -182,7 +183,7 @@ def default_exchange_factory(vault: Vault):
 
 
 def default_feed_factory(vault: Vault, **options):
-    """The audit log add-on's feed client for a tenant, signed in as the add-on's own app in its cloud."""
+    """The audit log's feed client for a tenant, signed in as the add-on's own app in its cloud."""
 
     def factory(conn, tenant: dict) -> FeedClient:
         return addon.client_for(
@@ -216,7 +217,7 @@ def execute_run(
 
     ``client_id`` is the app the graph client signs in as, when that isn't the
     tenant's app connection (``live-test`` signs in with a separate test app).
-    ``feed_factory`` makes the audit log add-on's feed client (``default_feed_factory``), and
+    ``feed_factory`` makes the audit log's feed client (``default_feed_factory``), and
     ``defender_factory`` Defender for Endpoint's (``default_defender_factory``).
 
     Findings are synced (and alerted on) once the tenant has nothing else queued
@@ -454,6 +455,7 @@ def _run_collector(
         if why := clouds.missing(clouds.of(tenant), collector_cls.key):
             ctx.warn(why)  # Microsoft doesn't offer it in this national cloud: partial, not failed
         else:
+            extra_data.ensure(conn, tenant["id"], run["started_at"])
             collector_cls().collect(ctx)
             if failure := ctx.sign_in_failure():
                 raise failure  # what it read isn't the tenant's data: keep the last good run

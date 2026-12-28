@@ -2,7 +2,7 @@
 
 The app is multi-tenant and read-only. Each client tenant is added by an admin
 of that tenant opening the admin-consent link; no per-tenant app is created.
-The audit log add-on (``auditlog/``) is a second app made the same way, with
+The audit log (``auditlog/``) is a second app made the same way, with
 only ActivityFeed.Read (``AUDIT_PERMISSIONS``). So is the Defender app
 (``defender_app.py``), with four read permissions on Defender for Endpoint
 (``DEFENDER_PERMISSIONS``): Microsoft's consent page always asks for everything
@@ -140,7 +140,7 @@ RESOURCES = (
     Resource(PURVIEW_APP_ID, "Microsoft Exchange Online Protection", "Purview ", PURVIEW_PERMISSIONS),
 )
 
-# The audit log add-on (auditlog/) is a separate app with exactly one permission, approved per client. It isn't
+# The audit log (auditlog/) is a separate app with exactly one permission, approved per client. It isn't
 # in RESOURCES: the shared app never asks for it, so no client is asked to approve it there.
 MANAGEMENT_APP_ID = "c5393580-f805-4401-95e8-94b7a6ef2fc2"  # Office 365 Management APIs
 AUDIT_PERMISSIONS: dict[str, str] = {
@@ -293,7 +293,7 @@ def create_app_registration(
     kind: str = "main",
 ) -> dict:
     """Create the multi-tenant app in the MSP's own tenant (in ``cloud``). Returns the application. ``kind``
-    (``app_connections.kind``) "audit" makes the audit log add-on's app instead, asking only for ActivityFeed.Read,
+    (``app_connections.kind``) "audit" makes the audit log app instead, asking only for ActivityFeed.Read,
     and "defender" the Defender app, asking only for ``DEFENDER_PERMISSIONS``."""
     http = session or requests.Session()
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}

@@ -19,7 +19,7 @@ first answer can be the useful one.
 | Give one client its own value for a setting that applies to all clients | [Defaults and overrides](v2/docs/client-overrides.md) |
 | Read reports from your own scripts and tools | [Read-only API](v2/docs/api.md) |
 | Add a client and get consent | [Onboarding a client](v2/docs/onboarding-a-client.md) |
-| See who deleted, downloaded or shared a client's files, or opened someone else's mailbox | [The audit log add-on](v2/docs/audit-log-addon.md) |
+| See who deleted, downloaded or shared a client's files, or opened someone else's mailbox | [The audit log](v2/docs/audit-log-addon.md) |
 | Turn alerts into tickets in Autotask PSA | [Autotask PSA](v2/docs/autotask.md) |
 | Turn alerts into tickets in ConnectWise PSA or HaloPSA | [ConnectWise PSA](v2/docs/connectwise.md), [HaloPSA](v2/docs/halopsa.md) |
 | Know what a report or check does, or what it reads | [Reports and features](v2/README.md), the [check catalogue](v2/docs/checks.md) and [What Office Sentry reads](v2/docs/what-office-sentry-reads.md) |

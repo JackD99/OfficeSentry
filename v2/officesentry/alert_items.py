@@ -1,5 +1,5 @@
 """What was behind each of Defender's alerts: the files, links, addresses and apps Microsoft calls malicious or
-suspicious. Only kept for a client that has been told (``extra_data.py``), and only shown to the MSP's own staff.
+suspicious. Kept unless it's switched off for the client (``extra_data.py``), and only shown to the MSP's own staff.
 
 As little as answers "is the same thing behind several alerts?":
 

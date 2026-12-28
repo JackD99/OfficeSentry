@@ -52,8 +52,8 @@ that's set up.
   is in another Autotask zone, the matches are forgotten without asking.
 
 **Which alerts make a ticket.** *Settings › Alerts* decides which alerts exist at all. The Autotask page picks which of them
-make a ticket, and the least severe new finding that does. With the audit log add-on on, its alerts can too: tick *Files and
-mailbox alerts from the audit log add-on*.
+make a ticket, and the least severe new finding that does. Alerts from the [audit log](audit-log-addon.md) can too: tick *Files and
+mailbox alerts from the audit log*.
 
 ## When it doesn't work
 

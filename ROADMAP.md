@@ -21,7 +21,7 @@ What has already shipped is in the [changelog](CHANGELOG.md).
 
 - **More than 400 new reports**, with ones about email, devices, files, Teams, alerts and licences.
 - **What changed overnight** in mailboxes, forwarding, inbox rules, sharing and more, and who makes the changes.
-- **Extra data**, off for each client until you tick that they've been told: the apps on each company computer, who changed what in
+- **Extra data** (on for every client from 2.31): the apps on each company computer, who changed what in
   Intune, Exchange and SharePoint, and what was behind each security alert.
 
 It also holds everything planned for 2.28, which wasn't released by itself.

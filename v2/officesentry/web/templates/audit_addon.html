@@ -1,22 +1,22 @@
-{#- The audit log add-on's settings (web/audit_addon.settings): its app, the switch, and where each client has got. -#}
+{#- The audit log's settings (web/audit_addon.settings): its app, the switch, and where each client has got. -#}
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf, ts %}
 {% from "_device_code.html" import device_code %}
 {% from "_scope.html" import scope_here with context %}
-{% block title %}Audit log add-on · Office Sentry{% endblock %}
+{% block title %}Audit log · Office Sentry{% endblock %}
 {% block content %}
 {% set ready = connections|selectattr('client_id')|list %}
 {% set status = sign_in.status if sign_in else none %}
 {% set active = status in ('waiting', 'working') %}
 {% set returns = back.id if back else none %}{# the client whose page led here, kept through every step #}
-<div class="page-head"><div><h2 class="page-title">Audit log add-on {% if on %}<span class="pill ok">On</span>{% else %}<span class="pill">Off</span>{% endif %}</h2>
-  <div class="sub">Who deleted, downloaded and shared files, and who opened someone else's mailbox, from each client's Microsoft 365 audit log. It uses a second app, with one read-only permission, that each client approves only if they want it. Clients who don't keep everything they have today.</div></div>
+<div class="page-head"><div><h2 class="page-title">Audit log {% if on %}<span class="pill ok">On</span>{% else %}<span class="pill">Off</span>{% endif %}</h2>
+  <div class="sub">Who deleted, downloaded and shared files, and who opened someone else's mailbox, from each client's Microsoft 365 audit log. It uses an app of its own, with one read-only permission, which each client approves from the same link as the rest. Until they do, every other report carries on.</div></div>
   {% if back %}<div class="actions"><a class="btn" href="{{ url_for('audit_addon.client', tenant_id=back.id) if on else url_for('tenants.tenant', tenant_id=back.id) }}">Back to {{ back.name }}</a></div>{% endif %}</div>
 {{ scope_here() }}
 
 {% if not ready or sign_in %}
 <section class="card setup wizard" id="setup" aria-labelledby="setup-title">
-  <div class="card-head"><h2 id="setup-title">Create the add-on's app</h2>
+  <div class="card-head"><h2 id="setup-title">Create its app</h2>
     {% if active %}<span class="pill accent">Waiting for sign-in</span>{% endif %}</div>
   <ol class="setup-steps flush-steps">
     <li class="current">
@@ -24,7 +24,7 @@
       <div class="step-body">
       {% if active %}
         {{ device_code(sign_in, url_for('audit_addon.check_setup', client=returns), url_for('audit_addon.cancel_setup', client=returns), seconds_left,
-            "Sign in as someone in your own (the MSP's) tenant who can create app registrations: a Global Administrator, Application Administrator or Cloud Application Administrator. Office Sentry uses this sign-in once, to create the add-on's app, and doesn't keep it.") }}
+            "Sign in as someone in your own (the MSP's) tenant who can create app registrations: a Global Administrator, Application Administrator or Cloud Application Administrator. Office Sentry uses this sign-in once, to create the app, and doesn't keep it.") }}
       {% else %}
         {% if status == 'failed' %}
         <div class="callout bad" role="alert">{{ icon('alert') }}<div><strong>The app wasn't created.</strong> {{ sign_in.error }}</div></div>
@@ -47,12 +47,12 @@
       </div>
     </li>
     <li>
-      <div class="step-title">Office Sentry creates the app and switches the add-on on</div>
-      <div class="step-body">A multi-tenant app named “{{ default_name }}” with one permission, <code>ActivityFeed.Read</code> on the Office 365 Management APIs, and its own certificate whose private key never leaves Office Sentry. Switching the add-on on only adds it to each client's Settings tab; nothing is read from any client yet.</div>
+      <div class="step-title">Office Sentry creates the app</div>
+      <div class="step-body">A multi-tenant app named “{{ default_name }}” with one permission, <code>ActivityFeed.Read</code> on the Office 365 Management APIs, and its own certificate whose private key never leaves Office Sentry. If the Defender for Endpoint app is missing it's made as well. Nothing is read from any client yet.</div>
     </li>
     <li>
-      <div class="step-title">Ask the clients who want it</div>
-      <div class="step-body">From each client's Settings tab, Audit log add-on: send its Global Administrator the add-on link and pack. Office Sentry starts reading once they've approved.</div>
+      <div class="step-title">Send clients the link</div>
+      <div class="step-body">From each client's Settings tab, What's collected. Office Sentry starts reading once they've approved.</div>
     </li>
   </ol>
   {% if not active %}
@@ -62,11 +62,11 @@
     <div class="small">
       <p>If your Conditional Access blocks device sign-in:</p>
       <ol>
-        <li>Generate the add-on's certificate below, then download its .cer file from App connection.</li>
+        <li>Generate the app's certificate below, then download its .cer file from App connection.</li>
         <li>In the Entra admin centre: <em>App registrations → New registration</em>, named “{{ default_name }}”. Supported account types: <em>Accounts in any organizational directory</em>.</li>
         <li>Redirect URI (Web): <code>{{ redirect_uri }}</code>.</li>
         <li>Under <em>Certificates &amp; secrets</em>, upload the .cer file. Under <em>API permissions → Add a permission → Office 365 Management APIs → Application permissions</em>, tick <code>ActivityFeed.Read</code> and nothing else.</li>
-        <li>Copy the app's <em>Application (client) ID</em> into its card on App connection. Saving it switches the add-on on.</li>
+        <li>Copy the app's <em>Application (client) ID</em> into its card on App connection. Saving it switches this on.</li>
       </ol>
       <form method="post" action="{{ url_for('audit_addon.create_by_hand') }}" class="form-row step-form">
         {{ csrf() }}
@@ -82,14 +82,14 @@
 
 {% if ready %}
 <section class="card" id="switch">
-  <div class="card-head"><h2>{{ 'The add-on is on' if on else 'The add-on is off' }}</h2></div>
+  <div class="card-head"><h2>{{ 'Reading audit logs is on' if on else 'Reading audit logs is off' }}</h2></div>
   {% if on %}
-  <p>Each client's Settings tab has an <em>Audit log add-on</em> page to send the link from, and the clients it's on for get the Files and mailbox access report.</p>
+  <p>The clients that approved it get the Files and mailbox access report. Send the rest the link from <a href="{{ url_for('extra_data.settings') }}">What's collected</a>.</p>
   <form method="post" action="{{ url_for('audit_addon.switch', client=returns) }}" class="step-action">{{ csrf() }}<input type="hidden" name="on" value="0">
     <button class="sm">Switch off</button>
-    <span class="small muted">Hides the add-on everywhere. Switch it off for each client first.</span></form>
+    <span class="small muted">Hides it everywhere. Switch it off for each client first.</span></form>
   {% else %}
-  <p>Nothing about the add-on shows anywhere until it's on: not on clients' Settings tabs, the onboarding tracker or the reports.</p>
+  <p>Nothing about it shows anywhere until it's on: not on clients' Settings tabs, the onboarding tracker or the reports.</p>
   <form method="post" action="{{ url_for('audit_addon.switch', client=returns) }}" class="step-action">{{ csrf() }}<input type="hidden" name="on" value="1">
     <button class="sm primary">Switch on</button></form>
   {% endif %}
@@ -101,7 +101,7 @@
 
 <section class="card" id="without">
   <h2>What's missing without it</h2>
-  <p>For a client without the add-on, reports can't say:</p>
+  <p>For a client that hasn't approved it, reports can't say:</p>
   <ul>{% for line in client_words %}<li>{{ line }}</li>{% endfor %}</ul>
   <p class="muted small m0">Everything else stays as it is. This is what happens inside clients' Microsoft 365. What your own team does in Office Sentry is in the <a href="{{ url_for('activity.index') }}">Activity log</a>, which is always on.</p>
 </section>
@@ -111,14 +111,14 @@
   <div class="card-head"><h2>Clients</h2>
     <span class="meta">{% for key, (label, tone) in states.items() if key != 'not_sent' and counts[key] %}<span class="pill {{ tone }}">{{ counts[key] }} {{ label|lower }}</span> {% endfor %}</span></div>
   {% if clients %}
-  {% if not counts.values()|sum %}<p class="intro muted">No client has been asked yet. Choose one to send its Global Administrator the add-on's link.</p>{% endif %}
+  {% if not counts.values()|sum %}<p class="intro muted">No client has been asked yet. Choose one to send its Global Administrator the link.</p>{% endif %}
   <table class="stack-sm">
-    <thead><tr><th>Client</th><th>Add-on</th><th>What's happening</th></tr></thead>
+    <thead><tr><th>Client</th><th>Audit log</th><th>What's happening</th></tr></thead>
     <tbody>
     {% for t, s in clients %}
     <tr><td><a class="strong" href="{{ url_for('audit_addon.client', tenant_id=t.id) }}">{{ t.name }}</a>{% if t.archived_at %} <span class="pill">Archived</span>{% endif %}</td>
-      <td data-label="Add-on"><span class="pill {{ s.tone }}">{{ s.label }}</span></td>
-      <td data-label="What's happening">{% if t.archived_at and s.key == 'on' %}Archived, so nothing is read, but its feed stays on at Microsoft until you switch the add-on off for it.{% else %}{{ s.detail }}{% endif %}</td></tr>
+      <td data-label="Audit log"><span class="pill {{ s.tone }}">{{ s.label }}</span></td>
+      <td data-label="What's happening">{% if t.archived_at and s.key == 'on' %}Archived, so nothing is read, but its feed stays on at Microsoft until you switch it off there.{% else %}{{ s.detail }}{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table>
@@ -129,10 +129,10 @@
 {% endif %}
 
 <details class="card part">
-  <summary class="card-head"><h2>What the add-on reads and sends</h2></summary>
+  <summary class="card-head"><h2>What it reads and sends</h2></summary>
   <p>One application permission, <code>ActivityFeed.Read</code> on the Office 365 Management APIs. Each client that approves it gets the parts listed above.</p>
   <p>It never reads or keeps:</p>
   <ul>{% for line in never %}<li>{{ line }}</li>{% endfor %}</ul>
-  <p>Every request it makes reads, except two that Microsoft's feed needs: <strong>start</strong> asks Microsoft to make a client's new audit records available to the add-on's app, and <strong>stop</strong> asks it to stop. Office Sentry sends start once per kind of record ({{ content_types|join(' and ') }}), after it has confirmed that a client you asked for approved the add-on; and stop the same way when you switch the add-on off for a client or delete the client. Neither changes anything in the client's tenant, and a nightly collection never sends either.</p>
+  <p>Every request it makes reads, except two that Microsoft's feed needs: <strong>start</strong> asks Microsoft to make a client's new audit records available to this app, and <strong>stop</strong> asks it to stop. Office Sentry sends start once per kind of record ({{ content_types|join(' and ') }}), after it has confirmed that a client approved it; and stop the same way when you switch it off for a client or delete the client. Neither changes anything in the client's tenant, and a nightly collection never sends either.</p>
 </details>
 {% endblock %}

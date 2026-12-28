@@ -17,7 +17,7 @@ date, [tell us](https://github.com/JackD99/OfficeSentry/issues/new/choose) and w
 | **Licence** | Commercial | Open source (AGPL-3.0) |
 | **Runs on** | A Windows server, with PostgreSQL | Two Docker containers on a Linux server, with SQLite, or Windows without Docker |
 | **Reports** | Over 3,600 in all, some of them in paid add-ons, plus dashboards | 79 detail reports with filters, saved views, team defaults and exports, 85 checks, and client reports and evidence for 12 schemes |
-| **Audit trail** | The unified audit log: file, sharing, mailbox and Teams activity, kept for as long as you choose (its release notes give a limit of 10 years), with alerts on events | Entra sign-ins and admin changes kept beyond Microsoft's 30 days; file, sharing and mailbox activity through the optional audit log add-on, kept 2 years by default, with alerts on forwarding, mass deletes and mailbox exports |
+| **Audit trail** | The unified audit log: file, sharing, mailbox and Teams activity, kept for as long as you choose (its release notes give a limit of 10 years), with alerts on events | Entra sign-ins and admin changes kept beyond Microsoft's 30 days; file, sharing and mailbox activity from the audit log of clients who approve it, kept 2 years by default, with alerts on forwarding, mass deletes and mailbox exports |
 | **Changes tenants** | Yes: management actions, bulk changes and workflows | Never: it only reads |
 | **Several clients** | Switch between tenants, run one report across a group of them, see where their policies have drifted apart, connect through GDAP. A central portal for MSPs is listed as upcoming | Every report across every client, worst first, and what changed this month across all of them |
 | **Month-over-month** | Not stated on the pages we checked, beyond audit records over time | Every report compared with last month, and findings with when they were first seen and fixed |
@@ -33,7 +33,7 @@ Sources: [AdminDroid for MSPs](https://admindroid.com/microsoft-365-management-t
 - **Breadth.** If a report exists for Microsoft 365, AdminDroid probably has a version of it, across more
   services (Power BI, Viva Engage, Stream) and on-premises Active Directory.
 - **Activity auditing.** It reads the unified audit log for every service, Teams included, keeps it for
-  as long as you choose and alerts on it. Office Sentry's add-on reads only SharePoint, OneDrive and Exchange
+  as long as you choose and alerts on it. Office Sentry reads only SharePoint, OneDrive and Exchange
   activity, through the day and every night.
 - **Making changes.** Its management actions, bulk operations and workflows let you fix what a report finds
   from the same screen.

@@ -371,7 +371,7 @@ def cut_off_steps(tenant_id: int):
     if feed and feed["consented_at"] and feed["connection_id"]:
         extra = store.get_connection(g.db, feed["connection_id"])
         if extra and extra["client_id"]:
-            apps.append((addon.AUDIT_NAME, extra["client_id"]))
+            apps.append((extra["name"], extra["client_id"]))
     defender = defender_app.row_for(g.db, t["id"])
     if defender and defender["consented_at"] and defender["connection_id"]:
         extra = store.get_connection(g.db, defender["connection_id"])
@@ -420,7 +420,8 @@ def offboard(tenant_id: int):
         other_apps.append((name, "the app their people sign in to Office Sentry with", bool(t["sign_in_approved_at"])))
     feed = addon.row_for(g.db, t["id"])
     if addon.enabled(g.db) or (feed and feed["consented_at"]):
-        other_apps.append((addon.AUDIT_NAME, "the audit log add-on", bool(feed and feed["consented_at"])))
+        name = addon.app_name(g.db, clouds.of(t).key)
+        other_apps.append((name, "the app that reads its audit log", bool(feed and feed["consented_at"])))
     defender = defender_app.row_for(g.db, t["id"])
     if defender:
         why = "the app that reads Defender for Endpoint"

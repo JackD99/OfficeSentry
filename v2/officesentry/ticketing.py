@@ -56,7 +56,7 @@ KEEP_DAYS = 400  # ticket records kept here; the tickets themselves stay in the 
 EVENTS = {
     "findings.new": "New findings",
     "activity.changes": "Risky changes in a client's tenant",
-    "audit.activity": "Files and mailbox alerts from the audit log add-on",
+    "audit.activity": "Files and mailbox alerts from the audit log",
     "collection.failed": "A collection fails after working last time",
     "system": "Problems with Office Sentry itself (in your own company)",
 }

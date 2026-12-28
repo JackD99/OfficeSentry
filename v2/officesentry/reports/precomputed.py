@@ -133,7 +133,7 @@ def _open_findings(conn, tenant_id: int, now: datetime) -> list:
     return list(row)
 
 
-# Rows built from the audit log add-on's events, which are read between runs too (auditlog/day.py).
+# Rows built from the audit log's events, which are read between runs too (auditlog/day.py).
 DAY_KINDS = ("rollup:files-and-mailboxes", "about", "about:marks", "lines")
 # And with What changed's, those that say which admin changes are still to review, which confirming one alters.
 CONFIRMED_KINDS = ("rollup:admin-activity", "about", "about:marks", "lines")

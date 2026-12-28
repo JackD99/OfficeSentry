@@ -20,7 +20,7 @@ dod            login.microsoftonline.us    dod-graph.microsoft.us               
 china          login.chinacloudapi.cn      microsoftgraph.chinacloudapi.cn      partner.outlook.cn
 =============  ==========================  ===================================  ======================
 
-The audit log add-on reads the Office 365 Management Activity feed (``auditlog/feed.py``), which has a host of
+The audit log reads the Office 365 Management Activity feed (``auditlog/feed.py``), which has a host of
 its own per cloud (``management``): ``manage.office.com``, ``manage.office365.us`` (GCC High) and
 ``manage.protection.apps.mil`` (DoD). Microsoft documents none for China, so the add-on is ``missing`` there.
 GCC (moderate) tenants read theirs from ``manage-gcc.office.com``, which the commercial cloud can't tell
@@ -234,7 +234,7 @@ CLOUDS: dict[str, Cloud] = {
             "usage.copilot": f"Microsoft doesn't offer Copilot in {_CHINA}.",
             "usage.engage": f"Microsoft doesn't offer Viva Engage in {_CHINA}.",
             "audit_activity": f"Microsoft doesn't document its audit log feed for {_CHINA}, so the audit log "
-            "add-on isn't available there.",
+            "audit log can't be read there.",
             "security_alerts": f"Microsoft doesn't offer Defender alerts and incidents through Graph in {_CHINA}.",
             "cloud_pcs": f"Microsoft doesn't offer Windows 365 in {_CHINA}.",
             "software_weaknesses": f"Microsoft doesn't document Defender for Endpoint's API for {_CHINA}.",

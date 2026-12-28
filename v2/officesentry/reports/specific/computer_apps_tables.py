@@ -1,7 +1,7 @@
 """Rows for the report library's reports on which apps are on which company computer, what each is missing, and its
 memory and Windows edition.
 
-Company-owned computers only, for our own team only, and only for a client who has been told (``extra_data``). Every
+Company-owned computers only, for our own team only, and unless it's switched off for the client (``extra_data``). Every
 table starts from an app or a computer, and none with apps in it says whose computer it is, so no list or search answers
 with what one person has installed. Nothing here calls Microsoft.
 """

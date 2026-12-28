@@ -515,6 +515,7 @@ class Reader:
             before=pictured or nightly,
             since=None if mending else last - OVERLAP,
         )
+        extra_data.ensure(conn, tenant["id"], now.strftime(ISO))
         collector().collect(ctx)
         if failure := ctx.sign_in_failure():
             raise failure

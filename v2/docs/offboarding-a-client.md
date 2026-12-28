@@ -32,7 +32,7 @@ Press **Offboard…** and work down the page:
 2. **Remove Office Sentry from the client's Microsoft 365.** Office Sentry can't do this for you, because it only reads.
    A Global Administrator of the client's tenant removes the Global Reader assignment, then deletes the Office Sentry app
    under *Enterprise applications*. The page has the steps as text to send them. If they also approved client sign-in or
-   the audit log add-on, those apps are deleted the same way.
+   the audit log, those apps are deleted the same way.
    So is the [Defender app](defender-app.md).
    If they gave it a role in [Azure](azure.md), deleting the app ends that too. They can remove what's left of it under
    *Access control (IAM)*.

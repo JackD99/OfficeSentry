@@ -7,13 +7,14 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from officesentry import deadlines, domain_names, extra_data, store
+from officesentry import deadlines, domain_names, store
 from officesentry.reports import azure_backup, azure_security, data_reports, registry
 from officesentry.reports.specific import ENTRIES, security_tables
 from officesentry.reports.specific.judge import judge
 from officesentry.snapshot import TenantSnapshot
 from tests import azuredata as az
 from tests import domaindata as dd
+from tests import extradata
 from tests import securitydata as sec
 from tests.devicedata import days_ago
 from tests.seed import seed_tenant
@@ -48,7 +49,7 @@ FILTERED = [
 
 @pytest.fixture
 def seeded(db, two_tenants):
-    extra_data.told(db, two_tenants[0], [i.key for i in extra_data.offered(db, two_tenants[0])], "priya")
+    extradata.told(db, two_tenants[0])
     seed_tenant(db, two_tenants[0])
     return two_tenants
 

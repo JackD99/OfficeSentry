@@ -1,5 +1,5 @@
 """A year of Intune changes, and the accounts and Cloud PCs beside it, for the demo clients. Read by the real collector
-from a stand-in for Microsoft, for those who have been told (``demo_told.py``)."""
+from a stand-in for Microsoft, for those it's kept for (``demo_told.py``)."""
 
 from __future__ import annotations
 
@@ -124,12 +124,11 @@ def cloud_pcs(names: list[str], admins: list[str], now: datetime, rng: random.Ra
 
 
 def tell(db, ids: list[int], now: datetime | None = None) -> None:
-    """The clients who have been told of the rest were told of the add-on's changes too, a week ago: what the add-on
-    finds is only kept from then."""
+    """The clients whose audit log is read have had its admin changes kept for a week: they're only kept from then."""
     told = f"{(now or datetime.now(UTC)) - timedelta(days=8):%Y-%m-%dT%H:%M:%SZ}"
     for tenant_id in ids:
         if extra_data.row_for(db, tenant_id) is not None:
-            demo_told.tell(db, tenant_id, told)
+            demo_told.keep(db, tenant_id, told)
 
 
 def from_addon(day: datetime, back: int, sp, ex, host: str, sites: list, admin: str, staff: list[str]) -> tuple:

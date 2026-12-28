@@ -3497,8 +3497,11 @@ def add_tenant(db, connection_id: int, t: dict, now: datetime, **seed) -> int:
     tid = store.create_tenant(db, t["name"], f"{tenant_name(t)}.onmicrosoft.com", connection_id)
     db.execute("UPDATE tenants SET consented_at = ? WHERE id = ?", (utcnow(), tid))
     had_reports(db, tid)
-    if t["base"] != "fabrikam":  # who hasn't been told, so the reports say so there
-        demo_told.tell(db, tid, _iso(now - timedelta(days=36)))
+    since = _iso(now - timedelta(days=36))
+    if t["base"] == "fabrikam":  # who asked for it to be off, so the reports say so there
+        demo_told.leave_off(db, tid, "demo", since)
+    else:
+        demo_told.keep(db, tid, since)
     collect(db, tid, t, now, first=True, **seed)
     backdate(db, tid, 35)
     activity_history(db, tid, t, now)

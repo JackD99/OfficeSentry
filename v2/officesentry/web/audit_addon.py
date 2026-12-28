@@ -1,16 +1,16 @@
-"""The audit log add-on's pages (``auditlog/addon.py`` does the work).
+"""The audit log's pages (``auditlog/addon.py`` does the work).
 
-* ``/admin/audit-addon`` (settings): the switch, creating the add-on's app with the same device sign-in as the
+* ``/admin/audit-addon`` (settings): the switch, creating its app with the same device sign-in as the
   App connection page (``app_setup``, purpose "audit"), or by hand, and where each client has got. The app's
   certificate and client ID are kept on the App connection page with the shared app's.
-* ``/tenants/<id>/audit-addon`` (the client's Settings tab): sending the client its add-on link, email text and
-  consent pack, checking, switching the add-on on and off.
+* ``/tenants/<id>/audit-addon`` (behind What's collected on the client's Settings tab): sending the client its
+  link, email text and consent pack, checking, switching it on and off.
 
-A client's add-on link (``client_link``) works like its main consent link (``web/onboarding.client_link``):
+A client's link for it (``client_link``) works like its main consent link (``web/onboarding.client_link``):
 it never expires, comes back to ``/consent/callback`` without a sign-in, and the public thank-you page
-(``client_returned``) records nothing but "they say they approved"; only signing in as the add-on app
+(``client_returned``) records nothing but "they say they approved"; only signing in as the audit log app
 (``addon.confirm``) confirms it. Its state is signed with its own salt, so the two links can't stand in for
-each other. Every page about one client is only there while the add-on is switched on.
+each other. Every page about one client is only there while it is switched on.
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ def _redirect_uri() -> str:
 
 
 def client_link(t, connection) -> str | None:
-    """The link that asks this client's Global Administrator to approve the add-on app, or None while there's
+    """The link that asks this client's Global Administrator to approve the audit log app, or None while there's
     no add-on app with a client ID in the client's cloud."""
     if connection is None or not connection["client_id"] or clouds.of(connection).key != clouds.of(t).key:
         return None
@@ -58,7 +58,7 @@ def client_link(t, connection) -> str | None:
 
 
 def client_link_tenant(state: str):
-    """The tenant an add-on link's state names, or None when it isn't one."""
+    """The tenant an link's state names, or None when it isn't one."""
     try:
         data = _serializer().loads(state or "")
     except BadSignature:
@@ -70,9 +70,10 @@ def client_link_tenant(state: str):
 
 
 def client_returned(t):
-    """A client's administrator back from Microsoft's consent page for the add-on. Records only that they say
+    """A client's administrator back from Microsoft's consent page for this app. Records only that they say
     they approved (and queues the sign-in that confirms it), and never shows Microsoft's text."""
     from ..connection_check import explain
+    from . import approvals
 
     error = request.args.get("error")
     approved = not error and request.args.get("admin_consent", "").lower() == "true"
@@ -83,9 +84,9 @@ def client_returned(t):
         addon.client_approved(g.db, t)
     if g.get("user") is not None and can("clients.manage"):
         flash(
-            "Approved. Office Sentry is signing in as the add-on to confirm; this page updates once it has."
+            "Approved. Office Sentry is signing in to confirm; this page updates once it has."
             if approved
-            else "The add-on wasn't approved.",
+            else "It wasn't approved.",
             "success" if approved else "error",
         )
         if not addon.enabled(g.db):
@@ -95,13 +96,14 @@ def client_returned(t):
         "consent_returned.html",
         approved=approved,
         problem=explain(request.args.get("error_description", "")) if error else None,
-        app=addon.AUDIT_NAME,
+        app=addon.app_name(g.db, clouds.of(t).key),
         cloud=clouds.of(t),
         reads="your Microsoft 365 audit log",
+        then=approvals.after(t, PURPOSE) if approved else [],
     )
 
 
-# -- The add-on's own page ---------------------------------------------------------------------------------
+# -- Its own page ---------------------------------------------------------------------------------
 
 
 @bp.get("/admin/audit-addon")
@@ -110,22 +112,18 @@ def settings():
     sign_in = app_setup.current(g.db, g.user["id"], PURPOSE)
     if sign_in and sign_in["status"] == "done":
         app_setup.cancel(g.db, g.user["id"], PURPOSE)  # created: say so once
-        flash(
-            f"{sign_in['name']} created and the add-on switched on. Next: ask a client to approve it, from the "
-            "client's Settings tab, Audit log add-on.",
-            "success",
-        )
-        sign_in = None
+        flash("Set up. Next: send each client the link to approve it.", "success")
+        return redirect(url_for("extra_data.settings"))
     connections = addon.connections(g.db)
     rows = g.db.execute("SELECT * FROM audit_feeds").fetchall()
-    # Archived clients too: one whose feed is still on keeps the add-on from being switched off.
+    # Archived clients too: one whose feed is still on keeps it from being switched off.
     tenants = {t["id"]: t for t in visible_tenants(g.db, g.user, archived=True)}
     clients = sorted(
         ((tenants[r["tenant_id"]], addon.state(r)) for r in rows if r["tenant_id"] in tenants),
         key=lambda pair: (list(addon.STATES).index(pair[1].key), pair[0]["name"].lower()),
     )
     counts = {key: sum(1 for _, s in clients if s.key == key) for key in addon.STATES}
-    # Then every other active client, so the add-on can be asked for from here: each opens its page to send
+    # Then every other active client, so it can be asked for from here: each opens its page to send
     # the link.
     asked = {r["tenant_id"] for r in rows}
     not_asked = [t for t in tenants.values() if t["id"] not in asked and not t["archived_at"]]
@@ -157,11 +155,11 @@ def _to_settings(anchor: str = ""):
 
 @bp.post("/admin/audit-addon/switch")
 @needs("settings.manage", kind="staff")
-@confirm_first("turn the audit log add-on on or off")
+@confirm_first("turn reading audit logs on or off")
 def switch():
     on = request.form.get("on") == "1"
     if on and not any(c["client_id"] for c in addon.connections(g.db)):
-        flash("Create the add-on's app first: the add-on switches on when it's created.", "error")
+        flash("Create the app first: this switches on when it's created.", "error")
         return _to_settings()
     try:
         addon.switch(g.db, on, g.user["username"])
@@ -169,7 +167,7 @@ def switch():
         flash(str(exc), "error")
         return _to_settings()
     flash(
-        "The audit log add-on is on." if on else "The audit log add-on is off and hidden everywhere.",
+        "Reading audit logs is on." if on else "Reading audit logs is off, and hidden everywhere.",
         "success",
     )
     return _to_settings()
@@ -177,7 +175,7 @@ def switch():
 
 @bp.post("/admin/audit-addon/setup")
 @needs("settings.manage", kind="staff")
-@confirm_first("create the add-on's app in your Entra")
+@confirm_first("create the audit log app in your Entra")
 def start_setup():
     cloud = request.form.get("cloud", clouds.DEFAULT)
     if not clouds.valid(cloud):
@@ -188,7 +186,7 @@ def start_setup():
     elif why := clouds.missing(clouds.get(cloud), addon.COLLECTOR):
         flash(why, "error")
     elif addon.ready_connection(g.db, cloud):
-        flash(f"The add-on already has its app for {clouds.get(cloud).label}.", "error")
+        flash(f"There's already an audit log app for {clouds.get(cloud).label}.", "error")
     else:
         try:
             app_setup.start(
@@ -244,10 +242,10 @@ def cancel_setup():
 
 @bp.post("/admin/audit-addon/certificate")
 @needs("settings.manage", kind="staff")
-@confirm_first("make the add-on's certificate")
+@confirm_first("make the audit log app's certificate")
 def create_by_hand():
-    """A certificate for an add-on app created by hand in the Entra admin centre. Its client ID is saved on
-    the App connection page, which switches the add-on on."""
+    """A certificate for an audit log app created by hand in the Entra admin centre. Its client ID is saved on
+    the App connection page, which switches it on."""
     cloud = request.form.get("cloud", clouds.DEFAULT)
     if not clouds.valid(cloud):
         abort(400)
@@ -261,9 +259,7 @@ def create_by_hand():
     vault = current_app.extensions["officesentry.vault"]
     conn_id = store.create_connection(g.db, vault, addon.AUDIT_NAME, cert, cloud=cloud, kind=store.AUDIT)
     audit(g.db, g.user["username"], "connection_created", detail=f"{addon.AUDIT_NAME} {cert.thumbprint} {cloud}")
-    flash(
-        "Certificate generated. Upload the .cer to the add-on's app registration, then save its client ID.", "success"
-    )
+    flash("Certificate generated. Upload the .cer to the app registration, then save its client ID.", "success")
     return redirect(url_for("admin.connections") + f"#conn-{conn_id}")
 
 
@@ -271,7 +267,7 @@ def create_by_hand():
 
 
 def _client(tenant_id: int):
-    """The tenant, while the add-on is switched on (its pages aren't there otherwise)."""
+    """The tenant, while it is switched on (its pages aren't there otherwise)."""
     t = tenant_or_404(tenant_id)
     if not addon.enabled(g.db):
         abort(404)
@@ -298,7 +294,7 @@ def _context(t) -> dict:
         "state": addon.state(row),
         "problem": addon.problem(g.db, t),
         "link": client_link(t, connection),
-        "app": addon.AUDIT_NAME,
+        "app": addon.app_name(g.db, cloud.key),
         "cloud": cloud,
         "contact": contact,
         "today": datetime.now(UTC),
@@ -320,7 +316,7 @@ def _needed(t, row, connection) -> list[tuple[bool, str, str]]:
     return [
         (
             connection is not None,
-            "The add-on's app",
+            "Its app",
             f"{connection['name']}, set up once by your team."
             if connection is not None
             else f"Your team hasn't created one for {cloud.label} yet.",
@@ -347,7 +343,7 @@ def _retention(tenant_id: int) -> str:
 
     months = retention.load(g.db, app_config(), tenant_id).history_activity_months
     return (
-        "for as long as you use the add-on"
+        "for as long as this is on"
         if months is None
         else f"for {retention.describe('history_activity_months', months)}"
     )
@@ -383,8 +379,8 @@ def mark_sent(tenant_id: int):
         return _back(t)
     addon.mark_sent(g.db, [t["id"]], g.user["username"], sent=sent)
     flash(
-        "Marked as sent. Office Sentry checks every hour whether the client has approved, and switches the add-on "
-        "on when they have."
+        "Marked as sent. Office Sentry checks every hour whether the client has approved, and starts "
+        "reading when they have."
         if sent
         else "Marked as not sent.",
         "success",
@@ -397,13 +393,13 @@ def mark_sent(tenant_id: int):
 def check(tenant_id: int):
     t = _client(tenant_id)
     if addon.row_for(g.db, t["id"]) is None:
-        flash("Send the client the add-on link first.", "error")
+        flash("Send the client the link first.", "error")
     elif not t["enabled"] or t["archived_at"]:
         flash("This client is paused or archived, so Office Sentry doesn't sign in to it.", "error")
     else:
         addon.queue_check(g.db, t["id"], priority=tasks.PRIORITY_WAITING, user=g.user["username"])
         audit(g.db, g.user["username"], "audit_check_requested", t["id"])
-        flash("Checking: Office Sentry is signing in as the add-on. Reload in a minute to see the result.", "success")
+        flash("Checking: Office Sentry is signing in. Reload in a minute to see the result.", "success")
     return _back(t)
 
 
@@ -445,13 +441,13 @@ def switch_off(tenant_id: int):
 @bp.get("/tenants/<int:tenant_id>/audit-addon/pack.pdf")
 @needs("clients.manage", kind="staff")
 def pack(tenant_id: int):
-    """The add-on's consent pack: what it reads and never reads, how to approve it and how to remove it."""
+    """The audit log's consent pack: what it reads and never reads, how to approve it and how to remove it."""
     t = _client(tenant_id)
     resp = pdf_response(
         "reports/audit_addon_pack.html",
-        f"approve-audit-log-add-on-{tables.slug(t['name'])}",
+        f"approve-audit-log-{tables.slug(t['name'])}",
         permission=entra.AUDIT_PERMISSIONS,
         **_context(t),
     )
-    audit(g.db, g.user["username"], "report_downloaded", t["id"], "audit log add-on pack.pdf")
+    audit(g.db, g.user["username"], "report_downloaded", t["id"], "audit log pack.pdf")
     return resp

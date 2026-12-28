@@ -37,6 +37,7 @@ from officesentry import (
     worker,
 )
 from officesentry.checks import RULES, evaluate
+from officesentry.collectors.base import RunContext
 from officesentry.devices import parse_ts
 from officesentry.graph import GraphClient
 from officesentry.reports import data_reports, month_changes
@@ -361,6 +362,8 @@ def test_extra_data_switched_off_during_a_read_is_not_kept_by_it(portal, db, mon
     item = dataclasses.replace(extra_data.ITEMS[0], built=True, kinds=("security_alert",))
     monkeypatch.setattr(extra_data, "ITEMS", (item, *extra_data.ITEMS[1:]))
     portal.ms.alert("d1", portal.at(10 * MINUTE))
+    monkeypatch.setattr(RunContext, "keeps_extra", lambda self, key: True)
+    extra_data.stop(db, portal.a, "priya")
     portal.day(16 * MINUTE)
     base = {"security_alerts": {"id": portal.row("security_alerts")["base_run_id"]}}
     kept = day_pictures.of(db, portal.a, base)["security_alerts"].objects

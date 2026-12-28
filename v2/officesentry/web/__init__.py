@@ -495,14 +495,13 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # The reports the person opened last (recent.py): as they open on this client, and wherever each was opened.
         recent_reports=recent.on_client,
         recently_viewed=recent.everywhere,
-        # Whether the audit log add-on is switched on for this install (``auditlog/addon.py``): until it is,
+        # Whether the audit log is switched on for this install (``auditlog/addon.py``): until it is,
         # nothing about it shows.
         audit_addon_on=lambda: g.get("db") is not None and addon_switch.enabled(g.db),
-        # Where one client has got with the add-on (its label and pill tone), for its page in the Settings tab.
-        audit_addon_state=lambda tenant_id: addon_switch.listed(addon_switch.row_for(g.db, tenant_id)),
-        # The same two for the Defender app (``defender_app.py``): whether it's set up, and where a client has got.
+        # Whether the Defender app (``defender_app.py``) is set up.
         defender_app_on=lambda: g.get("db") is not None and defender.enabled(g.db),
-        defender_app_state=lambda tenant_id: defender.state(defender.row_for(g.db, tenant_id)),
+        # Whether to say, after the update that switched every report on, that they are (``extra_data.NOTICE``).
+        everything_on_notice=extra_data.notice_waiting,
         # Whether Azure is switched on for one client, and how that stands (``azure.py``), for the same place.
         azure_state=lambda tenant_id: azure.state_for(g.db, tenant_id),
         # The same for its record in Hudu or IT Glue: None until one is connected (``web/documentation.py``).

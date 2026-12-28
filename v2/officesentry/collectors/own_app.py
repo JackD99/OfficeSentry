@@ -54,7 +54,7 @@ SIGNIN_FIELDS = ",".join(
 )
 # The smaller apps: what a warning calls each, and what it asks for, as ``permissions_held`` names it.
 ASKED = {
-    store.AUDIT: ("the audit log add-on's app", set(entra.AUDIT_PERMISSIONS)),
+    store.AUDIT: ("the audit log app", set(entra.AUDIT_PERMISSIONS)),
     store.DEFENDER: ("the Defender app", {entra.label(entra.DEFENDER_APP_ID, p) for p in entra.DEFENDER_PERMISSIONS}),
 }
 

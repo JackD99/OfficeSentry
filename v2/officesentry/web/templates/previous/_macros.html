@@ -230,14 +230,10 @@
   {% if can('users.manage') and can_open('client_access.page', tenant_id=tenant.id) %}{% set _ = pages.append(('client_sign_in', 'Client sign-in', url_for('client_access.page', tenant_id=tenant.id))) %}{% endif %}
   {% if can('reports.security', tid) %}{% set _ = pages.append(('client_portal', 'Client portal', url_for('client_portal.client', tenant_id=tenant.id))) %}{% endif %}
   {% if can_open('client_overrides.page', tenant_id=tid) %}{% set _ = pages.append(('overrides', 'Defaults and overrides', url_for('client_overrides.page', tenant_id=tenant.id))) %}{% endif %}
-  {#- The add-on's page says where this client has got with it (On, Sent, ...), so it's seen without opening it: nothing
-      is read while the client is archived or cut off, so then it says nothing. -#}
-  {% if audit_addon_on() and can('clients.manage', tid) %}{% set addon_page = ('audit_addon', 'Audit log add-on', url_for('audit_addon.client', tenant_id=tenant.id)) %}{% set _ = pages.append(addon_page if tenant.archived_at else addon_page + (audit_addon_state(tenant.id),)) %}{% endif %}
-  {% if defender_app_on() and can('clients.manage', tid) %}{% set _ = pages.append(('defender_app', 'Defender for Endpoint', url_for('defender_app.client', tenant_id=tenant.id), defender_app_state(tenant.id))) %}{% endif %}
   {#- Azure's page too, once it's been switched on; until then it's only a link. -#}
   {% if can('clients.manage', tid) %}{% set azure = azure_state(tenant.id) %}{% set azure_page = ('azure', 'Azure', url_for('azure.client', tenant_id=tenant.id)) %}{% set _ = pages.append(azure_page if tenant.archived_at or azure.key == 'off' else azure_page + (azure,)) %}{% endif %}
-  {#- What's kept only once the client has been told (extra_data.py). -#}
-  {% if can('clients.manage', tid) %}{% set _ = pages.append(('extra_data', 'Extra data', url_for('extra_data.client', tenant_id=tenant.id))) %}{% endif %}
+  {#- Its extra detail, audit log and Defender: one page, with a page behind it for each of the last two. -#}
+  {% if can('clients.manage', tid) %}{% set _ = pages.append(('extra_data', "What's collected", url_for('extra_data.client', tenant_id=tenant.id))) %}{% endif %}
   {#- Its record in Hudu or IT Glue, once one is connected. -#}
   {% if can('settings.manage', tid) %}{% set doc = documentation_state(tenant.id) %}{% if doc %}{% set _ = pages.append(('documentation', 'Documentation', url_for('documentation.client', tenant_id=tenant.id), doc)) %}{% endif %}{% endif %}
 {% endif %}
@@ -245,7 +241,7 @@
 {% if pages|length < 2 %}{% set pages = [] %}{% endif %}
 {% if pages %}
 <nav class="tab-pages" aria-label="{{ {'changes': 'Changes', 'users': 'People'}.get(tab, 'Settings') }}">
-  {% for page in pages %}<a href="{{ page[2] }}"{% if page[0] == active %} class="active" aria-current="page"{% endif %}>{{ page[1] }}{% if page|length > 3 %} <span class="pill {{ page[3].tone }}">{{ page[3].label }}</span>{% endif %}</a>{% endfor %}
+  {% for page in pages %}<a href="{{ page[2] }}"{% if page[0] == ('extra_data' if active in ('audit_addon', 'defender_app') else active) %} class="active" aria-current="page"{% endif %}>{{ page[1] }}{% if page|length > 3 %} <span class="pill {{ page[3].tone }}">{{ page[3].label }}</span>{% endif %}</a>{% endfor %}
 </nav>
 {% endif %}
 {#- Its own period, not the chosen dates, so it says so. -#}

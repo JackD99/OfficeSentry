@@ -17,7 +17,7 @@ in the database, never kept as a file; only the public `.cer` can be
 downloaded, by people who manage settings. Report emails sent through
 Microsoft 365 go from a mailbox in your own tenant, through a separate
 send-only app.
-The audit log add-on's own app also starts and stops the activity feed of each client who approves it: its only calls that aren't reads.
+The audit log's own app also starts and stops the activity feed of each client who approves it: its only calls that aren't reads.
 Microsoft Purview's rules are read the same way as Exchange's, with a list of `Get-` commands of its own.
 
 **Certificates and extra access are watched.** People who manage settings see
@@ -647,7 +647,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   anyone else's certificate added to Office Sentry's own app still is. If you've ever saved this page, tick the
   two to start them.
 - **Audit log alerts** (Settings → Alerts, "Files and mailboxes", while the
-  [audit log add-on](docs/audit-log-addon.md) is on): the same webhook when its
+  [audit log](docs/audit-log-addon.md) is read): the same webhook when its
   records show mail forwarding set or an inbox or mail flow rule that forwards,
   copies or deletes mail, someone deleting 100 or more files in a clock hour, an
   admin opening someone else's mailbox (again only after a day away), auditing
@@ -738,7 +738,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   kept months with the libraries and largest files, sharing settings and shared
   files, the team or group behind it, activity and a link to *Site access*.
   What a page repeats from a log or from shared files (sign-ins, admin
-  changes, the audit log add-on's records) is there for whoever can open the
+  changes, the audit log's records) is there for whoever can open the
   report it comes from.
   Every page opens with what needs attention and its open findings, shows
   what changed, and downloads as PDF and XLSX. Names and addresses in reports
@@ -1956,18 +1956,16 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   and which were never filled in. No extra permission.
 - *What was behind the alerts, in the report library*: the files (by hash),
   links (by domain), addresses and apps Microsoft Defender calls harmful, what
-  it did about each, and which are behind several alerts. Only for staff, and
-  only for a client who has been told, on the client's *Extra data* page. No
+  it did about each, and which are behind several alerts. Only for staff. No
   extra permission.
-- *Extra data, once a client has been told*: some reports keep more than
-  clients were told when they approved Office Sentry, so they're off for each
-  client until somebody ticks that they've been told, on the client's
-  Settings tab or for many at once in Settings. Besides what's behind the
-  alerts: the apps on each company computer and work apps on phones, who last
+- *The extra detail*: some reports name what others only count. It's on for
+  every client, and can be switched off for one on the client's Settings tab,
+  or for several at once in *Settings → What's collected*. Besides what's
+  behind the alerts: the apps on each company computer and work apps on phones, who last
   changed the files on each site and files named like passwords, the email
   block list and who is protected from impersonation, a year of changes in
-  Intune, Windows 365 and the accounts Entra creates in other apps, and, with
-  the audit log add-on, changes in Exchange and SharePoint. Staff only and
+  Intune, Windows 365 and the accounts Entra creates in other apps, and, from
+  the audit log, changes in Exchange and SharePoint. Staff only and
   never emailed. Switching it off can delete what was kept. No extra
   permission.
 - *Windows 365 Cloud PCs*: every Cloud PC with its user, plan, state, when
@@ -2053,7 +2051,7 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   Sentry: nothing changes in the client's Microsoft 365. The HIPAA evidence pack
   counts how many changes there were in the last 30 days, and how many were
   confirmed.
-- *Files and mailbox access*, for clients with the [audit log add-on](docs/audit-log-addon.md): who deleted, downloaded and shared files, who opened someone else's mailbox, and the inbox rules, forwarding and mailbox permissions set up, from the client's Microsoft 365 audit log.
+- *Files and mailbox access*, for clients who approve reading [the audit log](docs/audit-log-addon.md): who deleted, downloaded and shared files, who opened someone else's mailbox, and the inbox rules, forwarding and mailbox permissions set up, from the client's Microsoft 365 audit log.
 
 ### Checks
 
@@ -2334,7 +2332,7 @@ work without it.
   by itself, what the person running it has to do, and reverse proxy setups
   for Caddy, nginx, Traefik and a CDN.
 - [If someone gets in](docs/if-someone-gets-in.md): security alerts about Office Sentry itself, lockdown and the way back in, and the steps for a compromised account, client or server.
-- [The audit log add-on](docs/audit-log-addon.md): an optional second app that keeps who deleted, downloaded or shared files and who opened someone else's mailbox, for the clients who approve it.
+- [The audit log](docs/audit-log-addon.md): what keeps who deleted, downloaded or shared files and who opened someone else's mailbox, for the clients who approve it.
 - [The Defender app](docs/defender-app.md): a second app that reads the software on devices and its known weaknesses, for the clients that have Defender for Endpoint.
 - [Azure](docs/azure.md): three reports on a client's subscriptions, for the clients you switch it on for. New, and not yet tried on a real Azure.
 - [Domain names and renewals](docs/domain-names.md): when each client's domain names run out, from the public registries. Off until you turn it on.
@@ -2558,8 +2556,8 @@ ask for it to be changed there too.
 
 - **Settings** in the menu opens one list of every settings page: what each answers and who a change there reaches
   (only you, every client, your whole team or this server), with a box to find one by what it does. The areas are
-  *Clients* (Client settings, Onboarding, Client groups, Client portal, Auditor links, App connection, Audit log
-  add-on), *Reports and email*
+  *Clients* (Client settings, Onboarding, Client groups, Client portal, Auditor links, App connection, What's
+  collected), *Reports and email*
   (Branding, Licence prices, Report defaults, Email delivery, Alerts, Autotask PSA, ConnectWise PSA, HaloPSA), *Team* (Users, Roles, API, AI
   assistants, Microsoft sign-in, Activity log) and *System* (System status, Backups, Data retention, Something's
   wrong, Updates, Support) and *You* (My account, Appearance, Home page). Each page says the same above its form, and a long one counts what you've changed and
@@ -2632,7 +2630,7 @@ ask for it to be changed there too.
   client and everything stored for it after you type its name, optionally with
   client accounts that had no other client. `python -m officesentry
   delete-tenant <id>` does the same from the server.
-  The client's side also names the client sign-in app and the audit log add-on, deleted the same way, when the client may have approved them.
+  The client's side also names the client sign-in app and the audit log's app, deleted the same way, when the client may have approved them.
 
 ## National clouds (GCC High, DoD, China)
 

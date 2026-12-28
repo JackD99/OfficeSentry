@@ -1,7 +1,7 @@
 """The rows behind the reports on Intune's, Windows 365's and the provisioning log, and on the admin changes in the
-audit log add-on's feed (``adminlogs/``).
+audit log's feed (``adminlogs/``).
 
-They're only kept for a client who has been told, so before any row there's an answer to why there might be none: not
+They're kept unless switched off for the client, so before any row there's an answer to why there might be none: not
 kept, not read yet, not something this client has, or nothing happened.
 """
 
@@ -307,7 +307,7 @@ def cloud_pcs(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     ]
 
 
-# -- The audit log add-on's --------------------------------------------------------------------------------------
+# -- The audit log's --------------------------------------------------------------------------------------
 
 
 def _addon_shown(conn, tenant) -> bool:
@@ -318,10 +318,10 @@ def _from_addon(snap: TenantSnapshot, now: datetime, report: DataReport, site: b
     """The year's admin changes from the add-on's feed, SharePoint's or Exchange's, and how far back that is. They're
     only kept from when the client was told: Microsoft lists nothing from before."""
     conn, tenant_id = snap.conn, snap.tenant["id"]
-    last = extra_data.last_for(conn, tenant_id)
+    keeps, last = extra_data.keeps(conn, tenant_id, addon_records.ITEM), extra_data.last_for(conn, tenant_id)
     since = parse_ts(extra_data.since(conn, tenant_id, addon_records.ITEM))
     if not _addon_shown(conn, snap.tenant):
-        report.unavailable = "The audit log add-on isn't on for this client."
+        report.unavailable = "The audit log isn't read for this client."
         return [], ""
     cov = events.coverage(conn, tenant_id, f"activity:{feed.CONTENT_TYPES[0 if site else 1]}")
     read_to = datetime.fromtimestamp(cov.read_to, UTC) if cov.read_to is not None else None
@@ -332,14 +332,18 @@ def _from_addon(snap: TenantSnapshot, now: datetime, report: DataReport, site: b
         found = list(
             entries.between(conn, tenant_id, addon_records.STORE, start, now, lambda area, action: area == wanted)
         )
+    later = "Not collected yet. It comes with the next reading of the client's audit log."
     if since is None:
+        if keeps:
+            report.unavailable = later
+            return [], ""
         if not found:
             report.unavailable = extra_data.OFF
             return [], ""
         report.notes.append("It isn't kept for this client any more, so nothing since then is here.")
         return found, "Everything that was kept"
     if read_to is None or read_to <= since:
-        report.unavailable = "Not collected yet. It comes with the next reading of the client's audit log."
+        report.unavailable = later
         return [], ""
     # Told before the add-on's first reading, it starts with that: what came before it was never there to read.
     began = datetime.fromtimestamp(cov.detailed_from, UTC) if cov.detailed_from is not None else since
@@ -349,7 +353,7 @@ def _from_addon(snap: TenantSnapshot, now: datetime, report: DataReport, site: b
         report.notes.append("There are gaps in what was read, so some changes may be missing.")
         report.parts["history"] = "partial"
     days = max((now - first).days, 1)
-    why = "since the client was told" if first == since else "as far back as the add-on was read"
+    why = "since it was first kept" if first == since else "as far back as the audit log was read"
     return found, "The last year" if days >= YEAR - 1 else f"The last {plural(days, 'day')}, {why}"
 
 
@@ -359,11 +363,11 @@ _LEFT = "Microsoft's own changes and apps' are a sample: 20 of a kind a day at t
 @source(
     "site-admin-log",
     "Changes to sites, lists and labels",
-    "Sites, site groups, lists, labels and old versions that were changed, and who did it, from the audit log add-on.",
+    "Sites, site groups, lists, labels and old versions that were changed, and who did it, from the audit log.",
     ("audit_activity", "data_protection"),
     needs=("reports.files", "reports.tenant"),
     shown=_addon_shown,
-    comes_from="the audit log add-on",
+    comes_from="the audit log",
     dated=False,
     staff_only=True,
 )
@@ -427,11 +431,11 @@ def _whose(e: Entry, people: dict[str, str]) -> str:
     "exchange-admin-log",
     "Changes to mailboxes and Exchange",
     "Mailboxes, lists, email protection and Exchange settings that were changed, and who did it, from the audit log "
-    "add-on.",
+    "log.",
     ("audit_activity", "users"),
     needs=("reports.files", "reports.email", "reports.tenant"),
     shown=_addon_shown,
-    comes_from="the audit log add-on",
+    comes_from="the audit log",
     dated=False,
     staff_only=True,
 )

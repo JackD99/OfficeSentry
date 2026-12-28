@@ -20,6 +20,10 @@ same app, and both finish with ``register_app``. That reuses a certificate gener
 cloud (a connection still "Needs client ID") rather than making a second connection, which used to leave
 newcomers with two connections and a consent link for the wrong one.
 
+The main app isn't the only one: a tenant refuses an app that asks for something it has never had, so what comes from
+the audit log and from Defender for Endpoint has an app each. The sign-in that creates one creates every other that's
+missing too (``create_missing``), so the MSP signs in once for all of them.
+
 The same sign-in also updates an existing app (purpose ``"update"``, from the App connection page when a
 release adds a batch of permissions, ``permission_batch``; the ``update-app`` command does the same):
 ``update_app`` adds the permissions the app doesn't ask for yet, keeps the rest, and records the batch on
@@ -32,6 +36,7 @@ ones they tick.
 
 from __future__ import annotations
 
+import logging
 import re
 from datetime import UTC, datetime, timedelta
 
@@ -42,6 +47,8 @@ from .auditlog import addon
 from .certs import generate_certificate
 from .db import audit, iso
 from .times import parse_iso
+
+log = logging.getLogger(__name__)
 
 DEFAULT_NAME = "Office Sentry (read-only)"
 ANY_TENANT = "organizations"  # Microsoft works out the tenant from the account that signs in
@@ -60,11 +67,11 @@ ACTIVE = ("waiting", "working")
 # What a sign-in is for: creating the read-only app connection, the staff sign-in app (sso.py), adding a
 # permission batch to an existing connection's app (``connection_id`` names it from the start), letting the
 # sign-in app accept other organisations' accounts for client sign-in (``sso.allow_other_organisations``),
-# creating the audit log add-on's app (``auditlog/``) or the Defender app (``defender_app.py``), or reading the MSP's
+# creating the audit log app (``auditlog/``) or the Defender app (``defender_app.py``), or reading the MSP's
 # GDAP customers (``partner.py``).
 PURPOSES = ("connection", "sign_in", "update", "sign_in_update", "audit", "defender", "partner")
 # Purposes that create an app of their own beside the shared one -> its name in Entra, and in the activity log.
-OTHER_APPS = {"audit": (addon.AUDIT_NAME, "audit log add-on"), "defender": (defender_app.NAME, "Defender app")}
+OTHER_APPS = {"audit": (addon.AUDIT_NAME, "audit log app"), "defender": (defender_app.NAME, "Defender app")}
 SIGN_IN_PURPOSES = ("sign_in", "sign_in_update")
 
 
@@ -104,7 +111,7 @@ def register_app(
     home: str | None = None,
 ) -> tuple[int, dict]:
     """Create the multi-tenant read-only app with ``token`` and save it as an app connection (with ``kind`` "audit",
-    the audit log add-on's app). ``home`` is the MSP's tenant the sign-in was in, when known.
+    the audit log app). ``home`` is the MSP's tenant the sign-in was in, when known.
 
     Reuses the certificate of a connection of the same kind in the same cloud that's still waiting for its client
     ID, so there's one connection per app. Returns the connection's id and Microsoft's application object.
@@ -330,7 +337,41 @@ def check(
         (conn_id, str(app["appId"]).lower(), home, iso(now), row["id"]),
     )
     audit(conn, actor, "connection_created", detail=f"{row['name']} {app['appId']} {row['cloud']} (setup wizard)")
+    create_missing(conn, vault, poll.token, redirect_uri, row["cloud"], actor, home, session)
     return current(conn, user_id)
+
+
+def missing_apps(conn, cloud: str) -> list[str]:
+    """The kinds of app beside the main one that ``cloud`` offers and that aren't made yet, but for one somebody here
+    switched off."""
+    offered = {
+        store.AUDIT: not clouds.missing(clouds.get(cloud), addon.COLLECTOR) and not addon.refused(conn),
+        store.DEFENDER: bool(clouds.get(cloud).defender),
+    }
+    return [kind for kind, yes in offered.items() if yes and not ready_connection(conn, cloud, kind)]
+
+
+def create_missing(
+    conn, vault, token: str, redirect_uri: str, cloud: str, actor: str, home: str | None = None, session=None
+) -> list[tuple[str, str | None]]:
+    """Create every other app that's missing with the same sign-in. One Microsoft refuses is noted and left for
+    Settings, What's collected: the app that was asked for has been made by now. Returns each one's name, and why it
+    wasn't created or None."""
+    done: list[tuple[str, str | None]] = []
+    for kind in missing_apps(conn, cloud):
+        name, what = OTHER_APPS[kind]
+        try:
+            _, app = register_app(conn, vault, token, redirect_uri, name, cloud, session=session, kind=kind, home=home)
+        except entra.SignInError as exc:
+            log.warning("The %s wasn't created along with the rest: %s", what, exc)
+            audit(conn, actor, "app_setup_failed", detail=f"{cloud} ({what})")
+            done.append((name, str(exc)))
+            continue
+        audit(conn, actor, "connection_created", detail=f"{name} {app['appId']} {cloud} ({what})")
+        if kind == store.AUDIT:
+            addon.switch(conn, True, actor)
+        done.append((name, None))
+    return done
 
 
 def _finish_update(conn, row, token: str, home: str | None, actor: str, user_id: int, session, now: datetime):
@@ -355,7 +396,7 @@ def _finish_update(conn, row, token: str, home: str | None, actor: str, user_id:
 
 
 def _finish_other_app(conn, vault, row, token: str, redirect_uri: str, actor: str, home, now, session):
-    """The audit log add-on's app (``auditlog/``) or the Defender app (``defender_app.py``), created with the wizard's
+    """The audit log app (``auditlog/``) or the Defender app (``defender_app.py``), created with the wizard's
     token. Each asks only for its own permissions (``entra.ACCESS_FOR``). The purpose is the connection's kind.
     Creating the add-on's switches the add-on on (``addon.switch``)."""
     purpose = row["purpose"]
@@ -379,6 +420,7 @@ def _finish_other_app(conn, vault, row, token: str, redirect_uri: str, actor: st
     )
     if purpose == "audit":
         addon.switch(conn, True, actor)
+    create_missing(conn, vault, token, redirect_uri, row["cloud"], actor, home, session)
     return current(conn, row["user_id"], purpose)
 
 

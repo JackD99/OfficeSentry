@@ -1,7 +1,7 @@
 """Which apps are on each company-owned computer, with its memory and Windows edition.
 
-Only for a client who has been told (``extra_data``). Until then nothing is asked and nothing is stored, and once it's
-switched off the next collection stores nothing, which takes the last one's rows with it (``retention.LATEST_ONLY``).
+Read unless it's switched off for the client (``extra_data``). While it's off nothing is asked, and the next collection
+stores nothing, which takes the last one's rows with it (``retention.LATEST_ONLY``).
 
 Microsoft lists a device's apps one device at a time, and Intune renews most of them weekly, so each night reads the
 computers that have waited longest (``computer_apps.nightly``) and carries the rest over. One that hasn't checked in
@@ -71,8 +71,8 @@ class ComputerApps(Collector):
     key = ca.COLLECTOR
     title = "Apps on company computers"
     description = (
-        "Which apps are on each company-owned computer, with its memory and Windows edition, for clients who have been "
-        "told. Never phones, tablets or personal devices (needs Intune)."
+        "Which apps are on each company-owned computer, with its memory and Windows edition, unless the extra detail "
+        "is off. Never phones, tablets or personal devices (needs Intune)."
     )
     permissions = ("DeviceManagementManagedDevices.Read.All",)
     needs = ("intune",)

@@ -1,4 +1,4 @@
-{#- The message an admin copies to send a client the audit log add-on's link (audit_addon_client.html). First line is the subject. -#}
+{#- The message an admin copies to send a client the audit log's link (audit_addon_client.html). First line is the subject. -#}
 Subject: Please approve audit log reports for your Microsoft 365
 Hi {{ (contact.contact_name.split()[0] if contact and contact.contact_name else 'there') }},
 

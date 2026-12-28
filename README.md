@@ -143,12 +143,12 @@ the same treatment.
 
 ### Who deleted, shared or opened what
 
-The optional **audit log add-on** reads the Microsoft 365 audit log of each client that approves it, through the day and every night. **Files
+Office Sentry reads the Microsoft 365 **audit log** of each client that approves it, through the day and every night. **Files
 and mailbox access** then shows who deleted, downloaded, moved or shared files, mail read, sent or deleted by an admin or a
 delegate, and forwarding and inbox rules set up. It keeps two years by default, where Microsoft's own search keeps 180
-days, and never what's in a file or an email ([Setting up the add-on](v2/docs/audit-log-addon.md)).
+days, and never what's in a file or an email ([How it's read](v2/docs/audit-log-addon.md)).
 
-Every client, with the add-on or not, is also checked for an audit log that's switched off.
+Every client is also checked for an audit log that's switched off.
 
 What can't wait, such as mail being forwarded outside or a mass delete, is looked for every 30 minutes, and you
 usually hear within about two hours in Teams, Slack, email or your PSA.
@@ -199,8 +199,7 @@ New in 2.29:
 - **What changed overnight** in mailboxes, forwarding, inbox rules, sharing and mail protection, and who makes the changes.
 - **More read, with nothing new to approve**: what Intune sends out, what kinds of file fill each site, how Defender rates each
   device, and what each email policy does.
-- **Extra data, once a client has been told.** Some reports can say more than clients were told when they approved Office Sentry.
-  They're off for each client until you tick that you've told them, and switching off can delete what was kept. They cover the
+- **Names behind the figures**, on for every client. You can switch them off for one, and delete what was kept. They cover the
   apps on each company computer, work apps on phones, what was behind each security alert, and who changed what in Intune, Windows
   365, Exchange and SharePoint.
 
@@ -465,7 +464,7 @@ thing in Microsoft's admin centres, in the right client. It's only a link: you s
   and your team a hidden copy. Failed sends are retried and every send is logged.
 - **Alerts** by email, Teams, Slack or webhook when a scan finds something new and critical.
 - **Risky changes** in a client's tenant, noticed at each collection: a new Global Administrator, a Conditional Access policy
-  turned off, a sign-in method removed from an admin. With the audit log add-on you also hear about forwarding rules, mass
+  turned off, a sign-in method removed from an admin. From the audit log you also hear about forwarding rules, mass
   deletions and admins opening other people's mailboxes.
 - **Apps that gain access:** a new secret or certificate on an app, or an app given an admin role or powerful access across the organisation.
 - **A morning email** for your team every weekday with what happened across your clients, worst first.
@@ -660,7 +659,7 @@ Office Sentry holds read access to many clients, so it is built to do as little 
 - **Read-only by construction.** One multi-tenant Entra app asks only for read permissions (`*.Read*`, plus
   `Exchange.ManageAsApp` for Exchange and for Microsoft Purview). The Graph client has no write methods, and the Exchange
   and Purview clients refuse any cmdlet that isn't on a fixed allow-list of `Get-` cmdlets. It never creates or changes anything in a client's tenant.
-- **The audit log add-on is a second app with one permission** (`ActivityFeed.Read`), off until you turn it on and approved by each client you ask. It keeps file, sharing and mailbox events, never what's in a file or an email.
+- **The audit log is read by a second app with one permission** (`ActivityFeed.Read`), which each client approves. It keeps file, sharing and mailbox events, never what's in a file or an email.
 - **The Defender app is another**, with four read permissions, approved only by the clients that have Defender for Endpoint.
 - **Certificate sign-in, no credential files.** The app signs in with a certificate whose private key is encrypted
   in the database. Secrets and private keys are never downloadable; only the public `.cer` is, by admins.
@@ -828,7 +827,7 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 - [How often clients are read](v2/docs/how-often-clients-are-read.md): what's read through the day, and how to change it
 - [Our own standard](v2/docs/our-standard.md): the checks you promise at each service level, and who is below them
 - [Our own checks](v2/docs/own-checks.md): turn a filtered report into a check of your own
-- [Audit log add-on](v2/docs/audit-log-addon.md): who deleted, shared or opened what
+- [Audit log](v2/docs/audit-log-addon.md): who deleted, shared or opened what
 - [Autotask PSA](v2/docs/autotask.md): tickets in your Autotask for the alerts you choose
 - [ConnectWise PSA](v2/docs/connectwise.md) and [HaloPSA](v2/docs/halopsa.md): the same in those
 - [Hudu and IT Glue](v2/docs/hudu-and-it-glue.md): a record of each client's Microsoft 365 in your documentation tool

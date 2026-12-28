@@ -733,7 +733,7 @@ def _roles(ask: Ask) -> Iterator[Happening]:
         yield s.happening("admins", "Admin roles", f"{s.value} role first seen", "medium", who)
 
 
-# -- The audit log add-on --------------------------------------------------------------------------------------------
+# -- The audit log --------------------------------------------------------------------------------------------
 
 GROUP_AREAS = {"files": "Files", "sharing": "Sharing", "audit": "Audit log"}  # the rest are Mailbox
 

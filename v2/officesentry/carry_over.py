@@ -385,16 +385,24 @@ def _clients(conn, asked: Asked) -> None:
     # What's switched on at Microsoft, and how far the history on disk goes: a client that's back starts again.
     # What was read and not yet alerted on goes with it, since it won't be read again, and what was isn't said twice.
     for table in (
-        "audit_feeds",
         "azure_access",
         "defender_approvals",
-        "extra_data_told",
         "event_cursors",
         "audit_alerts",
         "change_alerts",
         "held_run_alerts",
     ):
         _replace(conn, table, here)
+    # Except what somebody switched off for a client that's back: these are on unless somebody did.
+    conn.execute("DELETE FROM main.audit_feeds WHERE stopped_at IS NULL OR tenant_id IN (SELECT id FROM today.tenants)")
+    columns = ", ".join(_columns(conn, "audit_feeds"))
+    conn.execute(f"INSERT INTO main.audit_feeds ({columns}) SELECT {columns} FROM today.audit_feeds WHERE {here}")
+    conn.execute("DELETE FROM main.extra_data_told WHERE tenant_id IN (SELECT id FROM today.tenants)")
+    columns = ", ".join(c for c in _columns(conn, "extra_data_told") if c != "id")
+    conn.execute(
+        f"INSERT INTO main.extra_data_told ({columns}) SELECT {columns} FROM today.extra_data_told WHERE {here}"
+        " ORDER BY id"
+    )
     # The copy can hold what was deleted since: it goes again (``extra_data_delete.py``).
     conn.execute("UPDATE main.extra_data_told SET forgotten_at = NULL WHERE forget_at IS NOT NULL")
     columns = ", ".join(_columns(conn, "event_tenants"))

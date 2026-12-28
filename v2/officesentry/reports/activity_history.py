@@ -80,7 +80,7 @@ class Page:
     review: list[adminactivity.Action]
     review_total: int
     policy: retention.Policy
-    addon: dict | None = None  # the audit log add-on's state and records kept, where it was asked for
+    addon: dict | None = None  # the audit log's state and records kept, where it was asked for
 
     @property
     def collected(self) -> bool:

@@ -352,7 +352,7 @@ def build(
         "clients.json",
         "Clients",
         "Each client as a number: cloud, state, consent, the last run of each data source, and where it has got with"
-        " the audit log add-on",
+        " the audit log",
         lambda: _clients(conn, redact, include_identifiers),
         lambda d: f"{len(d)} clients",
     )
@@ -372,7 +372,7 @@ def build(
     part(
         "connections.json",
         "App connections",
-        "Each app connection's kind (the shared app or the audit log add-on's), cloud and certificate dates (never"
+        "Each app connection's kind (the shared app or the audit log's), cloud and certificate dates (never"
         " the certificate or its key)",
         lambda: _connections(conn, include_identifiers),
     )
@@ -617,7 +617,7 @@ def _defender_app(row, redact: Redactor) -> dict:
 
 
 def _audit_feed(row, redact: Redactor) -> dict:
-    """Where a client has got with the audit log add-on, without who sent or switched it."""
+    """Where a client has got with the audit log, without who sent or switched it."""
     state = addon.state(row)
     return {
         "state": state.key,
@@ -907,7 +907,7 @@ PARTS = [
     ("Configuration", "every OFFICESENTRY_* setting, secrets shown as set or not set"),
     ("Health checks", "the System status checks, their results and suggested fixes"),
     ("Database", "tables with row counts, applied migrations, settings by name"),
-    ("Clients", "each client as a number: cloud, state, consent, last run of each data source, audit log add-on"),
+    ("Clients", "each client as a number: cloud, state, consent, last run of each data source, audit log"),
     ("Recent failures", f"failed runs and background tasks of the last {FAILURE_DAYS} days, with their error text"),
     ("Worker and queue", "the worker's last heartbeat, what's queued and running"),
     ("App connections", "each connection's cloud and certificate dates, never the certificate or key"),

@@ -60,7 +60,7 @@ def test_a_design_leaves_out_the_addons_records_once_its_switched_off(client, db
     assert RECORD not in html.unescape(client.get(f"/tenants/{alpha}/designs/{design_id}").get_data(as_text=True))
     preview = client.get(f"/reporting/designs/{design_id}/preview", query_string={"tenant": alpha})
     page = html.unescape(preview.get_data(as_text=True))
-    assert RECORD not in page and "The audit log add-on isn't on for this client." in page  # the editor says why
+    assert RECORD not in page and "The audit log isn't read for this client." in page  # the editor says why
 
 
 # -- Clients the add-on was never asked for --------------------------------------------------------------------
@@ -123,8 +123,8 @@ def test_a_clients_sign_in_reads_nothing_meant_for_the_team(full_client_portal, 
         return html.unescape(resp.get_data(as_text=True))
 
     waiting = read("it@bravo", bravo)
-    assert "The audit log add-on isn't on for this client yet." in waiting
+    assert "The audit log isn't read for this client yet." in waiting
     assert "approval link" not in waiting and "Send the client" not in waiting
     off = read("it@alpha", alpha)
-    assert "The audit log add-on is off for this client." in off and "Switched off by" not in off
+    assert "Reading the audit log is off for this client." in off and "Switched off by" not in off
     assert "Switched off by admin." in client.get(f"/tenants/{alpha}/audit-addon").get_data(as_text=True)

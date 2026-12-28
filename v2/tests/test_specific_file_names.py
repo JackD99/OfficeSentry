@@ -16,6 +16,7 @@ from officesentry.reports.specific import ENTRIES, file_names_tables
 from officesentry.reports.specific.files_tables import FILES, IDENTITY
 from officesentry.reports.specific.judge import judge
 from officesentry.snapshot import TenantSnapshot
+from tests import extradata
 from tests import sharepoint_data as sd
 from tests.test_answers_email_files import ago, month  # noqa: F401 (month is a fixture)
 from tests.test_specific_files import found
@@ -112,21 +113,23 @@ def test_a_night_microsoft_doesnt_answer(db, two_tenants, told, finance, broken)
     assert not any(scan(db, two_tenants[0], broken)[kind] for kind in EVERY)
 
 
-def test_the_tick_on_the_client_page_is_what_decides(db, two_tenants, finance):
+def test_the_switch_on_the_client_page_is_what_decides(db, two_tenants, finance):
     alpha, bravo = two_tenants
 
     def shown(tenant_id: int, key: str) -> str | list[int]:
         report = data_reports.build(db, store.get_tenant(db, tenant_id), key, opens=data_reports.everything)
         return report.unavailable or [len(s.rows) for s in report.sections]
 
+    for tenant_id in two_tenants:
+        extra_data.stop(db, tenant_id, "priya")
     scan(db, alpha)
     assert {shown(alpha, key) for key in SOURCES} == {extra_data.OFF}
-    db.execute("UPDATE runs SET started_at = '2026-01-01T00:00:00Z'")  # it began before anybody ticked
-    extra_data.told(db, alpha, [i.key for i in extra_data.offered(db, alpha)], "priya")
+    db.execute("UPDATE runs SET started_at = '2026-01-01T00:00:00Z'")  # it began before that
+    extradata.told(db, alpha)
     assert {shown(alpha, key) for key in SOURCES} == {extra_data.NEXT}
     assert all(scan(db, alpha)[kind] for kind in EVERY)
     assert shown(alpha, "library-secret-names") == [1, 1] and shown(alpha, "notable-files") == [3, 1]
-    assert not any(scan(db, bravo)[kind] for kind in EVERY)  # the other client hasn't been told
+    assert not any(scan(db, bravo)[kind] for kind in EVERY)  # the other client is off
     extra_data.stop(db, alpha, "priya", delete=True)
     assert {shown(alpha, key) for key in SOURCES} == {extra_data.OFF}
     extra_data_delete.forget(db, alpha)
@@ -138,11 +141,11 @@ def test_the_tick_on_the_client_page_is_what_decides(db, two_tenants, finance):
 def test_what_is_to_be_deleted_isnt_carried_on(db, two_tenants, finance):
     """Told again before the delete has run, on a night Microsoft doesn't answer."""
     alpha = two_tenants[0]
-    items = [i.key for i in extra_data.offered(db, alpha)]
-    extra_data.told(db, alpha, items, "priya")
+    [i.key for i in extra_data.offered(db, alpha)]
+    extradata.told(db, alpha)
     assert all(scan(db, alpha)[kind] for kind in EVERY)
     extra_data.stop(db, alpha, "priya", delete=True)
-    extra_data.told(db, alpha, items, "priya")
+    extradata.told(db, alpha)
     first, again = "2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z"
     db.execute("UPDATE runs SET started_at = ?", (first,))
     db.execute("UPDATE extra_data_told SET told_at = ?", (first,))

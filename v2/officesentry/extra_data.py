@@ -1,30 +1,36 @@
-"""The extra data kept only for clients who have been told about it.
+"""The detail Office Sentry keeps beyond what each report's own figures need, for every client unless it's switched off.
 
-What clients approve says what Office Sentry keeps (``docs/what-office-sentry-reads.md``). ``ITEMS`` go further than
-that, though they need no new permission, so none of them is kept for a client until somebody ticks that the client has
-been told (``web/extra_data.py``). It's one tick for each client, for the list as it stood: ``extra_data_told.items``
-holds what was on it, so something added in a later release stays off until the client has been told about that too.
+``ITEMS`` is the list, in the words clients read (``docs/what-office-sentry-reads.md``). None of it needs a new
+permission. It's kept for every client by default, and somebody who manages a client can switch it off for that one
+(``web/extra_data.py``), which offers to delete what was kept. A client that was switched off stays off: nothing here
+switches it on again but a person.
+
+``extra_data_told`` has a row for each stretch of time it was kept, with what was on the list then, so what a past
+reading held can still be told. (Until 2.31 it was only kept once somebody ticked that the client had been told, hence
+the table's name and ``told_at``/``told_by``, which say when a stretch began and who began it.) The worker opens a row
+before a client's first reading and another when a release adds to the list (``ensure``).
 
 * A collector asks ``ctx.keeps_extra("<key>")`` once, before it reads. When the answer is no it doesn't ask Microsoft
   for that part, stores nothing about it, and gives no warning: nothing is wrong.
 * A report calls ``why_not(snap, "<key>", "<collector>")``: what to say when the reading it shows was made without it,
   or None.
-* Unticked, nothing more is kept from then on, and whoever unticks it can have what was kept deleted
+* Switched off, nothing more is kept from then on, and whoever does it can have what was kept deleted
   (``extra_data_delete.py``). So an item says where its data is, all of it: ``kinds``, which hold nothing else and are
   in ``retention.LATEST_ONLY`` or ``retention.SNAPSHOT_ONLY``, or ``logs``. ``RunContext.objects`` stores none of its
-  ``kinds`` for a client who hasn't been told, whatever a collector does. Only the report library shows it: no check,
+  ``kinds`` for a client who's switched off, whatever a collector does. Only the report library shows it: no check,
   figure or detail report may be made from it, since those are stored too.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
 from dataclasses import dataclass
 
 from .db import audit, transaction, utcnow
 
-PAGE = "Settings, Extra data"  # where it's switched on for a client
+PAGE = "Settings, What's collected"  # where it's switched on and off for a client
+NOTICE = "extra_data_notice"  # the setting that has an upgraded install told, until somebody says they've seen it
+ACTOR = "Office Sentry"  # who a stretch that began by default was begun by
 
 LATEST = "Only as it was at the latest nightly reading."
 NIGHTLY = "Kept with each night's reading, for as long as those are."
@@ -36,7 +42,7 @@ class Item:
     area: str  # what it's listed under
     words: str  # what the client is told is kept
     built: bool = False  # whether this release reads it: until then it's never shown, and never kept
-    with_addon: bool = False  # only for a client with the audit log add-on, which it comes from
+    with_addon: bool = False  # only for a client whose audit log is read, which it comes from
     kinds: tuple[str, ...] = ()  # the kinds of object it's stored as, which hold nothing else
     logs: tuple[str, ...] = ()  # the stores of the activity history (``events.STORES``) that hold it and nothing else
 
@@ -50,8 +56,8 @@ class Item:
         return f"{self.words} {NIGHTLY}" if self.kinds else self.words
 
 
-# The tick stores keys, not words. An item whose words come to cover more needs a new key, or everybody who was told the
-# old words would count as told.
+# Rows store keys, not words. An item whose words come to cover more needs a new key, or old readings would count as
+# having had the rest.
 ITEMS = (
     Item(
         "blocked_entries",
@@ -167,16 +173,12 @@ ITEMS = (
 )
 
 
-class ExtraDataError(Exception):
-    """Something asked for can't be done; the message says why, in words for people."""
-
-
 def item(key: str) -> Item:
     return next(i for i in ITEMS if i.key == key)
 
 
 def offered(conn, tenant_id: int) -> list[Item]:
-    """What this release can keep for the client once they've been told."""
+    """What this release can keep for the client."""
     from .auditlog import addon  # reading its feed asks this module what's kept
 
     built = [i for i in ITEMS if i.built]
@@ -185,7 +187,7 @@ def offered(conn, tenant_id: int) -> list[Item]:
     return built
 
 
-# -- Whether the client has been told --------------------------------------------------------------------------
+# -- Whether it's kept for a client ----------------------------------------------------------------------------
 
 
 def _items(row) -> frozenset[str]:
@@ -197,24 +199,29 @@ def _items(row) -> frozenset[str]:
 
 
 def row_for(conn, tenant_id: int):
-    """The tick that counts now, or None while it's off."""
+    """The stretch that's going on now, or None: switched off, or on and not read yet."""
     return conn.execute(
         "SELECT * FROM extra_data_told WHERE tenant_id = ? AND stopped_at IS NULL", (tenant_id,)
     ).fetchone()
 
 
 def last_for(conn, tenant_id: int):
-    """The latest tick, whether it still counts or not."""
+    """The latest stretch, whether it's still going or not."""
     return conn.execute(
         "SELECT * FROM extra_data_told WHERE tenant_id = ? ORDER BY stopped_at IS NULL DESC, id DESC LIMIT 1",
         (tenant_id,),
     ).fetchone()
 
 
+def is_off(conn, tenant_id: int) -> bool:
+    """Whether somebody switched it off for the client, and nobody has switched it on since."""
+    last = last_for(conn, tenant_id)
+    return last is not None and last["stopped_at"] is not None
+
+
 def kept(conn, tenant_id: int) -> frozenset[str]:
     """The keys of what's kept for the client now."""
-    row = row_for(conn, tenant_id)
-    return _items(row) & {i.key for i in offered(conn, tenant_id)} if row is not None else frozenset()
+    return frozenset() if is_off(conn, tenant_id) else frozenset(i.key for i in offered(conn, tenant_id))
 
 
 def keeps(conn, tenant_id: int, key: str) -> bool:
@@ -223,13 +230,15 @@ def keeps(conn, tenant_id: int, key: str) -> bool:
 
 
 def since(conn, tenant_id: int, key: str) -> str | None:
-    """When the client was told about ``key``, without a break since. A later tick, for a longer list, isn't one. None
-    while it isn't kept, for something that comes from before it could be asked for."""
+    """Since when ``key`` has been kept for the client without a break. A later row, for a longer list, isn't one. None
+    while it isn't kept, or hasn't begun (``ensure``)."""
     if not keeps(conn, tenant_id, key):
         return None
     rows = conn.execute(
         "SELECT * FROM extra_data_told WHERE tenant_id = ? ORDER BY stopped_at IS NULL DESC, id DESC", (tenant_id,)
     ).fetchall()
+    if not rows or key not in _items(rows[0]):
+        return None
     first = rows[0]["told_at"]
     for row in rows[1:]:
         if row["stopped_at"] != first or row["forget_at"] or key not in _items(row):
@@ -244,12 +253,6 @@ def withheld(conn, tenant_id: int, kind: str) -> bool:
     return bool(whose) and not kept(conn, tenant_id) & set(whose)
 
 
-def not_told(conn, tenant_id: int) -> list[Item]:
-    """What the client hasn't been told about yet: all of it while it's off."""
-    now = kept(conn, tenant_id)
-    return [i for i in offered(conn, tenant_id) if i.key not in now]
-
-
 def stamp(conn, tenant_id: int) -> list:
     """What changes when the answer does, for rows worked out ahead (``reports/precomputed.py``)."""
     row = conn.execute(
@@ -259,24 +262,38 @@ def stamp(conn, tenant_id: int) -> list:
     return list(row)
 
 
-def told(conn, tenant_id: int, keys: Iterable[str], user: str) -> None:
-    """``user`` says the client has been told about ``keys``, the list they were shown. Refused when something is kept
-    now that wasn't on it: the client wouldn't have been told about that."""
+def ensure(conn, tenant_id: int, at: str | None = None) -> None:
+    """Note that what this release keeps is kept for the client from ``at`` (when the reading about to be made began),
+    unless that's noted already or it's switched off."""
     now = [i.key for i in offered(conn, tenant_id)]
-    if not now:
-        raise ExtraDataError("There's no extra data to keep for this client.")
-    if not set(now) <= set(keys):
-        raise ExtraDataError("The list has changed since you opened this page. Check it, and tell the client again.")
+    row = row_for(conn, tenant_id)
+    if row is None and is_off(conn, tenant_id) or row is not None and set(now) <= _items(row):
+        return
     with transaction(conn, immediate=True):
-        if kept(conn, tenant_id) == set(now):
-            return
-        at = utcnow()
-        _stop(conn, tenant_id, user, at)
-        conn.execute(
-            "INSERT INTO extra_data_told (tenant_id, items, told_at, told_by) VALUES (?, ?, ?, ?)",
-            (tenant_id, json.dumps(now), at, user),
-        )
-        audit(conn, user, "extra_data_on", tenant_id, "the client has been told about: " + ", ".join(now))
+        if not is_off(conn, tenant_id):  # it may have been switched off this moment
+            _begin(conn, tenant_id, now, ACTOR, at or utcnow())
+
+
+def start(conn, tenant_id: int, user: str) -> None:
+    """``user`` switches it on again for the client."""
+    now = [i.key for i in offered(conn, tenant_id)]
+    with transaction(conn, immediate=True):
+        if is_off(conn, tenant_id):
+            _begin(conn, tenant_id, now, user, utcnow())
+
+
+def _begin(conn, tenant_id: int, keys: list[str], user: str, at: str) -> None:
+    row = row_for(conn, tenant_id)
+    if not keys or row is not None and set(keys) <= _items(row):
+        return
+    if row is not None:
+        at = max(at, row["told_at"])
+    _stop(conn, tenant_id, user, at)
+    conn.execute(
+        "INSERT INTO extra_data_told (tenant_id, items, told_at, told_by) VALUES (?, ?, ?, ?)",
+        (tenant_id, json.dumps(keys), at, user),
+    )
+    audit(conn, user, "extra_data_on", tenant_id, "kept: " + ", ".join(keys))
 
 
 def _stop(conn, tenant_id: int, user: str, at: str) -> bool:
@@ -288,18 +305,19 @@ def _stop(conn, tenant_id: int, user: str, at: str) -> bool:
     )
 
 
-def states(conn, tenant_ids: Iterable[int]) -> dict[int, tuple]:
-    """For each client: the tick that counts now (or None), and what they haven't been told about yet."""
-    return {i: (row_for(conn, i), not_told(conn, i)) for i in tenant_ids}
-
-
 def stop(conn, tenant_id: int, user: str, delete: bool = False) -> bool:
     """Keep no more of it for the client from now on. With ``delete``, what was kept is to go as well
     (``extra_data_delete.queue``). Whether anything was asked for that hadn't been already."""
     at = utcnow()
     with transaction(conn, immediate=True):
-        was_on = _stop(conn, tenant_id, user, at)
-        if not was_on and not (delete and row_for(conn, tenant_id) is None and held(conn, tenant_id)):
+        was_on = not is_off(conn, tenant_id)
+        if was_on and not _stop(conn, tenant_id, user, at):  # on by default, and nothing read yet
+            conn.execute(
+                "INSERT INTO extra_data_told (tenant_id, items, told_at, told_by, stopped_at, stopped_by, forget_at,"
+                " forgotten_at) VALUES (?, '[]', ?, ?, ?, ?, ?, ?)",
+                (tenant_id, at, ACTOR, at, user, at, at),
+            )
+        if not was_on and not (delete and held(conn, tenant_id)):
             return False
         if delete:
             conn.execute(
@@ -310,7 +328,7 @@ def stop(conn, tenant_id: int, user: str, delete: bool = False) -> bool:
 
 
 def held(conn, tenant_id: int) -> bool:
-    """Whether the client was ever told, and nobody has asked for what was kept since to be deleted."""
+    """Whether anything may have been kept for the client that nobody has asked to be deleted."""
     return bool(
         conn.execute("SELECT 1 FROM extra_data_told WHERE tenant_id = ? AND forget_at IS NULL", (tenant_id,)).fetchone()
     )
@@ -318,7 +336,7 @@ def held(conn, tenant_id: int) -> bool:
 
 # -- What a report says ----------------------------------------------------------------------------------------
 
-OFF = f"Not kept for this client yet. It's kept once somebody ticks that the client has been told: {PAGE}."
+OFF = f"Switched off for this client. Somebody who manages the client can switch it on again: {PAGE}."
 NEXT = "Not collected yet. It comes with the next nightly collection."
 THEN = "Not collected on that date: it wasn't kept for this client then."
 GONE = "Deleted. What was kept for this client until then was deleted when it was switched off."

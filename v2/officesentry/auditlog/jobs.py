@@ -1,4 +1,4 @@
-"""The audit log add-on's periodic job (registered through ``worker.JOB_MODULES``): it queues an ``audit_check``
+"""The audit log's periodic job (registered through ``worker.JOB_MODULES``): it queues an ``audit_check``
 task for each client still waiting for its approval to be confirmed, or approved but with a feed that hasn't
 started yet (``addon.due``), and queues the ``audit_stop`` task again for a client whose stop was refused at the
 MSP's end (``addon.stops_due``). The task threads do the signing in. The add-on's nightly collection is queued

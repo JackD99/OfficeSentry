@@ -132,7 +132,7 @@ def test_a_report_whose_add_on_is_off_is_not_blamed_on_a_role(app, client, db, v
         assert seen.off == [("report", KEY)] and not seen.kept_back and ("report", "mfa") in seen.shown
         assert portal_people.nobody_opens(alpha, [("report", KEY)]) == []
     login(client, "admin")
-    assert "the audit log add-on is off for this client" in _page(client, f"/tenants/{alpha}/client-portal")
+    assert "the audit log is off for this client" in _page(client, f"/tenants/{alpha}/client-portal")
 
 
 def test_the_portal_settings_say_what_a_missing_report_comes_from(client, db, two_tenants):
@@ -144,10 +144,10 @@ def test_the_portal_settings_say_what_a_missing_report_comes_from(client, db, tw
     )
     _admin(client, db)
     page = _page(client, f"/tenants/{alpha}/client-portal")
-    assert f"but the audit log add-on is off for this client:</strong> {DECLARED[KEY].title}<" in page
+    assert f"but the audit log is off for this client:</strong> {DECLARED[KEY].title}<" in page
     assert "but Azure is off for this client:</strong> Azure on a page<" in page
     assert page.count("Not there for this client until Azure is on.") == 3
-    assert page.count("Not there for this client until the audit log add-on is on.") == 1
+    assert page.count("Not there for this client until the audit log is on.") == 1
     assert [k for k, d in DECLARED.items() if d.shown is not None and not d.comes_from] == []
 
 

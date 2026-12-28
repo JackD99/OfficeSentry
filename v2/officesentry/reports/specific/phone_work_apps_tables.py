@@ -1,7 +1,7 @@
 """Rows for the report library's reports on the work apps people use on phones, and who reads work mail on one without a
 protected app.
 
-For our own team only, and only for a client who has been told (``extra_data``). Work apps alone, which Intune knows of
+For our own team only, and unless switched off for the client (``extra_data``). Work apps alone, which Intune knows of
 because a policy looks after them. No row has a phone's name: most are people's own. Nothing here calls Microsoft.
 """
 

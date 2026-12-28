@@ -1,4 +1,4 @@
-"""What the storage scan keeps about files by name, for a client that has been told (``extra_data.py``): who last
+"""What the storage scan keeps about files by name, unless switched off for the client (``extra_data.py``): who last
 changed the files on each site, files named like passwords or keys, and the largest programs, archives and databases
 with the longest paths. Each is cut to a number, held as it is now and no further back (``retention.LATEST_ONLY``), and
 only shown to staff. OneDrives and files kept by a retention hold are left out.

@@ -157,12 +157,12 @@ def for_kind(kind: str):
 def sign_in_check(
     tenant_ref: str, client_id: str, key_pem: str, thumbprint: str, cloud: str | None = None, kind: str = "audit"
 ) -> CheckResult:
-    """Sign in as the audit log add-on's app (``auditlog/``) for its Office 365 Management Activity feed, or as the
+    """Sign in as the audit log app (``auditlog/``) for its Office 365 Management Activity feed, or as the
     Defender app (``kind`` "defender") for Defender for Endpoint, and call nothing. Neither has a Graph permission
     to read the tenant's name with, so a token is the proof that its certificate is on the app registration."""
     c = clouds.get(cloud)
     resource, name = {
-        "audit": (c.management, "The audit log add-on"),
+        "audit": (c.management, "The audit log"),
         "defender": (c.defender_resource, "Defender for Endpoint's data"),
     }[kind]
     if not resource:

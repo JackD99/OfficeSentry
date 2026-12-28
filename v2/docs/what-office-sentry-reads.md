@@ -147,7 +147,7 @@ Office Sentry is built so that it can't change anything in your tenant.
   allowed one with its note, dates and who changed it, and only counts the
   blocked ones.
 
-  From 2.29, if [you've been told](#extra-data-once-youve-been-told), four of these reports say more. The blocked
+  From 2.29, unless [the extra detail](#the-extra-detail) is switched off for you, four of these reports say more. The blocked
   entries are kept too, without their notes. So are the names of your own people that an anti-phishing policy
   protects from impersonation. Two more commands are run: `Get-SpoofIntelligenceInsight` returns who has sent email
   with a faked address, how much of it and whether it was let in, and `Get-User`, asked only for priority accounts,
@@ -175,8 +175,8 @@ registered in your **MSP's** tenant:
 - **Office Sentry sign-in**, if your MSP uses it, which people sign in to
   Office Sentry with. It can't read anything in your tenant: it only learns
   the name and sign-in address of whoever signs in with it.
-- **Office Sentry audit log add-on**, if your MSP uses it and you approve it ([below](#the-audit-log-add-on-if-you-approve-it)).
-- **Office Sentry for Defender (read-only)**, if your MSP uses it and you approve it ([below](#the-defender-app-if-you-approve-it)).
+- **Office Sentry audit log**, if you approve it ([below](#the-audit-log-if-you-approve-it)). If your MSP made it before Office Sentry 2.31, it's called "Office Sentry audit log add-on".
+- **Office Sentry for Defender (read-only)**, if you have Defender for Endpoint and approve it ([below](#the-defender-app-if-you-approve-it)).
 
 Your MSP may also send report emails through an app of their own that can
 send mail from their mailbox; it has no access to your tenant either.
@@ -227,7 +227,7 @@ built from the checks, so they use all of the information below.
 | `DeviceManagementApps.Read.All` *(new in 2.2)* | Intune app protection policies and the apps Intune deploys, with their versions. | To show whether company data in apps on phones (including personal ones) is protected by a PIN and kept inside managed apps. | Intune policies (app protection). Needs an Intune licence. |
 | `Sites.Read.All` on **Office 365 SharePoint Online** *(new in 2.2)* | Who is in each site's SharePoint groups, and which lists and subsites have permissions of their own, and how many older versions of a file each library keeps (it needs the app's certificate). **Not** who holds which permission level: SharePoint only tells that to an app with full control of every site, which Office Sentry never asks for. Microsoft lists it under SharePoint, separately from Microsoft Graph's permission of the same name. **Never** what's inside the files, although this permission [would allow it](#what-office-sentry-never-opens) too. | Graph doesn't say who is in SharePoint's own groups, so without it "who has access to this site" is incomplete. | Site permissions; SharePoint storage; the guests with full control check. Until it's approved, Site permissions says it's waiting for it. |
 | `DeviceLocalCredential.ReadBasic.All` *(new in 2.4)* | Whether each computer backs up its local administrator password in Entra ID with Windows LAPS, when it last did and when the password next changes. **Never** the password itself. | A local admin password that's the same on every computer, or never changes, lets one leak open them all: computers without a backup are listed. | Devices (Local admin passwords); the Windows LAPS check. |
-| `SecurityAlert.Read.All` *(new in 2.4)* | Alerts Microsoft Defender raised: title, severity, status, who it's assigned to, which service raised it, when, what it turned out to be, and the accounts and devices it names. **Not** the emails, file names or commands behind an alert. What was harmful in it is only kept [once you've been told](#extra-data-once-youve-been-told). | So alerts nobody has looked at stand out, without signing in to the Defender portal. | Security alerts; the Defender alerts check. Not offered in Microsoft 365 operated by 21Vianet. |
+| `SecurityAlert.Read.All` *(new in 2.4)* | Alerts Microsoft Defender raised: title, severity, status, who it's assigned to, which service raised it, when, what it turned out to be, and the accounts and devices it names. **Not** the emails, file names or commands behind an alert. What was harmful in it is kept as part of [the extra detail](#the-extra-detail). | So alerts nobody has looked at stand out, without signing in to the Defender portal. | Security alerts; the Defender alerts check. Not offered in Microsoft 365 operated by 21Vianet. |
 | `SecurityIncident.Read.All` *(new in 2.4)* | Defender's incidents, which group related alerts: name, severity, status, who it's assigned to and when. | So one attack shows once, with whoever is dealing with it. | Security alerts. Not offered in Microsoft 365 operated by 21Vianet. |
 | `ServiceHealth.Read.All` *(new in 2.4)* | Whether each Microsoft 365 service is working, and the outages and advisories Microsoft reports for your tenant: title, service, status and dates. | So a problem on Microsoft's side is known before anyone spends time troubleshooting it. | Service health. |
 | `ServiceMessage.Read.All` *(new in 2.4)* | Microsoft's message centre posts for your tenant: title, services, category, whether it's a major change and any date to act by. **Not** the post's text. | So a change with a deadline, such as a feature retiring, is seen before the deadline passes. | Service health. |
@@ -307,7 +307,7 @@ From Office Sentry 2.10, *Software weaknesses* reads four lists from Microsoft D
 
 From Office Sentry 2.13, two permissions you've already approved read a little more, for *Routes to admin*, the report on who could end up with admin rights. `Application.Read.All` also reads who owns each app that holds an admin role or could give someone one, and who owns the apps among those owners (their name and sign-in name). `PrivilegedEligibilitySchedule.Read.AzureADGroup` also keeps who can make themselves an owner of a group that holds an admin role, not only a member.
 
-From Office Sentry 2.25, `DeviceManagementManagedDevices.Read.All` also reads which devices have an AI tool installed (such as ChatGPT or Ollama), for *AI tools and agents*: the name of each device your organisation owns, and who uses it. Personal devices, and any whose owner Intune doesn't know, are only counted (readings from before 2.29 also hold their names, for as long as those readings are kept, but the report doesn't show them). Office Sentry doesn't ask which devices have any other app, unless you've been told about [extra data](#extra-data-once-youve-been-told), and then only for computers your organisation owns. The same report uses the apps connected to your tenant and when each was last used, which it already reads. **Never** what anyone asked an AI tool, or what it answered. No new permission.
+From Office Sentry 2.25, `DeviceManagementManagedDevices.Read.All` also reads which devices have an AI tool installed (such as ChatGPT or Ollama), for *AI tools and agents*: the name of each device your organisation owns, and who uses it. Personal devices, and any whose owner Intune doesn't know, are only counted (readings from before 2.29 also hold their names, for as long as those readings are kept, but the report doesn't show them). Office Sentry doesn't ask which devices have any other app, except for [the extra detail](#the-extra-detail), and then only for computers your organisation owns. The same report uses the apps connected to your tenant and when each was last used, which it already reads. **Never** what anyone asked an AI tool, or what it answered. No new permission.
 
 From Office Sentry 2.27, `Application.Read.All` also reads, for *Apps and consents*, which people and groups each app was given to, where an app isn't open to everyone, and who owns each app registered in your tenant (their name and sign-in name). *Sign-in activity* also says which sign-ins were on a device your organisation doesn't manage, from the sign-in records it already reads. No new permission.
 
@@ -443,10 +443,10 @@ left with deleted accounts. Three things Microsoft sends with these are thrown a
 custom field, the reason somebody gave for pausing a tidy-up (only that there is one), and anybody's
 working hours.
 
-## The audit log add-on, if you approve it
+## The audit log, if you approve it
 
-Your MSP may also ask you to approve a second, separate app, **Office Sentry
-audit log add-on**. It's optional: if you don't approve it, nothing else on
+Your MSP also asks you to approve a separate app, **Office Sentry audit
+log**. After you approve the main app, *Continue* takes you to it. It's optional: if you don't approve it, nothing else on
 this page changes.
 
 - **One permission**: *Read activity data for your organization*
@@ -467,17 +467,18 @@ this page changes.
   records either way.
 - **Two requests that aren't reads.** Microsoft's audit log feed needs one to
   start and one to stop: Office Sentry sends *start* once you've approved the
-  add-on, and *stop* when your MSP switches it off, or when part of the feed is
+  app, and *stop* when your MSP switches it off, or when part of the feed is
   turned off in your tenant (it then stops the rest). They tell Microsoft whether
-  to make your new audit records available to the add-on; neither changes
+  to make your new audit records available to the app; neither changes
   anything in your tenant.
 
 It's removed the same way as the main app (see *How to remove access*,
-step 2), by deleting "Office Sentry audit log add-on" instead.
+step 2), by deleting "Office Sentry audit log" instead (or "Office Sentry audit log
+add-on", its name before 2.31).
 
 ## The Defender app, if you approve it
 
-If you have Microsoft Defender for Endpoint, your MSP may ask you to approve
+If you have Microsoft Defender for Endpoint, your MSP asks you to approve
 another separate app, **Office Sentry for Defender (read-only)**. It's
 optional: if you don't approve it, nothing else on this page changes.
 
@@ -513,13 +514,13 @@ Azure's own **Reader** role yourself, for every subscription or just one.
 To take it away, open *Access control (IAM)*, then *Role assignments*, where
 you gave the role, select the Office Sentry app and choose *Remove*.
 
-## Extra data, once you've been told
+## The extra detail
 
-Some reports can say more than the rest of this page describes. None of it needs a new approval from you, so your MSP
-has to tell you about it first. It's off for you until they tick, in Office Sentry, that they have. Their name and the
-time are kept with that tick, and they can switch it off again and delete what was kept if you'd rather they did.
+Some reports name what the rest of this page only counts. It's read with the permissions you've already approved, and it's
+on unless your MSP switches it off for you. Ask them to if you'd rather it wasn't kept: they can delete what was kept at the
+same time. Until Office Sentry 2.31 it was off until your MSP had told you about it.
 
-If you've been told, Office Sentry also keeps:
+Office Sentry also keeps:
 
 - Everything on your email block list, who added it and when it ends. Never
   the note beside it. Only as it was at the latest nightly reading.
@@ -555,7 +556,7 @@ If you've been told, Office Sentry also keeps:
   and Exchange settings: what was changed, when and by whom, and the people,
   files and senders it was about, including people outside your
   organisation. Only from now on, and kept as long as the rest of the audit
-  log. Only if you approved the audit log add-on.
+  log. Only if you approved the audit log app.
 - Changes made in Intune, which manages your devices: what was changed, when
   and by whom. Read back a year the first time, and kept for a year.
 - Accounts and groups that Microsoft Entra created, switched off or removed
@@ -604,7 +605,7 @@ your contract.
   `AuditLog.Read.All` above): every sign-in for **180 days**, the daily
   sign-in summaries for **25 months** and every directory audit event for
   **7 years**.
-  If you approved the audit log add-on, the activities it keeps are kept for **2 years**.
+  If you approved the audit log app, the activities it keeps are kept for **2 years**.
 - **Detailed snapshots** (lists of users, mailboxes, policies and so on) are
   kept for the last 30 days, plus one per month for the last 12 months, and
   older ones are deleted automatically. The most recent collection of each
@@ -711,7 +712,7 @@ enterprise apps and roles).
    people can sign in to their reports with their Microsoft account (usually
    called "Office Sentry sign-in"; your MSP can confirm the name). After that
    they can't sign in with it.
-   Delete *Office Sentry audit log add-on* the same way, if you approved it.
+   Delete *Office Sentry audit log* (or *Office Sentry audit log add-on*) the same way, if you approved it.
    Delete *Office Sentry for Defender (read-only)* the same way, if you approved it.
 4. **Remove the Azure role**, if you gave it: where you gave it, open *Access
    control (IAM)*, then *Role assignments*, select the Office Sentry app and

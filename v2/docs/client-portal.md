@@ -116,7 +116,7 @@ again.
 
 A client's **Settings → Client portal** opens with what each of its people is really shown, not just what's ticked. That
 depends on their role, their own access and how they sign in too. It says when a role keeps back something you've ticked, and
-when a report needs the audit log add-on or Azure, and it's off. Only people who manage users see the names; everyone else sees how many.
+when a report needs the audit log or Azure, and it's off. Only people who manage users see the names; everyone else sees how many.
 
 ## Before anyone sees more, or less
 

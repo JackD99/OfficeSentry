@@ -14,6 +14,7 @@ from officesentry.reports.specific.judge import as_report, judge
 from officesentry.reports.specific.mail_extras_tables import OWN_ONLY, SWITCHED_OFF
 from officesentry.snapshot import TenantSnapshot
 from tests import emailthreatsdata as etd
+from tests import extradata
 from tests import mailprotectiondata as mpd
 from tests.test_exchange_reports import _collect
 from tests.test_mail_reading import FAILED, REFUSED, answers, everything_stored
@@ -74,7 +75,7 @@ def alpha(two_tenants, db):
 
 
 def tell(db, tenant_id) -> None:
-    extra_data.told(db, tenant_id, [i.key for i in extra_data.offered(db, tenant_id)], "priya")
+    extradata.told(db, tenant_id)
 
 
 @pytest.fixture
@@ -113,6 +114,7 @@ def stored(db, tenant_id, kind) -> list[dict]:
 
 def test_the_reports_say_why_there_is_nothing(db, two_tenants):
     alpha = two_tenants[0]
+    extra_data.stop(db, alpha, "priya")
     assert report(db, alpha, "mail-block-list").unavailable == extra_data.OFF
     collect(db, alpha)
     assert report(db, alpha, "mail-block-list").unavailable == extra_data.OFF
@@ -125,8 +127,9 @@ def left(db) -> set[str]:
     return {r["kind"] for r in db.execute("SELECT DISTINCT kind FROM objects") if r["kind"] in KINDS}
 
 
-def test_nothing_is_asked_or_kept_until_the_client_has_been_told(db, two_tenants, commands):
+def test_nothing_is_asked_or_kept_for_a_client_who_is_switched_off(db, two_tenants, commands):
     alpha = two_tenants[0]
+    extra_data.stop(db, alpha, "priya")
     assert collect(db, alpha) == "succeeded"
     assert commands == [] and left(db) == set()
     assert [r["state"] for r in stored(db, alpha, me.OFF)] == [
@@ -136,8 +139,9 @@ def test_nothing_is_asked_or_kept_until_the_client_has_been_told(db, two_tenants
         assert report(db, alpha, entry.key).unavailable, entry.key
 
 
-def test_telling_one_client_says_nothing_about_another(db, alpha, two_tenants, commands):
+def test_switching_one_client_off_changes_nothing_for_another(db, alpha, two_tenants, commands):
     bravo = two_tenants[1]
+    extra_data.stop(db, bravo, "priya")
     assert collect(db, bravo) == "succeeded" and commands == []
     assert collect(db, alpha) == "succeeded" and set(commands) == COMMANDS
     assert report(db, bravo, "mail-block-list").unavailable and not report(db, alpha, "mail-block-list").unavailable

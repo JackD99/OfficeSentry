@@ -1,4 +1,4 @@
-"""The audit log add-on: who deleted, downloaded or shared files, who opened someone else's mailbox and who
+"""The audit log: who deleted, downloaded or shared files, who opened someone else's mailbox and who
 created mail rules, from each opted-in client's Microsoft 365 unified audit log.
 
 It's a second app registration, separate from the shared read-only one, holding exactly one permission

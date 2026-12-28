@@ -498,8 +498,10 @@ def add_client(db, connection_id: int, client: Client) -> int:
     joined = iso(client.since + 1)
     db.execute("UPDATE tenants SET created_at = ?, consented_at = ? WHERE id = ?", (joined, joined, tid))
     dd.had_reports(db, tid)
-    if client.chance("told") < 0.8:
-        demo_told.tell(db, tid, joined)
+    if client.chance("told") < 0.95:
+        demo_told.keep(db, tid, joined)
+    else:
+        demo_told.leave_off(db, tid, "demo", joined)
     activity(db, tid, client)
     collected = ages(client)
     people = {k: p.name for k, p in client.roles.items()}

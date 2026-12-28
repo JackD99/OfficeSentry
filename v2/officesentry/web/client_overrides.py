@@ -192,7 +192,8 @@ def _pack_note(tenant_id: int, changed_at: str) -> str:
     if not changed_at or row is None or not row["sent_at"] or changed_at <= row["sent_at"]:
         return ""
     return (
-        "The add-on pack was sent before this changed, so it gave the client a different period. Send it the new pack."
+        "The audit log pack was sent before this changed, so it gave the client a different period. "
+        "Send it the new pack."
     )
 
 

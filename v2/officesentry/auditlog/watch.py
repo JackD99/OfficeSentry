@@ -1,4 +1,4 @@
-"""What the audit log add-on reads that's worth an alert (``audit_alerts.py`` sends them).
+"""What the audit log reads that's worth an alert (``audit_alerts.py`` sends them).
 
 ``reading.py`` hands each record it stores for the first time to a ``Watch``, and after every six hours of feed read
 has it ``save`` what those call for in the ``ledger``, before the feed's position moves on. A read that was cut short

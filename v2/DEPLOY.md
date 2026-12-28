@@ -35,7 +35,7 @@ No server or domain yet? [Try it on your own computer](#try-it-on-your-own-compu
 ### How much disk
 
 Plan for **20 GB** for 25 clients (2,500 accounts), **60 GB** for 100 clients (19,000 accounts) and **150 GB** for 250
-clients (83,000 accounts), with 7 nightly backups. With the audit log add-on, add 1 GB for every 1,000 accounts it covers.
+clients (83,000 accounts), with 7 nightly backups. For the audit log, add 1 GB for every 1,000 accounts it covers.
 The number of accounts matters more than the number of clients. [What size server?](docs/server-size.md) has the full
 figures.
 
@@ -409,7 +409,7 @@ connection in Office Sentry:
    | DoD | `login.microsoftonline.us`, `dod-graph.microsoft.us`, `webmail.apps.mil` |
    | China | `login.chinacloudapi.cn`, `microsoftgraph.chinacloudapi.cn`, `partner.outlook.cn` |
 
-   The audit log add-on also reads `manage.office365.us` (GCC High) or `manage.protection.apps.mil` (DoD).
+   The audit log is also read from `manage.office365.us` (GCC High) or `manage.protection.apps.mil` (DoD).
    Data protection reports read Microsoft Purview at `ps.compliance.protection.office365.us` (GCC High), `compliance.dod.microsoft.com` (DoD) or `ps.compliance.protection.partner.outlook.cn` (China), or an address that ends with one of those.
    The Defender app reads `api-gov.securitycenter.microsoft.us` (GCC High and DoD).
 
@@ -462,7 +462,7 @@ delete. The worker applies it once a day, and every change goes in the activity 
 | Activity history: every sign-in | **180 days** | 30 days to 10 years |
 | Activity history: daily sign-in summaries | **25 months** | 1 to 120 months, or forever |
 | Activity history: directory audit events | **7 years** | 1 year or more, or forever |
-| Activity history: files and mailbox events (the audit log add-on) | **2 years** | 6 months to 7 years, or forever |
+| Activity history: files and mailbox events (the audit log) | **2 years** | 6 months to 7 years, or forever |
 | Phone call totals per person and per number, by month | **3 months**, counting this one | 2 to 13 months |
 | Names in the months recorded in Seats to bill | **25 months** | 2 months to 10 years, or forever |
 | Distributors' bills: the lines read from each one, never the file | **25 months**, counting this one | 3 months to 10 years, or forever |
@@ -616,12 +616,12 @@ To take Office Sentry off a server for good, along with the access it was given:
    enterprise application ("Office Sentry (read-only)" unless you named it otherwise) in the Entra admin
    centre. They do the same for the sign-in app ("Office Sentry sign-in") if their people sign in to the portal
    with Microsoft.
-   They also delete the audit log add-on's app if they approved it.
+   They also delete the audit log's app if they approved it.
    [What Office Sentry reads](docs/what-office-sentry-reads.md#how-to-remove-access) has the steps to send
    them.
 2. **Your own tenant.** Under *Entra admin centre → App registrations*, delete the app registrations
    Office Sentry made or you made for it: the read-only app, and the sign-in and mail apps if you have them.
-   The audit log add-on's app goes too.
+   The audit log's app goes too.
 3. **The server.** In the folder with `docker-compose.yml`, run `docker compose down -v` (this deletes
    the database, the keys and every backup inside the volumes), take the Office Sentry lines out of the
    crontab (`crontab -e`), and delete the folder.

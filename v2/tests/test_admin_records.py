@@ -14,7 +14,7 @@ from officesentry.auditlog import operations, reading
 from officesentry.reports import data_reports, file_activity
 from officesentry.reports.specific import ENTRIES, RETIRED
 from officesentry.reports.specific.judge import judge
-from tests import auditdata
+from tests import auditdata, extradata
 from tests.auditdata import _ex, _params, _sp
 from tests.test_admin_logs import everything_on_disk, report
 
@@ -28,7 +28,7 @@ OLD, NEW = "11111111-2222-3333-4444-555555555555", "99999999-2222-3333-4444-5555
 
 
 def tell(db, tenant_id, days=5):
-    extra_data.told(db, tenant_id, [i.key for i in extra_data.offered(db, tenant_id)], "priya")
+    extradata.told(db, tenant_id)
     told = f"{NOW - timedelta(days=days):%Y-%m-%dT%H:%M:%SZ}"
     db.execute("UPDATE extra_data_told SET told_at = ? WHERE tenant_id = ?", (told, tenant_id))
 
@@ -352,13 +352,14 @@ def test_the_details_worth_reading_are_there(db, read_all):
 
 
 def test_without_a_reading_since_they_were_told_it_says_so(db, two_tenants, client):
+    extra_data.stop(db, client, "priya")
     collect(db, client)
     assert report(db, client, "site-admin-log").unavailable == extra_data.OFF
-    extra_data.told(db, client, [i.key for i in extra_data.offered(db, client)], "priya")
+    extradata.told(db, client)
     db.execute("UPDATE extra_data_told SET told_at = ?", (f"{NOW + timedelta(minutes=1):%Y-%m-%dT%H:%M:%SZ}",))
     assert "next reading" in report(db, client, "site-admin-log").unavailable
     db.execute("DELETE FROM audit_feeds WHERE tenant_id = ?", (two_tenants[1],))
-    assert "isn't on" in report(db, two_tenants[1], "site-admin-log").unavailable
+    assert "isn't read" in report(db, two_tenants[1], "site-admin-log").unavailable
     assert data_reports.source_of("site-admin-log").shown(db, store.get_tenant(db, client))
 
 
@@ -366,5 +367,5 @@ def test_told_before_the_add_on_was_first_read_isnt_a_gap(db, client):
     tell(db, client, days=8)  # two days before the feed started
     collect(db, client, exchange=[ex(1, "Set-CASMailbox", ANN, PopEnabled="True")])
     built = report(db, client, "exchange-admin-log")
-    assert "as far back as the add-on was read" in str(built.sections[0])
+    assert "as far back as the audit log was read" in str(built.sections[0])
     assert not [n for n in built.notes if "gaps" in n] and "history" not in built.parts

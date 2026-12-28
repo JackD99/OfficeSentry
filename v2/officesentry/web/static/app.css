@@ -675,9 +675,9 @@ body.branded .brand .logo { background: var(--brand); color: var(--on-brand); }
 body.branded .auth-card .card { border-top: 3px solid var(--brand); }
 body.branded .auth-card button.primary, body.branded .auth-card button.primary:hover { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
 body.branded .auth-card button.primary:hover { opacity: .9; }
-body.branded .auth-card a { color: var(--brand-ink); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.branded .auth-card a { color: var(--brand-ink-dark); } }
-:root[data-theme="dark"] body.branded .auth-card a { color: var(--brand-ink-dark); }
+body.branded .auth-card a:not(.btn) { color: var(--brand-ink); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.branded .auth-card a:not(.btn) { color: var(--brand-ink-dark); } }
+:root[data-theme="dark"] body.branded .auth-card a:not(.btn) { color: var(--brand-ink-dark); }
 .powered-by { margin: var(--space-3) 0 0; font-size: var(--fs-2xs); }
 .auth-card .powered-by { color: var(--muted); text-align: center; padding: 0; }
 

@@ -1,4 +1,4 @@
-"""Audit log alerts: what the audit log add-on read that needs a look, sent once each (``alerts.deliver``).
+"""Audit log alerts: what the audit log read that needs a look, sent once each (``alerts.deliver``).
 
 What's worth an alert waits in ``auditlog/ledger.py`` (``auditlog/watch.py`` says what and why). Those of a kind the
 admin ticked under *Settings → Alerts* (``alerts.AUDIT_ALERTS``) go to the webhook, the team contacts' email when
@@ -116,7 +116,7 @@ def message(base_url: str, tenant, found: list[dict]) -> alerts.Message:
     )
     if all(f.get("kind") == ledger.STOPPED for f in found):
         text = "Nothing that happens there can be alerted on until it works again. Check with the client what changed."
-        link, button = f"{home}/audit-addon", "Open the audit log add-on"
+        link, button = f"{home}/audit-addon", "Open the audit log"
     else:
         text = (
             "Read from the client's Microsoft 365 audit log. If you didn't expect "

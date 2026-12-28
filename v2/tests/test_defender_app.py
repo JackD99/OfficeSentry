@@ -118,8 +118,9 @@ def test_the_wizard_creates_an_app_with_defenders_four_permissions_and_nothing_e
     assert not store.list_connections(db) and not store.list_connections(db, store.AUDIT)
     (app,) = store.list_connections(db, store.DEFENDER)
     assert (app["client_id"], app["home_tenant"]) == (wizard.APP_ID.lower(), wizard.HOME)
-    page = admin.get("/admin/defender").get_data(as_text=True)
-    assert "created. Next: ask the clients" in page and wizard.APP_ID.lower() in page
+    page = admin.get("/admin/defender", follow_redirects=True).get_data(as_text=True)
+    assert "Set up. Next: send the link to the clients" in page
+    assert wizard.APP_ID.lower() in admin.get("/admin/defender").get_data(as_text=True)
 
 
 @responses.activate

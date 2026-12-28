@@ -1,8 +1,9 @@
-"""The admin changes in the audit log add-on's feed that ``auditlog/operations.py`` leaves out: sites, lists and labels,
+"""The admin changes in the audit log's feed that ``auditlog/operations.py`` leaves out: sites, lists and labels,
 mailboxes, distribution lists, and the settings of Exchange and its filters.
 
-Microsoft sends them among the records the add-on reads anyway. They're kept here for a client who has been told, and
-only those from then on, in a store of their own: the add-on's report, alerts and totals are the same with or without.
+Microsoft sends them among the records that are read anyway. They're kept here unless it's switched off for the client,
+and only those from then on, in a store of their own: the audit log's own report, alerts and totals are the same with or
+without.
 
 An Exchange record has the name and value of every parameter of the command, a password or the words of an automatic
 reply among them. So what's kept of one is what it was done to and the names of the parameters. A value is kept where

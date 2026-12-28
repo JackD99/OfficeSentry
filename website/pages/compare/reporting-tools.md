@@ -108,12 +108,11 @@ Being plain about it saves everyone time:
 
 - It never changes anything in a tenant. That's deliberate: clients and insurers can approve it knowing it can
   only read.
-- It doesn't read on-premises Active Directory. File, sharing and mailbox activity from the unified audit
-  log comes from the optional [audit log add-on](../../../v2/docs/audit-log-addon.md), for clients who
-  approve it.
+- It doesn't read on-premises Active Directory. File, sharing and mailbox activity comes from the unified
+  [audit log](../../../v2/docs/audit-log-addon.md), for clients who approve it.
 - It has 79 detail reports with filters, saved views and exports, not thousands of report variants.
 - It reads each client once a night, or when you ask, and security data about every 15 minutes: admin changes, risky users
-  and Defender alerts. That isn't real time. With the audit log add-on, what can't wait there is looked for every 30
+  and Defender alerts. That isn't real time. From the audit log, what can't wait there is looked for every 30
   minutes. It alerts by email, Teams, Slack, a
   webhook or a ticket in Autotask, ConnectWise PSA or HaloPSA; other PSAs take alerts through the webhook.
 - You run it yourself, on a Linux server with Docker (or Windows without it). There's no hosted version, and

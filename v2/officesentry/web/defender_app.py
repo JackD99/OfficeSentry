@@ -6,7 +6,7 @@
 * ``/tenants/<id>/defender`` (the client's Settings tab): sending the client its approval link, and checking. Only
   there once the app is made.
 
-A client's link (``client_link``) works like the audit log add-on's: it never expires, comes back to
+A client's link (``client_link``) works like the audit log's: it never expires, comes back to
 ``/consent/callback`` without a sign-in, and the public thank-you page (``client_returned``) records nothing but "they
 say they approved"; only signing in as the app (``defender_app.confirm``) confirms it. Its state is signed with a salt
 of its own, so no other link can stand in for it.
@@ -64,6 +64,8 @@ def client_link_tenant(state: str):
 def client_returned(t):
     """A client's administrator back from Microsoft's consent page. Records only that they say they approved (and
     queues the sign-in that confirms it), and never shows Microsoft's text."""
+    from . import approvals
+
     error = request.args.get("error")
     approved = not error and request.args.get("admin_consent", "").lower() == "true"
     audit_counted(
@@ -90,6 +92,7 @@ def client_returned(t):
         app=defender_app.NAME,
         cloud=clouds.of(t),
         reads="what Microsoft Defender for Endpoint knows about the software on your devices",
+        then=approvals.after(t, PURPOSE) if approved else [],
     )
 
 
@@ -102,8 +105,8 @@ def settings():
     sign_in = app_setup.current(g.db, g.user["id"], PURPOSE)
     if sign_in and sign_in["status"] == "done":
         app_setup.cancel(g.db, g.user["id"], PURPOSE)  # created: say so once
-        flash(f"{sign_in['name']} created. Next: ask the clients that have Defender for Endpoint.", "success")
-        sign_in = None
+        flash("Set up. Next: send the link to the clients that have Defender for Endpoint.", "success")
+        return redirect(url_for("extra_data.settings"))
     connections = defender_app.connections(g.db)
     clients = []
     for t in visible_tenants(g.db, g.user):
