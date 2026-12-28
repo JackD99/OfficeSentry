@@ -256,3 +256,10 @@ def test_an_alert_about_staff_never_counts_them_with_people_who_were_attacked(db
     if listens:  # an incident that waits for the client's own answer is one of the open ones
         assert snap.metric("defender.incidents_open") == 2
         assert "Insider risk management" in {t.label for t in _report(db, alpha).tiles}
+    # Nor does anything that can be sent, or that a client can open, say who it's about.
+    report = _report(db, alpha)
+    rows = next(s for s in report.sections if s.title == "Open alerts").rows
+    assert {row[0]: row[6] for row in rows} == {"Phish": "ann@x.com", "Unusual downloads": ""}
+    found = evaluate(TenantSnapshot(db, store.get_tenant(db, alpha)))
+    alerts = next(r for r in found if r.key == "defender_alerts")
+    assert alerts.findings and "leaver@x.com" not in str(alerts.findings)

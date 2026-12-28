@@ -518,7 +518,7 @@ def _quarantined(ask: Ask) -> Iterator[Happening]:
 def _alerts(ask: Ask) -> Iterator[Happening]:
     """Microsoft Defender's alerts that name the account, by when Defender raised them."""
     for a in defender.alerts(ask.snap):
-        users = [u for u in a.get("users") or [] if isinstance(u, str)]
+        users = defender.names(a, "users")
         at = parse_ts(a.get("created"))
         if at is None or (ask.who is not None and not any(ask.who.named(u) for u in users)):
             continue

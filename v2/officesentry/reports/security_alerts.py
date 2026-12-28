@@ -131,7 +131,7 @@ def security_alerts_report(snap: TenantSnapshot, now: datetime, out: DataReport)
         "at. Check what each names: for an account, its recent sign-ins, inbox rules and MFA methods; for a "
         "device, what Defender found on it. Then resolve it in Defender, saying whether it was a real threat. "
         "Data loss and insider risk alerts are about the client's own people and files, so agree with the client who "
-        "looks at those; filter by Source to see them apart.",
+        "looks at those; filter by Source to see them apart. Who an insider risk alert is about is only in Defender.",
         empty="No alerts are open." if parts.get("alerts") == "read" else missing("alerts", "Alerts"),
         optional=("Category", "Assigned to"),
         filter_columns=("Source",),
@@ -146,8 +146,8 @@ def security_alerts_report(snap: TenantSnapshot, now: datetime, out: DataReport)
                 _picked_up(a),
                 d.SOURCES.get(a.get("source") or "", d.words(a.get("source"))),
                 d.words(a.get("category")),
-                a.get("users") or [],
-                a.get("devices") or [],
+                d.names(a, "users"),
+                d.names(a, "devices"),
                 a.get("assignedTo") or "",
                 to_the_minute(a.get("created")),
                 _link(a.get("url")),
@@ -173,15 +173,15 @@ def security_alerts_report(snap: TenantSnapshot, now: datetime, out: DataReport)
                 d.SEVERITIES.get(a.get("severity") or "", d.words(a.get("severity"))),
                 d.SOURCES.get(a.get("source") or "", d.words(a.get("source"))),
                 _outcome(a),
-                a.get("users") or [],
-                a.get("devices") or [],
+                d.names(a, "users"),
+                d.names(a, "devices"),
                 to_the_minute(a.get("resolved") or a.get("updated")),
             ]
         )
     out.sections = [incident_table, alert_table, resolved]
     out.facts = {
         a["_id"]: {
-            "users": [u for u in a.get("users") or [] if isinstance(u, str)],
+            "users": d.names(a, "users"),
             "waiting": not _picked_up(a),
             "created": parse_day(a.get("created")),
         }

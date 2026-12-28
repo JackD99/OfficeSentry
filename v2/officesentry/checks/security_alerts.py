@@ -23,7 +23,7 @@ def _detail(alert: dict) -> str:
     else:
         who = f"assigned to {owner}"
     since = f", since {created}" if (created := day(alert.get("created"))) else ""
-    names = [*(alert.get("users") or []), *(alert.get("devices") or [])][:3]
+    names = [*d.names(alert, "users"), *d.names(alert, "devices")][:3]
     return f"{source}, {who}{since}" + (f"; names {', '.join(names)}" if names else "")
 
 
