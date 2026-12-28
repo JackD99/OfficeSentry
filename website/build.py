@@ -564,51 +564,12 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 WHATS_NEW = [
     {
         "version": "2.29.0",
-        "title": "Tell them first, then see more",  # the band's heading
+        "title": "Over 1,700 answers",  # the band's heading
         # a sentence under it
-        "summary": "119 more reports that say more about a client, each one off until you tick that you've told them. No "
-        "new permissions to approve.",
-        "chip": "Extra data, once clients know",  # a few words for the link at the top of the page
+        "summary": "Over 450 more reports in the library, some of them off until you've told each client. No new "
+        "permissions to approve.",
+        "chip": "Over 1,700 reports",  # a few words for the link at the top of the page
         "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
-            {
-                "icon": "shield",
-                "title": "Off until you've told them",
-                "text": "Every client starts with it off. There's a message ready to send, and switching it off again can "
-                "delete what was kept.",
-                "href": "/docs/what-it-reads/",
-                "link": "What clients read",
-            },
-            {
-                "icon": "search",
-                "title": "The apps on each computer",
-                "text": "Which company computers have an app, which are behind, and which are missing what the others have. "
-                "Never a personal device.",
-                "href": "/docs/report-library/",
-                "link": "The report library",
-            },
-            {
-                "icon": "review",
-                "title": "Who changed what",
-                "text": "A year of changes in Intune and Windows 365, and in Exchange and SharePoint with the audit log "
-                "add-on.",
-                "href": "/docs/report-library/",
-                "link": "The report library",
-            },
-        ],
-        "also": [  # smaller changes, a few words each
-            "What was behind each alert",
-            "Files named like passwords",
-            "Everything on the email block list",
-            "Work apps on phones",
-        ],
-    },
-    {
-        "version": "2.28.0",
-        "title": "Over 1,600 answers",
-        "summary": "Over 300 more reports in the library, about email, devices, files, Teams, alerts and what changed "
-        "overnight. No new permissions to approve.",
-        "chip": "Over 1,600 reports",
-        "items": [
             {
                 "icon": "search",
                 "title": "What changed overnight",
@@ -619,25 +580,26 @@ WHATS_NEW = [
             },
             {
                 "icon": "shield",
-                "title": "Email, setting by setting",
-                "text": "Who is let past the filter, which policies do nothing, who placed each legal hold, and who fell "
-                "for a phishing test.",
-                "href": "/docs/report-library/",
-                "link": "The report library",
+                "title": "Tell them first, then see more",
+                "text": "Some reports keep more about a client, so they're off until you tick that you've told them. "
+                "Switching off can delete what was kept.",
+                "href": "/docs/what-it-reads/",
+                "link": "What clients read",
             },
             {
                 "icon": "review",
-                "title": "More read, nothing new to approve",
-                "text": "What Intune sends out, what kinds of file fill each site, and how Defender rates each device.",
-                "href": "/docs/what-it-reads/",
-                "link": "What it reads",
+                "title": "The apps on each computer",
+                "text": "Which company computers have an app, which are behind, and which are missing what the others have. "
+                "Never a personal device.",
+                "href": "/docs/report-library/",
+                "link": "The report library",
             },
         ],
-        "also": [
-            "Who Microsoft writes to",
+        "also": [  # smaller changes, a few words each
+            "What each email policy does",
+            "A year of changes in Intune",
+            "What was behind each alert",
             "Secure Score beside similar companies",
-            "Phone numbers with no emergency address",
-            "Teams meetings by department",
         ],
     },
     {

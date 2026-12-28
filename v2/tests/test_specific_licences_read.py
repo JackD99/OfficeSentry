@@ -1,4 +1,4 @@
-"""What's read since 2.28 about licences and use, and the library entries made from it. One made-up client, answered as
+"""What's read since 2.29 about licences and use, and the library entries made from it. One made-up client, answered as
 Microsoft does, has a case of each and somebody each one mustn't list."""
 
 from __future__ import annotations

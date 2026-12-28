@@ -185,17 +185,14 @@ people without MFA with their last sign-in.
 
 New in 2.29:
 
-- **Extra data, once a client has been told.** Some reports can say more than clients were told when they approved Office Sentry.
-  They're off for each client until you tick that you've told them, and switching off can delete what was kept.
-- **Which apps are on each company computer**, which are out of date or missing, and who has work apps on their phone.
-- **Who changed what in Intune, Windows 365, Exchange and SharePoint**, and what was behind each security alert.
-
-New in 2.28:
-
-- **Over 1,600 reports in the library**, with new ones about email, devices, files, Teams, phones, alerts and licences.
+- **Over 1,700 reports in the library**, with new ones about email, devices, files, Teams, phones, alerts and licences.
 - **What changed overnight** in mailboxes, forwarding, inbox rules, sharing and mail protection, and who makes the changes.
 - **More read, with nothing new to approve**: what Intune sends out, what kinds of file fill each site, how Defender rates each
   device, and what each email policy does.
+- **Extra data, once a client has been told.** Some reports can say more than clients were told when they approved Office Sentry.
+  They're off for each client until you tick that you've told them, and switching off can delete what was kept. They cover the
+  apps on each company computer, work apps on phones, what was behind each security alert, and who changed what in Intune, Windows
+  365, Exchange and SharePoint.
 
 New in 2.27:
 

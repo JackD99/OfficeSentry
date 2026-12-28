@@ -1,4 +1,4 @@
-"""What's read about devices, apps and policies beyond what the first reports needed (2.28): kept when Microsoft
+"""What's read about devices, apps and policies beyond what the first reports needed (2.29): kept when Microsoft
 answers, missing (not empty) when it refuses the question, and never a key, a password or a passcode."""
 
 import base64

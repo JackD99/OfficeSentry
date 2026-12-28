@@ -1,4 +1,4 @@
-"""What's kept of the email settings read since 2.28, and what never is: Exchange and Graph are simulated at the HTTP
+"""What's kept of the email settings read since 2.29, and what never is: Exchange and Graph are simulated at the HTTP
 level and every collector runs through the worker."""
 
 import contextlib

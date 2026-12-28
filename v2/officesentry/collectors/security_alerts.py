@@ -102,7 +102,7 @@ def alert(a: dict) -> dict:
         "url": text_or_none(a.get("alertWebUrl")),
         "users": users,
         "devices": devices,
-        # Since 2.28. An alert read before then has none of these until the next night.
+        # Since 2.29. An alert read before then has none of these until the next night.
         "investigation": text_or_none(a.get("investigationState")),
         "firstActivity": text_or_none(a.get("firstActivityDateTime")),
         "techniques": _texts(a.get("mitreTechniques")),
@@ -126,7 +126,7 @@ def incident(i: dict) -> dict:
         "updated": text_or_none(i.get("lastUpdateDateTime")),
         "url": text_or_none(i.get("incidentWebUrl")),
         "tags": [t for t in tags if isinstance(t, str)][:NAMED] if isinstance(tags, list) else [],
-        "priority": _priority(i.get("priorityScore")),  # since 2.28
+        "priority": _priority(i.get("priorityScore")),  # since 2.29
     }
 
 

@@ -1,4 +1,4 @@
-"""What's kept of each alert, incident and Secure Score control since 2.28: only what the library's reports
+"""What's kept of each alert, incident and Secure Score control since 2.29: only what the library's reports
 use, and nothing odd from Microsoft gets stored or stops a collection."""
 
 import json

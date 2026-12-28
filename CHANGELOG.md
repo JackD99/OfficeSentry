@@ -11,9 +11,10 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 
 ## [2.29.0] - 2026-12-28
 
-**More about each client, once you've told them.** 119 new reports, bringing the library to over 1,700. They keep more than
-clients were told when they approved Office Sentry, so each client's are off until you tick that you've told them. No client has
-to approve anything again.
+**Over 1,700 reports in the library, and more about each client once you've told them.** 457 are new. 338 of them work straight
+away: email, devices, files, Teams, phones, alerts, licences, and what changed from one night to the next. The other 119 keep more
+than clients were told when they approved Office Sentry, so each client's are off until you tick that you've told them. No client
+has to approve anything again. This release also holds everything planned for 2.28, which wasn't released by itself.
 
 ### Action required
 
@@ -22,23 +23,27 @@ to approve anything again.
 - **If you use the audit log add-on,** the first night after the update changes records it stored before 2.27. **That can't be
   undone.** See *Changed*.
 
+Most of the other new reports fill in after the first nightly collection.
+
 ### New Microsoft permissions
 
-None. Office Sentry reads more with the permissions clients have already given, and only for clients who have been told.
-[What Office Sentry reads](v2/docs/what-office-sentry-reads.md#extra-data-once-youve-been-told) lists what is kept, for how long,
-and what never is.
+None. Office Sentry reads more with the permissions clients have already given, including 28 more read-only Exchange commands. Two
+of those, and everything else under **Extra data**, are only for clients who have been told.
+[What Office Sentry reads](v2/docs/what-office-sentry-reads.md) lists what is kept, for how long, and what never is.
 
 ### Database upgrade
 
-Yes, applied on start as usual, after a copy of the database is made. 2.28.0 refuses the upgraded database, so going back means
+Yes, applied on start as usual, after a copy of the database is made. 2.27.0 refuses the upgraded database, so going back means
 restoring that copy. Migration 130 adds a table for who said a client had been told, and when. It takes a moment, whatever the
 size of the database.
 
 ### Added
 
+For clients who have been told:
+
 - **Extra data, once a client has been told.** Off for every client until you tick it. Switching it off can also delete what was
   kept, from every collection and every log. A client switched off since a backup was made stays off when you restore it.
-- **All the new reports are for your own team.** They're in the report library, a client login can't open them, and they're never
+- **These 119 reports are for your own team.** They're in the report library, a client login can't open them, and they're never
   emailed. They fill in after the next nightly collection.
 - **Apps on each company computer.** Which computers have an app, which have an older version than the others, and which are
   missing what the others have. Remote access tools, file sharing, AI tools, games, VPNs, old Java and more. Also each one's memory
@@ -64,34 +69,7 @@ size of the database.
 - **Email.** Everything on the block list, who is protected from impersonation and whether that works, who sends with the client's
   own address or somebody else's, and who is marked as a priority account.
 
-### Changed
-
-- **Records the audit log add-on stored before 2.27 are brought in line with what it stores now**, once, the first night after the
-  update. No event is deleted, and who did what and when stay as they were. **This can't be undone.** Backups made before that night
-  keep the older records until they expire, and so do alerts from the last 30 days. The activity log says how many records there are
-  before it starts, and again when it's done.
-- *AI tools and agents* names only devices the company owns. Personal devices, and any whose owner Intune doesn't know, are counted
-  and never named.
-
-## [2.28.0] - 2026-12-28
-
-**Over 1,600 reports in the library.** 338 new ones cover email, devices, files, Teams, phones, alerts and licences, and what
-changed from one night to the next. No client has to approve anything again.
-
-### Action required
-
-None. Most of the new reports fill in after the first nightly collection.
-
-### New Microsoft permissions
-
-None. Office Sentry reads more with the permissions clients have already given, including 26 more read-only Exchange commands.
-[What Office Sentry reads](v2/docs/what-office-sentry-reads.md) lists what is kept and what is thrown away.
-
-### Database upgrade
-
-No.
-
-### Added
+For every client, straight away:
 
 - **What changed overnight.** Mailboxes, forwarding, inbox rules, shared files, sites, Teams, devices, mail protection, email
   records and sharing rules, each compared with the night before. Microsoft's directory log doesn't have these.
@@ -129,6 +107,12 @@ No.
 
 ### Changed
 
+- **Records the audit log add-on stored before 2.27 are brought in line with what it stores now**, once, the first night after the
+  update. No event is deleted, and who did what and when stay as they were. **This can't be undone.** Backups made before that night
+  keep the older records until they expire, and so do alerts from the last 30 days. The activity log says how many records there are
+  before it starts, and again when it's done.
+- *AI tools and agents* names only devices the company owns. Personal devices, and any whose owner Intune doesn't know, are counted
+  and never named.
 - **Long lists take less room, and less is kept about people.** Lists nobody needs by date are never put in the daily history,
   and some, such as each known weakness on a client's devices, are only kept in that client's latest collection.
   [DEPLOY.md](v2/DEPLOY.md), "What each kind of history is", explains it. There's nothing to set.
@@ -4995,8 +4979,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
-[2.29.0]: https://github.com/JackD99/OfficeSentry/compare/v2.28.0...v2.29.0
-[2.28.0]: https://github.com/JackD99/OfficeSentry/compare/v2.27.0...v2.28.0
+[2.29.0]: https://github.com/JackD99/OfficeSentry/compare/v2.27.0...v2.29.0
 [2.27.0]: https://github.com/JackD99/OfficeSentry/compare/v2.26.0...v2.27.0
 [2.26.0]: https://github.com/JackD99/OfficeSentry/compare/v2.25.0...v2.26.0
 [2.25.0]: https://github.com/JackD99/OfficeSentry/compare/v2.18.0...v2.25.0

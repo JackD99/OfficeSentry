@@ -405,7 +405,7 @@ def alert_causes(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     if not _read(snap, out, "alerts"):
         return
     attacks = [a for a in d.alerts(snap) if not d.about_staff(a)]
-    # Alerts read before 2.28 don't say, until a night has read them all again.
+    # Alerts read before 2.29 don't say, until a night has read them all again.
     alerts = [a for a in attacks if "investigation" in a]
     older = len(attacks) - len(alerts)
     unread = ""
@@ -628,7 +628,7 @@ def score_detail(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         out.unavailable = "Microsoft hasn't produced a Secure Score for this tenant yet. It appears within a day."
         return
     profiles = {p["_id"]: p for p in snap.objects("secure_score", "secure_score_control_profile") or []}
-    detailed = any("threats" in p for p in profiles.values())  # read since 2.28
+    detailed = any("threats" in p for p in profiles.values())  # read since 2.29
     lost = () if profiles else ("In place", "Most possible", "Points left", "User impact", "Effort")
     every = Section(
         "Every control",
