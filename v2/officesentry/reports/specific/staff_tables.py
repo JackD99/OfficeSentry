@@ -11,12 +11,12 @@ files may see.
 
 from __future__ import annotations
 
-import re
 from collections import Counter
 from datetime import datetime
 
 from ... import phone_calls as calls
 from ... import phone_numbers as phones
+from ...file_names import CLIENT_MOST, SITE_MOST, looks_secret, word_in
 from ...snapshot import TenantSnapshot
 from ...text import day
 from ..data_reports import DataReport, Section, _date
@@ -187,18 +187,6 @@ def phone_number_calls(snap: TenantSnapshot, now: datetime, report: DataReport) 
 
 # -- Files with telling names ------------------------------------------------------------------------------
 
-SITE_MOST, CLIENT_MOST = 10, 100  # names that look like passwords, on one page
-_CAMEL = re.compile(r"(?<=[a-z])(?=[A-Z])")
-# As well, "Payroll2026" and "HRPasswords". Tried beside the name as it's written, where "P45" is one word.
-_JOINED = re.compile(r"(?<=[^\W\d_])(?=\d)|(?<=\d)(?=[^\W\d_])|(?<=[A-Z])(?=[A-Z][a-z])")
-_WORDS = re.compile(r"[^\W_]+")
-# Each kind's words, whole and in order. A name says what a file may be, never what's in it.
-SECRET = (
-    "password", "passwords", "passwd", "pwd", "passcode", "passcodes", "passphrase", "credential", "credentials",
-    "logins", "login details", "log in details", "private key", "secret key", "client secret", "api key", "api keys",
-    "recovery key", "recovery keys", "bitlocker key", "bitlocker keys", "recovery codes", "backup codes",
-)  # fmt: skip
-SECRET_FILES = (".kdbx", ".kdb", ".pfx", ".p12", ".pem", ".ppk", ".jks", ".ovpn", ".1pux")
 TELLING = {
     "Bank details": (
         "bank details", "bank statement", "bank statements", "sort code", "account number", "credit card",
@@ -220,33 +208,11 @@ TELLING = {
 }  # fmt: skip
 
 
-def _spoken(name: str) -> str:
-    """A file's name as words with a space either side of each: "HR_PayrollMay.xlsx" is " hr payroll may xlsx ".
-    One with a number or capitals run together is there twice, the second time with those apart."""
-    parted = _CAMEL.sub(" ", name)
-    return " | ".join(
-        f" {' '.join(_WORDS.findall(text))} ".casefold() for text in dict.fromkeys((parted, _JOINED.sub(" ", parted)))
-    )
-
-
-def _word_in(name: str, words: tuple[str, ...]) -> str:
-    said = _spoken(name)
-    return next((w for w in words if f" {w} " in said), "")
-
-
-def looks_secret(name) -> str:
-    """The word or ending that makes a file's name look like a password's or a key's, or ""."""
-    if not isinstance(name, str):
-        return ""
-    lower = name.casefold()
-    return _word_in(name, SECRET) or next((e for e in SECRET_FILES if lower.endswith(e)), "")
-
-
 def telling(name) -> tuple[str, str]:
     """What else a file's name says it may be, and the word that says so."""
     if isinstance(name, str):
         for kind, words in TELLING.items():
-            if word := _word_in(name, words):
+            if word := word_in(name, words):
                 return kind, word
     return "", ""
 

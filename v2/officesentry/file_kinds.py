@@ -42,6 +42,15 @@ ASKED_FOR = frozenset(
     for kind in ("Old Office files", "Mail archives", "Backups and disk images", "Programs", "Scripts", "Databases")
     for ending in KINDS[kind].split()
 )
+# Kinds of file worth naming the largest of, and why.
+PROGRAM, ARCHIVE, DATABASE, LONG_PATH = "program", "archive", "database", "long path"
+WORTH_NAMING = {
+    "Programs": PROGRAM,
+    "Scripts": PROGRAM,
+    "Mail archives": ARCHIVE,
+    "Backups and disk images": ARCHIVE,
+    "Databases": DATABASE,
+}
 _ENDING = re.compile(r"[a-z0-9]{1,10}")
 
 
