@@ -271,6 +271,7 @@ FORMS = {
     "reports.allow_ai_tool": lambda ids: {"op": "undo", "tool": "ChatGPT"},
     "reports.accept_finding": lambda ids: {"note": "Accepted: the account is a break-glass account", "until": ""},
     "reports.evidence_answer": lambda ids: {"answer": next(iter(evidence_answers.ANSWERS)), "note": "Checked"},
+    "standard_answers.use": lambda ids: {"use": "0"},
     "tenant_admin.delete": lambda ids: {"confirm_name": "Bravo Inc"},
     "tenant_admin.edit": lambda ids: {"name": "Bravo Inc", "tenant_ref": "bravo.onmicrosoft.com", "notes": "VIP"},
     "own_app.known": lambda ids: {"note": "Theirs"},

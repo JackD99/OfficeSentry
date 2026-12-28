@@ -824,7 +824,7 @@ def test_a_client_with_failures_off_is_never_told_of(db, vault, cfg, two_tenants
         add_run(db, tenant, "failed", error="Timed out")
         run = db.execute("SELECT * FROM runs WHERE tenant_id = ? ORDER BY id DESC", (tenant,)).fetchone()
         alerts._tell_of_run(db, alerting, run, True, False)
-    assert [posted(responses)["title"].split(":")[0]] == ["Bravo Ltd"] and len(responses.calls) == 1
+    assert [posted(responses)["title"].split(":")[0]] == ["Bravo Inc"] and len(responses.calls) == 1
 
 
 @responses.activate

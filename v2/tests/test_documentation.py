@@ -294,7 +294,7 @@ def test_clearing_a_match_asks_what_becomes_of_the_record(admin, db, vault, serv
 
 
 def test_a_company_with_a_new_name_waits_for_a_person(admin, db, vault, service, two_tenants, monkeypatch):
-    from officesentry.web import documentation
+    from officesentry.web import client_overrides
 
     alpha, _ = two_tenants
     connect(db, vault, service)
@@ -305,7 +305,7 @@ def test_a_company_with_a_new_name_waits_for_a_person(admin, db, vault, service,
     admin.post(f"{url}/same-company", data={"name": "Alpha Ltd"})  # not the name there now
     assert settings.client(db, alpha)["company_name"] == "Alpha Ltd"
     with monkeypatch.context() as m:  # it starts sending again, so not by somebody who can't open what's sent
-        m.setattr(documentation, "opens_on", lambda tenant_id: lambda report: report != "admins")
+        m.setattr(client_overrides, "opens_on", lambda tenant_id: lambda report: report != "admins")
         admin.post(f"{url}/same-company", data={"name": "Alpha Group"})
         assert settings.client(db, alpha)["company_name"] == "Alpha Ltd"
     admin.post(f"{url}/same-company", data={"name": "Alpha Group"})
@@ -407,13 +407,14 @@ def test_not_switched_on_before_it_is_ready(admin, db, vault, service, two_tenan
 
 def test_nobody_sends_what_they_cannot_open(client, db, vault, service, two_tenants, monkeypatch):
     """Somebody who manages settings, but may not open the Admins report."""
-    from officesentry.web import documentation
+    from officesentry.web import client_overrides, documentation
 
     alpha, bravo = two_tenants
     seed_tenant(db, alpha)
     make_user(db, "admin")
     login(client, "admin")
-    monkeypatch.setattr(documentation, "opens_on", lambda tenant_id: lambda report: report != "admins")
+    for module in (documentation, client_overrides):  # the page, and who may send it
+        monkeypatch.setattr(module, "opens_on", lambda tenant_id: lambda report: report != "admins")
     connect(db, vault, service)
     settings.match(db, alpha, settings.companies(db)[0], "admin")
     url = f"/tenants/{alpha}/documentation"

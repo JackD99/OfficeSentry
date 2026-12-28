@@ -30,8 +30,8 @@
 {% for state, title, about, rows in groups %}
 {% set shown = 5 if state == 'none' else rows|length %}
 <section class="card flush answers" id="answers-{{ state }}">
-  <div class="card-head"><h2>{{ title }}</h2><span class="pill">{{ rows|length }}</span></div>
-  <p class="intro">{{ about }}</p>
+  <div class="card-head"><h2>{{ title|ours }}</h2><span class="pill">{{ rows|length }}</span></div>
+  <p class="intro">{{ about|ours }}</p>
   {% for a in rows[:shown] %}{{ one(a, state) }}{% endfor %}
   {% if rows|length > shown %}<details class="pad"><summary>Show the other {{ rows|length - shown }}</summary>{% for a in rows[shown:] %}{{ one(a, state) }}{% endfor %}</details>{% endif %}
 </section>
