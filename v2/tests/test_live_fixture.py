@@ -213,6 +213,11 @@ STAND_INS: dict[str, dict] = {
     f"/v1.0/users{replay.CLASHED}": {"value": []},
     f"/v1.0/groups{replay.CLASHED}": {"value": []},
     f"/v1.0/contacts{replay.CLASHED}": {"value": []},
+    # The extra detail (extra_data.py), on for every client since 2.31: no work apps on phones, nobody sending with a
+    # faked address, and no priority accounts.
+    "/beta/deviceAppManagement/managedAppRegistrations": {"value": []},
+    "Get-SpoofIntelligenceInsight": {"value": []},
+    "Get-User": {"value": []},
 }
 NEW_FIELDS: frozenset[str] = frozenset(
     {

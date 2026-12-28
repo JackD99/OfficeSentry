@@ -428,7 +428,7 @@ def test_orphaned_runs_are_failed_once_their_lease_runs_out(db, two_tenants):
 
 def test_schedule_queues_each_slot_once(db, cfg, two_tenants):
     now = datetime(2026, 10, 2, 3, 0, tzinfo=UTC)
-    assert schedule_tick(db, cfg, now) == 2 * len(core())  # the add-on's collector only where it's on
+    assert schedule_tick(db, cfg, now) == 2 * (len(core()) + 1)  # and admin_logs, not the audit log
     assert schedule_tick(db, cfg, now) == 0
     # Even after the runs finish, the same slot is not queued again.
     db.execute("UPDATE runs SET status = 'succeeded'")

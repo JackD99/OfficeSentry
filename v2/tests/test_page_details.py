@@ -84,13 +84,13 @@ def test_offboarding_names_every_app_the_client_deletes(client, db, vault, two_t
 
     text = steps()
     assert "2. Goes to Enterprise applications" in text and "3." not in text
-    assert "Office Sentry sign-in" not in text and "audit log add-on" not in text
+    assert "Office Sentry sign-in" not in text and "audit log" not in text
 
     db.execute("UPDATE tenants SET sign_in_approved_at = '2026-01-01T00:00:00Z' WHERE id = ?", (alpha,))
     addon_on(db, vault)
     text = steps()
     assert '3. Does the same for "Office Sentry sign-in", the app your people sign in to Office Sentry with.' in text
-    assert '4. Does the same for "Office Sentry audit log add-on", the audit log add-on, if it\'s there.' in text
+    assert '4. Does the same for "Office Sentry audit log", the app that reads its audit log, if it\'s there.' in text
 
     addon_on(db, vault, tenants=[alpha])
-    assert "the audit log add-on." in steps()
+    assert "the app that reads its audit log." in steps()

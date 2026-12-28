@@ -239,7 +239,7 @@ def test_worker_once_queues_the_slot_and_drains_it(cfg, db, two_tenants, monkeyp
         lambda conn, run, *a, **k: (calls.append(run["collector"]), store.finish_run(conn, run["id"], "failed")),
     )
     worker.run_worker(cfg, once=True, graph_factory=lambda *a: None, exchange_factory=lambda *a: None)
-    assert len(calls) == 2 * len(schedule.nightly_collectors())
+    assert sorted(calls) == sorted(2 * [*schedule.nightly_collectors(), "admin_logs"])
 
 
 def test_worker_survives_a_failing_housekeeping_pass(cfg, db, two_tenants, monkeypatch, caplog):
