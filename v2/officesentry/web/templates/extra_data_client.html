@@ -27,7 +27,7 @@
 <section class="card" id="approve">
   <h2>Still to approve</h2>
   <p>Send one link. {% if no_way_back %}The message has a link for each app.{% elif left|length > 1 %}It takes their administrator through {{ left|length }} read-only apps, one after the other.{% else %}It asks their administrator to approve one more read-only app.{% endif %} Until then every other report carries on.</p>
-  {{ message(ask[0], ask[1], contact.contact_email if contact and contact.contact_email else '', 'ask') }}
+  {{ message(ask[0], ask[1], contact.contact_email if contact and contact.contact_email else '') }}
   <form method="post" action="{{ url_for('extra_data.mark_sent', tenant_id=tenant.id) }}" class="sent-row">{{ csrf() }}<button class="sm">{{ icon('send') }} Mark as sent</button>
     <span class="small muted">Then Office Sentry checks every hour whether they've approved.</span></form>
   {% if no_way_back %}{{ mark_as_sent() }}{% endif %}
@@ -38,12 +38,6 @@
   <h2>The extra detail</h2>
   {{ listed(areas) }}
 </section>
-
-<details class="card part">
-  <summary class="card-head"><h2>A message about it for the client</h2></summary>
-  <p class="muted small m0">There's nothing for them to approve. Send it if they were connected before this was kept, so they know.</p>
-  {{ message(notice[0], notice[1], contact.contact_email if contact and contact.contact_email else '', 'notice') }}
-</details>
 
 {% if on %}
 <section class="card" id="off">

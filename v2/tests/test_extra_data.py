@@ -216,15 +216,6 @@ def test_many_clients_at_once_and_only_those_chosen(staff, db, clients):
     assert [bool(extra_data.kept(db, t)) for t in every] == [False, True, True]
 
 
-def test_an_upgraded_install_is_told_once(staff, db, clients):
-    said = "Every report is now on for every client"
-    assert said not in staff.get("/").get_data(as_text=True)  # a new install
-    db.execute("INSERT INTO settings (key, value) VALUES (?, '1')", (extra_data.NOTICE,))
-    assert said in staff.get("/").get_data(as_text=True)
-    staff.post("/admin/extra-data/seen")
-    assert said not in staff.get("/").get_data(as_text=True)
-
-
 # -- Deleting what was kept ---------------------------------------------------------------------------------------
 
 LATER = "a_list"

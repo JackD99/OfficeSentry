@@ -500,8 +500,6 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         audit_addon_on=lambda: g.get("db") is not None and addon_switch.enabled(g.db),
         # Whether the Defender app (``defender_app.py``) is set up.
         defender_app_on=lambda: g.get("db") is not None and defender.enabled(g.db),
-        # Whether to say, after the update that switched every report on, that they are (``extra_data.NOTICE``).
-        everything_on_notice=extra_data.notice_waiting,
         # Whether Azure is switched on for one client, and how that stands (``azure.py``), for the same place.
         azure_state=lambda tenant_id: azure.state_for(g.db, tenant_id),
         # The same for its record in Hudu or IT Glue: None until one is connected (``web/documentation.py``).

@@ -1,7 +1,7 @@
 {#- What's collected, for every client (web/extra_data.settings): each client and how it stands, then what it is. -#}
 {% extends "base.html" %}
 {% from "_macros.html" import csrf, icon with context %}
-{% from "_extra_data.html" import listed, message %}
+{% from "_extra_data.html" import listed %}
 {% block title %}What's collected · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head"><div><h2 class="page-title">What's collected</h2>
@@ -46,11 +46,6 @@
   <h2>The extra detail</h2>
   {{ listed(areas) }}
 </section>
-<details class="card part">
-  <summary class="card-head"><h2>A message about it for clients</h2></summary>
-  <p class="muted small m0">There's nothing for them to approve. Send it to clients connected before this was kept, so they know.</p>
-  {{ message(notice[0], notice[1], '', 'notice') }}
-</details>
 {% if can('settings.manage') %}
 <p class="footnote">More about <a href="{{ url_for('audit_addon.settings') }}">reading audit logs</a> and <a href="{{ url_for('defender_app.settings') }}">Defender for Endpoint</a>.</p>
 {% endif %}

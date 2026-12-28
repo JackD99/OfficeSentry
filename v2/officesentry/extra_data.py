@@ -29,7 +29,6 @@ from dataclasses import dataclass
 from .db import audit, transaction, utcnow
 
 PAGE = "Settings, What's collected"  # where it's switched on and off for a client
-NOTICE = "extra_data_notice"  # the setting that has an upgraded install told, until somebody says they've seen it
 ACTOR = "Office Sentry"  # who a stretch that began by default was begun by
 
 LATEST = "Only as it was at the latest nightly reading."

@@ -56,7 +56,6 @@ NOT_CONFIRMED = {
     "azure.switch_on": STAFF_WORK,
     "extra_data.mark_sent": STAFF_WORK,
     "extra_data.save_many": STAFF_WORK,
-    "extra_data.seen": STAFF_WORK,
     "extra_data.start": STAFF_WORK,
     "extra_data.stop": STOPS_ACCESS,
     "auth.choose_appearance": OWN_SCREEN,

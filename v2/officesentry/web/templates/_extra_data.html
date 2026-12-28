@@ -1,15 +1,15 @@
-{#- The list of extra data and the message that tells a client about it, for one client's page and for many. Two messages on a page each need an `id`. -#}
+{#- The list of extra data for one client's page and for many, and a message to send a client. -#}
 {% from "_macros.html" import icon %}
 {% macro listed(areas) -%}
 <dl class="kv stacked">
   {% for area, items in areas %}<dt>{{ area }}</dt><dd>{% if items|length == 1 %}{{ items[0].said }}{% else %}<ul class="m0">{% for item in items %}<li>{{ item.said }}</li>{% endfor %}</ul>{% endif %}</dd>{% endfor %}
 </dl>
 {%- endmacro %}
-{% macro message(subject, body, to='', id='email') -%}
-<label class="copy-label">Subject <input class="copy-text" value="{{ subject }}" readonly id="{{ id }}-subject"></label>
-<label class="copy-label">Message <textarea class="copy-text" rows="14" readonly id="{{ id }}-body">{{ body }}</textarea></label>
+{% macro message(subject, body, to='') -%}
+<label class="copy-label">Subject <input class="copy-text" value="{{ subject }}" readonly id="email-subject"></label>
+<label class="copy-label">Message <textarea class="copy-text" rows="14" readonly id="email-body">{{ body }}</textarea></label>
 <div class="form-actions wrap">
-  <button type="button" data-copy="#{{ id }}-body">Copy message</button>
+  <button type="button" data-copy="#email-body">Copy message</button>
   <a class="btn" href="mailto:{{ to }}?subject={{ subject|urlencode }}&amp;body={{ body|urlencode }}">{{ icon('mail') }} Open in your email app</a>
 </div>
 {%- endmacro %}

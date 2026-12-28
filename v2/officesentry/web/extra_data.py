@@ -17,9 +17,8 @@ from flask import Blueprint, flash, g, redirect, render_template, request, url_f
 
 from .. import app_setup, clouds, defender_app, extra_data, extra_data_delete, store, tasks
 from ..auditlog import addon
-from ..db import audit
 from ..text import plural
-from . import approvals, public_demo
+from . import approvals
 from .access import can, needs, tenant_or_404, visible_tenants
 from .branding import current_brand
 
@@ -36,14 +35,10 @@ def _contact(tenant_id: int):
     ).fetchone()
 
 
-def _message(template: str, tenant=None, **about) -> tuple[str, str]:
-    """A message to send a client: its subject and its text."""
+def _request(tenant, left) -> tuple[str, str]:
+    """The message that asks a client to approve what's left: its subject and its text."""
     text = render_template(
-        f"emails/{template}.txt",
-        tenant=tenant,
-        contact=_contact(tenant["id"]) if tenant is not None else None,
-        brand=current_brand(),
-        **about,
+        "emails/approve_rest.txt", tenant=tenant, contact=_contact(tenant["id"]), brand=current_brand(), left=left
     )
     subject, _, body = text.partition("\n")
     return subject.removeprefix("Subject: ").strip(), re.sub(r"\n{3,}", "\n\n", body).strip()
@@ -66,8 +61,7 @@ def client(tenant_id: int):
         parts=_parts(t),
         left=left,
         contact=_contact(t["id"]),
-        ask=_message("approve_rest", t, left=left) if left else None,
-        notice=_message("extra_data_notice", t, areas=_by_area(items)),
+        ask=_request(t, left) if left else None,
     )
 
 
@@ -193,7 +187,6 @@ def settings():
         clients=clients,
         to_make=_to_make() if can("settings.manage") else None,
         names={"audit": "the audit log", "defender": "Defender for Endpoint"},
-        notice=_message("extra_data_notice", areas=_by_area(items)),
         acting=not g.public_demo,
     )
 
@@ -216,20 +209,4 @@ def save_many():
     said = "comes with the next nightly collection" if on else "isn't kept any more"
     gone = ", and what was kept is being deleted" if delete and not on else ""
     flash(f"Saved for {plural(len(picked), 'client')}. The extra detail {said}{gone}.", "success")
-    return redirect(url_for(".settings"))
-
-
-def notice_waiting() -> bool:
-    """Whether this person is to be told that every report is on now: until somebody who manages settings has been."""
-    if g.get("db") is None or g.get("user") is None or public_demo.active(g.db) or not can("settings.manage"):
-        return False
-    return bool(g.db.execute("SELECT 1 FROM settings WHERE key = ?", (extra_data.NOTICE,)).fetchone())
-
-
-@bp.post("/admin/extra-data/seen")
-@needs("settings.manage", kind="staff")
-def seen():
-    """The notice an upgraded install shows has been read."""
-    if g.db.execute("DELETE FROM settings WHERE key = ?", (extra_data.NOTICE,)).rowcount:
-        audit(g.db, g.user["username"], "extra_data_notice_read")
     return redirect(url_for(".settings"))

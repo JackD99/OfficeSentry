@@ -61,8 +61,8 @@ reports here, in a list, a count or a search, and nobody sees a client they have
 
 Some reports name what others only count, such as the apps on each computer or who changed what in Intune. They're on for
 every client, with nothing new to approve. To switch them off for one client, open its **Settings** tab, **What's
-collected**; for several at once, tick them in **Settings**, **What's collected**. Both pages have the full list, and a
-message you can send if you'd like to tell clients about it.
+collected**; for several at once, tick them in **Settings**, **What's collected**. Both pages have the full
+list, and [What Office Sentry reads](what-office-sentry-reads.md#the-extra-detail) has it in your clients' words.
 
 Three of the logs behind them are Microsoft's own:
 
