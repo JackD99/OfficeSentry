@@ -50,9 +50,6 @@ def index():
         w=upcoming,
         work=my_work.coming_up_forms(up.items),
         first_day=my_work.first_day(),
-        types=[
-            (t, n, views.rows_link(report, Rows(upcoming.TABLE, {"Type": t}), request.path)) for t, n in up.by_type()
-        ],
     )
 
 

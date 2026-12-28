@@ -239,15 +239,12 @@ table:has(.line-actions) .row-action { width: 1%; min-width: 0; padding-left: 0;
   .deadline-group summary, .ledger-seen > summary { padding-inline: var(--space-4); }
 }
 /* Projects: the statuses beside the kind of project, and a line over each status's rows. */
-.projects-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-6); margin-bottom: var(--space-4); }
-.projects-bar > * { margin: 0; }
-.projects-bar select { max-width: 100%; }
-.projects-list .status-row th { padding-block: var(--space-2-5); background: var(--surface-2); color: var(--text); font-weight: 600; text-align: left; }
+:is(.projects-list, .packs) .status-row th { padding-block: var(--space-2-5); background: var(--surface-2); color: var(--text); font-weight: 600; text-align: left; }
 .projects-list tbody:not(:has(tr[data-name]:not([hidden]))) { display: none; }  /* a search left none of its rows */
 .projects-list .sub .sevtext { margin-right: var(--space-1); }
 @media (max-width: 640px) {
-  .projects-list .status-row { padding: 0; }
-  .projects-list .status-row th { display: block; }
+  :is(.projects-list, .packs) .status-row { padding: 0; }
+  :is(.projects-list, .packs) .status-row th { display: block; }
 }
 /* Microsoft's changes: the plan, one change's clients, and the note for each. */
 .change-plan td.when { overflow-wrap: normal; }
@@ -480,7 +477,7 @@ li.layout-just { padding: var(--space-1) var(--space-3) var(--space-3); list-sty
 
 /* Reviews: the client and who it goes to are the words to read, so they aren't the columns that give way. */
 @media (min-width: 641px) { .tick-col { width: 1%; } }
-@media (min-width: 641px) { .queue-table td[data-label="Client"], .queue-table td[data-label="Goes to"] { min-width: 8.4em; } }
+@media (min-width: 641px) { .queue-table td[data-label="Client"], .queue-table td[data-label="Goes to"] { min-width: 11em; } }
 
 /* The Reviews list says what's new for each client; one client's review has that first, and what's the same folded. */
 .queue-table .new-lines { margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); overflow-wrap: anywhere; }

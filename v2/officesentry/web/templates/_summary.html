@@ -33,3 +33,15 @@
 </div>
 {% endif %}
 {%- endmacro %}
+
+{#- The same row over a report's table, from the figures it counts itself (DataReport.tiles) and where each leads: the
+    first is every row, so it's "All", unless it has another name (all_name). One that couldn't be counted is only words.
+    ``view`` is the page's own view, so the one that's on is marked; ``needs`` leaves out the figures of nothing. -#}
+{% macro figure_choices(tiles, hrefs, view='', all_name='All', needs=false) -%}
+<nav class="strip" aria-label="What to show">
+  {% for t in tiles %}{% set href = hrefs[loop.index0] %}{% if not needs or t.value or loop.first %}
+  {% set asks = href.split('#')[0].partition('?')[2] %}
+  <{{ 'a' if href else 'span' }} class="pick-one{{ ' ' ~ t.tone if t.tone in ('bad', 'warn') and not loop.first }}{{ ' none' if t.value in (0, '0') }}{{ ' plain' if not href }}"{% if href %} href="{{ href }}" data-view data-focus="show:{{ t.label }}"{% if asks == view and (asks or loop.first) %} aria-current="true"{% endif %}{% endif %}{% if t.foot %} title="{{ t.foot }}"{% endif %}>{{ all_name if loop.first and all_name else t.label }} <span class="n">{{ t.value }}</span></{{ 'a' if href else 'span' }}>
+  {% endif %}{% endfor %}
+</nav>
+{%- endmacro %}

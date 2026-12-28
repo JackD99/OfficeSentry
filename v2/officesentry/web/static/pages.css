@@ -441,3 +441,33 @@ main .tiles:not(.keep) .foot { grid-column: 1 / -1; }
   .table-scroll td.w-l { max-width: 44em; }
   main :is(.card, .table-card) tbody td { padding-block: calc((var(--row-h) - 1.45em) / 2); line-height: 1.45; }
 }
+
+/* A long sentence in a row is two lines until it's asked for. */
+.more.long > summary { cursor: pointer; list-style: none; }
+.more.long > summary > span { text-decoration: none; }
+.more.long:not([open]) > summary { display: flex; align-items: flex-end; gap: var(--space-1); }
+.more.long:not([open]) > summary > span { display: -webkit-box; flex: 1; overflow: hidden; text-overflow: ellipsis; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.more.long > summary::after { flex: none; }
+
+/* The choice of what kind, among a table's own tools. */
+.card-head .toolbar-actions :is(form, label) { display: flex; align-items: center; margin: 0; }
+.card-head .toolbar-actions select { width: auto; max-width: 15em; min-height: 32px; margin: 0; padding-block: 3px; font-size: var(--fs-sm); }
+.projects-list .why a { color: var(--text-2); }
+.projects-list .why a:hover { color: var(--accent); }
+
+/* A scheduled email is one row: what it is, who gets it, what can be done. */
+@media (min-width: 900px) {
+  .sched-list:not(.compact-sched) > li { padding-block: var(--space-2-5); }
+  .sched-list:not(.compact-sched) .sched-icon { display: none; }
+  .sched-list:not(.compact-sched) .grow { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-4); }
+  .sched-list:not(.compact-sched) .grow > * { grid-column: 1 / -1; }
+  .sched-list:not(.compact-sched) .sched-top { display: contents; }
+  .sched-list:not(.compact-sched) .sched-top > div { grid-area: 1 / 1; }
+  .sched-list:not(.compact-sched) .desc { grid-area: 2 / 1; }
+  .sched-list:not(.compact-sched) .people-line { grid-area: 1 / 2; align-self: end; margin: 0 0 var(--space-1); }
+  .sched-list:not(.compact-sched) .sched-top > .pill { grid-area: 2 / 2; justify-self: start; }
+  .sched-list:not(.compact-sched) .sched-actions { grid-area: 1 / 3 / 3; margin: 0; }
+}
+
+/* What's new in a review is a line each: the review has the rest. */
+@media (min-width: 641px) { .queue-table .new-lines li { display: -webkit-box; overflow: hidden; text-overflow: ellipsis; -webkit-box-orient: vertical; -webkit-line-clamp: 1; } }

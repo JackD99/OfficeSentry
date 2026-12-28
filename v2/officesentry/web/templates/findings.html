@@ -4,6 +4,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import csrf, icon, tenant_header, downloads with context %}
 {% from "_report_table.html" import report_table with context %}
+{% from "_summary.html" import figure_choices %}
 {% from "_views.html" import saved_views, view_line with context %}
 {% block title %}{{ 'Resolved findings' if resolved else 'Findings' }} · {{ tenant.name }}{% endblock %}
 {% block content %}
@@ -28,19 +29,11 @@
   </div>
 </div>
 {{ view_line(on_view, view_query, report.key, tenant.name, tenant, base=url_for(page, tenant_id=tenant.id, mine=1 if handed else none)) }}
-<p class="muted small intro-line">{{ report.description|ours }}</p>
 
-{% if report.tiles %}
-<div class="tiles">
-  {% for t in report.tiles %}{% set href = links.tiles[loop.index0] %}
-  <{{ 'a' if href else 'div' }} class="tile{% if t.tone %} tone-{{ t.tone }}{% endif %}{{ ' link' if href }}"{% if href %} href="{{ href }}" data-view title="Show the rows behind this figure"{% endif %}>
-    <div class="label">{{ t.label }}{% if href %}{{ icon('arrow', 'go') }}{% endif %}</div>
-    <div class="value">{{ t.value }}</div>
-    <div class="foot">{% if t.foot %}{{ t.foot }}{% else %}&nbsp;{% endif %}</div>
-  </{{ 'a' if href else 'div' }}>
-  {% endfor %}
-</div>
-{% endif %}
+{#- A figure that couldn't be counted says why. -#}
+{% set unread = report.tiles|selectattr('value', 'equalto', '–')|selectattr('foot')|map(attribute='foot')|unique|list %}
+{% if unread %}<p class="unchecked">{{ icon('alert') }}<span><strong>Not all counted:</strong> {{ unread|join('; ') }}.</span></p>{% endif %}
+{% set lead %}{% if report.tiles|length > 1 %}{{ figure_choices(report.tiles, links.tiles, view_query) }}{% endif %}{% endset %}
 
 {% if needing and not resolved and not handed %}
 <details class="callout warn needs-owner">
@@ -59,7 +52,7 @@
 </section>
 {% else %}
 {% set csv = url_for('reports.findings_download', tenant_id=tenant.id, ext='csv', resolved=resolved, section=loop.index) ~ ('&' ~ page_query if page_query) %}
-{% call(key) report_table(tv, csv, action='Details') %}
+{% call(key) report_table(tv, csv, action='Details', lead=lead|trim if loop.first else '') %}
   <a class="sheet-link" href="{{ url_for('reports.finding', tenant_id=tenant.id, finding_id=key) }}{{ q }}" data-finding="{{ key }}"{% if key == open_id %} aria-current="true"{% endif %} title="Evidence, history and the fix">{{ icon('chevron') }} Open</a>
   {% if tv.section.title == 'Accepted risks' and staff %}
   <form method="post" action="{{ url_for('reports.unaccept_finding', finding_id=key) }}" class="inline">{{ csrf() }}<button class="link small" title="Move it back to the open findings">Undo</button></form>
@@ -75,7 +68,7 @@
 {% if open_id %}{% include "_finding_sheet.html" %}{% elif group %}{% include "_group_sheet.html" %}{% endif %}
 </div>
 
-{% if report.sources[0][1] %}<p class="footnote">Latest collection {{ report.sources[0][1]|when }}.</p>{% endif %}
+<p class="footnote">{{ report.description|ours }}{% if report.sources[0][1] %} Latest collection {{ report.sources[0][1]|when }}.{% endif %}</p>
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
