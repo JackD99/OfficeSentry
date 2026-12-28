@@ -91,6 +91,7 @@ def add(exchange: dict, domain: str, tenant: str, now: datetime, care: int) -> l
     _address_book(exchange, domain, day, care, people)
     _policies(exchange, domain, day, care, people)
     _settings(exchange, care)
+    _named(exchange, domain, day, care, people)
     _history(exchange, now, len(people), care)
     return usage
 
@@ -305,6 +306,36 @@ def _policies(exchange: dict, domain: str, day, care: int, people: list[dict]) -
     ):
         if command in exchange:
             exchange[command] = [tags | p for p in exchange[command]]
+
+
+def _named(exchange: dict, domain: str, day, care: int, people: list[dict]) -> None:
+    """The people and senders only a client who has been told is asked about (``collectors/mail_extras.py``)."""
+    first = people[: 2 + care]
+    seen = [
+        (f"news@{domain}", "newsletters.example", 212, "Internal", "Allow"),
+        (people[0]["PrimarySmtpAddress"], "198.51.100.0/24", 9, "Internal", "Block"),
+        ("courier.example", "mailings.example", 46, "External", "Allow"),
+        ("bank.example", "203.0.113.0/24", 31, "External", "Block"),
+    ]
+    exchange["Get-SpoofIntelligenceInsight"] = [
+        {
+            "SpoofedUser": shown,
+            "SendingInfrastructure": by,
+            "MessageCount": messages,
+            "LastSeen": day(1 + n),
+            "SpoofType": whose,
+            "Action": action,
+        }
+        for n, (shown, by, messages, whose, action) in enumerate(seen[1:] if care == 2 else seen)
+    ]
+    exchange["Get-User"] = [
+        {k: b.get(k) for k in ("UserPrincipalName", "ExternalDirectoryObjectId", "DisplayName")} for b in first
+    ]
+    if care and "Get-AntiPhishPolicy" in exchange:  # the last of them was forgotten
+        named = [f"{b['DisplayName']};{b['PrimarySmtpAddress']}" for b in first[:-1]]
+        named.append("Ledgerline Bookkeeping;team@ledgerline.example")
+        guards = {"EnableTargetedUserProtection": True, "TargetedUsersToProtect": named}
+        exchange["Get-AntiPhishPolicy"] = [p | guards for p in exchange["Get-AntiPhishPolicy"]]
 
 
 def _spoof(key: str, shown: str, by: str, whose: str, action: str) -> dict:

@@ -1027,6 +1027,14 @@ EXCHANGE += tuple(
             ),
         ),
         (
+            "Asked only for a client marked as told about it; without it the detailed reports that use it say it "
+            "couldn't be read",
+            (
+                "Get-SpoofIntelligenceInsight",
+                "Get-User",
+            ),
+        ),
+        (
             "Goes back 90 days; without it mail flow is still counted from the message trace",
             (
                 "Get-MailFlowStatusReport",

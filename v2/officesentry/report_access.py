@@ -38,6 +38,11 @@ ONLY_IN_REPORTS = frozenset(
         "site_editors",
         "user_usage_detail",
         "mail_contact",
+        "blocked_entry",
+        "protected_person",
+        "spoofed_sender",
+        "priority_person",
+        "mail_extras_status",
     }
 )
 

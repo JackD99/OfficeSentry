@@ -1252,24 +1252,28 @@ def threats(t: dict, staff: list[str], now: datetime) -> dict:
             gap(malware, "Enable the common attachments filter", "False", "True", "Hold risky kinds of attachment"),
         ]
         standard, strict = standard + weak, strict + weak
+
+    def entry(value: str, action: str = "Allow", **more) -> dict:
+        return data.entry(value, action, ModifiedBy=f"harbourit@{t['base']}.onmicrosoft.com", **more)
+
     allowed = {
         "northwindtraders": {
             "Sender": [
-                data.entry("supplierhub.example", Notes="Invoices kept landing in Junk", LastUsedDate=_iso(now)),
-                data.entry("offers@deals.example", "Block"),
+                entry("supplierhub.example", Notes="Invoices kept landing in Junk", LastUsedDate=_iso(now)),
+                entry("offers@deals.example", "Block"),
             ],
         },
         "fabrikam": {
             "Sender": [
-                data.entry("labpartners.example"),
-                data.entry("results@dentlab-uk.example", expires=21, Notes="Lab results, until their DMARC is fixed"),
+                entry("labpartners.example"),
+                entry("results@dentlab-uk.example", expires=21, Notes="Lab results, until their DMARC is fixed"),
             ],
         },
     }.get(
         t["base"],
         {
-            "Sender": [data.entry("accounts@paypa1-billing.example", "Block")],
-            "Url": [data.entry("events.example/tickets", RemoveAfter=45, LastUsedDate=_iso(now - timedelta(days=9)))],
+            "Sender": [entry("accounts@paypa1-billing.example", "Block")],
+            "Url": [entry("events.example/tickets", RemoveAfter=45, LastUsedDate=_iso(now - timedelta(days=9)))],
         },
     )
     clicks = [data.click(0, staff[3 % len(staff)], "Blocked", "paypa1-billing.example")] if defender else []

@@ -147,6 +147,16 @@ Office Sentry is built so that it can't change anything in your tenant.
   allowed one with its note, dates and who changed it, and only counts the
   blocked ones.
 
+  <!-- since 2.29.0 -->
+  From 2.29, if [you've been told](#extra-data-once-youve-been-told), four of these reports say more. The blocked
+  entries are kept too, without their notes. So are the names of your own people that an anti-phishing policy
+  protects from impersonation. Two more commands are run: `Get-SpoofIntelligenceInsight` returns who has sent email
+  with a faked address, how much of it and whether it was let in, and `Get-User`, asked only for priority accounts,
+  returns who they are. Office Sentry keeps the sign-in name and account ID, and nothing else about them. People from outside are
+  only counted, and only the latest nightly reading is kept.
+
+  <!-- /since -->
+
   Nine commands ask Microsoft Purview, Microsoft's data protection service, for
   the *Data protection* and *Ready for Copilot* reports. `Get-DlpCompliancePolicy`
   and `Get-DlpComplianceRule` return the data loss rules: where they apply, what
@@ -516,12 +526,14 @@ time are kept with that tick, and they can switch it off again and delete what w
 If you've been told, Office Sentry also keeps:
 
 - Everything on your email block list, who added it and when it ends. Never
-  the note beside it.
+  the note beside it. Only as it was at the latest nightly reading.
 - Which of your people are protected from being impersonated in email.
-  People outside are only counted.
+  People outside are only counted. Only as it was at the latest nightly
+  reading.
 - Who sends email that looks like it's from you or a company you know, and
-  whether it was let in.
+  whether it was let in. Only as it was at the latest nightly reading.
 - Which of your people are marked as priority accounts in Microsoft 365.
+  Only as it was at the latest nightly reading.
 - What was behind a security alert: the file's fingerprint, the link's
   domain, the internet address or the app, where Microsoft calls it harmful.
 - Which apps, in which version, are on each computer the company owns, with

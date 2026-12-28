@@ -109,6 +109,8 @@ READ_ONLY_CMDLETS = frozenset(
         "Get-RetentionPolicyTag",
         "Get-SharingPolicy",
         "Get-TenantAllowBlockListSpoofItems",
+        "Get-SpoofIntelligenceInsight",
+        "Get-User",
     }
 )
 
