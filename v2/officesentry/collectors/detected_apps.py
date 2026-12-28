@@ -13,15 +13,27 @@ from collections import defaultdict
 from urllib.parse import quote
 
 from ..ai_tools import on_device
-from ..devices import is_company
+from ..devices import is_company, is_personal
 from ..graph import GraphError, LicenseRequired, PermissionMissing
 from ..installed_apps import remote_tool
+from ..snapshot import TenantSnapshot
 from ..text import plural
+from ..values import as_text
 from .base import Collector, RunContext, register
 
 MAX_PAGES = 200
 AI_ROWS = 100
 DEVICE_FIELDS = "id,deviceName,userPrincipalName,managedDeviceOwnerType"
+
+
+def _owned(device: dict, listed: dict | None) -> bool:
+    """Whether a device is the company's. The nightly list of devices says so where this answer doesn't know, and one
+    that either calls personal is."""
+    if any(is_personal(d) for d in (device, listed) if d):
+        return False
+    if as_text(device.get("managedDeviceOwnerType")).lower() in ("", "unknown"):
+        return listed is not None and is_company(listed)
+    return is_company(device)
 
 
 def _text(value) -> str | None:
@@ -87,6 +99,8 @@ class DetectedApps(Collector):
             ((i, a) for i, a in apps if on_device(a["name"], a["publisher"])), key=lambda r: -(r[1]["devices"] or 0)
         )
         rows, counted = [], defaultdict(set)
+        managed = TenantSnapshot(ctx.conn, ctx.tenant).objects("devices", "managed_device") if found else None
+        listed = {d["_id"]: d for d in managed or []}
         for i, a in found[:AI_ROWS]:
             try:
                 devices = ctx.paged(
@@ -100,13 +114,14 @@ class DetectedApps(Collector):
                 ctx.missed("AI tool's devices", exc)
                 continue
             devices = [d for d in devices if isinstance(d, dict) and _text(d.get("id"))]
+            company = {d["id"] for d in devices if _owned(d, listed.get(d["id"]))}
             on = [
                 {"id": d["id"], "name": _text(d.get("deviceName")), "user": _text(d.get("userPrincipalName"))}
                 for d in devices
-                if is_company(d)
+                if d["id"] in company
             ]
             # One with two versions of the tool is counted under the first of them only.
-            others = {d["id"] for d in devices if not is_company(d)} - counted[on_device(a["name"], a["publisher"])]
+            others = {d["id"] for d in devices} - company - counted[on_device(a["name"], a["publisher"])]
             counted[on_device(a["name"], a["publisher"])] |= others
             rows.append((i, {"on": sorted(on, key=lambda d: d["id"]), "others": len(others)}))
         ctx.objects("ai_tool_devices", rows)
