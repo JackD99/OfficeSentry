@@ -152,7 +152,7 @@ Office Sentry is built so that it can't change anything in your tenant.
   entries are kept too, without their notes. So are the names of your own people that an anti-phishing policy
   protects from impersonation. Two more commands are run: `Get-SpoofIntelligenceInsight` returns who has sent email
   with a faked address, how much of it and whether it was let in, and `Get-User`, asked only for priority accounts,
-  returns who they are. Office Sentry keeps the sign-in name and nothing else about them. People from outside are
+  returns who they are. Office Sentry keeps the sign-in name and account ID, and nothing else about them. People from outside are
   only counted, and only the latest nightly reading is kept.
 
   <!-- /since -->
