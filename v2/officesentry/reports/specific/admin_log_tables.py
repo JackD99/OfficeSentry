@@ -341,13 +341,16 @@ def _from_addon(snap: TenantSnapshot, now: datetime, report: DataReport, site: b
     if read_to is None or read_to <= since:
         report.unavailable = "Not collected yet. It comes with the next reading of the client's audit log."
         return [], ""
-    first = max(since, now - timedelta(days=YEAR))
+    # Told before the add-on's first reading, it starts with that: what came before it was never there to read.
+    began = datetime.fromtimestamp(cov.detailed_from, UTC) if cov.detailed_from is not None else since
+    first = max(since, began, now - timedelta(days=YEAR))
     report.notes.append(f"Read from {first:%d %b %Y} to {read_to:%d %b %Y}.")
     if cov.missing(int(first.timestamp()), int(read_to.timestamp())):
         report.notes.append("There are gaps in what was read, so some changes may be missing.")
         report.parts["history"] = "partial"
     days = max((now - first).days, 1)
-    return found, "The last year" if days >= YEAR - 1 else f"The last {plural(days, 'day')}, since the client was told"
+    why = "since the client was told" if first == since else "as far back as the add-on was read"
+    return found, "The last year" if days >= YEAR - 1 else f"The last {plural(days, 'day')}, {why}"
 
 
 _LEFT = "Microsoft's own changes and apps' are a sample: 20 of a kind a day at the most."

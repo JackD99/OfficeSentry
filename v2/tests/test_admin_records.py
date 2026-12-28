@@ -367,3 +367,11 @@ def test_without_a_reading_since_they_were_told_it_says_so(db, two_tenants, clie
     db.execute("DELETE FROM audit_feeds WHERE tenant_id = ?", (two_tenants[1],))
     assert "isn't on" in report(db, two_tenants[1], "site-admin-log").unavailable
     assert data_reports.source_of("site-admin-log").shown(db, store.get_tenant(db, client))
+
+
+def test_told_before_the_add_on_was_first_read_isnt_a_gap(db, client):
+    tell(db, client, days=8)  # two days before the feed started
+    collect(db, client, exchange=[ex(1, "Set-CASMailbox", ANN, PopEnabled="True")])
+    built = report(db, client, "exchange-admin-log")
+    assert "as far back as the add-on was read" in str(built.sections[0])
+    assert not [n for n in built.notes if "gaps" in n] and "history" not in built.parts
