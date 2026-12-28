@@ -16,12 +16,13 @@
 
 {#- mark: a severity (shown with its word) or, through ``caller``, anything else such as a grade. needs: the figure is
     something for somebody to act on, which colour and a word for screen readers say. search: the words a search box finds
-    it by. attrs: a dict of any other attributes for the row. -#}
-{% macro list_row(name, href='', say='', figure='', unit='', needs=false, mark='', search='', attrs={}, title='') -%}
+    it by. tag: a word after the name, such as New. about: what it's for, in place of a sentence when there's none to say. attrs: a dict of any other attributes for the row. -#}
+{% macro row_tag(tag) %}{% if tag %} <span class="row-tag">{{ tag }}</span>{% endif %}{% endmacro %}
+{% macro list_row(name, href='', say='', figure='', unit='', needs=false, mark='', search='', attrs={}, title='', tag='', about='') -%}
 <li class="list-row{% if needs %} needs{% endif %}"{% if search %} data-name="{{ search }}"{% endif %}{{ attrs|xmlattr }}>
   {%- if caller or mark %}<span class="row-mark">{% if caller %}{{ caller() }}{% else %}<span class="sevtext {{ mark }}">{{ mark|capitalize }}</span>{% endif %}</span>{% endif %}
-  {%- if href %}<a class="row-name" href="{{ href }}"{% if title %} title="{{ title }}"{% endif %}>{{ name }}</a>{% else %}<span class="row-name">{{ name }}</span>{% endif %}
-  <span class="row-say">{{ say }}</span>
+  {%- if href %}<a class="row-name" href="{{ href }}"{% if title %} title="{{ title }}"{% endif %}>{{ name }}{{ row_tag(tag) }}</a>{% else %}<span class="row-name">{{ name }}{{ row_tag(tag) }}</span>{% endif %}
+  <span class="row-say{% if about and not say %} about{% endif %}">{{ say or about }}</span>
   <span class="row-figure">{% if figure is not none and figure|string %}<strong>{{ figure }}</strong>{% endif %}{% if unit %} {{ unit }}{% endif %}{% if needs %}<span class="sr-only">, needs somebody</span>{% endif %}</span></li>
 {%- endmacro %}
 
