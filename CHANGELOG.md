@@ -42,6 +42,15 @@ Yes, migration 133, applied on start as usual after a copy of the database is ma
 - **One page for what's collected**, for all clients in *Settings* and for each on its *Settings* tab: the main reports, the extra detail, the audit log and Defender for Endpoint, with how each stands.
 - **One link for a client to approve everything.** After each approval, *Continue* takes them to the next.
 - **One sign-in creates every Microsoft app** Office Sentry uses to read clients.
+- **One client can have its own value for many more settings**, under the client's *Settings → Defaults and overrides*:
+  - alerts when its data can't be read, when that works again and when its report is ready, when its files and mailbox alerts go out, and whether changes are emailed to your team contacts too;
+  - in Autotask, ConnectWise and HaloPSA: which alerts make a ticket, its priority, where it goes, when it's due and what it says;
+  - the price of a new laptop, and how old one is when it's replaced;
+  - whether phone numbers show in full;
+  - what its record in Hudu or IT Glue says;
+  - whether auditor links can be used. Leaving a client out stops the links it already has.
+- **Every client has a *Standard answers* page.** It shows which answers on its insurance and supplier forms are its own, which are your standard ones and which nobody has written yet. You can change any of them there, without opening a form.
+- **Make an exception for a client from the page for all clients.** Choose the client, press *Open*, and you're at that setting for it. The same pages list the clients that already differ.
 
 ### Changed
 
@@ -53,6 +62,7 @@ Yes, migration 133, applied on start as usual after a copy of the database is ma
 - **Defender's permissions on the main app are no longer a warning at each client.** They only read, and a client has nothing to do.
   *Settings → App connection* offers to take them off the app in your own tenant with one sign-in, because a client that has never
   had Defender for Endpoint can't approve the app while it asks for them. Updating the app for a new release takes them off too.
+- After restoring a backup, a client whose phone numbers are part-hidden today, or that is left out of auditor links today, stays that way.
 
 ## [2.30.0] - 2026-12-28
 

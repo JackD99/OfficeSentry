@@ -6,9 +6,7 @@ Open the client, then **Settings → Defaults and overrides**. Each setting show
 
 A setting you haven't changed for a client keeps following the default, so a later change to the default reaches it. One you have changed stays as it is. The page for all clients lists the clients that differ.
 
-<!-- since 2.31.0 -->
 To go straight there, open the page for all clients, choose a client under **Make an exception for** and press **Open**.
-<!-- /since -->
 
 ## What can differ
 
@@ -22,13 +20,13 @@ To go straight there, open the page for all clients, choose a client under **Mak
 | Which new findings make a ticket in ConnectWise or HaloPSA | ConnectWise PSA, HaloPSA | Shown once its tickets are on |
 | What counts as a seat | What counts as a seat | Set on the client's own **Seats to bill** page ([Seats to bill](seats-to-bill.md)) |
 | How often it's read | Data collection | Whether its security data is read through the day as well ([How often clients are read](how-often-clients-are-read.md)) |
-| Its answers on insurance and supplier forms | Standard answers | Set on the client's own **Standard answers** page ([Standard answers](standard-answers.md)) <!-- since 2.31.0 --> |
-| Alerts when its data can't be read, when that works again and when its report is ready | Alerts | Also when its files and mailbox alerts go out, and whether its changes are emailed to your team contacts too <!-- since 2.31.0 --> |
-| Which alerts make a ticket, its priority, where it goes, when it's due and what it says | Autotask PSA, ConnectWise PSA, HaloPSA | The ConnectWise board is the same for all clients. If your PSA no longer offers a choice, the client goes back to the default <!-- since 2.31.0 --> |
-| Price of a new laptop, and how old one is when it's replaced | Licence prices | For its laptop replacement plan and year plan <!-- since 2.31.0 --> |
-| Whether phone numbers show in full | Data retention | In its reports, emailed copies and search <!-- since 2.31.0 --> |
-| What its record in Hudu or IT Glue says | Hudu and IT Glue | Shown once one is connected <!-- since 2.31.0 --> |
-| Whether auditor links can be used | Auditor links | A client can only be left out. That stops the links it already has <!-- since 2.31.0 --> |
+| Its answers on insurance and supplier forms | Standard answers | Set on the client's own **Standard answers** page ([Standard answers](standard-answers.md)) |
+| Alerts when its data can't be read, when that works again and when its report is ready | Alerts | Also when its files and mailbox alerts go out, and whether its changes are emailed to your team contacts too |
+| Which alerts make a ticket, its priority, where it goes, when it's due and what it says | Autotask PSA, ConnectWise PSA, HaloPSA | The ConnectWise board is the same for all clients. If your PSA no longer offers a choice, the client goes back to the default |
+| Price of a new laptop, and how old one is when it's replaced | Licence prices | For its laptop replacement plan and year plan |
+| Whether phone numbers show in full | Data retention | In its reports, emailed copies and search |
+| What its record in Hudu or IT Glue says | Hudu and IT Glue | Shown once one is connected |
+| Whether auditor links can be used | Auditor links | A client can only be left out. That stops the links it already has |
 | Licence margin | Licence prices | The same margin that page shows |
 | Whether its domain names are looked up | Domain lookups | A client can only be left out ([Domain names](domain-names.md)) |
 | Whether AI assistants may read it | API | Every client has its own answer, so there's no default to go back to. Set on the client's **Manage** page ([AI assistants](mcp.md)) |

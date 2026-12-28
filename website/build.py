@@ -593,6 +593,13 @@ WHATS_NEW = [
                 "href": "/docs/what-it-reads/",
                 "link": "What clients read",
             },
+            {
+                "icon": "review",
+                "title": "One client can differ",
+                "text": "Give one client its own alerts, tickets, laptop price or form answers, and leave the rest as they are.",
+                "href": "/docs/client-overrides/",
+                "link": "Clients that differ",
+            },
         ],
         "also": [  # smaller changes, a few words each
             "One sign-in creates every app",

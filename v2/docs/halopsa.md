@@ -57,9 +57,7 @@ Each ticket carries a reference of its own (its third-party ID), which is looked
 doesn't make two. When that can't be checked, it isn't sent again, and the page says so. If only the note fails, only the note is
 tried again.
 
-<!-- since 2.31.0 -->
 One client can have its own ticket fields, priorities, due time and ticket text. Open the client, then **Settings → Defaults and overrides** ([Defaults and overrides](client-overrides.md)).
-<!-- /since -->
 
 ## When it doesn't work
 

@@ -60,9 +60,7 @@ those things, and their records are the same.
 **Names are sent as they are.** A policy called "Skip MFA for the CEO" says more than it should wherever it's shown. The
 preview asks you to read the names first, and only somebody who can open every part of the record can switch it on.
 
-<!-- since 2.31.0 -->
 One client can have its own choice of what its record says. Open the client, then **Settings → Defaults and overrides** ([Defaults and overrides](client-overrides.md)).
-<!-- /since -->
 
 ## What happens then
 

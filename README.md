@@ -190,6 +190,7 @@ New in 2.31:
   can switch it off for any of them. The audit log and Defender for Endpoint start once the client has approved them.
 - **What's collected**, one page that shows how each client stands.
 - **One sign-in sets up every Microsoft app**, and one link takes a client through everything they have to approve.
+- **One client can differ** in many more ways: its alerts, tickets, laptop price, phone numbers and the answers on its forms.
 
 New in 2.30:
 

@@ -55,9 +55,7 @@ that's set up.
 make a ticket, and the least severe new finding that does. Alerts from the [audit log](audit-log-addon.md) can too: tick *Files and
 mailbox alerts from the audit log*.
 
-<!-- since 2.31.0 -->
 One client can have its own queue, ticket fields, priorities, due time and ticket text. Open the client, then **Settings → Defaults and overrides** ([Defaults and overrides](client-overrides.md)).
-<!-- /since -->
 
 ## When it doesn't work
 

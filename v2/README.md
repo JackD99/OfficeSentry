@@ -1232,7 +1232,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   portal) and put back on the default. Each all-clients page lists the clients
   that differ. A change that would delete history, or show a client's people
   more than they see now, says exactly what and asks before it saves.
-- <!-- since 2.31.0 --> One client can also have its own answers on insurance and supplier forms, its own ticket fields, laptop price and age, and documentation record. It can show phone numbers in full, or be left out of auditor links.
+- One client can also have its own answers on insurance and supplier forms, its own ticket fields, laptop price and age, and documentation record. It can show phone numbers in full, or be left out of auditor links.
 
 ### Detail reports by group
 

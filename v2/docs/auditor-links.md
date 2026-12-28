@@ -6,9 +6,7 @@ Give an auditor or insurer one client's evidence pack without making them an acc
 
 Auditor links are off until an administrator turns them on: open **Settings → Auditor links** and choose **Turn auditor links on**. The same page lists every client's links. Turning them off stops them all at once; ones that haven't expired work again if you turn it back on, so revoke any you no longer trust.
 
-<!-- since 2.31.0 -->
 To keep one client out, open that client's **Settings → Defaults and overrides** and leave it out of auditor links. No new link can be made for it, and the ones it has stop until you put it back.
-<!-- /since -->
 
 ## Share a pack
 
