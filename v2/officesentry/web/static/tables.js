@@ -397,6 +397,9 @@
   // The page first draws in a fallback font (font-display: swap) and the bundled fonts set text a little
   // differently, so a table that fitted then may not now: measure again once the fonts are in.
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { wide(document); });
+  // The scripts after this one hide long tables' extra rows and close comparisons up, which changes what fits. The
+  // fonts can come in before those have run, so measure once more after the last of them.
+  document.addEventListener('DOMContentLoaded', function () { wide(document); });
 
   function init(root) { sortable(root); rowSearch(root); reportSearch(root); about(root); autosubmit(root); foldOnPhones(root); wide(root); }
   init(document);

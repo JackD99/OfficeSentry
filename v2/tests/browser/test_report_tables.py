@@ -3,6 +3,7 @@ screen reader can follow, columns moved, and the rows shown a few at a time."""
 
 import contextlib
 import re
+import time
 
 import pytest
 import screenshots
@@ -179,3 +180,25 @@ def test_a_slow_update_says_so_and_the_newest_wins(laptop):
     expect(laptop.locator('th[aria-sort="ascending"]')).to_contain_text("Department")
     expect(laptop.locator(".results-state")).to_have_count(0)
     assert "department" in laptop.url
+
+
+def test_a_table_is_measured_after_the_last_script(site, contexts):
+    """The fonts can come in before the scripts after tables.js have run. What those hide or close up changes what
+    fits, so a table measured only then kept its narrower columns, and the page a gap under it."""
+    server, ids, _ = site
+    page = contexts("demo", "laptop", "light").new_page()
+
+    def late(route):
+        time.sleep(0.6)  # the fonts are in by now
+        route.continue_()
+
+    page.route("**/static/compare.js*", late)
+    try:
+        page.goto(f"{server.url}/tenants/{ids[0]}/data/mfa")
+        page.wait_for_load_state("networkidle")
+        state = "[document.querySelector('#t-accounts-with-a-gap .table-scroll').className, document.body.scrollHeight]"
+        opened = page.evaluate(state)
+        page.evaluate("window.dispatchEvent(new Event('resize'))")  # measures every table again
+        assert opened == page.evaluate(state)
+    finally:
+        page.close()
