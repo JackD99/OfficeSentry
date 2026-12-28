@@ -11,6 +11,7 @@ from tests import graphdata as gd
 from tests.seed import seed_tenant
 from tests.test_collectors import SKUS, USERS
 
+VIEW_ONLY = "View-Only Organization Management"
 TITLE = "Exchange's own admin groups"
 NOW = datetime.now(UTC)
 
@@ -106,6 +107,39 @@ def test_only_microsofts_own_groups_are_left_out(db, two_tenants):
         *(("ann@x.com", n) for n in names),
         ("Branch_Managers", "Organization Management"),
     }
+
+
+def test_groups_exchange_fills_from_an_entra_role_are_left_out(db, two_tenants):
+    """As a client's Exchange has them: three more kinds than Microsoft's page names in full, with who holds the role
+    in Entra ID in one, and two inside groups of Exchange's under the role's own name."""
+    alpha, _ = two_tenants
+    inside = {"Compliance Management": "ComplianceAdmins_-1034567890", VIEW_ONLY: "GlobalReaders_-1034567891"}
+    groups = [
+        xd._role_group("rg-sec", "SecurityAdmins_-1034567892", ["ann"], []),
+        *(xd._role_group(n, n, [], []) for n in inside.values()),
+        *(xd._role_group(n, n, [m], ["View-Only Recipients"]) for n, m in inside.items()),
+    ]
+    members = {
+        n: [xd._role_member("", m, kind="RoleGroup") | {"DisplayName": "Global Reader"}] for n, m in inside.items()
+    }
+    members["rg-sec"] = [xd._role_member("u1", "Ann", "ann@x.com")]
+    collect(db, alpha, groups=groups, members=members)
+    _, section, figure = admins(db, alpha)
+    assert section.rows == [] and figure.value == 0
+
+
+def test_a_role_put_inside_another_group_in_exchange_is_listed(db, two_tenants):
+    """Everybody with the role gets more than Entra ID says, which somebody did in Exchange."""
+    alpha, _ = two_tenants
+    readers = "GlobalReaders_-1034567891"
+    groups = [
+        xd._role_group(readers, readers, [], []),
+        xd._role_group("rg-org", "Organization Management", [readers], ["Role Management"]),
+    ]
+    members = {"rg-org": [xd._role_member("", readers, kind="RoleGroup") | {"DisplayName": "Global Reader"}]}
+    collect(db, alpha, groups=groups, members=members)
+    _, section, _ = admins(db, alpha)
+    assert [(r[0], r[1], r[2]) for r in section.rows] == [("Global Reader", "Group", "Organization Management")]
 
 
 def test_two_groups_named_like_the_same_one_of_microsofts_are_both_read(db, two_tenants):

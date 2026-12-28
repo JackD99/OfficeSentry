@@ -19,6 +19,7 @@ from . import data_protection as dp
 from . import mailprotection, phone_numbers, state_steps
 from .checks.sharing import SHARING_LEVELS
 from .mailflow import inbox_rule_risk, is_external, mailbox_forwarding
+from .ordering import in_order_of
 from .times import ISO
 from .values import as_text
 
@@ -122,6 +123,7 @@ class _Follower:
             else:
                 if was is not None:
                     now = {f: was.get(f, UNREAD) if v is UNREAD else v for f, v in now.items()}
+                    now = in_order_of(now, was)
                 self.known[object_id] = now
             if part in self.read_at and was != now:
                 yield Noticed(parts[part], self.read_at[part], object_id, was, now)

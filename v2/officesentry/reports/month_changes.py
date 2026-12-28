@@ -233,13 +233,17 @@ def _volatile(column: str) -> bool:
 
 def _same(value) -> str:
     """A cell as compared: text, with day counts that only move with the clock taken out, and for one that says it
-    was read too long ago, what it said then."""
-    text = value.was if isinstance(value, data_reports.Lapsed) else str(value)
+    was read too long ago, what it said then. A list is compared whatever order it's in: Microsoft gives the same
+    methods or members in another order from one night to the next."""
+    if isinstance(value, data_reports.Many):
+        text = ", ".join(sorted(value.parts))
+    else:
+        text = value.was if isinstance(value, data_reports.Lapsed) else str(value)
     return DAY_COUNT_TEXT.sub(r"\1N\2", text) if "No" in text else text  # every pattern has it; few cells do
 
 
 def _key(row: list, width: int) -> tuple:
-    return tuple(str(v) for v in row[:width])
+    return tuple(", ".join(sorted(v.parts)) if isinstance(v, data_reports.Many) else str(v) for v in row[:width])
 
 
 def _key_width(old_rows: list, new_rows: list) -> tuple[int, set]:
@@ -414,7 +418,7 @@ def then(
     ):
         return None, "Some of it couldn't be read at the last collection."
     old_snap = TenantSnapshot(conn, tenant, as_of=since, whole=True)
-    old_snap.memo = new_snap.memo  # both read the same history
+    old_snap.memo, old_snap.beside = new_snap.memo, new_snap  # both read the same history
     if note := _no_start(conn, new.key, old_snap, new_snap):
         return None, note
     if _same_runs(new.key, old_snap, new_snap):
@@ -591,7 +595,7 @@ def build(
         )
     elif shared:
         new_snap = shared.snap
-    old_snap.memo = new_snap.memo  # both read the same history
+    old_snap.memo, old_snap.beside = new_snap.memo, new_snap  # both read the same history
     finished = [r["finished_at"] for r in old_snap.runs.values() if r["finished_at"]]
     baseline = min(finished) if finished else None
 

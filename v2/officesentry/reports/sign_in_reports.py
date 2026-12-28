@@ -319,9 +319,9 @@ def sign_in_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
                 _seen(before),
                 _n(loc.get("succeeded")),
                 _n(loc.get("failed")),
-                _list(loc.get("cities")),
-                _list(loc.get("ips")),
-                _list(loc.get("apps")),
+                _list(loc.get("successCities", loc.get("cities"))),
+                _list(loc.get("successIps", loc.get("ips"))),
+                _list(loc.get("successApps", loc.get("apps"))),
                 _utc(loc.get("lastSuccess")),
             ],
             "medium",
@@ -335,25 +335,32 @@ def sign_in_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         compare=False,
         intro="Successful sign-ins that needed only a password. Conditional Access exclusions, trusted "
         "locations and apps a policy doesn't cover show up here; the MFA coverage report shows "
-        "why each account isn't asked. Flagged: accounts that never used MFA in this period.",
+        "why each account isn't asked. The apps, countries and last success are of these sign-ins only. "
+        "Flagged: accounts that never used MFA in this period.",
         empty="Every successful sign-in used MFA.",
     )
     single_count = 0
+    apart = True  # whether every account's sign-ins without MFA were summarised apart from its others
     for a in sorted(accounts, key=lambda a: (-_n(a.get("singleFactor")), _text(a.get("user")).lower())):
         n = _n(a.get("singleFactor"))
         if not n:
             continue
         single_count += n
-        single.add(
-            [
-                a.get("user"),
-                n,
-                _n(a.get("mfa")),
-                _list(a.get("apps")),
-                _list(a.get("countries")),
-                _utc(a.get("lastSuccess")),
-            ],
-            "low" if _n(a.get("mfa")) else "medium",
+        if "singleFactorApps" in a:
+            what = [
+                _list(a["singleFactorApps"]),
+                _list(a.get("singleFactorCountries")),
+                _utc(a.get("lastSingleFactor")),
+            ]
+        elif n == _n(a.get("signIns")):  # it has no others
+            what = [_list(a.get("apps")), _list(a.get("countries")), _utc(a.get("lastSuccess"))]
+        else:
+            what, apart = ["Not known", "Not known", ""], False
+        single.add([a.get("user"), n, _n(a.get("mfa")), *what], "low" if _n(a.get("mfa")) else "medium")
+    if not apart:
+        single.intro += (
+            " Where it says Not known, the sign-ins were read by an older version of Office Sentry, which didn't keep "
+            "these apart from the account's other sign-ins."
         )
     sections.append(single)
 

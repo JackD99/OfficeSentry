@@ -131,6 +131,9 @@ class Summary:
                 "onManaged": 0,
                 "_countries": Counter(),
                 "_apps": Counter(),
+                "lastSingleFactor": None,
+                "_singleFactorCountries": Counter(),
+                "_singleFactorApps": Counter(),
                 "_os": Counter(),
                 "_others": {},
                 "_failureIps": Counter(),
@@ -149,6 +152,9 @@ class Summary:
                 a["mfa"] += 1
             elif mfa is False:
                 a["singleFactor"] += 1
+                a["lastSingleFactor"] = max(a["lastSingleFactor"] or "", when)
+                a["_singleFactorCountries"][country or "Unknown"] += 1
+                a["_singleFactorApps"][app] += 1
             self._device(a, device, app, when)
             if ip:
                 self.success_ips[ip] += 1
@@ -177,6 +183,9 @@ class Summary:
                 "_ips": Counter(),
                 "_apps": Counter(),
                 "_cities": Counter(),
+                "_successIps": Counter(),
+                "_successApps": Counter(),
+                "_successCities": Counter(),
             },
         )
         loc["lastAttempt"] = max(loc["lastAttempt"], when)
@@ -190,6 +199,12 @@ class Summary:
         loc["_apps"][app] += 1
         if city:
             loc["_cities"][city] += 1
+        if ok:
+            loc["_successApps"][app] += 1
+            if ip:
+                loc["_successIps"][ip] += 1
+            if city:
+                loc["_successCities"][city] += 1
 
         self._tally(self.countries, country or "", {"country": country or None}, result, ukey, when)
         entry = self._tally(self.apps, app, {"app": app, "singleFactor": 0}, result, ukey, when)
@@ -312,6 +327,8 @@ class Summary:
             out = {k: v for k, v in a.items() if not k.startswith("_")}
             out["countries"] = _top(a["_countries"])
             out["apps"] = _top(a["_apps"], 10)
+            out["singleFactorCountries"] = _top(a["_singleFactorCountries"])
+            out["singleFactorApps"] = _top(a["_singleFactorApps"], 10)
             out["operatingSystems"] = _top(a["_os"], 5)
             out["others"] = [
                 {**d, "deviceId": key or None, "systems": _top(d["systems"], 5), "apps": _top(d["apps"], 10)}
@@ -330,6 +347,8 @@ class Summary:
             out["ips"] = _top(loc["_ips"], 5)
             out["apps"] = _top(loc["_apps"], 5)
             out["cities"] = _top(loc["_cities"], 5)
+            for of in ("successIps", "successApps", "successCities"):
+                out[of] = _top(loc[f"_{of}"], 5)
             rows.append((f"{ukey}|{country}", out))
         return rows
 

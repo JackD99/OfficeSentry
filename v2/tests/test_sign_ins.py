@@ -210,6 +210,60 @@ def test_not_collected_yet(db, two_tenants):
 # -- Report -----------------------------------------------------------------------------------
 
 
+def _signed_in(n, app, country, mfa=True, error=0):
+    """One of Ann's sign-ins, ``n`` hours ago, each from an address and a city of its own."""
+    at = (datetime.now(UTC) - timedelta(hours=n)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {
+        "id": f"s{n}",
+        "createdDateTime": at,
+        "userPrincipalName": "ann@x.com",
+        "userId": "u1",
+        "isInteractive": True,
+        "appDisplayName": app,
+        "ipAddress": f"192.0.2.{n}",
+        "location": {"countryOrRegion": country, "city": f"City {n}"},
+        "status": {"errorCode": error},
+        "authenticationRequirement": "multiFactorAuthentication" if mfa else "singleFactorAuthentication",
+    }
+
+
+def test_sign_ins_without_mfa_say_only_where_those_were(db, two_tenants, monkeypatch):
+    """The row listed every app and country the account had used, with MFA or without."""
+    alpha, _ = two_tenants
+    log = [
+        _signed_in(1, "Outlook", "GB"),
+        _signed_in(2, "Teams", "FR"),
+        _signed_in(3, "Broker", "IE", mfa=False),
+        _signed_in(4, "Broker", "IE", mfa=False),
+        _signed_in(5, "Azure Portal", "US", mfa=False, error=50126),
+    ]
+    tenant = _seed(db, alpha, signins=log)
+    [row] = _sections(data_reports.build(db, tenant, "sign-ins"))["Successful sign-ins without MFA"].rows
+    last = log[2]["createdDateTime"][:16].replace("T", " ")
+    assert [str(v) for v in row] == ["ann@x.com", "2", "2", "Broker", "IE", last]
+
+    # A summary from before these were kept apart: what isn't known is said, unless the account had no others.
+    real = TenantSnapshot.objects
+
+    def older(self, collector, kind):
+        rows = real(self, collector, kind)
+        return [{k: v for k, v in r.items() if "ingleFactor" not in k or k == "singleFactor"} for r in rows or []]
+
+    monkeypatch.setattr(TenantSnapshot, "objects", older)
+    section = _sections(data_reports.build(db, tenant, "sign-ins"))["Successful sign-ins without MFA"]
+    assert [str(v) for v in section.rows[0][3:]] == ["Not known", "Not known", ""] and "Not known" in section.intro
+
+
+def test_an_unusual_country_lists_where_the_successes_came_from(db, two_tenants):
+    """The addresses are what somebody checks a break-in by, so failed tries from others don't belong with them."""
+    alpha, _ = two_tenants
+    home = [_signed_in(n, "Outlook", "GB") for n in range(1, 41)]
+    tries = [_signed_in(n, "Azure Portal", "RU", error=50126) for n in range(50, 58)]
+    tenant = _seed(db, alpha, signins=[*home, _signed_in(60, "Teams", "RU"), *tries])
+    [row] = _sections(data_reports.build(db, tenant, "sign-ins"))["Successful sign-ins from unusual countries"].rows
+    assert [str(v) for v in (row[1], *row[3:8])] == ["RU", "1", "8", "City 60", "192.0.2.60", "Teams"]
+
+
 def test_report_leads_with_what_to_act_on(db, two_tenants):
     alpha, _ = two_tenants
     tenant = _seed(db, alpha)
@@ -248,6 +302,8 @@ def test_report_leads_with_what_to_act_on(db, two_tenants):
         )
     }
     assert single == {"info@x.com": "medium", "ann@x.com": "low"}
+    without = {r[0]: r for r in s["Successful sign-ins without MFA"].rows}
+    assert [str(v) for v in without["ann@x.com"][1:5]] == ["1", "26", "Azure Portal", "GB"]
     reasons = {r[0]: r for r in s["Failure reasons"].rows}
     assert reasons["50126"][1:4] == ["Wrong user name or password", "Failure", 10]
     assert reasons["50074"][2] == "Prompt"

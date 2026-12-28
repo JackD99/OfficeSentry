@@ -1328,6 +1328,10 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   for anyone at the client, the first time for that person, or when they were
   last there. It looks back as far as the daily summaries go, says how far that
   is, and stays blank in a client's first month.
+  <!-- since 2.30.0 -->
+  The apps, countries and addresses beside sign-ins without MFA, and beside
+  unusual countries, are only those of the sign-ins the row is about.
+  <!-- /since -->
 - *Conditional Access coverage*: every policy in plain words, and for each
   account which enforced policy requires MFA, whether legacy sign-in is
   blocked, which policies exclude it (group membership expanded), and whether
@@ -1381,6 +1385,10 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   *Exchange's own admin groups* lists who was added to a group such as
   Discovery Management or Recipient Management in Exchange itself. They can do
   what it allows without holding any role in Entra ID.
+  <!-- since 2.30.0 -->
+  Groups that Exchange fills from an Entra ID role aren't listed, unless
+  somebody put one inside another group in Exchange.
+  <!-- /since -->
 - *Routes to admin*: who could end up with admin rights they don't hold all
   the time, and by which route: owning a group that holds an admin role,
   owning an app that can hand out admin rights, holding a role that can do
