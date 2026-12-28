@@ -273,9 +273,10 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   down and up the rows of a table, Enter or `o` opens the row (a finding's
   sheet on Findings), and `g` then a letter opens an entry of the menu or a page
   inside one (`g c` Clients, `g r` Reports, `g y` My work).
-- **One place for each kind of work** (staff): the menu has three places for work, then *Clients* and *Reports*.
-  *Today* has Today, My work, Old findings and What changed. *Coming up* has Coming up, Renewals to prepare and
-  Microsoft's changes. *Plans and reviews* has Costs by client, Projects and Reviews. The pages of a place are linked
+- **A short menu** (staff): *Today*, *Planning*, *Clients* and *Reports*, then *More* and *Settings*.
+  *Today* has Today, My work, Old findings and What changed. *Planning* has Coming up, Renewals to prepare,
+  Microsoft's changes, Costs by client, Projects and Reviews. *Reports* has Reports and the Report library. *More* has
+  Seats to bill, Distributors' bills and Email reports (down the side in Compact, they're listed). The pages of a place are linked
   at the top of each, with how many are waiting: *My work 28*, *Renewals to prepare 5*. There's no number while the
   figures are being worked out. You only see the pages your role opens. First line's first place is *Helpdesk*. Every
   address is the one it had.
@@ -353,7 +354,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   update, a job that two people had goes to whoever was handed it last. Both see
   that on My work, the activity log records it, and handing it on again settles
   it (migration 0121).
-- **Microsoft's changes** (`/microsoft-changes`, under *Coming up*): the work for
+- **Microsoft's changes** (`/microsoft-changes`, under *Planning*): the work for
   what Microsoft is switching off, across every client you see. Each change is
   listed by date with the clients it affects, how many people or devices, who
   has it, and how many clients are planned or finished. The figures are the ones
@@ -2118,7 +2119,7 @@ to the internet (*Azure security and access*).
 
 ### Reviews: checking monthly reports before they go
 
-**Reviews**, under *Plans and reviews* in the menu (`month_end.py`, for roles that review month-end
+**Reviews**, under *Planning* in the menu (`month_end.py`, for roles that review month-end
 reports) is where each client's monthly report is checked before it goes out.
 A **report plan** (*Reviews → Report plans*, for people who manage
 settings) is one monthly recipe (which reports, the day and hour in a

@@ -520,6 +520,7 @@ details.card[open] > summary { margin-bottom: var(--space-3); }
 .form-row > label.grow-2 { flex: 3 1 240px; }
 /* A filter row: every control the same height so the labels line up, and the buttons stay on the row. */
 .form-row.filters > label { flex: 1 1 140px; min-width: 0; }
+@media (min-width: 641px) { .form-row.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } } /* one that wraps keeps to its column */
 .form-row.filters > label > :is(input, select) { height: 40px; box-sizing: border-box; }
 .form-row.filters > .field { flex: 0 0 auto; display: flex; gap: var(--space-2); }
 .page-head > .pill { margin-top: var(--space-1-5); }
@@ -804,7 +805,7 @@ svg.chart .limit { stroke: var(--muted); }
 
 /* -- Cross-tenant rollups and change report -------------------------------- */
 .report-picker { display: flex; gap: var(--space-3); align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 18px; }
-.picker-form { display: flex; gap: var(--space-2); align-items: center; margin: 0; }
+.picker-form { display: flex; gap: var(--space-2); align-items: center; min-width: 0; max-width: 100%; margin: 0; } /* a long client name shortens rather than pushing past the page */
 .picker-form label { margin: 0; color: var(--muted); white-space: nowrap; }
 .picker-form select { width: auto; min-width: 220px; margin: 0; padding: 5px 9px; }
 .toolbar-actions { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
@@ -912,7 +913,7 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
   .toolbar.report-title { flex-wrap: wrap; }
   .toolbar.report-title .toolbar-actions { flex: 1 1 auto; justify-content: flex-start; }
 }
-@media (max-width: 960px) {
+@media (max-width: 640px) {
   .report-menu { display: none; }
   .report-menu-sm { display: flex; }
 }
@@ -970,7 +971,7 @@ a.tile.link:hover .go { opacity: 1; color: var(--accent); }
 .person-head .person-id { flex: 1; min-width: 0; }
 .person-head .crumbs { margin-bottom: var(--space-0-5); }
 .person-head h2 { font-size: var(--fs-xl); margin: 0; line-height: 1.3; word-break: break-word; }
-.person-head .muted { word-break: break-all; }
+.person-head .muted { overflow-wrap: anywhere; }
 .person-head .badges { display: flex; gap: var(--space-1-5); flex-wrap: wrap; margin-top: var(--space-2); }
 .person-head .person-actions { flex: none; align-self: center; }
 .person-actions .leaver-link { display: block; margin-top: var(--space-1-5); text-align: right; }
@@ -1104,6 +1105,12 @@ th .from { display: block; text-transform: none; letter-spacing: 0; }
   .table-scroll.snug :is(td, th):not(:first-child):not(:last-child) { padding-left: var(--space-2); padding-right: var(--space-2); }
   /* A comparison has the most columns, each a short figure, so it closes up a little more before it scrolls. */
   .table-scroll.snug[class*="fit-"] :is(td, th):not(:first-child):not(:last-child) { padding-left: 5px; padding-right: 5px; }
+  /* In a narrow card (beside an open panel, on a tablet) the text columns close up once more, so the table fits rather
+     than scrolls. Dates, states and figures stay on one line. */
+  .table-scroll.tight td.w-m { min-width: 6em; }
+  .table-scroll.tight :is(td.w-l, td.wrap:first-child, .flagcol + td.wrap, td.tenant-col) { min-width: 9em; overflow-wrap: anywhere; }
+  .table-scroll.tight :is(td, th).row-action { min-width: 0; white-space: normal; }
+  .table-scroll:not(.tight) wbr.at { display: none; }
   /* The check matrix's failing counts go two by two, so every category keeps its column. */
   .table-scroll.snug .check-matrix .sevbar { display: grid; grid-template-columns: repeat(2, max-content); }
   /* Too wide to fit (tables.js): it keeps to the screen's height, so its sideways scrollbar is never far away.
@@ -1112,16 +1119,23 @@ th .from { display: block; text-transform: none; letter-spacing: 0; }
   .table-scroll.natural table { width: max-content; min-width: 100%; }
   .table-scroll.wide { max-height: max(420px, calc(100vh - 140px - var(--pin-h, 0px))); overflow: auto; overscroll-behavior: contain; }
   /* The first column (the flag and the name) stays in view while the rest scrolls, with an edge that shows
-     once the table has scrolled (tables.js sets .scrolled), so nothing seems to vanish under it. */
+     once the table has scrolled (tables.js sets .scrolled), so nothing seems to vanish under it. Only in a table that
+     scrolls, and not where they would leave too little room for the rest (.unpinned). The edge is drawn
+     by the cells that stay put and no others: a cell that isn't positioned would hang it on the whole box, down
+     the middle of the text. A cell across several columns is never one of them. */
   .table-scroll th.flagcol, .table-scroll td.flagcol { width: 5.5rem; min-width: 5.5rem; box-sizing: border-box; }
-  .table-scroll td:first-child, .table-scroll :is(thead, tfoot) th:first-child, .table-scroll .flagcol + td, .table-scroll thead .flagcol + th { position: sticky; left: 0; z-index: 1; background: var(--surface); }
-  .table-scroll .flagcol + td, .table-scroll thead .flagcol + th { left: 5.5rem; }
-  .table-scroll thead th:first-child, .table-scroll thead .flagcol + th { z-index: 3; }
+  .table-scroll.wide:not(.unpinned) :is(td, thead th, tfoot th):first-child:not([colspan]), .table-scroll.wide:not(.unpinned) :is(td.flagcol + td, thead .flagcol + th) { position: sticky; left: 0; z-index: 1; }
+  .table-scroll.wide:not(.unpinned) :is(td.flagcol + td, thead .flagcol + th) { left: 5.5rem; }
+  .table-scroll.wide:not(.unpinned) thead tr > :is(th:first-child:not([colspan]), .flagcol + th) { z-index: 3; }
+  .table-scroll td:first-child, .table-scroll :is(thead, tfoot) th:first-child, .table-scroll .flagcol + td, .table-scroll thead .flagcol + th { background: var(--surface); }
   .table-scroll tbody tr.opens:hover td:first-child, .table-scroll tbody tr.opens:hover .flagcol + td { background: var(--surface-2); }
   .table-scroll tbody tr.row-cursor td:first-child, .table-scroll tbody tr.row-cursor .flagcol + td { background: var(--accent-soft); }
-  .table-scroll.scrolled :is(td, th):first-child:not(.flagcol)::after, .table-scroll.scrolled .flagcol + :is(td, th)::after {
+  .table-scroll.wide.scrolled:not(.unpinned) :is(td, thead th, tfoot th):first-child:not(.flagcol, [colspan])::after, .table-scroll.wide.scrolled:not(.unpinned) :is(td.flagcol + td, thead .flagcol + th)::after {
     content: ""; position: absolute; top: 0; bottom: -1px; right: -1px; width: 10px; transform: translateX(100%); pointer-events: none;
     border-left: 1px solid var(--border-strong); background: linear-gradient(to right, var(--scroll-shade), transparent); }
+  /* A group's heading, and a note under a row, keep to the part of the table that shows. */
+  .table-scroll.wide tr.group-head > th > * { position: sticky; left: 0; width: var(--box-w, 100%); }
+  .table-scroll.wide tr.row-note .note { max-width: min(110ch, calc(var(--box-w, 100%) - 2 * var(--space-5))); }
 }
 .table-scroll.tall { max-height: max(420px, calc(100vh - 140px - var(--pin-h, 0px))); overflow: auto; overscroll-behavior: contain; }
 /* A link to one check's findings stops with the group's name under the headings that stay in view, not behind them. */
@@ -1313,7 +1327,7 @@ tbody tr.row-cursor > td:first-child { box-shadow: inset 3px 0 0 var(--accent), 
    and the checks matrix. */
 .across-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); flex-wrap: wrap; margin-bottom: 18px; }
 .across-bar > :is(.report-menu, .report-menu-sm, .across-parts, .across-mode) { margin: 0; }
-@media (max-width: 960px) { .across-bar .report-menu-sm { flex: 1 1 100%; } }
+@media (max-width: 640px) { .across-bar .report-menu-sm { flex: 1 1 100%; } }
 .jump a.active { color: var(--text); font-weight: 600; }
 tfoot .total-row th, tfoot .total-row td { border-top: 2px solid var(--border-strong); background: var(--surface-2); font-weight: 600; }
 tfoot .total-row th { text-align: left; }
@@ -1859,7 +1873,7 @@ details.last-update .setup-steps { margin-top: var(--space-2); }
    sheet is a ruled card like the rest: a head with the severity, the account and the actions, then sections
    under small-capital headings. The open row's link is marked (aria-current) and the row with it. */
 .findings-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); align-items: start; }
-.findings-layout.with-sheet { grid-template-columns: minmax(0, 1fr) minmax(340px, 400px); }
+.findings-layout.with-sheet { grid-template-columns: minmax(0, 1fr) clamp(340px, 34%, 400px); }
 .findings-tables { min-width: 0; }
 .findings-layout .findings-tables > .card:last-child { margin-bottom: 0; }
 /* .findings-layout > .sheet, so it outranks .card.flush's overflow: hidden and the sheet scrolls rather than cuts. */
@@ -1908,7 +1922,8 @@ a.sheet-link[aria-current] { color: var(--text); }
   .findings-layout tr:has(> td > a.sheet-link):hover > td { background: var(--surface-2); }
   .findings-layout tr:has(> td > a.sheet-link[aria-current]):hover > td { background: var(--accent-soft); }
 }
-@media (max-width: 960px) {
+/* The side menu takes its share of a tablet or a small laptop, so there the sheet goes over the table. */
+@media (max-width: 1100px) {
   .findings-layout.with-sheet { grid-template-columns: minmax(0, 1fr); }
   .findings-layout > .sheet { order: -1; position: static; max-height: none; overflow: visible; }
   .sheet-close .lg { display: none; }

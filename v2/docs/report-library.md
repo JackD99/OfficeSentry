@@ -8,7 +8,7 @@ It's for your team. A client login can't open it, and *Reports* doesn't get long
 
 ## Find one
 
-Open **Report library** in the menu, or press `g` then `l`.
+Open **Reports** in the menu and choose **Report library**, or press `g` then `l`.
 
 - **Search** in your own words. It looks at names, descriptions and the words people use for the same thing, so "2fa" and
   "ownerless team" find what they should.

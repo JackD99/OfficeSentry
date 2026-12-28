@@ -176,12 +176,14 @@ Rules:
 
 `/styleguide` shows each one; `v2/officesentry/web/templates/_macros.html` builds most of them.
 
-- **The menu** (`base.html`, `menu.css`, `menu.js`): one list of places in one order, whatever the width or layout: search,
-  the three places work is listed (Today, Coming up, Plans and reviews), Clients, Reports and Report library; then Seats to bill,
-  Distributors' bills and Email reports; then Settings; then what is theirs alone, with *Sign out* after a line.
-  - A list of work belongs to one of the three places, by when somebody has to act. Add its page to `PLACES` in
-    `web/places.py` once, and the menu, the links between a place's pages and the shortcuts have it. Anything else goes
-    in `base.html`. Don't give a list of work an entry of its own.
+- **The menu** (`base.html`, `menu.css`, `menu.js`): one list of places in one order, whatever the width or layout: search;
+  Today, Planning, Clients and Reports; then Seats to bill, Distributors' bills and Email reports; then Settings; then what
+  is theirs alone, with *Sign out* after a line.
+  - Four places and *More* is the limit across the top, so the bar has room on a tablet held upright. A new page goes
+    inside a place, not beside them.
+  - A list of work belongs to Today when somebody has to act now, and to Planning when it's coming or goes to a client.
+    Add its page to `PLACES` in `web/places.py` once, and the menu, the links between a place's pages and the shortcuts have it.
+    What's looked at about once a month goes under *More*, in `base.html`.
   - A place's pages are linked in one row at the top of each (`.places`), with how many are waiting where that's quick
     to work out. The number is the one the page gives itself, or there isn't one. On a phone the row stays on one line
     and scrolls sideways.

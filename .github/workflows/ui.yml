@@ -1,7 +1,7 @@
 name: Browser tests
 # Screenshots and accessibility checks in a real browser (v2/tests/browser/README.md): about 34 pages at a
 # laptop and a phone width, light and dark, compared with the baselines in the repo, and axe-core on each.
-# Beside it, the Layout job opens every page at four widths for broken layouts (v2/tests/layout/README.md) and
+# Beside it, the Layout job opens every page at laptop, tablet and phone widths for broken layouts (v2/tests/layout/README.md) and
 # fails on any; the run's summary page lists them.
 #
 # It runs on pull requests that touch what a page looks like, weekly, and by hand. Screenshots are uploaded only when a
@@ -77,13 +77,13 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
 
-  # Every page at 1366, 1440 and 1920 px and on a phone, with long names and empty states, for pages that
+  # Every page at laptop, tablet and phone widths, with long names and empty states, for pages that
   # scroll sideways, cut text off, overlap or push controls off the screen (v2/tests/layout/README.md).
   layout:
     name: Layout
     if: ${{ !inputs.update }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     container:
       image: mcr.microsoft.com/playwright/python:v1.63.0-noble@sha256:72bd171a9ffc2b4b59532aaa6210e21014d07093120dc25528870c0b840da1f0
       options: --ipc=host

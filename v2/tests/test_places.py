@@ -112,17 +112,17 @@ def test_each_kind_of_work_is_two_presses_from_the_menu(app, client, db, busy, k
         assert "person7@" in reached["/my-work"]
 
 
-def test_every_role_gets_at_most_three_places_and_client_accounts_none(app, client, db, busy):
+def test_the_menu_across_the_top_is_at_most_four_entries_and_client_accounts_none(app, client, db, busy):
     for key in STAFF:
         role_user(db, f"u-{key}", key, all_tenants=True)
         login(client, f"u-{key}")
         first = text(client.get("/home", follow_redirects=True)).split('<details class="menu more-nav">')[0]
         bar = links(first[first.index('<nav class="nav bar-nav"') :])
-        assert len(set(bar)) <= 6, (key, bar)  # the three places, Clients, Reports and the report library
+        assert len(set(bar)) <= 4, (key, bar)  # Today, Planning, Clients and Reports
     make_user(db, "customer", role="client", tenants=[busy])
     login(client, "customer")
     page = text(client.get("/", follow_redirects=True))
-    assert "tab-pages places" not in page and "Plans and reviews" not in page and "/my-work" not in page
+    assert "tab-pages places" not in page and "Planning" not in page and "/my-work" not in page
 
 
 def test_no_page_lost_its_address(client, db, busy):
@@ -180,6 +180,9 @@ def test_a_link_says_how_many_as_its_page_does(client, db, busy):
     propose = projects.pipeline(db, db.execute("SELECT * FROM tenants").fetchall()).count("", "suggested")
     plans = row(text(client.get("/projects")))
     assert plans == {
+        "/upcoming": ("Coming up", ""),
+        "/renewals": ("Renewals to prepare", "1"),
+        "/microsoft-changes": ("Microsoft's changes", ""),
         "/clients": ("Costs by client", ""),
         "/projects": ("Projects", str(propose)),
         "/reporting": ("Reviews", "1"),
@@ -213,7 +216,7 @@ def test_a_place_with_one_page_goes_by_that_pages_name(client, db, busy):
     login(client, "desk")
     page = text(client.get("/my-work"))
     assert [name for name, _ in row(page).values()] == ["Helpdesk", "My work", "What changed"]
-    assert ">Helpdesk<" in nav(page) and "Plans and reviews" not in nav(page) and "Coming up" not in nav(page)
+    assert ">Helpdesk<" in nav(page) and "Planning" not in nav(page) and "Coming up" not in nav(page)
     # Somebody who has only one of a place's pages sees that page's name, and no row of links with one in it.
     sales = roles.create(
         db, "boss", "Sales", "", permissions.STAFF, permissions.ALL_CLIENTS, ["clients.compare", "projects.view"]
@@ -222,7 +225,7 @@ def test_a_place_with_one_page_goes_by_that_pages_name(client, db, busy):
     db.execute("UPDATE users SET role_id = ? WHERE id = ?", (sales, uid))
     login(client, "seller")
     page = text(client.get("/projects"))
-    assert ">Projects<" in nav(page) and "Plans and reviews" not in page
+    assert ">Projects<" in nav(page) and "Planning" not in page
 
 
 # -- The group that's chosen -------------------------------------------------------------------------------------

@@ -114,7 +114,7 @@
 <section class="card">
   <div class="card-head"><h2>{{ 'Connections' if admin_page else 'Your connections' }}</h2>
     {% if admin_page %}<span class="meta">Every token an assistant uses, whoever made it</span>{% endif %}</div>
-  <table class="stack-sm">
+  <table class="stack-sm assistant-list">
     <thead><tr><th>Connection</th>{% if admin_page %}<th>Made by</th>{% endif %}<th>What it reads</th><th>Last used</th><th>Expires</th><th><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>
     {% for r in rows %}{% set t = r.token %}
@@ -125,7 +125,7 @@
       <td data-label="What it reads">{% if t.purpose == 'team' %}{{ r.reads.areas|plural('report area') }} on {% if r.reads.clients is none %}every client assistants may read{% else %}{{ r.reads.clients|plural('client') }}{% endif %}{% else %}{{ r.reads.what }}{% endif %}</td>
       <td data-label="Last used">{% if t.last_used_at %}{{ ts(t.last_used_at) }} <span class="muted">from {{ t.last_address }}</span>{% else %}<span class="muted">Not yet</span>{% endif %}</td>
       <td data-label="Expires" class="nowrap">{% if t.active %}{{ t.expires_at|day }}{% else %}–{% endif %}</td>
-      <td class="num nowrap">{% if t.active %}
+      <td class="num">{% if t.active %}
         {% if admin_page and t.purpose == 'team' %}<a class="btn sm ghost" href="{{ url_for('assistant_pages.edit_team', connection_id=t.id) }}">Change</a>{% endif %}
         <form method="post" action="{{ url_for('assistant_pages.admin_revoke' if admin_page else 'assistant_pages.revoke_mine') }}" class="inline">{{ csrf() }}
           <button class="sm ghost danger" name="id" value="{{ t.id }}" aria-label="Turn off {{ t.name }}" data-confirm="Turn off {{ t.name }}? The assistant using it stops reading straight away. This can't be undone." data-confirm-action="Turn it off">Turn off</button>

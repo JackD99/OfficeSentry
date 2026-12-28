@@ -371,20 +371,55 @@
     });
   }
   /* Wide tables (.table-scroll). A table first tries to fit its card with its text wrapped, then with its
-   * columns a little narrower (.snug). Still too wide, it scrolls sideways (.wide); far too wide, its columns
-   * also take the room they need (.natural), since squeezing them saves no scrolling. .scrolled once it has
-   * moved sideways, so the pinned first column shows its edge and nothing seems to slide under it unseen. */
+   * columns a little narrower (.snug), then narrower again (.tight). Still too wide, it scrolls sideways (.wide);
+   * far too wide, its columns also take the room they need (.natural), since squeezing them saves no scrolling.
+   * .scrolled once it has moved sideways, so the pinned first column shows its edge and nothing seems to slide
+   * under it unseen; .unpinned where the pinned columns would take most of the card. */
   var NATURAL = 0.15;  // too wide by more than this share of the card
+  var NARROW = 900;    // a card this narrow closes its columns right up before it scrolls
+  var PINNED = 0.45;   // the most of the card that columns that stay put may take
   function edges(box) {
     function over() { return box.scrollWidth - box.clientWidth; }
-    box.classList.remove('wide', 'snug', 'natural');
+    box.measuredAt = box.offsetWidth;
+    box.classList.remove('wide', 'snug', 'tight', 'natural', 'unpinned');
     if (over() > 1) box.classList.add('snug');
     var left = over();
-    if (left > 1) box.classList.add('wide');
-    if (left > box.clientWidth * NATURAL) box.classList.replace('snug', 'natural');
+    if (left > 1 && (box.clientWidth < NARROW || left <= box.clientWidth * NATURAL)) {
+      box.classList.add('tight');
+      atSigns(box);
+      if (over() > 1) box.classList.remove('tight'); else left = 0;
+    }
+    if (left > 1) {
+      box.classList.add('wide');
+      if (left > box.clientWidth * NATURAL) box.classList.replace('snug', 'natural');
+      box.style.setProperty('--box-w', box.clientWidth + 'px');
+      box.classList.toggle('unpinned', pinned(box) > box.clientWidth * PINNED);
+    }
     box.classList.toggle('scrolled', box.scrollLeft > 0);
   }
-  function wide(root) { root.querySelectorAll('.table-scroll').forEach(edges); }
+  /* The page keeps a shorter address whole. In a narrowed column it breaks after its "@", not at any letter: a
+     <wbr> that only counts while the table is .tight (app.css). */
+  function atSigns(box) {
+    if (box.atSigns) return;
+    box.atSigns = true;
+    var texts = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), found = [], at;
+    while (texts.nextNode()) if (/\S@\S/.test(texts.currentNode.data)) found.push(texts.currentNode);
+    found.forEach(function (text) {
+      while ((at = text.data.search(/\S@\S/)) >= 0) {
+        text = text.splitText(at + 2);
+        var br = document.createElement('wbr');
+        br.className = 'at';
+        text.parentNode.insertBefore(br, text);
+      }
+    });
+  }
+  /* How much of the box the columns that stay put take up. */
+  function pinned(box) {
+    var row = box.querySelector('thead tr'), wide = 0;
+    if (row) Array.prototype.forEach.call(row.cells, function (th) { if (getComputedStyle(th).left !== 'auto') wide += th.offsetWidth; });
+    return wide;
+  }
+  function wide(root) { root.querySelectorAll('.table-scroll').forEach(function (box) { edges(box); if (watch) watch.observe(box); }); }
   document.addEventListener('scroll', function (e) {
     var box = e.target;
     if (box.classList && box.classList.contains('table-scroll')) box.classList.toggle('scrolled', box.scrollLeft > 0);
@@ -393,7 +428,13 @@
     var box = e.target.closest && e.target.closest('.table-scroll');
     if (box) edges(box);
   }, true);
-  window.addEventListener('resize', function () { wide(document); });
+  /* A card changes width with the window, and when a panel opens beside it or the menu folds. */
+  var watch = window.ResizeObserver && new ResizeObserver(function (seen) {
+    seen.forEach(function (one) {
+      if (one.target.measuredAt !== one.target.offsetWidth) edges(one.target);
+    });
+  });
+  if (!watch) window.addEventListener('resize', function () { wide(document); });
   // The page first draws in a fallback font (font-display: swap) and the bundled fonts set text a little
   // differently, so a table that fitted then may not now: measure again once the fonts are in.
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { wide(document); });

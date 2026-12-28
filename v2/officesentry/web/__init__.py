@@ -512,8 +512,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # Which page is this person's home page (Today, Costs by client or Helpdesk), for the menu's cue.
         home_key=lambda: home.home_key(g.user) if g.get("user") else None,
         home_pages=lambda: home.open_to(g.user) if g.get("user") else [],
-        # The three places work is listed, as this person has them (places.py), for the menu and the links between a
-        # place's pages.
+        # The menu's places with more than one page, as this person has them (places.py), for the menu and the links
+        # between a place's pages.
         work_places=places.mine,
         view_title=places.title_of,
         jobs_handed=my_work.jobs_handed,

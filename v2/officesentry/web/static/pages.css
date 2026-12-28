@@ -155,6 +155,10 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
   .has-lead td .pick { min-height: 0; margin-block: -4px; padding-block: 3px; }
   .has-lead .table-scroll td.w-m { max-width: none; }
   .has-lead .table-scroll:not(.snug) td.short { max-width: none; white-space: nowrap; }
+  /* A severity after the name drops under it when there's no room. Kept to one line, browsers can leave it out of the
+     column's width and draw it over the next one. */
+  .has-lead .table-scroll:not(.snug) td.short:has(> .flag-pill) { white-space: normal; }
+  .has-lead .table-scroll:not(.snug) td.short:has(> .flag-pill) > a { display: inline-block; white-space: nowrap; }
   .one-table:not(.shows-notes) .has-lead tbody tr:has(+ tr.row-note):not(:last-child) > td { border-bottom: 1px solid var(--border); padding-bottom: calc((var(--row-h) - 1.45em) / 2); }
 }
 .table-card.has-lead > .card-head > .toolbar-actions { flex: 0 1 auto; margin-left: auto; }
@@ -406,13 +410,15 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
 /* -- Every other page, by the same rules ----------------------------------------------------------------------------- */
 /* Tabs of a place are its pages' heading, as on Today: the controls of the page that's open sit at their end. The tabs
    float, and the page's own row fits beside them or drops under them where there isn't the room. */
-.tab-pages.places { float: left; gap: var(--space-4); margin: 0 var(--space-4) 0 0; }
+.tab-pages.places { position: relative; float: left; max-width: 100%; gap: var(--space-4); margin: 0 var(--space-4) 0 0; }
 .page-bar .tab-pages.places { float: none; }
 .places a, .places a.active { display: flex; align-items: center; gap: var(--space-1-5); min-height: 44px; padding: 0; border-radius: 0; background: none; font-size: var(--fs-md); white-space: nowrap; }
 .places a.active { box-shadow: inset 0 -2px var(--accent); color: var(--text); }
 .places a:hover { background: none; color: var(--accent); }
 .places .n { background: var(--sunken); }
 .places ~ .page-head { min-height: 44px; margin-bottom: var(--space-3); border-bottom: 1px solid var(--border); }
+/* The page's tools drop under the tabs together, rather than being squeezed beside them (min-width is what a float pushes down). */
+.places ~ .page-head:has(> :is(.actions, .month-nav, .toolbar-actions)) { min-width: min(100%, 24rem); }
 .places ~ .page-head > :first-child:not(.actions, .month-nav, .toolbar-actions) { position: absolute; width: 1px; height: 1px; min-width: 0; overflow: hidden; clip: rect(0 0 0 0); }
 .places ~ .page-head > :is(.actions, .month-nav, .toolbar-actions) { margin-left: auto; }
 .places ~ :not(.page-head) { clear: both; }

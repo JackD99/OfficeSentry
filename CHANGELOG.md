@@ -63,6 +63,19 @@ Yes, migration 133, applied on start as usual after a copy of the database is ma
   *Settings → App connection* offers to take them off the app in your own tenant with one sign-in, because a client that has never
   had Defender for Endpoint can't approve the app while it asks for them. Updating the app for a new release takes them off too.
 - After restoring a backup, a client whose phone numbers are part-hidden today, or that is left out of auditor links today, stays that way.
+- **A shorter menu: Today, Planning, Clients, Reports and More**, then Search and Settings. *Planning* has what was under *Coming up*
+  and *Plans and reviews*. The *Report library* is beside *Reports*, at the top of the page. Every page keeps its address and its shortcut.
+
+### Fixed
+
+- **Tables on a tablet.** With a finding open beside the list, the table slid under its own fixed columns, its headings were cut off
+  and a dark bar ran down the rows. Tables now close up to fit, there and wherever else there's little room. In one that still
+  has to scroll sideways, each group's heading stays in view.
+- **Date boxes on an iPad or iPhone** are the size of the boxes beside them, so the Activity log's *Filter* button no longer sits on
+  top of one. Every other form with a date is fixed too.
+- **Reports on a tablet.** A report's title no longer breaks into pieces beside the report list, *What changed* shows each client's
+  changes under its figures instead of off the side, and a long client name no longer pushes the Report library past the screen.
+- In Compact, a finding opens above the list instead of beside it when the window is narrower than about 1,100 pixels.
 
 ## [2.30.0] - 2026-12-28
 
