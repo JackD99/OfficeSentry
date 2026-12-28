@@ -1599,7 +1599,7 @@ dd.sg-row { margin-bottom: 0; }
 .sg-icons .icon { width: 20px; height: 20px; flex: none; }
 @media (max-width: 640px) {
   .sg-name { min-width: 0; }
-  .sg-sample { flex-basis: 100%; }
+  .sg-type .sg-sample { flex-basis: 100%; }
   .sg-type li { flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
 }
 .sg-frame .report-menu { margin-bottom: var(--space-2); }
