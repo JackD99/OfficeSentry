@@ -9,6 +9,51 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
+## [2.31.0] - 2026-12-28
+
+**One product instead of a set of add-ons.** Nothing waits to be switched on: from the first night after updating, Office Sentry keeps
+the names behind the figures for every client. One page, *What's collected*, shows how each client stands. One sign-in sets up every
+Microsoft app, and one link takes a client through what's left to approve.
+
+### Action required
+
+- **See what's now kept.** Every report is on for every client from the first night after updating. *Settings → What's collected*
+  lists what that adds, and switches it off for one client or several. A client you had switched off stays off. Tell clients who
+  approved Office Sentry before 2.31: there's a message for it on that page.
+- **Sign in to Microsoft once**, under *Settings → What's collected*, if it asks you to. It creates the audit log and Defender apps
+  you don't have yet. Then send each client the one link on their *What's collected* page. Until they approve, everything they have
+  today carries on.
+- **Check your disk before asking every client to approve the audit log.** Allow 1 GB a year for every 1,000 accounts. The rest of
+  what's new takes very little.
+
+### New Microsoft permissions
+
+None. Nobody has to approve the main app again.
+
+### Database upgrade
+
+Yes, migration 133, applied on start as usual after a copy of the database is made. 2.30.0 refuses the upgraded database, so going
+back means restoring that copy. It takes a moment. It starts reading the audit log for any client who had approved it and was still
+waiting for somebody to switch it on. It leaves alone any client you switched off.
+
+### Added
+
+- **One page for what's collected**, for all clients in *Settings* and for each on its *Settings* tab: the main reports, the extra
+  detail, the audit log and Defender for Endpoint, with how each stands.
+- **One link for a client to approve everything.** After each approval, *Continue* takes them to the next.
+- **One sign-in creates every Microsoft app** Office Sentry uses to read clients.
+
+### Changed
+
+- **The 119 reports that waited for you to tick that a client had been told are on for every client.** They show the names behind
+  the figures, such as the apps on each computer and who changed what in Intune. To switch them off for a client, and delete what
+  was kept, use *What's collected*.
+- **The audit log and Defender for Endpoint are no longer add-ons.** Each new client is asked for them along with everything else,
+  Defender only if they have a licence for it. Reading starts once they've approved, with nothing to switch on.
+- New audit log apps are called "Office Sentry audit log". One you already have keeps its name, and clients don't approve it again.
+- The consent email and pack list everything the client will be asked to approve, and the names that are kept.
+- After restoring a backup, a client that was switched off stays off.
+
 ## [2.30.0] - 2026-12-28
 
 **A new look on every page: the answer first, one list, and less in the way.** Clients is one row for each client with every figure
@@ -5088,6 +5133,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
+[2.31.0]: https://github.com/JackD99/OfficeSentry/compare/v2.30.0...v2.31.0
 [2.30.0]: https://github.com/JackD99/OfficeSentry/compare/v2.29.0...v2.30.0
 [2.29.0]: https://github.com/JackD99/OfficeSentry/compare/v2.27.0...v2.29.0
 [2.27.0]: https://github.com/JackD99/OfficeSentry/compare/v2.26.0...v2.27.0

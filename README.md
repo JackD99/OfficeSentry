@@ -184,6 +184,13 @@ people without MFA with their last sign-in.
 | **AI tools** | which AI tools people have connected or installed, what each can reach, who approved it |
 | **Alerts and awareness** | Microsoft Defender's incidents and alerts, service health, the message centre, Secure Score, phishing simulations and training |
 
+New in 2.31:
+
+- **One product instead of add-ons.** Nothing waits to be switched on, and you can switch the extra detail off for any client. The
+  audit log and Defender for Endpoint start once the client has approved them.
+- **What's collected**, one page that shows how each client stands.
+- **One sign-in sets up every Microsoft app**, and one link takes a client through everything they have to approve.
+
 New in 2.30:
 
 - **A new look on every page**: the answer first, one list on each page, and its counts are its filters. Pick how tall rows are.
