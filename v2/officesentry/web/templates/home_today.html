@@ -139,7 +139,7 @@
 {% set new = entries|selectattr('new')|list %}
 {% set seen = entries|rejectattr('new')|list %}
 <section class="ledger-part" id="{{ id }}">
-  <div class="part-head"><h2>{{ title }}{% if new %} <span class="count-badge">{{ new|sum(attribute='count') }}</span>{% endif %}</h2>
+  <div class="list-head"><h2>{{ title }}{% if new %} <span class="count-badge">{{ new|sum(attribute='count') }}</span>{% endif %}</h2>
     {% if not new %}<span class="small muted">{{ older(seen, unit) }}</span>{% endif %}
     <span class="part-end">{% if href %}<a href="{{ href }}">{{ link }}</a>{% endif %}{{ all_seen() }}</span></div>
   {{ ledger(new or seen, id if new else id ~ '-seen') }}
@@ -184,7 +184,7 @@
 <div class="card flush ledger-card today-list">
 {% if yours %}
 <section class="ledger-part" id="handed">
-  <div class="part-head"><h2>Handed to you <span class="count-badge">{{ yours|length }}{% if jobs_handed() > yours|length %} of {{ jobs_handed() }}{% endif %}</span></h2>
+  <div class="list-head"><h2>Handed to you <span class="count-badge">{{ yours|length }}{% if jobs_handed() > yours|length %} of {{ jobs_handed() }}{% endif %}</span></h2>
     <span class="part-end"><a href="{{ url_for('my_work.index') }}">All my work</a>{{ all_seen() }}</span></div>
   {{ ledger(yours, 'handed') }}
 </section>

@@ -546,6 +546,8 @@ def account():
         designs=appearance.DESIGNS if g.user["role"] != "client" else {},
         design_choice=appearance.look(g.user).design,
         design_notes=appearance.DESIGN_NOTES,
+        rows=appearance.ROWS,
+        rows_choice=appearance.rows_of(g.user),
         # Just saved: said beside the choices, where the page opens again, rather than at its top.
         appearance_saved=appearance.described(g.user) if session.pop("appearance_saved", False) else "",
     )
@@ -554,23 +556,27 @@ def account():
 @bp.post("/account/appearance")
 @login_required
 def choose_appearance():
-    """This person's light or dark, and for staff their colour theme and layout."""
+    """This person's light or dark, and for staff their colour theme, layout and row height."""
     mode = request.form.get("theme", "")
     accent = request.form.get("accent", appearance.theme_of(g.user))
     design = request.form.get("design", appearance.look(g.user).design)
-    if mode not in appearance.MODES or accent not in appearance.THEMES or design not in appearance.DESIGNS:
+    rows = request.form.get("rows", appearance.rows_of(g.user))
+    if mode not in appearance.MODES or accent not in appearance.THEMES:
+        abort(400)
+    if design not in appearance.DESIGNS or rows not in appearance.ROWS:
         abort(400)
     if g.get("public_demo"):  # every visitor is one account, so the choice is their browser's alone
         session["appearance_saved"] = True
         back = redirect(url_for("auth.account") + "#appearance")
-        return appearance.remember_look(back, design, mode, accent)
+        return appearance.remember_look(back, design, mode, accent, rows)
     if g.user["role"] == "client":
         accent = appearance.DEFAULT_THEME
         design = None
+        rows = appearance.DEFAULT_ROWS
     with transaction(g.db):
         g.db.execute(
-            "UPDATE users SET theme = ?, accent = ?, layout = ? WHERE id = ?",
-            (mode, accent, design, g.user["id"]),
+            "UPDATE users SET theme = ?, accent = ?, layout = ?, row_height = ? WHERE id = ?",
+            (mode, accent, design, rows if rows != appearance.DEFAULT_ROWS else None, g.user["id"]),
         )
     session["appearance_saved"] = True
     return redirect(url_for("auth.account") + "#appearance")

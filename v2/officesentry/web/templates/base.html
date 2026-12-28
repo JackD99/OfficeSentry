@@ -2,7 +2,7 @@
 {% from "_demo_tour.html" import tour_bar, tour_picker, tour_words %}
 <!doctype html>
 {#- The person's own light or dark and colour theme (Account, Appearance; web/appearance.py). -#}
-<html lang="en" data-design="{{ look.design }}"{% if look.theme %} data-theme="{{ look.theme }}"{% endif %}{% if look.accent %} data-accent="{{ look.accent }}"{% endif %}>
+<html lang="en" data-design="{{ look.design }}"{% if look.rows %} data-rows="{{ look.rows }}"{% endif %}{% if look.theme %} data-theme="{{ look.theme }}"{% endif %}{% if look.accent %} data-accent="{{ look.accent }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">

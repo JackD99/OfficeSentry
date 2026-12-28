@@ -1,6 +1,20 @@
 /* How a page is put together, in both layouts: a client's header, and the lists people pick from. The layouts differ in
    where the menu is and in how much room a row has (--row-h), never in what a page shows. DESIGN.md has the rules. */
 
+/* -- Row height (My account, Appearance) ------------------------------------------------------------------------------
+   Every list and table takes its rows' height from here. On a phone rows keep a height a thumb can hit. */
+@media (min-width: 40.01em) {
+  :root[data-rows="tight"] { --row-h: 29px; }
+  :root[data-rows="tight"][data-design="previous"] { --row-h: 26px; }
+  :root[data-rows="roomy"] { --row-h: 46px; }
+  :root[data-rows="roomy"][data-design="previous"] { --row-h: 42px; }
+  :root[data-rows="tight"] tbody td { padding-block: 4px; }
+  :root[data-rows="roomy"] tbody td { padding-block: 13px; }
+}
+.lp-row { padding-block: 6px; }
+[data-rows="tight"] .lp-row { padding-block: 2px; }
+[data-rows="roomy"] .lp-row { padding-block: 11px; }
+
 /* -- A client's header (tenant_header in _macros.html): whose page, its tabs, what can be done --------------------
    One line, or two where there isn't the room, which stays in view as the page scrolls (app.js sets --head-top, --pin-h
    and .pinned, and .stuck while it's held). */
@@ -146,8 +160,8 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
 /* The strip has the room: Copy and CSV are their icons, named when pointed at and to a screen reader. */
 .table-card.has-lead .toolbar-actions > .btn:is([data-copy-rows], [href*=".csv"]) { padding-inline: var(--space-2); }
 .table-card.has-lead .toolbar-actions > .btn:is([data-copy-rows], [href*=".csv"]) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.part-head { margin: 0 0 var(--space-3); color: var(--text-2); font-size: var(--fs-sm); }
-.part-head .unchecked { margin: var(--space-1) 0 0; }
+.list-head { margin: 0 0 var(--space-3); color: var(--text-2); font-size: var(--fs-sm); }
+.list-head .unchecked { margin: var(--space-1) 0 0; }
 .all-figures { margin: 0 0 var(--space-4); }
 .all-figures > summary { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; color: var(--accent); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; list-style: none; }
 .all-figures > summary .chev { width: 14px; height: 14px; }
@@ -326,19 +340,21 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
 .outages .outage-line > :is(p, div) { margin: var(--space-1-5) 0 0; }
 
 /* -- Today's list: one card, a part each, a line each ----------------------------------------------------------------- */
-.today-list .part-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); min-height: 36px; padding: var(--space-1) var(--space-5); background: var(--sunken); }
-.today-list > .ledger-part:first-child > .part-head { border-radius: var(--radius) var(--radius) 0 0; }
-.today-list > .ledger-part + .ledger-part > .part-head { border-top: 1px solid var(--border); }
-.today-list .part-head h2 { margin: 0; font-size: var(--fs-base); font-weight: 600; }
+.today-list .list-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); min-height: 36px; padding: var(--space-1) var(--space-5); background: var(--sunken); }
+.today-list > .ledger-part:first-child > .list-head { border-radius: var(--radius) var(--radius) 0 0; }
+.today-list > .ledger-part + .ledger-part > .list-head { border-top: 1px solid var(--border); }
+.today-list .list-head h2 { margin: 0; font-size: var(--fs-base); font-weight: 600; }
 .today-list .part-end { display: flex; gap: var(--space-4); margin-left: auto; font-size: var(--fs-sm); }
 .today-list .part-end form { margin: 0; }
-.today-list .ledger-line, .today-list .deadline-group summary { display: grid; grid-template-columns: 5.5rem 13.5rem minmax(0, 1fr) auto 7.5rem; align-items: baseline; gap: 0 var(--space-3); min-height: var(--row-h); padding: 3px var(--space-5); }
+.today-list .ledger-line, .today-list .deadline-group summary { display: grid; grid-template-columns: 5.5rem 13.5rem minmax(0, 1fr) auto 7.5rem; align-items: baseline; gap: 0 var(--space-3); min-height: var(--row-h); padding: calc((var(--row-h) - 1.55em) / 2) var(--space-5); }
 .today-list .ledger-line { position: relative; }
 .today-list .ledger-line:hover { background: var(--accent-soft); }
 .today-list .client { overflow-wrap: anywhere; color: var(--text); font-weight: 600; }
 .today-list .ledger-line > .client { position: relative; z-index: 1; justify-self: start; }
+.today-list .ledger { margin: 0; }
+.today-list .what { grid-template-columns: minmax(0, 1fr); }
 .today-list .line { flex-wrap: nowrap; }
-.today-list .said { flex: 0 1 auto; color: var(--text); }
+.today-list .said { flex: 0 1 auto; color: var(--text); text-decoration: none; }
 .today-list a.said:hover { text-decoration: none; }
 .today-list a.said::after { content: ""; position: absolute; inset: 0; }
 .today-list a.said:focus-visible { outline: none; }
@@ -364,16 +380,19 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
 @media (max-width: 1100px) { .today-list .ledger-line, .today-list .deadline-group summary { grid-template-columns: 5.5rem 10rem minmax(0, 1fr) auto auto; } .today-list .for-laptop .btn { font-size: 0; gap: 0; } }
 @media (max-width: 40em) {
   .page-bar { flex-direction: column; align-items: stretch; border-bottom: 0; }
-  .page-bar .places { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); border-bottom: 1px solid var(--border); }
+  .page-bar .places { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); scroll-padding-inline: var(--space-4); border-bottom: 1px solid var(--border); }
   .page-bar > .actions { width: 100%; margin: 0; }
   .page-bar .group-picker, .page-bar .group-picker select { flex: 1; min-width: 0; }
   .page-bar > .actions:empty { display: none; }
-  .today-list .part-head { min-height: 44px; padding-inline: var(--space-4); }
+  .page-bar .places a, .page-bar .places a.active { font-size: var(--fs-base); }
+  .outages .outage-line .who { margin-left: 0; }
+  .today-list .list-head { min-height: 44px; padding-inline: var(--space-4); }
   .today-list .ledger-line, .today-list .deadline-group summary { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 1px var(--space-3); padding: var(--space-2) var(--space-4); }
   .today-list .ledger-line > .client, .today-list .deadline-group summary > .client { grid-area: 1 / 1; }
   .today-list .key { grid-area: 1 / 2; justify-self: end; }
   .today-list .what, .today-list .deadline-group summary > strong { grid-area: 2 / 1; color: var(--text-2); }
   .today-list .line .detail, .today-list .for-laptop { display: none; }
+  .today-list .said { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--text-2); } /* the menu has all of it */
   .today-list .line-do { grid-area: 2 / 2; }
   .today-list .line-actions > summary { min-width: 44px; min-height: 40px; justify-content: center; }
   .today-list .deadline-group summary > strong { grid-column: 1 / -1; }
