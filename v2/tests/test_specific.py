@@ -8,17 +8,20 @@ import io
 import json
 import re
 import time
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
+from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 
 from officesentry import client_portal, delivery, issued, permissions, report_access, roles, store
 from officesentry.reports import data_reports, kept_rows, precomputed, registry, views
 from officesentry.reports.data_reports import Section
-from officesentry.reports.specific import CATEGORIES, ENTRIES, JOBS, TOPICS, Category, counts, entry, find
+from officesentry.reports.specific import CATEGORIES, ENTRIES, JOBS, RETIRED, TOPICS, Category, counts, entry, find
 from officesentry.reports.specific.judge import Found, judge, table_of
 from officesentry.reports.specific.said import flagged, said, urgent
+from officesentry.web.reports import rows_page
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 
@@ -331,11 +334,40 @@ def test_the_number_in_a_list_is_the_number_on_its_page(client, db, seeded):
         ("leavers still paying for a licence", "leavers-licences"),
         ("who uses text messages for mfa", "methods-phone-only"),
         ("global admins", "admins-global"),
+        ("who hasn't set up MFA", "mfa-none"),
+        ("emails being forwarded outside the company", "forwarding-outside"),  # another ending of the word
+        ("app secrets about to expire", "secrets-30"),  # said in several words
+        ("dynamic groups", "groups-dynamic"),
+        ("computers still on windows 10", "windows-10"),
+        ("quarintine", "quarantine-waiting"),  # misspelt
+        ("unencrypted laptops", "encryption-off"),
+        ("files shared with external users", "shared-outside"),
+        ("who isn't using copilot", "copilot-unused"),
+        ("what does each department cost", "cost-by-department"),
+        ("when is the next renewal", "renewals"),
+        ("who gave admin rights", "changes-roles-given"),
+        ("large zip files", "files-largest"),  # the name of one that was folded into it
     ],
 )
 def test_a_question_finds_its_report_first(asked, key):
     hits = find.search(asked, list(ENTRIES.values()))
     assert (hits.exact or hits.near)[0][0].key == key
+
+
+@pytest.mark.parametrize(
+    ("asked", "sent"), [("mfa", "mfa"), ("shared mailbox", "shared-mailboxes"), ("secure score", "secure-score")]
+)
+def test_a_search_names_the_report_to_send_a_client_first(client, db, seeded, asked, sent):
+    make_user(db, "admin")
+    make_user(db, "limited", "analyst", tenants=[seeded[0]])
+    login(client, "admin")
+    path = f"/tenants/{seeded[0]}/data/{sent}"
+    page = client.get(f"/library?q={asked}&tenant={seeded[0]}").text
+    assert page.index("Ready to send to a client") < page.index(f'href="{path}"') < page.index("In more detail")
+    assert f'href="/across/{sent}"' in client.get(f"/library?q={asked}&tenant=").text
+    assert "Ready to send to a client" not in client.get(f"/library?q=zzqqxx&tenant={seeded[0]}").text
+    role_user(db, "narrow", {"reports.calls"}, [seeded[0]])  # opens none of them
+    assert f'href="{path}"' not in _as(client, "narrow").get(f"/library?q={asked}").text
 
 
 def test_a_library_of_thousands_answers_quickly(own_entries):
@@ -608,5 +640,79 @@ def test_the_report_menu_opens_a_library_report_viewed_last(client, db, seeded, 
     assert client.get(path).status_code == 200
     menu = client.get(f"/tenants/{seeded[0]}/data/guests").text
     assert f'href="{path}"' in menu and "/data/library:" not in menu
+    assert ">Library</span>" in menu.partition(f'href="{path}"')[2].partition("</a>")[0]  # not one to send a client
     picked = re.search(r'<option value="(library:[^"]+)"', menu).group(1)  # the list a phone has instead
     assert client.get(f"/tenants/{seeded[0]}/data?key={picked}").headers["Location"] == path
+
+
+# -- Reports folded into another ------------------------------------------------------------------
+
+
+def test_a_report_folded_into_another_has_the_same_rows_there(db, seeded):
+    report = _built(db, seeded[0])
+    assert not RETIRED.keys() & ENTRIES.keys()
+    for key, old in RETIRED.items():
+        into = ENTRIES[old.into]
+        base, whole = report(into.report), judge(report(into.report), into)
+        view = views.View.parse(old.query)
+        assert view.query() == old.query, key
+        assert {v.partition("/")[0].partition(":")[0] for _, v in view.params()} == {into.table}, key
+        found = judge(base, replace(into, query=old.query))
+        assert set(found.rows) <= set(whole.rows), f"{key} had rows that {old.into} leaves out"
+
+
+def _asked(path):
+    return sorted(parse_qsl(urlsplit(path).query))
+
+
+def test_an_old_address_opens_the_same_rows_for_whoever_opens_the_new_one(client, db, seeded):
+    make_user(db, "admin")
+    login(client, "admin")
+    old = RETIRED["changes-names"]
+    for start, end in (("/tenants/{}/library/", ""), ("/tenants/{}/library/", ".csv"), ("/across/library/", ".xlsx")):
+        start = start.format(seeded[0])
+        to = client.get(f"{start}changes-names{end}?on=2026-01-02").headers["Location"]
+        assert urlsplit(to).path == f"{start}{old.into}{end}"
+        assert _asked(to) == sorted([("on", "2026-01-02"), *parse_qsl(old.query)])
+    assert client.get(f"/tenants/{seeded[0]}/library/changes-names", follow_redirects=True).status_code == 200
+    role_user(db, "narrow", {"reports.calls", "clients.compare", "export"}, seeded)
+    for path in (f"/tenants/{seeded[0]}/library/changes-names", "/across/library/changes-names"):
+        assert _as(client, "narrow").get(path).status_code == 403
+    make_user(db, "elsewhere", "analyst", tenants=[seeded[1]])
+    there = _as(client, "elsewhere").get(f"/tenants/{seeded[0]}/library/changes-names")
+    assert there.status_code == 404
+
+
+def test_a_pin_and_a_recent_one_from_before_still_work(client, db, seeded):
+    make_user(db, "admin")
+    login(client, "admin")
+    user = db.execute("SELECT id FROM users WHERE username = 'admin'").fetchone()[0]
+    db.execute(
+        "INSERT INTO report_favourites (user_id, report_key, created_at) VALUES (?, 'library:files-largest-zip', 'x')",
+        (user,),
+    )
+    db.execute(
+        "INSERT INTO recent_reports (user_id, report_key, tenant_id) VALUES (?, 'library:groups-m365', ?)",
+        (user, seeded[0]),
+    )
+    db.commit()
+    top = client.get(f"/library?tenant={seeded[0]}").text
+    pins, recent = re.search(r"Pinned</h2>(.*?)Recent</h2>(.*?)</section>", top, re.S).groups()
+    assert "Large ZIP files" in pins and "library/files-largest?has=" in pins
+    assert "Microsoft 365 groups" in recent and "library/groups?" in recent
+    assert "library/groups?" in client.get(f"/tenants/{seeded[0]}/data/guests").text  # the report menu's too
+    assert ">Pinned" in re.sub(r"</svg>\s*", ">", client.get(f"/tenants/{seeded[0]}/library/files-largest").text)
+    client.post("/library/files-largest/pin", data={"on": "0"})
+    assert not db.execute("SELECT 1 FROM report_favourites").fetchone()
+
+
+def test_a_schedule_of_a_folded_report_keeps_its_rows(client, db, seeded):
+    """It was kept as the rows' own report and filters, so its link opens them, and a button from an old page does."""
+    make_user(db, "admin")
+    login(client, "admin")
+    source = next(k for k, old in RETIRED.items() if ENTRIES[old.into].source)
+    old = RETIRED[source]
+    with client.application.test_request_context():
+        assert rows_page(ENTRIES[old.into].report, seeded[0], old.query).endswith(f"/library/{source}")
+    to = client.post(f"/tenants/{seeded[0]}/library/files-largest-zip/schedule").headers["Location"]
+    assert "library/files-largest?" in to

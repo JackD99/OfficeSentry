@@ -25,7 +25,8 @@ person.add(
 )  # fmt: skip
 person.add(
     "admins-no-mfa", "No MFA", "Admins with no MFA set up", "The first thing to fix.",
-    only={"mfa-set-up": "No", "sign-in": "Allowed"}, words="2fa without unprotected privileged exchange intune wipe",
+    only={"mfa-set-up": "No", "sign-in": "Allowed"},
+    words="2fa without unprotected privileged exchange intune wipe global admins mfa",
     also=("mfa", "intune-admins"),
 )  # fmt: skip
 person.add(
@@ -64,7 +65,8 @@ exchange.add(
 exchange.add(
     "exchange-admins-search", "Can search mail", "People who can search everybody's mail",
     "They can read any mailbox. Keep this to who needs it.", only={"group": "Discovery Management"},
-    words="discovery management ediscovery read all mailboxes privacy", also=("mailbox-access",),
+    words="discovery management ediscovery read all mailboxes privacy everyone's email everybody's",
+    also=("mailbox-access",),
 )  # fmt: skip
 
 intune = topic("intune-admins").family(
@@ -74,10 +76,6 @@ intune = topic("intune-admins").family(
 intune.add(
     "intune-admins", "All", "Everybody who can manage devices", "Through Intune's own roles, or Entra ID.",
     words="endpoint administrators wipe rbac",
-)  # fmt: skip
-intune.add(
-    "intune-admins-own-roles", "Intune's own roles", "People with one of Intune's own roles",
-    "These don't show with the other admin roles.", only={"from": "Intune"}, words="help desk operator custom rbac",
 )  # fmt: skip
 intune.add(
     "intune-roles", "Roles in use", "Intune roles in use", "Each role, who holds it and which devices it covers.",
@@ -178,10 +176,6 @@ kinds.add(
     "methods-allowed", "What's allowed", "Which sign-in methods are switched on", "Beside what's recommended.",
     table="sign-in-methods-policy", words="authentication methods policy settings",
 )  # fmt: skip
-kinds.add(
-    "methods-to-change", "To change", "Sign-in method settings to change", "Where yours aren't as recommended.",
-    table="sign-in-methods-policy", but={"flag": "none"}, words="authentication methods policy recommended",
-)  # fmt: skip
 
 sessions = topic("conditional-access").family(
     "How long sign-ins last", "Policies that make people sign in again.", "ca-sessions", "session-controls",
@@ -250,11 +244,6 @@ named.add(
 named.add(
     "named-places-unused", "Not used", "Named places no policy uses", "Left over, or a policy forgot them.",
     only={"used-by": "Not used"}, words="named locations unused",
-)  # fmt: skip
-named.add(
-    "named-places-old", "Not changed in a year", "Named places not changed for a year",
-    "Offices move, and addresses get passed on.", age={"last-changed": "gt365"}, sort="last-changed",
-    words="named locations stale ip outdated",
 )  # fmt: skip
 
 unmanaged = topic("signed-in-to").family(

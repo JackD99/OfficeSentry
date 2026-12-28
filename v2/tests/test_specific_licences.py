@@ -178,7 +178,6 @@ FINDS = {
         "P2, Office 365 E3 (no Teams), Project Plan 3"
     ),
     "licences-free": "Power Automate Free",
-    "licences-company-wide": "SHAREPOINTSTORAGE",
     "renewals": (
         "Exchange Online (Plan 1), Microsoft 365 Business Premium, Microsoft 365 Copilot Business, Microsoft "
         "Entra ID P2, Microsoft Intune Plan 1, Office 365 E3 (no Teams), PROJECT_P1, Power BI Pro, Project "
@@ -191,7 +190,6 @@ FINDS = {
     "subscriptions-suspended": "PROJECT_P1",
     "subscriptions-ended": "Microsoft Intune Plan 1",
     "subscriptions-new": "Office 365 E3 (no Teams)",
-    "subscriptions-no-date": "Microsoft Entra ID P2",
     "licence-holders": (
         "ann, ann, bob, bob, carol, carol, carol, dan, eve, eve, fay, gus, hal, ivy, joe, joe, kim, kim, lee,"
         " mia, mia, ned, pat"
@@ -206,12 +204,10 @@ FINDS = {
     "licence-errors-clash": "gus",
     "licence-errors-needs-another": "fay",
     "licence-errors-country": "hal",
-    "licence-errors-address": "ivy",
     "licence-given-twice": "ann",
     "licence-no-country": "eve",
     "licence-groups": "By hand, By rule, Synced",
     "licence-groups-errors": "Synced",
-    "licence-groups-nobody": "By rule, Synced",
     "licence-groups-by-hand": "By hand",
     "licence-costs": "Microsoft 365 Business Premium",
     "licence-costs-no-price": (
@@ -237,7 +233,6 @@ FINDS = {
         "Intune, SharePoint Online"
     ),
     "licence-features-missing": "Defender for Office 365 P1, Defender for Office 365 P2",
-    "licence-features-nobody": "Entra ID P2",
     "licence-contents": "Exchange Online (Plan 1), Microsoft 365 Business Premium, Microsoft Entra ID P2",
     "licence-gaps": (
         "People who fell for a phishing simulation finished their training, Phishing simulations and training"
@@ -263,7 +258,6 @@ FINDS = {
     "copilot-people": "ann, bob, carol, joe, mia",
     "copilot-used": "ann",
     "copilot-stopped": "carol",
-    "copilot-not-reported": "joe",
     "copilot-unused": "bob, carol, mia",
     "copilot-apps": "Copilot Chat, Excel, Loop, OneNote, Outlook, PowerPoint, Teams, Word",
     "copilot-next": "eve, kim, pat",
@@ -271,10 +265,7 @@ FINDS = {
     "copilot-charges": "Microsoft 365 Copilot Business",
 }
 # The same, for what that client can't show: a month later, and Azure.
-A_MONTH_ON = {
-    "licences-month-down": "Visio Plan 2",
-    "licences-month-full": "Microsoft 365 Business Premium",
-}
+A_MONTH_ON = {}
 AZURE = {
     "azure-spending": "Late, Live, Off",
     "azure-no-budget": "Late, Off",
@@ -285,8 +276,6 @@ AZURE = {
     "azure-budgets-heading-over": "heading",
     "azure-savings": "Buy a savings plan, Delete a disk, Shut down a server",
     "azure-savings-stop": "Shut down a server",
-    "azure-savings-ahead": "Buy a savings plan",
-    "azure-savings-dismissed": "Delete a disk",
 }
 
 

@@ -38,7 +38,12 @@ MOVED = {
     "posts-date-moved": {"MC1"},
     "posts-removed": {"MC3"},
 }  # these need two nights
-FILTERED = [e.key for e in ENTRIES.values() if e.report in OURS and e.view.reads and e.key not in MOVED]
+ELSEWHERE = ("trusted-access", "named-locations")  # sign-in's table on our report: test_library_rows.py has its entries
+FILTERED = [
+    e.key
+    for e in ENTRIES.values()
+    if e.report in OURS and e.view.reads and e.key not in MOVED and (e.report, e.table) != ELSEWHERE
+]
 
 
 @pytest.fixture
@@ -322,57 +327,33 @@ FINDS = {
     "alert-people-admins": {"ann@x.com"},
     "alert-items-repeated": {"login.pay-secure.example"},
     "alert-items-to-do": {"files.pay-secure.example", sec.HASH, sec.ATTACKERS_ADDRESS},
-    "alert-items-apps": {"Mail Backup Pro"},
     "alert-people-again": {"ann@x.com"},
-    "alert-devices-again": {"NOT-OURS"},
     "alert-devices-unmanaged": {"NOT-OURS"},
-    "alerts-time-slow": {"Took a month"},
     "incidents-closed": {"Over"},
     "score-controls-done": {"Finished"},
-    "score-controls-extra": {"Dropped"},
-    "score-threat-accounts": {"Easy", "Noticed"},
-    "score-threat-data": {"Noticed"},
-    "score-threat-passwords": {"Easy"},
-    "score-threat-insider": {"Easy"},
-    "score-threat-deletion": {"Dropped"},
-    "score-threat-admin": {"Dropped"},
-    "score-behind": {"Apps"},
     "score-marked-ignored": {"Noticed"},
-    "score-marked-elsewhere": {"Finished"},
-    "score-marked-old": {"Finished"},
     "alerts-fix-waiting": {"Asks first"},
     "alerts-fix-failed": {"Gave up"},
     "alerts-not-investigated": {"Old system"},
     "alerts-fixed": {"Sorted"},
-    "alerts-delay-day": {"Sorted"},
-    "attack-methods-open": {"Phishing"},
-    "attack-methods-people": {"Phishing"},
     "named-attackers": {"Storm-1"},
-    "named-threats-open": {"Storm-1", "Emotet"},
     "incidents-by-priority": {"Do it now", "Not so bad", "No score"},
-    "incidents-top-priority": {"Do it now"},
     "dlp-kinds-idle": {"Passport"},
     "retention-labels-unused": {"Keep a year"},
     "microsoft-contacts-left": {"eve@x.com"},
     "microsoft-contacts-elsewhere": {"support@it-company.example"},
     "contact-details-missing": {"Privacy statement", "Security phone number"},
-    "privacy-contact": {"Privacy contact", "Privacy statement"},
     "alert-recipients-blocked": {"bob@x.com"},
     "alert-recipients-others": {"gone@x.com"},
     "domain-people-none": {"half.example"},
-    "posts-late": {"MC90"},
     "posts-retiring": {"MC90"},
     "posts-people-notice": {"MC91"},
     "score-quick-wins": {"Easy"},
     "score-people-notice": {"Noticed"},
-    "score-half-done": {"Noticed", "Dropped"},
     "score-lost": {"Dropped"},
     "score-gained": {"Noticed"},
-    "score-microsoft-changed": {"Gone"},
     "deadlines-passed": {"Went last week"},
     "deadlines-to-check": {"Look at it"},
-    "azure-switched-on": {"pim@x.com"},
-    "azure-roles-custom": {"bob@x.com"},
     "alerts-old": {"Six weeks old"},
     "alerts-real": {"Really was one"},
     "alerts-false": {"Wasn't one"},
@@ -380,17 +361,11 @@ FINDS = {
     "incidents-old": {"Six weeks old"},
     "health-long": {"EX1"},
     "dlp-policies-block-nothing": {"Only warns"},
-    "dlp-policies-some-left-out": {"All but one"},
     "dlp-policies-only-chosen": {"Three people"},
     "dlp-rules-only-watch": {"Warning", "Silent", "Idle"},
-    "dlp-rules-tell-nobody": {"Silent"},
-    "dlp-rules-off": {"Switched off"},
     "dlp-rules-copilot": {"From Copilot"},
-    "labels-off": {"Retired"},
     "labels-nobody-has": {"Unused"},
     "retention-off": {"Off"},
-    "retention-some-left-out": {"All but one"},
-    "retention-only-chosen": {"Three people"},
     "retention-that-deletes": {"Three people"},
     "alert-rules-email-nobody": {"Quiet"},
     "m365-domains-unverified": {"half.example"},
@@ -487,7 +462,7 @@ def test_an_alert_from_before_the_details_were_kept_is_never_a_none(db, seeded, 
     monkeypatch.setattr(
         TenantSnapshot, "objects", lambda self, c, kind: held if kind == "security_alert" else real(self, c, kind)
     )
-    keys = ("alerts-investigated", "alerts-fix-waiting", "alerts-delay-day", "attack-methods", "named-attackers")
+    keys = ("alerts-investigated", "alerts-fix-waiting", "attack-methods", "named-threats")
     for new in ([], [_seen("Read since")]):
         held += new
         report = _report(db, seeded[0], "alert-causes")
@@ -496,7 +471,6 @@ def test_an_alert_from_before_the_details_were_kept_is_never_a_none(db, seeded, 
     del held[0]
     report = _report(db, seeded[0], "alert-causes")
     assert judge(report, ENTRIES["alerts-fix-waiting"]).known
-    assert not judge(report, ENTRIES["alerts-delay-day"]).known  # it doesn't say when it started
 
 
 def test_controls_from_before_the_details_were_kept_are_never_a_none(db, seeded, monkeypatch):
@@ -511,7 +485,7 @@ def test_controls_from_before_the_details_were_kept_are_never_a_none(db, seeded,
         return [{k: v for k, v in p.items() if k not in ("threats", "tier", "actionUrl", "marked")} for p in rows]
 
     monkeypatch.setattr(TenantSnapshot, "objects", objects)
-    keys = ("score-threats", "score-threat-accounts", "score-controls-extra", "score-compared", "score-behind")
+    keys = ("score-threats", "score-compared")
     for key in (*keys, "score-marked", "score-marked-ignored"):
         assert not judge(_report(db, seeded[0], ENTRIES[key].report), ENTRIES[key]).known, key
 

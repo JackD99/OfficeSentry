@@ -194,7 +194,8 @@ class _Opens:
         return Recent(key, e.kind, e.title, e.description, e.area, client, href, e.search)
 
     def _specific(self, tenant_id: int | None, client: str, key: str) -> Recent | None:
-        e = detailed.ENTRIES.get(key.removeprefix(SPECIFIC))
+        old = detailed.RETIRED.get(key.removeprefix(SPECIFIC))
+        e = detailed.ENTRIES.get(detailed.current(key.removeprefix(SPECIFIC)))
         if e is None:
             return None
         if tenant_id not in self.hidden:
@@ -206,6 +207,8 @@ class _Opens:
         if not can_open(href):
             return None
         search = library.search_text(e.title, e.words, e.about)
+        if old:  # folded into another since: that one, with the filter that shows the same rows
+            return Recent(key, "specific", old.title, e.about, e.category.title, client, f"{href}?{old.query}", search)
         return Recent(key, "specific", e.title, e.about, e.category.title, client, href, search)
 
     def _design(self, tenant_id: int | None, client: str, key: str) -> Recent | None:

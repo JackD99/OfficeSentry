@@ -19,5 +19,6 @@ ROWS = {
         [{"Persistent browser": "Always"}],
         [{"Persistent browser": "Never"}, {"Persistent browser": "Not set"}],
     ),
+    "named-places-unused": ([{"Used by": "Not used"}], [{"Used by": "Require MFA, Block old sign-ins"}]),
     "groups-new": ([{"Created": day(3)}], [{"Created": day(40)}]),
 }

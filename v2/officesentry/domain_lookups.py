@@ -88,7 +88,7 @@ def _rebuild(conn, tenant_id: int | None = None) -> None:
     """Forget the stored rows a client's names are in (``reports/precomputed.py``): their fingerprints are about what
     was collected, not about this switch."""
     where, args = _of(tenant_id)
-    kinds = "(kind IN ('upcoming', 'rollup:domain-names') OR kind LIKE 'changes:%')"
+    kinds = "(kind IN ('upcoming', 'rollup:domain-names', 'lines') OR kind LIKE 'changes:%')"
     conn.execute(f"DELETE FROM summary_cache WHERE {kinds}{where}", args)
 
 

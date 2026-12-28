@@ -3065,6 +3065,12 @@ def whole(key: str, opens: Opens | None) -> bool:
     return usable(key, opens) >= set(_draws_on(key))
 
 
+def draws_from(key: str) -> tuple[str, ...]:
+    """Every other report this one may show something of, with what those it only adds ``quietly`` draw on
+    themselves (``usable``)."""
+    return tuple(dict.fromkeys((*_draws_on(key), *(d for k in _quietly(key) for d in (k, *_draws_on(k))))))
+
+
 def fullest(key: str, opens: Opens | None) -> bool:
     """Whether they see all there is, with what's only added ``quietly``: what the stored rows hold."""
     return usable(key, opens) == {*_draws_on(key), *_quietly(key)}

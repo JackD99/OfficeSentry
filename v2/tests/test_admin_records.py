@@ -12,7 +12,7 @@ from officesentry.adminlogs import addon_records as ar
 from officesentry.adminlogs import entries
 from officesentry.auditlog import operations, reading
 from officesentry.reports import data_reports, file_activity
-from officesentry.reports.specific import ENTRIES
+from officesentry.reports.specific import ENTRIES, RETIRED
 from officesentry.reports.specific.judge import judge
 from tests import auditdata
 from tests.auditdata import _ex, _params, _sp
@@ -279,15 +279,11 @@ CASES = {
     "site-admin-sites": {_URL + "gone"},
     "site-admin-groups": {_URL + "group"},
     "site-admin-requests": {_URL + "asked"},
-    "site-admin-invitations": {_URL + "invite"},
     "site-admin-sharing": {_URL + "share"},
     "site-admin-access-rules": {_URL + "device"},
-    "site-admin-sync": {_URL + "sync"},
-    "site-admin-hubs": {_URL + "hub"},
     "site-admin-lists": {_URL + "list"},
     "site-admin-items": {_URL + "item"},
     "site-admin-versions": {_URL + "versions"},
-    "site-admin-migrations": {_URL + "moved"},
     "label-changes-files": {_URL + "file"},
     "label-changes-sites": {_URL + "label"},
     "label-changes-records": {_URL + "record"},
@@ -297,19 +293,15 @@ CASES = {
     "mailbox-admin-ways-in": {"pop box"},
     "mailbox-admin-auditing": {"audit box"},
     "mailbox-admin-delegates": {"diary box"},
-    "mailbox-admin-rules": {"rule box"},
     "mailbox-admin-phones": {"phone box"},
-    "mailbox-admin-rooms": {"room box"},
     "mailbox-admin-replies": {ANN},
     "list-admin-lists": {"all staff"},
-    "list-admin-contacts": {"courier"},
     "mail-admin": _NAMED,
     "mail-admin-admins": {"Organization Management"},
     "mail-admin-filters": {"spam"},
     "mail-admin-allowed": {"sender list"},
     "mail-admin-connectors": {"relay"},
     "mail-admin-domains": {"remote"},
-    "mail-admin-everybody": {"transport"},
     "mail-admin-keeping": {"journal"},
     "mail-admin-failed": {"refused"},
     "mail-admin-microsoft": {"microsoft box"},
@@ -329,7 +321,8 @@ def read_all(db, client):
 def test_every_report_here_has_a_case_and_every_part_a_report():
     ours = [e for e in ENTRIES.values() if e.report in MINE]
     assert set(CASES) == {e.key for e in ours} and all(e.staff_only for e in ours)
-    asked = {v.rpartition(":")[2] for e in ours for v in e.query.replace("+", " ").split("&") if "part" in v}
+    queries = [*(e.query for e in ours), *(old.query for old in RETIRED.values() if ENTRIES[old.into] in ours)]
+    asked = {v.rpartition(":")[2] for q in queries for v in q.replace("+", " ").split("&") if "part" in v}
     assert len(asked) >= len({op.part for op in ar.OPERATIONS.values()} - {ar.REPLIES})
 
 

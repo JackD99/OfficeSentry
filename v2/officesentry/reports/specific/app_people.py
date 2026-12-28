@@ -19,11 +19,6 @@ opened.add(
     words="assignment not required open unrestricted", also=("guest-access",),
 )  # fmt: skip
 opened.add(
-    "app-access-nobody", "Given to nobody", "Limited apps given to nobody", "Nobody can sign in to these.",
-    only={"open-to": "Only who it's given to", "people": "0", "groups": "0"}, words="unassigned unused",
-    also=("waste",),
-)  # fmt: skip
-opened.add(
     "app-access-no-group", "No group", "Apps given to people one by one",
     "Use a group instead, so leavers lose access by themselves.",
     only={"open-to": "Only who it's given to", "groups": "0"}, least={"people": 1}, sort="-people",

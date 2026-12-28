@@ -168,14 +168,7 @@ def aged(*sizes: int) -> dict:
 
 
 KINDS = {
-    "file-kinds-media": ["mp4", "mp3", "jpg"],
     "file-kinds-old-office": ["doc", "xls", "ppt"],
-    "file-kinds-mail": ["pst", "ost"],
-    "file-kinds-backups": ["bak", "vhdx"],
-    "file-kinds-zip": ["zip", "rar"],
-    "file-kinds-programs": ["exe", "ps1"],
-    "file-kinds-databases": ["accdb", "qbw"],
-    "file-kinds-drawings": ["dwg", "indd"],
 }
 
 
@@ -263,7 +256,6 @@ def test_libraries_by_the_versions_they_keep(month):  # noqa: F811
     month.put("now", "site_permissions", "site", lambda _: [site])
     assert found(month, "library-versions-off") == {"off"}
     assert found(month, "library-versions-few") == {"few"}
-    assert found(month, "library-versions-many") == {"many"}
     assert found(month, "library-versions-drafts") == {"drafts"}
     assert "SitePages" not in found(month, "library-versions")
     site["libraries"] = [library("usual"), library("not-said", versioning=None)]
@@ -317,9 +309,6 @@ def test_when_each_leavers_onedrive_goes(month):  # noqa: F811
     rows = {str(r[0]): r for r in made(month, "onedrive-kept").sections[0].rows}
     assert rows.keys() == {"soon@x.com", "later@x.com"}
     assert str(rows["soon@x.com"][5]) == (NOW - timedelta(days=25) + timedelta(days=30)).date().isoformat()
-    assert found(month, "onedrive-kept-week") == {"soon@x.com"}
-    put_leavers(month, None, soon=25)
-    assert not judge(made(month, "onedrive-kept"), ENTRIES["onedrive-kept-week"]).known
     month.put("now", "sharepoint_usage", "usage_status", lambda rows: [r | {"concealed": True} for r in rows])
     assert "hides people's names" in made(month, "onedrive-kept").unavailable
 
@@ -355,9 +344,6 @@ TEAMS = [
     ("teams-members-apps", {"yes": may("memberSettings", "allowAddRemoveApps")}, {"no": {}}),
     ("teams-members-delete", {"yes": may("memberSettings", "allowDeleteChannels")}, {"no": {}}),
     ("teams-messages-delete", {"yes": may("messagingSettings", "allowUserDeleteMessages")}, {"no": {}}),
-    ("teams-messages-owners", {"no": may("messagingSettings", "allowOwnerDeleteMessages", False)}, {"yes": {}}),
-    ("channels-archived", {"away": {"channels": [channel("c") | {"archived": True}]}},
-     {"open": {"channels": [channel("c") | {"archived": False}]}}),
     ("channels-email", {"mail": {"channels": [channel("c") | {"takesEmail": True}]}},
      {"none": {"channels": [channel("c") | {"takesEmail": False}]}}),
 ]  # fmt: skip
@@ -371,7 +357,7 @@ def test_teams_by_how_they_are_set_up_and_used(month, key, yes, no):  # noqa: F8
     assert found(month, key) == set(yes)
 
 
-OLD = ["teams-guests-active", "teams-few-channels-used", "teams-shared-channels-idle", "channels-archived",
+OLD = ["teams-guests-active", "teams-few-channels-used", "teams-shared-channels-idle", 
        "channels-email", "teams-messages-delete"]  # fmt: skip
 
 
@@ -386,7 +372,6 @@ SET_UP = {"emergencyAddress": True, "moving": None, "can": ["userAssignment"]}
 NUMBERS = [
     ("phone-numbers-no-address", {"emergencyAddress": False}),
     ("phone-numbers-moving", {"moving": "firmOrderCommitmentAccepted"}),
-    ("phone-numbers-for-menus", {"can": ["voiceApplicationAssignment", "userAssignment"]}),
 ]
 
 
@@ -420,8 +405,10 @@ def test_every_entry_of_these_reports_has_a_table(month):  # noqa: F811
 
 
 TESTED = (
-    {*KINDS, "file-endings-odd", "onedrive-kept-week"}
+    {
+        *KINDS,
+        "file-endings-odd",
+    }
     | {x[0] for x in (*LIBRARIES, *TEAMS, *NUMBERS)}
-    | {f"library-versions-{k}" for k in ("off", "few", "many", "drafts")}
-    | {f"file-settings-{k}" for k in ("sites", "sync", "onedrive")}
+    | {f"library-versions-{k}" for k in ("off", "few", "drafts")}
 )

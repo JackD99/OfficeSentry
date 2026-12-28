@@ -17,7 +17,7 @@ policies.add(
     "All",
     "Changes to Conditional Access",
     "Who changed a policy, and what it said before and after.",
-    words="audit policy edits history",
+    words="audit policy edits history who changed this",
     also=("conditional-access",),
 )
 policies.add(
@@ -36,14 +36,6 @@ policies.add(
     only={"change": "Switched off"},
     words="disabled policy",
     also=("conditional-access",),
-)
-policies.add(
-    "changes-ca-report-only",
-    "Report-only",
-    "Policies set to report-only",
-    "It only watches. Nobody is stopped.",
-    only={"change": "Set to report-only"},
-    words="audit mode disabled",
 )
 policies.add(
     "changes-ca-on",
@@ -170,15 +162,6 @@ rules.add(
     also=("other-organisations",),
 )
 rules.add(
-    "changes-settings-sign-in-page",
-    "Sign-in page",
-    "Changes to the sign-in page",
-    "The logo and words people trust when they type a password.",
-    only={"change": "Sign-in page"},
-    words="company branding logo",
-    also=("contacts",),
-)
-rules.add(
     "changes-settings-sync",
     "Directory sync",
     "Directory sync switched on or off",
@@ -195,31 +178,6 @@ rules.add(
     only={"change": "Sign-in through the local server"},
     words="pass-through authentication seamless sso staged rollout",
     also=("directory-sync",),
-)
-rules.add(
-    "changes-settings-company",
-    "Company details",
-    "The client's own details that changed",
-    "Its name, contacts and where its data is kept.",
-    only={"change": "Company details"},
-    words="organisation information technical contact",
-    also=("contacts",),
-)
-rules.add(
-    "changes-settings-directory",
-    "Directory settings",
-    "Directory-wide settings that changed",
-    "Settings with no page of their own.",
-    only={"change": "Directory settings"},
-    words="company settings feature",
-)
-rules.add(
-    "changes-settings-advice",
-    "Advice dismissed",
-    "Microsoft's advice that somebody dismissed",
-    "Check it was dismissed for a reason.",
-    only={"change": "Microsoft's advice dismissed"},
-    words="recommendation postponed completed",
 )
 rules.add(
     "changes-settings-failed",
@@ -318,44 +276,12 @@ sign_in_rules.add(
     words="identity protection user risk",
 )
 sign_in_rules.add(
-    "changes-rules-cut-off",
-    "Cutting off access",
-    "Changes to how fast access is cut off",
-    "And to what a sensitive site or action asks for.",
-    only={"change": "How fast access is cut off"},
-    words="continuous access evaluation authentication context",
-)
-sign_in_rules.add(
-    "changes-rules-web",
-    "Web access",
-    "Web and private access rules that changed",
-    "For clients with Global Secure Access.",
-    only={"change": "Web and private access"},
-    words="global secure access filtering forwarding",
-)
-sign_in_rules.add(
-    "changes-terms",
-    "Terms of use",
-    "Terms of use that were changed",
-    "Which version people were agreeing to, and when.",
-    only={"change": "Terms of use"},
-    words="published edited terms",
-)
-sign_in_rules.add(
     "changes-terms-accepted",
     "Terms accepted",
     "Who agreed to the terms of use",
     "For showing somebody agreed, and when.",
     only={"change": "Terms accepted"},
     words="acceptance evidence",
-)
-sign_in_rules.add(
-    "changes-terms-declined",
-    "Terms declined",
-    "Who refused the terms of use",
-    "They were kept out of what the terms cover.",
-    only={"change": "Terms declined"},
-    words="refused",
 )
 
 role_rules = topic("changes-admin").family(
@@ -379,15 +305,6 @@ role_rules.add(
     words="role definition permissions",
 )
 role_rules.add(
-    "changes-role-rules-warnings",
-    "PIM warnings",
-    "PIM warnings raised and dismissed",
-    "See who waved one away.",
-    only={"change": "PIM warnings"},
-    words="pim alert",
-    also=("temporary-admin",),
-)
-role_rules.add(
     "changes-role-rules-azure",
     "All of Azure",
     "Who took admin rights over all of Azure",
@@ -395,15 +312,6 @@ role_rules.add(
     only={"change": "Admin of all Azure"},
     words="elevate access user access administrator subscriptions",
     also=("azure-access",),
-)
-role_rules.add(
-    "changes-role-rules-units",
-    "Admin units",
-    "Changes to administrative units",
-    "Which people a limited admin looks after.",
-    only={"change": "Administrative units"},
-    words="administrative unit scoped",
-    also=("limited-admins",),
 )
 
 # -- Apps --
@@ -454,14 +362,6 @@ apps.add(
     also=("app-access",),
 )
 apps.add(
-    "changes-apps-permission-gone",
-    "Permission removed",
-    "App permissions that were taken away",
-    "If an app stopped working, look here.",
-    only={"change": "Permission removed"},
-    words="revoked consent",
-)
-apps.add(
     "changes-apps-secrets",
     "Secret added",
     "Secrets and certificates added to apps",
@@ -498,15 +398,6 @@ apps.add(
     },
     words="app registration created",
     also=("app-registrations",),
-)
-apps.add(
-    "changes-apps-first",
-    "First used",
-    "When each app first appeared",
-    "And when it was removed or put back.",
-    only={"change": ["First used here", "Removed from here", "Removed from here for good", "Put back here"]},
-    words="new enterprise application service principal added",
-    also=("connected-apps",),
 )
 apps.add(
     "changes-apps-addresses",
@@ -613,14 +504,6 @@ groups.add(
     also=("team-people",),
 )
 groups.add(
-    "changes-groups-private",
-    "Made private",
-    "Public groups that were made private",
-    "People who only looked in lost access.",
-    only={"change": "Made private"},
-    words="visibility closed team",
-)
-groups.add(
     "changes-groups-owners",
     "Owners",
     "Group owners added and removed",
@@ -654,31 +537,6 @@ groups.add(
     only={"change": "Licences changed"},
     words="group-based licensing",
     also=("given-out",),
-)
-groups.add(
-    "changes-groups-labels",
-    "Labels",
-    "Groups whose sensitivity label changed",
-    "A lower label can open it to outsiders.",
-    only={"change": "Label changed"},
-    words="sensitivity classification",
-    also=("labels",),
-)
-groups.add(
-    "changes-groups-renewed",
-    "Renewed",
-    "Groups that were renewed",
-    "Somebody said it is still needed.",
-    only={"change": "Renewed"},
-    words="expiry expiration",
-)
-groups.add(
-    "changes-groups-by-app",
-    "By an app",
-    "Groups an app changed",
-    "Which apps look after groups, and what they do.",
-    only={"done-by": "App"},
-    words="automation service",
 )
 groups.add(
     "changes-groups-failed",
@@ -858,14 +716,6 @@ devices.add(
     words="removed unregistered computer",
 )
 devices.add(
-    "changes-devices-restored",
-    "Restored",
-    "Deleted devices that were brought back",
-    "With their keys.",
-    only={"change": "Restored"},
-    words="undelete recovered",
-)
-devices.add(
     "changes-devices-hands",
     "Changed hands",
     "Devices that got a new owner or lost one",
@@ -916,14 +766,6 @@ devices.add(
     "It should change by itself soon after.",
     only={"change": "Local admin password read"},
     words="laps recovered viewed",
-)
-devices.add(
-    "changes-devices-local-changed",
-    "Password changed",
-    "Local admin passwords that were changed",
-    "Shows Windows LAPS is working.",
-    only={"change": "Local admin password changed"},
-    words="laps rotated",
 )
 devices.add(
     "changes-devices-failed",

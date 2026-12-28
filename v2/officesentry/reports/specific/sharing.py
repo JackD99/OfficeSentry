@@ -11,7 +11,7 @@ anyone = topic("open-links").family(
 )
 anyone.add(
     "anyone-links", "All", "Everything shared with an anyone link", "No sign-in needed, and links get passed on.",
-    words="anonymous public external",
+    words="anonymous public external files anyone can open links sharepoint onedrive",
 )  # fmt: skip
 anyone.add(
     "anyone-links-edit", "Can edit", "Anyone links that allow editing", "A stranger could change or replace the file.",
@@ -20,14 +20,6 @@ anyone.add(
 anyone.add(
     "anyone-links-forever", "Never expire", "Anyone links that never expire", "Set an end date on each one.",
     only={"expires": "Never"}, words="anonymous public no expiry",
-)  # fmt: skip
-anyone.add(
-    "anyone-links-no-password", "No password", "Anyone links with no password", "Having the link is enough.",
-    only={"password": "No"}, words="anonymous public unprotected",
-)  # fmt: skip
-anyone.add(
-    "anyone-links-folders", "Whole folders", "Whole folders shared with an anyone link",
-    "Whatever is added later is shared too.", has={"file-or-folder": "(folder)"}, words="anonymous public",
 )  # fmt: skip
 anyone.add(
     "anyone-links-old-files", "Old files", "Anyone links to files not changed for a year",
@@ -51,10 +43,6 @@ ending.add(
     "links-ending-week", "Within 7 days", "Links that end within 7 days", "Does anybody still need it?",
     only={"status": "Expires soon"}, most={"days-left": 7}, sort="days-left", words="expiring expiry",
 )  # fmt: skip
-ending.add(
-    "links-ended", "Ended", "Links that have ended", "They open nothing now. Remove them to keep the list honest.",
-    only={"status": "Expired"}, words="expired cleanup",
-)  # fmt: skip
 
 company = topic("open-links").family(
     "Links for the whole company", "What any member of staff can open with the link.", "shared-files",
@@ -63,10 +51,6 @@ company = topic("open-links").family(
 company.add(
     "company-links", "All", "Everything shared with the whole company", "Fine for policies, not for payroll.",
     words="organisation-wide internal everyone",
-)  # fmt: skip
-company.add(
-    "company-links-edit", "Can edit", "Company links that allow editing", "Any member of staff could change it.",
-    only={"access": "Edit"}, words="organisation-wide internal write",
 )  # fmt: skip
 
 # -- Shared files --------------------------------------------------------------------------------
@@ -81,11 +65,6 @@ items.add(
 items.add(
     "shared-folders", "Folders", "Shared folders", "Everything put in them later is shared too.",
     has={"file-or-folder": "(folder)"}, words="permissions directory",
-)  # fmt: skip
-items.add(
-    "shared-items-onedrive", "In OneDrive", "Files shared from someone's OneDrive",
-    "Work that may belong on a shared site.", has={"location": "OneDrive of"}, words="personal",
-    also=("onedrive",),
 )  # fmt: skip
 items.add(
     "shared-items-old", "Over a year ago", "Files shared over a year ago", "Is it still needed?",
@@ -111,16 +90,7 @@ access = topic("shared-files").family(
 )
 access.add(
     "file-access", "All", "Who can open each shared file", "How they got in, and what they can do.",
-    words="permissions grants",
-)  # fmt: skip
-access.add(
-    "file-access-direct", "Without a link", "Access given to a file without a link",
-    "Given by name on the file itself, so removing the link changes nothing.", only={"how": "Direct"},
-    words="permissions direct grants",
-)  # fmt: skip
-access.add(
-    "file-access-edit", "Can edit", "Everyone who can edit a shared file", "People, groups and links.",
-    only={"can": "Edit"}, words="permissions write change",
+    words="permissions grants who can open this file has access",
 )  # fmt: skip
 access.add(
     "file-access-outside-edit", "Outside, can edit", "People outside who can edit a file",
@@ -165,10 +135,6 @@ sharers.add(
     "Ask them to share with named people.", least={"anyone-links": 1}, sort="-anyone-links",
     words="anonymous public user",
 )  # fmt: skip
-sharers.add(
-    "onedrive-sharers-outside", "Outside", "People who share their OneDrive files outside",
-    "And who they share with.", but={"people-outside": "None"}, words="external user",
-)  # fmt: skip
 where = topic("who-shares").family(
     "Sharing links by site", "How many links each shared site has.", "sharepoint",
     "sites-shared-outside-the-organisation",
@@ -181,10 +147,6 @@ where.add(
     "site-links-anyone", "Anyone links", "Sites with anyone links", "Most links first.",
     least={"anyone-links": 1}, sort="-anyone-links", words="anonymous public count", also=("open-links",),
 )  # fmt: skip
-where.add(
-    "site-links-guests", "Guest links", "Sites with links for guests", "Most links first.",
-    least={"guest-links": 1}, sort="-guest-links", words="external count",
-)  # fmt: skip
 
 # -- People and companies outside ----------------------------------------------------------------
 
@@ -194,7 +156,7 @@ strangers = topic("outside-people").family(
 )  # fmt: skip
 strangers.add(
     "outside-people", "All", "Everything each person outside can reach", "One line for each way in.",
-    words="external guests supplier contractor access",
+    words="external guests supplier contractor access suppliers contractors what can they see",
 )  # fmt: skip
 strangers.add(
     "outside-people-files", "Files", "People outside who can open files", "And how many each can open.",
@@ -226,11 +188,6 @@ opened.add(
     "Most files first.", only={"type": "Guest or outside address"}, sort="-files-and-folders",
     words="external guests access",
 )  # fmt: skip
-opened.add(
-    "files-by-person-staff", "Staff", "Shared files each member of staff can open",
-    "Only what was shared by itself, not whole sites.", only={"type": "Member"}, sort="-files-and-folders",
-    words="user access permissions",
-)  # fmt: skip
 
 firms = topic("other-organisations").family(
     "Other organisations", "Which companies can reach something here.", "outside-organisations",
@@ -239,10 +196,6 @@ firms = topic("other-organisations").family(
 firms.add(
     "outside-companies", "All", "Every other organisation with access", "Through accounts, files, teams or email.",
     words="external supplier partner domain",
-)  # fmt: skip
-firms.add(
-    "outside-companies-edit", "Can edit files", "Organisations that can edit files here", "Most files first.",
-    least={"of-them-can-edit": 1}, sort="-of-them-can-edit", words="external supplier write",
 )  # fmt: skip
 firms.add(
     "outside-companies-quiet", "Not used", "Organisations nobody has signed in from for 90 days",
@@ -262,8 +215,4 @@ allowed = topic("sharing-settings").family(
 allowed.add(
     "sites-sharing-on", "Allowed", "Sites that can be shared outside", "Turn it off where nobody needs it.",
     only={"external-sharing-on": "Yes"}, words="external sharing enabled", also=("sites",),
-)  # fmt: skip
-allowed.add(
-    "sites-sharing-off", "Not allowed", "Sites that can't be shared outside", "Closed, whatever the company allows.",
-    only={"external-sharing-on": "No"}, words="external sharing disabled blocked",
 )  # fmt: skip

@@ -59,10 +59,6 @@ telling.add(
     "People's own documents. Take the link off once it's done with.", only={"may-be": "Identity"},
     words="driving licence visa right to work gdpr",
 )  # fmt: skip
-telling.add(
-    "shared-telling-pay", "Pay and banks", "Pay and bank papers shared outside", "Check who they're open to.",
-    only={"may-be": ["Pay", "Bank details"]}, words="payroll salary payslip sort code account",
-)  # fmt: skip
 
 secrets = topic("shared-files").family(
     "Password and key names", "Files that may hold logins.", "secret-names",

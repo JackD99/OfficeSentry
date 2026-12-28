@@ -72,18 +72,9 @@ messages.add(
     "teams-messages-delete", "People delete", "Teams where people can delete their messages",
     "The record of what was agreed can go.", only={"people-delete-their-own": "Yes"}, words="chat posts evidence",
 )  # fmt: skip
-messages.add(
-    "teams-messages-owners", "Owners can't", "Teams whose owners can't delete a message",
-    "Only whoever wrote it can take it down, if they may.", only={"owners-delete-anybody-s": "No"},
-    words="chat posts moderate remove",
-)  # fmt: skip
 
 channels = topic("channels").family("Every channel", "Every channel in every team.", "channel-list", "every-channel")
 channels.add("channels-all", "All", "Every channel in every team", "Standard, private and shared.", words="list")
-channels.add(
-    "channels-archived", "Archived", "Archived channels", "Closed, but still there to read.",
-    only={"archived": "Yes"}, words="read-only closed",
-)  # fmt: skip
 channels.add(
     "channels-email", "Email address", "Channels with an email address",
     "Mail sent there is posted in the channel. Check each still needs one.", only={"has-an-email-address": "Yes"},
@@ -107,9 +98,4 @@ numbers.add(
     "phone-numbers-moving", "Being moved in", "Phone numbers on their way from another provider",
     "Don't cancel the old line until these are done.", only={"moved-from-another-provider": "On its way, date agreed"},
     words="port porting transfer",
-)  # fmt: skip
-numbers.add(
-    "phone-numbers-for-menus", "Free, for menus", "Free numbers a menu or queue can have",
-    "Not every number can be one.", only={"used-for": "Nobody"}, has={"can-be-given-to": "menu or queue"},
-    words="auto attendant call queue service toll-free",
 )  # fmt: skip

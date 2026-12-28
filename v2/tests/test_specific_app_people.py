@@ -48,7 +48,6 @@ SALES = ("g1", "Sales", "Group")
 
 # What Microsoft says (its kind, then its ID), and the names of the rows the report should then find.
 CASES = {
-    "app-access-nobody": (_given(), ["Zoom"]),
     "app-access-no-group": (_given(ANN, BOB), ["Zoom"]),
     "app-given-blocked": (_given(ANN, BOB, ("gone", "Cat", "User")), ["Zoom", "Zoom"]),
     "app-given-guests": (_given(ANN, GUEST), ["Zoom"]),
@@ -78,7 +77,7 @@ def test_a_report_the_demo_has_nothing_for_finds_its_rows_and_no_others(db, seed
     assert some(db, seeded, key) == names
 
 
-@pytest.mark.parametrize("key", ["app-access-nobody", "app-given", "app-owned-nobody", "app-owned-left", "app-owners"])
+@pytest.mark.parametrize("key", ["app-given", "app-owned-nobody", "app-owned-left", "app-owners"])
 def test_none_is_never_said_while_who_uses_or_owns_an_app_is_unread(db, seeded, monkeypatch, key):
     """Zoom is limited and one registration's owners couldn't be read, so neither has a row."""
     changes = {"service_principal": {"sp-zoom": {"assignmentRequired": True}}}

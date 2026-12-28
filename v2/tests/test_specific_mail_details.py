@@ -130,9 +130,6 @@ CASES = [
      {BOX: [box("ann", ModerationEnabled=True, ModeratedBy=["bob"]), box("bob"),
             box("cat", ModerationEnabled=True, ModeratedBy=["ann"]),
             box("dan", ModerationEnabled=False, ModeratedBy=["bob"])]}, ["ann@x.com"]),
-    ("mailbox-notes", {BOX: [box("ann", MailTip="Closed on Fridays"), box("bob")]}, ["ann@x.com"]),
-    ("mailboxes-locked",
-     {SIZE: [{"mailboxId": "ann", "locked": True}, {"mailboxId": "bob", "locked": False}]}, ["ann@x.com"]),
     ("shared-mailboxes-no-sent-copy",
      {BOX: [box("ann"), shared("info"), shared("help", MessageCopyForSentAsEnabled=True)]}, ["info@x.com"]),
     ("mailbox-keeping-short",
@@ -429,7 +426,7 @@ def test_a_list_exchange_did_not_give_is_never_an_empty_one(db, two_tenants, key
 OLD = {BOX: [own("ann")]}  # a mailbox stored before 2.29
 NOT_READ = [
     *((key, OLD, ()) for key in (
-        "mail-addresses-extra", "mailbox-notes", "mailbox-keeping-purge", "mailbox-recorded-own", "mailboxes-held-back",
+        "mail-addresses-extra", "mailbox-keeping-purge", "mailbox-recorded-own", "mailboxes-held-back",
         "mail-archives-empty")),
     ("mail-domains-no-addresses", {}, ("distribution_lists",)),
     ("mailbox-access-deleted", {GONE_READ: []}, ("mailboxes",)),

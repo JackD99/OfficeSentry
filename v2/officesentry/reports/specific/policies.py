@@ -20,10 +20,6 @@ every.add(
     words="empty group deleted broken",
 )  # fmt: skip
 every.add(
-    "every-policy-everybody", "Everybody", "Policies that go to everybody", "A mistake in one of these is everywhere.",
-    only={"goes-to": ["All devices", "All users"]}, words="all devices all users",
-)  # fmt: skip
-every.add(
     "every-policy-changed", "Changed lately", "Policies changed in the last 30 days",
     "Look here first when something suddenly stopped working.", age={"last-changed": "lt30"}, sort="-last-changed",
     words="recent edited modified",
@@ -32,11 +28,6 @@ every.add(
     "every-policy-old", "Not changed in a year", "Policies not changed for a year", "Check they still fit.",
     age={"last-changed": "gt365"}, sort="last-changed", words="stale outdated review",
 )  # fmt: skip
-every.add(
-    "every-policy-same-name", "Same name", "Policies that share a name",
-    "Easy to change the wrong one. Rename them.", least={"others-with-its-name": 1}, sort="policy",
-    show=("others-with-its-name",), words="duplicate",
-)  # fmt: skip
 
 given = topic("policies").family(
     "Who gets each policy", "Each policy with the groups it goes to.", REPORT, "who-each-policy-goes-to"
@@ -44,10 +35,6 @@ given = topic("policies").family(
 given.add(
     "policy-groups", "All", "Who gets each policy", "A row for each group, or for everybody.",
     words="assignments assigned targets",
-)  # fmt: skip
-given.add(
-    "policy-groups-left-out", "Left out", "Groups left out of a policy", "Who doesn't get it, and how many they are.",
-    only={"gets-it-or-left-out": "Left out"}, words="exclude excluded exceptions",
 )  # fmt: skip
 given.add(
     "policy-groups-deleted", "Deleted groups", "Policies given to a deleted group", "Take the group off the policy.",

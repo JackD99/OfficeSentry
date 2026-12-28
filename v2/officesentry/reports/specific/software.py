@@ -11,39 +11,9 @@ kinds = topic("software").family(
 )
 kinds.add(
     "software-kinds", "All", "Software by kind", "Every app we know by name.", count="kind",
-    words="category type installed",
+    words="category type installed browsers storage vpn torrent games remote password manager",
 )  # fmt: skip
 for key, label, title, about, kind, words, also in (
-    (
-        "browsers", "Browsers", "Browsers installed", "Each one needs its own updates. Fewer is safer.", "Browser",
-        "chrome edge firefox opera brave", (),
-    ),
-    (
-        "storage", "Cloud storage", "Cloud storage apps installed", "Work files may be going to personal accounts.",
-        "Cloud storage", "dropbox google drive box icloud mega shadow it", (),
-    ),
-    (
-        "vpn", "VPNs", "VPN apps installed", "A free or personal VPN hides where sign-ins come from.", "VPN",
-        "nordvpn expressvpn tunnel", ("protection",),
-    ),
-    (
-        "torrents", "Torrents", "File sharing apps installed", "Pirated software often comes with malware.",
-        "File sharing", "torrent bittorrent p2p piracy", ("protection",),
-    ),
-    (
-        "hacking", "Hacking tools", "Hacking and network tools installed",
-        "Normal for your engineers. A worry on anybody else's computer.", "Hacking tools",
-        "nmap wireshark mimikatz scanner kms", ("protection",),
-    ),
-    ("games", "Games", "Games installed", "Not a danger, but maybe not for work.", "Games", "steam epic roblox", ()),
-    (
-        "passwords", "Password managers", "Password managers installed", "Agree on one, and pay for the business plan.",
-        "Password manager", "1password lastpass bitwarden keepass", (),
-    ),
-    (
-        "antivirus", "Other antivirus", "Antivirus that isn't Microsoft's", "Two at once slow a computer down.",
-        "Other antivirus", "mcafee norton avast sophos bitdefender trial", ("protection",),
-    ),
     (
         "runtimes", "Old runtimes", "Old Java, Flash and other runtimes installed",
         "They get no more fixes. Remove them, unless something still needs one.", "Old runtime",

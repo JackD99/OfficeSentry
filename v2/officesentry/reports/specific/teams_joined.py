@@ -40,10 +40,6 @@ people.add(
     least={"only-owner-of": 1}, sort="-only-owner-of", words="single sole risk",
 )  # fmt: skip
 people.add(
-    "team-owners-most", "Own the most", "People who own the most teams", "Ask if somebody could share the work.",
-    least={"owner-of": 2}, sort="-owner-of", top=25, words="ownership workload",
-)  # fmt: skip
-people.add(
     "staff-no-team", "In no team", "Licensed staff who are in no team", "They may miss what everybody else sees.",
     only={"type": "Member", "account": "Can sign in", "licensed": "Yes"}, most={"teams": 0}, sort="department",
     words="left out without",

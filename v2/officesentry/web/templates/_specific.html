@@ -31,11 +31,14 @@
 {% if said.now or said.before %}<p class="report-answer">{% if said.now %}<strong>{{ said.now }}{% if said.urgent and said.urgent < rows %}, <a href="?{{ urgent_query }}" data-view title="Show these rows">{{ '{:,}'.format(said.urgent) }} to deal with first</a>{% endif %}.</strong>{% endif %} {{ said.before }}</p>{% endif %}
 {%- endmacro %}
 
+{#- One that never goes to a client: no email, no schedule, no file that's issued. -#}
+{% macro team_only(entry) %}{% if not entry.sent %}<span class="pill" title="About one person, or too detailed to share, so it can't be emailed or scheduled">Team only</span>{% endif %}{% endmacro %}
+
 {#- A family: its name opens its first report, and the buttons go straight to some of the others. -#}
 {% macro family_line(line, where='') -%}
 <li class="fam">
   <div class="fam-name">
-    <a href="{{ line.lead.href }}">{{ line.lead.name }}</a>{% if line.whole %}{{ number(line.lead) }}{% endif %}
+    <a href="{{ line.lead.href }}">{{ line.lead.name }}</a>{% if line.whole %}{{ number(line.lead) }}{% endif %}{% if where %} {{ team_only(line.lead.entry) }}{% endif %}
     <p>{{ (line.lead.entry.about if where else line.family.about)|ours }}</p>
     {% if where %}<p class="where">{{ line.family.topic.category.title }} / {{ line.family.title }}</p>{% endif %}
   </div>

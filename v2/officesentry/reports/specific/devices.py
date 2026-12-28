@@ -34,7 +34,7 @@ quiet.add(
 )  # fmt: skip
 quiet.add(
     "devices-quiet-90", "90 days", "Devices not checked in for 90 days", "Probably gone. Find out, then retire them.",
-    age={"last-check-in": "gt90"}, sort="last-check-in", words="180 stale inactive lost",
+    age={"last-check-in": "gt90"}, sort="last-check-in", words="180 stale inactive lost old unused computers laptops",
 )  # fmt: skip
 quiet.add(
     "devices-certificates", "Certificate ends", "Devices whose management certificate ends first",
@@ -91,7 +91,7 @@ compliance = topic("compliance").family(
 )
 compliance.add(
     "compliance-failing", "Not compliant", "Devices that aren't compliant", "Which ones, and why they fail.",
-    only={"compliance": "Not compliant"}, show=("why",), words="noncompliant non-compliant failing",
+    only={"compliance": "Not compliant"}, show=("why",), words="noncompliant non-compliant failing failed",
 )  # fmt: skip
 compliance.add(
     "compliance-grace", "Grace period", "Devices in their grace period",
@@ -149,11 +149,6 @@ encryption.add(
     "If one asks for its key, everything on it is lost. Save it now.",
     only={"encrypted": "Yes", "recovery-key-saved": "No"}, words="missing bitlocker escrow locked out",
 )  # fmt: skip
-encryption.add(
-    "recovery-keys-many", "Several keys", "Computers with several recovery keys",
-    "Each time it's encrypted again, another is saved. Use the newest.",
-    least={"keys-saved": 3}, sort="-keys-saved", words="duplicate bitlocker keys",
-)  # fmt: skip
 encrypted = topic("encryption").family(
     "Encryption", "Which computers would give up their files if stolen.", "devices", "managed-devices"
 )
@@ -161,7 +156,7 @@ encrypted.add(
     "encryption-off", "Not encrypted", "Computers that aren't encrypted",
     "Anyone who steals one can read what's on it.",
     only={"encrypted": "No"}, show=("model",),
-    words="bitlocker filevault unencrypted disk laptops macs personal stolen lost",
+    words="bitlocker filevault unencrypted disk laptops macs personal stolen lost off not encrypted",
 )  # fmt: skip
 laps = topic("encryption").family(
     "Local admin passwords", "Whether each computer has its own local admin password.", "devices",
@@ -169,7 +164,7 @@ laps = topic("encryption").family(
 )  # fmt: skip
 laps.add(
     "laps", "All", "Local admin passwords saved by Windows LAPS", "Whether one is saved, never the password.",
-    words="laps local administrator backup",
+    words="laps local administrator backup admin password",
 )  # fmt: skip
 laps.add(
     "laps-missing", "Not backed up", "Computers with no local admin password saved",
@@ -306,10 +301,6 @@ autopilot.add(
     "autopilot-gone", "No longer in Intune", "Autopilot computers no longer in Intune",
     "If it was sold, remove it, or it sets itself up as yours again.", only={"state": "No longer in Intune"},
     words="retired wiped sold orphan",
-)  # fmt: skip
-autopilot.add(
-    "autopilot-no-tag", "No group tag", "Autopilot computers with no group tag",
-    "If your profiles go by tag, these won't get one.", only={"group-tag": ""}, words="order id profile",
 )  # fmt: skip
 joining = topic("policies").family(
     "Who may enrol", "Which devices Intune lets people add.", "autopilot", "who-may-enrol"

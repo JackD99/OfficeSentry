@@ -282,9 +282,6 @@ def test_programs_archives_databases_and_long_paths(at):
     at.put("now", STORAGE, "noted_file", lambda _: _stored(rows))
     set_totals(at, noted_file_total={PROGRAM: 250, ARCHIVE: 1, LONG_PATH: 2})
     assert found(at, "notable-files") == {"setup.exe", "old.pst", "books.qbw"}
-    assert found(at, "notable-files-programs") == {"setup.exe"}
-    assert found(at, "notable-files-archives") == {"old.pst"}
-    assert found(at, "notable-files-databases") == {"books.qbw"}
     assert found(at, "files-long-paths") == {"books.qbw", "deep.txt"}
     (cut,) = [n for n in made(at, "notable-files").notes if "in all" in n]
     assert "250 programs and scripts" in cut and "paths" not in cut and "archives" not in cut
@@ -316,6 +313,6 @@ def test_they_are_for_staff_alone():
 
 
 TESTED = {
-    "site-last-changed-left", "library-secret-sites", "notable-files-programs", "notable-files-archives",
-    "notable-files-databases", "files-long-paths",
+    "site-last-changed-left", "library-secret-sites", 
+    "files-long-paths",
 }  # fmt: skip

@@ -286,8 +286,8 @@ table:has(.line-actions) .row-action { width: 1%; min-width: 0; padding-left: 0;
 @media (max-width: 640px) { .jump-counts .lead { flex-basis: 100%; } .jump-counts a { min-height: 32px; } }
 
 /* -- Lists of reports (_report_list.html): the Reports page, a client's Reports tab and its overview --------------
-   Names in short groups, down columns. What each shows is one line under them (.report-about, tables.js); a search,
-   a question's own list and a phone put it with the name instead. */
+   Names in short groups, down columns. What each shows is one line above them (.report-about, tables.js); a search,
+   a question's own list and Show descriptions put it with the name instead. */
 .report-columns { columns: 5 200px; column-gap: var(--space-6); }
 .report-columns .report-group { break-inside: avoid; padding-bottom: var(--space-5); }
 .report-columns :is(h2, h3) { display: flex; align-items: baseline; gap: var(--space-2); margin: 0 0 var(--space-1); font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
@@ -321,13 +321,19 @@ table:has(.line-actions) .row-action { width: 1%; min-width: 0; padding-left: 0;
 :is(.searching, .one-by-one) .set-aside > ul { columns: auto; padding-top: 0; }
 .unread-tag { margin-left: var(--space-1); padding: 0 5px; border-radius: var(--radius-xs); background: var(--warn-soft); color: var(--warn); font-size: var(--fs-2xs); font-weight: 600; line-height: 18px; white-space: nowrap; }
 @media (max-width: 640px) { .set-aside > summary { min-height: 44px; align-items: center; } }
-.report-about { position: sticky; bottom: 0; min-height: 2.9em; margin: 0; padding: var(--space-2) 0; border-top: 1px solid var(--border); background: var(--surface); color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
+.report-columns :is(h2, h3) .icon { flex: none; align-self: center; width: 15px; height: 15px; color: var(--accent); }
+.picker-list li .n { margin-left: var(--space-1); color: var(--muted); font-size: var(--fs-xs); }
+.report-about { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); min-height: 2.9em; color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
+.report-about p { margin: 0; }
 .report-about strong { color: var(--text); font-weight: 600; }
+.report-about button { flex: none; min-height: 0; padding-block: 0; line-height: inherit; }
+.library-bar .report-about { flex: 1 0 100%; }
+.library-bar:has(~ .searching) [data-describe] { display: none; }
 .report-all:not(.card) { padding-top: var(--space-4); border-top: 1px solid var(--border); }
 
 /* A search's results and a question's reports: a row each, with what it shows and the same report for every client. */
 :is(.searching, .one-by-one) .report-columns { columns: auto; }
-:is(.searching, .one-by-one) .report-about { display: none; }
+.searching .report-about { display: none; }
 :is(.searching, .one-by-one) .report-columns li { display: grid; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr) auto; gap: 0 var(--space-5); align-items: baseline; padding: var(--space-1-5) 0; border-top: 1px solid var(--border); }
 :is(.searching, .one-by-one) .report-columns li[hidden] { display: none; }
 :is(.searching, .one-by-one) .report-columns li > a:first-child { padding: 0; color: var(--text); font-weight: 600; }
@@ -362,11 +368,12 @@ table:has(.line-actions) .row-action { width: 1%; min-width: 0; padding-left: 0;
 .lib-area.job li > a:first-child::before { content: counter(job) ". " / ""; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .lib-fold { display: contents; }
 .lib-fold .chev { display: none; } /* folds only on a phone, though the window may have been that narrow before */
-@media (hover: none) { .report-about { display: none; } }
 @media (max-width: 640px) {
-  .report-about { display: none; }
+  .report-about { align-items: center; min-height: 0; }
+  .report-about button { min-height: 40px; }
   .report-all:not(.card) .report-columns { columns: 2 8rem; column-gap: var(--space-4); }
-  .searching .report-all .report-columns { columns: auto; }
+  :is(.searching, .one-by-one) .report-all .report-columns { columns: auto; }
+  :is(.searching, .one-by-one) .report-all .report-columns li:not([hidden]) { display: block; }
   .library .report-own .report-group { display: block; margin-bottom: var(--space-3); }
   .library .report-own h3 { margin-bottom: var(--space-1); }
   .library .report-own .opts { flex-wrap: nowrap; margin-right: calc(-1 * var(--space-4)); padding-right: var(--space-4); overflow-x: auto; scrollbar-width: none; }
@@ -946,3 +953,33 @@ a.row-name:focus-visible::after { outline: 2px solid var(--accent); outline-offs
   .row-head { min-height: 48px; padding: 0 var(--space-4); }
 }
 .row-tag { margin-left: var(--space-1); color: var(--muted); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; }
+
+/* -- A client's Reports page (report_index.html): the menu of subjects beside the list, a picker where there's no room -- */
+.report-browse { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.browse-menu { position: sticky; top: calc(var(--pin-h, var(--bar-h, 0px)) + var(--space-3)); display: flex; flex-direction: column; gap: var(--space-2); max-height: calc(100vh - var(--bar-h, 0px) - var(--space-6)); }
+.browse-menu .library-search { flex: none; max-width: none; width: 100%; margin: 0; }
+.browse-menu nav { min-height: 0; overflow-y: auto; }
+.browse-menu ul { margin: 0; padding: 0; list-style: none; }
+.browse-menu ul + ul { margin-top: var(--space-1-5); padding-top: var(--space-1-5); border-top: 1px solid var(--border); }
+:root[data-design="previous"] .report-browse { grid-template-columns: 14rem minmax(0, 1fr); }
+.browse-menu a { display: flex; align-items: center; gap: var(--space-2); min-height: calc(var(--row-h) - 4px); padding: 0 var(--space-2-5); border-radius: var(--radius-sm); color: var(--text-2); font-weight: 500; line-height: 1.25; }
+.browse-menu a:hover { background: var(--accent-soft); color: var(--text); text-decoration: none; }
+.browse-menu a[aria-current] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+.browse-menu a .icon { flex: none; width: 17px; height: 17px; color: var(--accent); }
+.browse-menu a .n { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); font-weight: 400; font-variant-numeric: tabular-nums; }
+.browse-pick { display: none; margin: 0; }
+.browse-list { min-width: 0; }
+.browse-list .card { margin-bottom: var(--space-3); scroll-margin-top: calc(var(--pin-h, var(--bar-h, 0px)) + var(--space-3)); }
+.browse-list .browse-empty { margin: 0; padding: var(--space-3) var(--space-5); border-top: 1px solid var(--border); }
+.browse-late { margin: 0 0 var(--space-2); }
+#client-reports:focus { outline: none; }
+@media (max-width: 1100px) { :root .browse-list .row-list { --row-name: 11rem; --row-figure: 8rem; } }
+@media (max-width: 960px) {
+  .report-browse, :root[data-design="previous"] .report-browse { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .browse-menu { position: static; max-height: none; }
+  .report-browse.ready .browse-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }
+  .report-browse.ready nav { display: none; }
+  .report-browse.ready .browse-pick { display: block; }
+  .browse-pick select { width: 100%; min-height: 44px; margin: 0; }
+}
+@media (max-width: 640px) { .report-browse.ready .browse-menu { grid-template-columns: minmax(0, 1fr); } }
