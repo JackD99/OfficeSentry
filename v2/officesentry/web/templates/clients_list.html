@@ -1,0 +1,124 @@
+{#- The Clients page (tenants.dashboard) for whoever looks after more than one: a row for each client with every figure,
+    worst first, and over it the counts, each a filter that shows the clients it counts (web/client_list.py). Both
+    layouts use it. One client, none, and any other report compared across clients are in clients.html. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, page_link, downloads, show_rest with context %}
+{% from "_across.html" import across_bar, still_working with context %}
+{% from "_client_tools.html" import client_tools with context %}
+{% from "_get_started.html" import get_started as get_started_card %}
+{% from "_grade.html" import badge %}
+{% from "_groups.html" import group_picker with context %}
+{% from "_outages.html" import outages_across with context %}
+{% from "_shared_faults.html" import shared_across with context %}
+{% set has = columns|map(attribute='key')|list %}
+{% set sees_findings = 'open' in has %}
+{% set CLOSED = '<span class="faint">–</span>'|safe %}
+{#- What each column is called over a table this wide, and the change in 30 days beside the two that have one. -#}
+{% set SHORT = {'new': 'New', 'resolved': 'Fixed', 'secure_score.pct': 'Secure Score', 'mfa.registered_pct': 'MFA', 'admins.privileged_principals': 'Admins',
+                'users.licensed': 'Users', 'stale': 'Inactive', 'waste': 'Waste'} %}
+{% set TIPS = {'new': 'New findings in 30 days', 'resolved': 'Findings fixed in 30 days', 'secure_score.pct': 'Microsoft Secure Score, and its change in 30 days', 'mfa.registered_pct': 'Users with MFA set up, and the change in 30 days',
+               'admins.privileged_principals': 'Accounts with an admin role', 'users.licensed': 'Licensed users', 'stale': 'Accounts not used for 90 days', 'waste': 'Licence waste a month: licences unassigned, or held by disabled or inactive users, at your licence prices'} %}
+{% macro number(v) %}{% if v == 0 %}<span class="faint">0</span>{% else %}{{ '{:,}'.format(v) if v is number and v == v|int else v }}{% endif %}{% endmacro %}
+{% macro value(row, c) -%}
+{% set v = row.values.get(c.key) %}
+{%- if v is none or v == '' %}{{ CLOSED }}
+{%- elif c.kind == 'pct' %}{{ '%g'|format(v|round|int) }}%{% set d = row.deltas.get(c.key) %}{% if d and d|abs >= 0.5 %} <span class="moved-by{{ ' worse' if d < 0 }}" title="{{ '%+g'|format(d) }} points in 30 days">{{ '%+d'|format(d|round|int) }}</span>{% endif %}
+{%- elif c.kind == 'money' %}{% if v is string %}<span class="faint">{{ v }}</span>{% elif not v %}<span class="faint">0</span>{% else %}{{ v|money(rollup.currency, 0) }}{% endif %}
+{%- else %}{{ number(v|int if v is number and v == v|int else v) }}{% endif %}
+{%- endmacro %}
+{% macro href_of(t, link) -%}
+{% if link[0] == 'findings' %}{{ url_for('reports.tenant_findings', tenant_id=t.id) }}
+{%- elif link[0] == 'changes' %}{{ url_for('across.tenant_changes', tenant_id=t.id) }}
+{%- else %}{{ url_for('reports.data_report', tenant_id=t.id, key=link[0]) }}{{ link[1] }}{% endif %}
+{%- endmacro %}
+{% block title %}Clients · Office Sentry{% endblock %}
+{% block content %}
+<div class="list-bar">
+  <h1>Clients</h1>
+  <div class="toolbar-actions">
+    {% if filters[0].n > 5 %}<input class="search sm" type="search" data-filter="clients-table" placeholder="Find a client" aria-label="Find a client">{% endif %}
+    {{ group_picker() }}
+    {{ across_bar(key, main) }}
+    <details class="menu" id="client-columns" hidden>
+      <summary class="btn sm">{{ icon('columns') }} Columns</summary>
+      <div class="menu-panel" role="group" aria-label="Columns" data-columns="clients-table"></div>
+    </details>
+    {{ downloads([('PDF', url_for('across.rollup_pdf', key=rollup.key), 'Every client you look after'),
+                  ('XLSX', url_for('across.rollup_download', key=rollup.key, ext='xlsx'), 'Every client you look after'),
+                  ('CSV', url_for('across.rollup_download', key=rollup.key, ext='csv'), 'Every client you look after')], menu=true) }}
+    {{ client_tools(small=true) }}
+  </div>
+</div>
+{% if public_demo %}{% for row in rollup.rows if row.tenant.consented_at and not row.note and can('reports.security', row.tenant.id) %}{% if loop.first %}
+<p class="demo-review"><a class="btn sm" data-demo-review="{{ row.tenant.id }}" href="{{ url_for('reports.tenant_report', tenant_id=row.tenant.id) }}">{{ icon('doc') }} Monthly review for {{ row.tenant.name }} {{ icon('arrow') }}</a></p>{% endif %}{% endfor %}{% endif %}
+{{ outages_across(outages) }}{{ shared_across(shared, shared_links) }}{#- for someone who has no Today -#}
+{% if get_started %}{{ get_started_card(get_started) }}{% endif %}
+{{ still_working(rollup.pending) }}
+{% include "_grades_waiting.html" %}
+<nav class="strip" aria-label="Which clients to show">
+  {% set kept = request.args.get('group') %}
+  {% for f in filters %}<a class="pick-one{{ ' ' ~ f.tone if f.tone }}{{ ' none' if not f.n }}" href="{{ url_for('tenants.dashboard', show=f.key or none, group=kept) }}" data-view data-focus="show:{{ f.key }}"{% if f.on %} aria-current="true"{% endif %}>{{ f.label }} <span class="n">{{ f.n }}</span></a>
+  {% endfor %}
+</nav>
+<section class="card flush table-card client-list" id="t-clients">
+  <h2 class="sr-only">{{ filters|selectattr('on')|map(attribute='label')|first }}{{ ' clients' if filters[0].on }} <span class="count-badge">{{ rollup.rows|length }}</span></h2>
+  {% if not rollup.rows %}
+  <p class="no-rows">No client is in this list. <a href="{{ url_for('tenants.dashboard', group=kept) }}" data-view>Show all {{ filters[0].n }}</a></p>
+  {% else %}
+  <div class="table-scroll" data-key="clients">
+  <table class="sortable" id="clients-table"{{ shown.attrs }}>
+    <thead>
+      <tr>
+        <th aria-sort="none"><button type="button" class="sort">Client</button></th>
+        {% if grade_rows %}<th data-col="grade" aria-sort="none"><button type="button" class="sort">Grade</button></th>{% endif %}
+        {% if sees_findings %}{% for s in ('critical', 'high', 'medium', 'low') %}<th class="num" data-col="{{ s }}" aria-sort="none"><button type="button" class="sort">{{ s|capitalize }}</button></th>{% endfor %}{% endif %}
+        {% for c in columns if c.key != 'open' %}<th class="num" data-col="{{ c.key }}" aria-sort="none" title="{{ TIPS.get(c.key, c.label) }}"><button type="button" class="sort">{{ SHORT.get(c.key, c.label) }}</button></th>{% endfor %}
+        {% if can('reports.security') %}<th data-col="review"><span class="sr-only">Monthly review</span></th>{% endif %}
+      </tr>
+      {% if total %}
+      <tr class="total-row">
+        <th scope="row">{{ 'All clients' if filters[0].on and not rollup.without_data else (rollup.rows|length - rollup.without_data)|plural('client') }}</th>
+        {% if grade_rows %}<td></td>{% endif %}
+        {% if sees_findings %}{% set v = total.values.get('open') %}{% for s in ('critical', 'high', 'medium', 'low') %}<td class="num">{{ '{:,}'.format(v.get(s, 0)) if v else CLOSED }}</td>{% endfor %}{% endif %}
+        {% for c in columns if c.key != 'open' %}<td class="num">{% if c.kind == 'pct' %}{% set all = [] %}{% for r in rollup.rows if not r.note and r.values.get(c.key) is number %}{% set _ = all.append(r.values[c.key]) %}{% endfor %}{% if all %}<span title="The average of {{ all|length|plural('client') }}">{{ '%g'|format((all|sum / all|length)|round|int) }}%</span>{% else %}{{ CLOSED }}{% endif %}{% else %}{{ value(total, c) }}{% endif %}</td>{% endfor %}
+        {% if can('reports.security') %}<td></td>{% endif %}
+      </tr>
+      {% endif %}
+    </thead>
+    <tbody>
+    {% for row in shown.rows %}{% set t = row.tenant %}
+    {% set state = health.get(t.id) if health else none %}
+    {% set counts = row.values.get('open') if sees_findings and can(cell_capability['open'], t.id) else none %}
+    {% set letter = grade_rows.get(t.id) if grade_rows else none %}
+    <tr data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }}">
+      <td class="tenant-col" data-sort="{{ t.name|lower }}"><span class="who">{{ page_link(url_for('tenants.tenant', tenant_id=t.id), t.name, 'strong', title=t.tenant_ref) }}
+        {%- if state and state[0] != 'ok' %} {{ page_link(url_for('tenants.collection', tenant_id=t.id) if t.consented_at else url_for('tenants.tenant', tenant_id=t.id), state[1], 'pill ' ~ state[0], title=state[2]) }}{% endif %}
+        {%- if row.partly and can('reports.security', t.id) %} <span class="pill" title="{{ row.partly }}">Partly checked</span>{% endif %}</span>
+        {%- set mfa = row.values.get('mfa.registered_pct') %}{% set score = row.values.get('secure_score.pct') %}
+        <span class="on-phone also">{% if row.note %}{{ row.note }}{% else %}{% if mfa is number %}MFA {{ '%g'|format(mfa|round|int) }}%{% endif %}{% if score is number %}{{ ', score ' if mfa is number else 'Score ' }}{{ '%g'|format(score|round|int) }}%{% endif %}{% endif %}</span></td>
+      {% if grade_rows %}<td class="grade-col" data-sort="{{ {'A': 1, 'B': 2, 'C': 3, 'D': 4, 'E': 5}.get(letter, '') }}">{% if letter %}{{ badge(letter, 'xs', href=url_for('grade.page', tenant_id=t.id), title='Grade ' ~ letter ~ ': how ' ~ t.name ~ ' is graded') }}{% else %}{{ CLOSED }}{% endif %}</td>{% endif %}
+      {% if row.note %}
+      <td class="no-data muted" colspan="{{ columns|length + (3 if sees_findings else 0) + (1 if can('reports.security') else 0) }}">{{ 'Still being worked out' if row.pending else row.note }}</td>
+      {% else %}
+      {% if sees_findings %}{% for s in ('critical', 'high', 'medium', 'low') %}{% set n = counts.get(s) if counts else none %}<td class="num sev-n {{ s }}{{ ' worst' if n and (s == 'critical' or (s == 'high' and not counts.get('critical'))) }}" data-sort="{{ '' if n is none else n }}">{% if n %}<a href="{{ url_for('reports.tenant_findings', tenant_id=t.id, f='open-findings/flag:' ~ s) }}#t-open-findings" title="{{ t.name }}: {{ n }} {{ s }}">{{ '{:,}'.format(n) }}<span class="on-phone"> {{ s }}</span></a>{% elif n is none %}{{ CLOSED }}{% else %}<span class="faint">0</span>{% endif %}</td>{% endfor %}{% endif %}
+      {% for c in columns if c.key != 'open' %}{% set sv = row.sort_value(c) %}{% set link = row.links.get(c.key) %}{% set href = href_of(t, link)|trim if link else '' %}
+      <td class="num" data-col="{{ c.key }}" data-sort="{{ '' if sv is none else sv }}">{% if not can(cell_capability[c.key], t.id) %}{{ CLOSED }}
+        {%- elif href and row.values.get(c.key) not in (none, '', 0) and can_open(href) %}<a class="figure-link" href="{{ href }}" title="{{ t.name }}: {{ TIPS.get(c.key, c.label) }}">{{ value(row, c) }}</a>{% else %}{{ value(row, c) }}{% endif %}</td>
+      {% endfor %}
+      {% if can('reports.security') %}<td class="row-pdf">{% if t.consented_at and can('reports.security', t.id) %}{% if can('export', t.id) %}<a class="btn sm ghost" href="{{ url_for('reports.tenant_report_pdf', tenant_id=t.id) }}" title="Monthly review for {{ t.name }}, as a PDF">{{ icon('doc') }}<span class="sr-only">Review PDF for {{ t.name }}</span></a>{% else %}<a class="btn sm ghost" href="{{ url_for('reports.tenant_report', tenant_id=t.id) }}" title="Monthly review for {{ t.name }}">{{ icon('doc') }}<span class="sr-only">Monthly review for {{ t.name }}</span></a>{% endif %}{% endif %}</td>{% endif %}
+      {% endif %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {{ show_rest(shown, noun='client') }}
+  {% endif %}
+</section>
+{% if rollup.rows|length > rollup.without_data %}<p class="footnote">+2 is a change of two points in 30 days.{% if 'waste' in has %} Waste is licences that are unassigned, or held by disabled or inactive users, at your {% if can('settings.manage') %}<a href="{{ url_for('reports.prices') }}">licence prices</a>{% else %}licence prices{% endif %}.{% endif %}</p>{% endif %}
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+<script src="{{ url_for('static', filename='wide.js') }}" nonce="{{ csp_nonce }}"></script>
+<script src="{{ url_for('static', filename='columns.js') }}" nonce="{{ csp_nonce }}"></script>
+{% endblock %}

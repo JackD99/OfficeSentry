@@ -34,7 +34,7 @@ from ..entra import admin_consent_url
 from ..reports import benchmark, said_once
 from ..reports.month_changes import CHANGE_REPORTS
 from ..text import listed, one_line, plural
-from . import outages, shared_faults
+from . import client_list, outages, shared_faults
 from .access import (
     can,
     is_staff,
@@ -235,8 +235,13 @@ def dashboard():
     # Clients whose findings are closed to this person come last, by name: their place says nothing about them.
     sees = {t["id"] for t in secure_tenants}
     review.rows.sort(key=lambda r: (bool(r.note), r.tenant["id"] not in sees, -r.attention, r.tenant["name"].lower()))
+    listed = {}
+    if len(review.rows) > 1:  # one row for each client; a single one, or none, has a page of its own
+        review, filters = client_list.narrowed(review, health, request.args.get("show", ""))
+        listed = {"template": "clients_list.html", "filters": filters}
     return rollup_page(
         review,
+        **listed,
         summary=summary,
         health=health,
         sparks={r["tenant"]["id"]: r["kpis"] for r in rows},

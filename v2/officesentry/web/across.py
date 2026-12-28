@@ -262,7 +262,7 @@ def narrow(data: rollups.Rollup) -> rollups.Rollup:
     return data
 
 
-def rollup_page(data: rollups.Rollup, since=None, **extra):
+def rollup_page(data: rollups.Rollup, since=None, template="clients.html", **extra):
     """The Clients page for one rollup, already narrowed to what this person opens (``narrow``), with the
     capability each cell needs on its client."""
     capability = {c.key: column_capability(data, c) for c in data.columns}
@@ -270,7 +270,7 @@ def rollup_page(data: rollups.Rollup, since=None, **extra):
     total = data.total_row()
     read = last_read([r.tenant for r in data.rows], data.key)
     return render_template(
-        "clients.html",
+        template,
         rollup=data,
         since=since,
         shown=first_rows.take("clients", data.rows, first_rows.CLIENTS, first_rows.client_words),
