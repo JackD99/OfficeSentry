@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from functools import cache
 
-from . import permissions
+from . import client_portal, permissions, roles
 from .reports import data_reports, designs, findings_report
 from .reports.registry import DECLARED, SOURCES, source_of
 
@@ -25,6 +25,27 @@ def report_capabilities(key: str) -> tuple[str, ...]:
     report library name (``registry.source``)."""
     made = source_of(key)
     return made.needs if made else (report_capability(key),)
+
+
+def readers(conn, tenant_id: int) -> list[data_reports.Opens]:
+    """What each kind of person who can sign in and see this client opens there, for the worker to make what they'll
+    ask for. It decides what is made ahead of time and never who sees what: a page asks ``web/access.opens_on``."""
+    held = set()
+    for user in conn.execute("SELECT * FROM users WHERE disabled = 0").fetchall():
+        a = roles.access_for(conn, user)
+        if roles.sees(conn, a, tenant_id):
+            held.add((a.is_staff, frozenset(c for c in permissions.KEYS if a.can(c, tenant_id))))
+    portal = client_portal.for_tenant(conn, tenant_id) if any(not staff for staff, _ in held) else None
+
+    def opens(staff: bool, holds: frozenset[str]) -> data_reports.Opens:
+        def one(key: str) -> bool:
+            if summary := permissions.SUMMARY_CAPABILITY.get(key):
+                return staff and summary in holds
+            return holds.issuperset(report_capabilities(key)) and (staff or portal.shows_report(key))
+
+        return one
+
+    return [opens(*kind) for kind in held]
 
 
 # Lists about people that are only ever shown as a library report shows them: cut short, added up or with each opening

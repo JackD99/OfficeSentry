@@ -9,9 +9,10 @@ The figure is one of the headline figures on the report's page, named in ``FIGUR
 something wrong, or the last when none has. It keeps its value, so the list, the report and the comparison across
 clients all give the same number. One that couldn't be read is never shown as 0.
 
-**Who sees what.** A sentence can say what another report found ("who has left"). So each line is made twice, once from
-everything and once from the report alone, and the first is kept with the reports it asked about. Only somebody who
-opens all of those gets it, and everybody else gets the second (``read``). A client's own people get no sentence, as on
+**Who sees what.** A sentence can say what another report found ("who has left"). So a line made from everything is kept
+with the reports it asked about, and only somebody who opens all of those gets it. Everybody else gets one made from the
+report alone (``read``), which is only made where somebody needs it: it can mean building the report again, and the
+largest take a while. A client's own people get no sentence, as on
 the report's own page, which is for the caller to see to.
 
 A client's lines are one row in ``summary_cache``. The worker makes them with the client's other rows
@@ -597,6 +598,10 @@ def _alone(key: str) -> data_reports.Opens:
     return lambda other: other == key
 
 
+def _opens_all(kept: dict, opens: data_reports.Opens) -> bool:
+    return all(map(opens, kept["asked"]))
+
+
 def _evidence(conn, tenant) -> Line:
     """The first scheme on the Evidence page, in the words of its card there."""
     from . import schemes
@@ -609,32 +614,39 @@ def _evidence(conn, tenant) -> Line:
 class Making:
     """One client's lines as they're made, a report at a time, from the reports already built for its other rows."""
 
-    def __init__(self, conn, tenant, snap, rebuild: bool = False):
+    def __init__(self, conn, tenant, snap, rebuild: bool = False, readers: list[data_reports.Opens] | None = None):
+        from .. import report_access  # it imports the reports
+
         self.conn, self.tenant, self.snap = conn, tenant, snap
+        # Who the lines are for: whoever is reading, or everybody who could for the worker.
+        self.readers = report_access.readers(conn, tenant["id"]) if readers is None else readers
         self.stored = precomputed.Rows(conn, KIND, [tenant], datetime.now(UTC), rebuild)
         self.fingerprint = self.stored.fingerprint(tenant)
         self.lines: dict[str, dict] = self.stored.get(tenant, self.fingerprint) or {}
         self.changed = False
 
     def add(self, key: str, report: DataReport | None = None) -> None:
-        """Make the lines of one report, unless they're there. ``report`` is the whole one, when it's been built."""
-        if key in self.lines:
-            return
-        if key == EVIDENCE:
+        """Make the lines of one report that somebody needs, unless they're there. ``report`` is the whole one, when
+        it's been built."""
+        kept = self.lines.get(key)
+        if kept is None and key == EVIDENCE:
             line = asdict(_evidence(self.conn, self.tenant))
-            self.lines[key], self.changed = {"whole": line, "asked": [], "alone": line}, True
+            self.lines[key], self.changed = {"whole": line, "asked": [], "alone": None}, True
             return
-        asked = {*data_reports.draws_from(key)}
+        if kept is None:
+            asked = {*data_reports.draws_from(key)}
 
-        def everything(other: str) -> bool:
-            asked.add(other)
-            return True
+            def everything(other: str) -> bool:
+                asked.add(other)
+                return True
 
-        whole = self._line(key, everything, report)
-        by_itself = data_reports.fullest(key, _alone(key))
-        alone = self._line(key, _alone(key), report if by_itself else None)
-        self.lines[key] = {"whole": asdict(whole), "asked": sorted(asked - {key}), "alone": asdict(alone)}
-        self.changed = True
+            whole = self._line(key, everything, report)
+            kept = {"whole": asdict(whole), "asked": sorted(asked - {key}), "alone": None}
+            self.lines[key], self.changed = kept, True
+        if kept["alone"] is None and any(opens(key) and not _opens_all(kept, opens) for opens in self.readers):
+            by_itself = data_reports.fullest(key, _alone(key))
+            alone = self._line(key, _alone(key), report if by_itself else None)
+            self.lines[key], self.changed = kept | {"alone": asdict(alone)}, True
 
     def _line(self, key: str, opens: data_reports.Opens, report: DataReport | None) -> Line:
         if report is None:
@@ -644,9 +656,11 @@ class Making:
         answers.add(report, self.conn, self.tenant, self.snap, opens=opens, compared=False)
         return of(report)
 
-    def of(self, key: str, opens: data_reports.Opens) -> Line:
-        kept = self.lines[key]
-        return Line(**kept["whole" if all(map(opens, kept["asked"])) else "alone"])
+    def of(self, key: str, opens: data_reports.Opens) -> Line | None:
+        """The line for somebody who opens what ``opens`` says, or None when theirs hasn't been made."""
+        kept = self.lines.get(key)
+        line = kept and kept["whole" if _opens_all(kept, opens) else "alone"]
+        return Line(**line) if line else None
 
     def keep(self) -> None:
         if self.changed:
@@ -660,15 +674,14 @@ def read(conn, tenant, keys, opens: data_reports.Opens, wait: float = 0) -> tupl
     to ask the worker for (``precomputed.queue_missing``)."""
     from ..snapshot import TenantSnapshot
 
-    making = Making(conn, tenant, TenantSnapshot(conn, tenant))
+    making = Making(conn, tenant, TenantSnapshot(conn, tenant), readers=[opens])
     allowance = precomputed.Allowance(wait)
     for key in keys:
-        if key not in making.lines:
+        if making.of(key, opens) is None:
             try:
                 allowance.build(tenant, lambda key=key: making.add(key))
             except Exception:  # one report that can't be made mustn't take the list with it
                 log.exception("The line of report %s failed", key)
-                making.lines.pop(key, None)
     making.keep()
-    found = {key: making.of(key, opens) for key in keys if key in making.lines}
+    found = {key: line for key in keys if (line := making.of(key, opens))}
     return found, len(found) == len(list(keys))

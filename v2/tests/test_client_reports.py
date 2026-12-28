@@ -10,10 +10,12 @@ from pathlib import Path
 import pytest
 
 from officesentry import client_portal, domain_lookups, store
+from officesentry.report_access import report_capabilities
 from officesentry.reports import answers, data_reports, precomputed, registry, report_lines
 from officesentry.web import client_reports
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
+from tests.test_specific import role_user
 
 NAMED = ("inbox-rules", "mailbox-permissions", "leavers", "people-first")
 SOURCE = "\n".join(p.read_text(encoding="utf-8") for p in Path(data_reports.__file__).parent.glob("*.py"))
@@ -101,32 +103,77 @@ def test_a_long_sentence_ends_where_it_can(text, cut):
     assert report_lines._cut(text) == (cut or text)
 
 
+def _kept(db) -> dict[str, dict]:
+    return json.loads(db.execute("SELECT data FROM summary_cache WHERE kind = 'lines'").fetchone()["data"])
+
+
 def test_only_somebody_who_opens_them_all_gets_what_others_found(db, alpha):
     every = _lines(db, alpha)
-    kept = json.loads(db.execute("SELECT data FROM summary_cache WHERE kind = 'lines'").fetchone()["data"])
-    assert any(v["asked"] for v in kept.values())
+    kept = _kept(db)
+    assert any(v["asked"] for v in kept.values()) and not any(v["alone"] for v in kept.values())
     for key, entry in kept.items():
-        # Each other report a sentence asked about is enough to lose it, and so is losing all of them.
-        by_itself = report_lines.Line(**entry["alone"])
+        # What's left is what the report's own page says to somebody who opens nothing else.
+        report = answers.build(db, store.get_tenant(db, alpha), key, opens=lambda k, key=key: k == key)
+        by_itself = report_lines.of(report)
+        assert _lines(db, alpha, lambda k, key=key: k == key, [key])[key] == by_itself, key
+        # Each other report a sentence asked about is enough to lose it.
         for closed in entry["asked"]:
             assert _lines(db, alpha, lambda k, closed=closed: k != closed, [key])[key] == by_itself, (key, closed)
-        assert _lines(db, alpha, lambda k: False, [key])[key] == by_itself
-        # And what's left is what the report's own page says to somebody who opens nothing else.
-        report = answers.build(db, store.get_tenant(db, alpha), key, opens=lambda k, key=key: k == key)
-        assert by_itself == report_lines.of(report), key
         for other in registry.DECLARED[key].draws_on:
             assert other in entry["asked"]
-    assert every["leavers"].say and not report_lines.Line(**kept["leavers"]["alone"]).say
+    assert every["leavers"].say and not report_lines.Line(**_kept(db)["leavers"]["alone"]).say
+
+
+def _made_alone(db, tenant_id) -> set[str]:
+    precomputed.refresh(db, store.get_tenant(db, tenant_id), rebuild=True)
+    return {key for key, entry in _kept(db).items() if entry["alone"]}
+
+
+def test_the_worker_makes_the_shorter_line_only_where_somebody_gets_it(client, db, two_tenants, alpha, monkeypatch):
+    make_user(db, "admin")
+    make_user(db, "all", "analyst", tenants=(alpha,))
+    role_user(db, "elsewhere", {"reports.identity"}, (two_tenants[1],))
+    role_user(db, "gone", {"reports.identity"}, (alpha,))
+    db.execute("UPDATE users SET disabled = 1 WHERE username = 'gone'")
+    assert _made_alone(db, alpha) == set()
+    role_user(db, "narrow", {"reports.identity"}, (alpha,))  # leavers' mailboxes, say, are in another area
+    made = _made_alone(db, alpha)
+    kept = _kept(db)
+    assert "leavers" in made and all(kept[key]["asked"] for key in made)
+    assert {report_capabilities(key) for key in made} == {("reports.identity",)}
+    # That's all their page needs, and with nothing made for them they never get the longer one.
+    login(client, "narrow")
+    with monkeypatch.context() as m:
+        m.setattr(report_lines.Making, "add", lambda *a, **k: pytest.fail("made again"))
+        theirs = _rows(_page(client, alpha))[f"/tenants/{alpha}/data/leavers"]
+    assert theirs["say"] == "" and kept["leavers"]["whole"]["say"]
+    db.execute("UPDATE summary_cache SET data = ? WHERE kind = 'lines'",
+               (json.dumps({k: v | {"alone": None} for k, v in kept.items()}),))  # fmt: skip
+    db.commit()
+    with monkeypatch.context() as m:
+        m.setattr(client_reports, "WAIT", 0)
+        page = _page(client, alpha)
+        assert "Still working out what some of these say" in page
+        assert _rows(page)[f"/tenants/{alpha}/data/leavers"] == {"say": "", "figure": "", "needs": False}
+    precomputed.refresh(db, store.get_tenant(db, alpha))  # which the page asked for, and nothing else has changed
+    assert _kept(db) == kept
+
+
+def test_the_worker_makes_what_a_clients_own_people_get(db, alpha):
+    make_user(db, "owner", role="client", tenants=(alpha,))
+    client_portal.save(
+        db, client_portal.Choice(frozenset(), frozenset({"leavers", "mfa"}), frozenset()), "admin", tenant_id=alpha
+    )
+    assert "leavers" in _made_alone(db, alpha) <= {"leavers", "mfa"}
 
 
 def test_the_worker_and_the_page_keep_the_same(db, alpha):
     """The worker hands over a report that's already built, which has to count all that went into it too."""
     precomputed.refresh(db, store.get_tenant(db, alpha))
-    stored = "SELECT data FROM summary_cache WHERE kind = 'lines'"
-    worker = json.loads(db.execute(stored).fetchone()["data"])
+    worker = _kept(db)
     db.execute("DELETE FROM summary_cache WHERE kind = 'lines'")
     _lines(db, alpha)
-    page = json.loads(db.execute(stored).fetchone()["data"])
+    page = _kept(db)
     assert {k: worker[k] for k in page} == page
     for key, entry in worker.items():
         for other in entry["asked"]:
@@ -167,7 +214,7 @@ def test_a_clients_own_people_get_descriptions(client, db, alpha):
 def test_the_page_reads_what_the_worker_made(client, db, alpha, monkeypatch):
     tenant = store.get_tenant(db, alpha)
     precomputed.refresh(db, tenant)
-    kept = json.loads(db.execute("SELECT data FROM summary_cache WHERE kind = 'lines'").fetchone()["data"])
+    kept = _kept(db)
     assert kept.keys() == {*data_reports.REPORTS, report_lines.EVIDENCE}
     make_user(db, "admin")
     login(client, "admin")
