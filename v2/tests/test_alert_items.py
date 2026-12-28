@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from officesentry import alert_items, extra_data, extra_data_delete, retention, store
-from officesentry.reports import data_reports, registry
+from officesentry.reports import data_reports, kept_rows, registry
 from officesentry.snapshot import TenantSnapshot
 from tests import securitydata as sec
 from tests.seed import seed_tenant
@@ -255,6 +255,17 @@ def test_the_same_thing_behind_several_alerts_is_one_line(db, two_tenants, told)
     assert rows[sec.ATTACKERS_ADDRESS]["Microsoft says"] == "Used by an attacker"
     assert rows[FILES]["What was done"] == "Waiting for you"
     assert (rows[sec.HASH]["What was done"], rows[sec.HASH]["Devices"]) == ("Still there", 1)
+
+
+def test_rows_kept_ready_are_never_shown_once_it_is_switched_off(db, two_tenants, told):
+    """Not even when a page has no time to build them again."""
+    seed_tenant(db, two_tenants[0])
+    tenant, now = store.get_tenant(db, two_tenants[0]), datetime.now(UTC)
+    snap = TenantSnapshot(db, tenant)
+    kept_rows.refresh(db, tenant, "alert-items", snap, lambda: _report(db, two_tenants[0]))
+    assert kept_rows.Kept(db, "alert-items", [tenant], now, wait=0).report(tenant, None, lambda: None).sections
+    extra_data.stop(db, two_tenants[0], "priya", delete=True)
+    assert kept_rows.Kept(db, "alert-items", [tenant], now, wait=0).report(tenant, None, lambda: None) is None
 
 
 def test_every_state_and_verdict_has_words():

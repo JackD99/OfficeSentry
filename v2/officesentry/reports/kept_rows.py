@@ -18,7 +18,7 @@ database for, and fails on something that's in neither.
 * Both the same: the rows are what the page would build now.
 * Only ``fixed`` the same: the client has been collected since, say. The page builds the report when it has the time,
   and otherwise shows the older rows and says when they're from, for at most ``OLD``.
-* ``fixed`` different: never shown. Phone numbers may be hidden since, or Azure switched off.
+* ``fixed`` different: never shown. Phone numbers may be hidden since, or Azure or extra data switched off.
 
 **What isn't kept**: file and mailbox activity (``NOT_KEPT``), which somebody opted in to keep in one place for a time
 they chose, and a report over ``MOST`` bytes, so that one large client can't fill a small server's disk. Those are built
@@ -36,7 +36,7 @@ from collections.abc import Callable
 from dataclasses import asdict, replace
 from datetime import UTC, datetime, timedelta
 
-from .. import client_settings
+from .. import client_settings, extra_data
 from ..db import is_locked, transaction, utcnow
 from ..devices import parse_ts
 from ..snapshot import TenantSnapshot
@@ -132,7 +132,8 @@ def choices(conn, tenant) -> list:
     tools = conn.execute(
         "SELECT tool, allowed_at FROM allowed_ai_tools WHERE tenant_id = ? ORDER BY tool", (tenant["id"],)
     )
-    return [[list(r) for r in azure], sorted(own.items()), [list(r) for r in tools]]
+    told = extra_data.stamp(conn, tenant["id"])
+    return [[list(r) for r in azure], sorted(own.items()), [list(r) for r in tools], told]
 
 
 class Kept:
