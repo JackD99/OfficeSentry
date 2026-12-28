@@ -61,10 +61,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   Counts are made after each collection. "None" is only said when everything the entry reads was read.
   `reports/specific/entry.py` says how to write one, and `tests/test_library_rows.py` fails for one that has never
   found anything.
-  <!-- since 2.30.0 -->
   `reports/specific/retired.py` lists the ones folded into another: add a report there when you take it out, so old links,
   pins and schedules open the rows it had.
-  <!-- /since -->
 - **Clients** (`/`): a row for every client you look after, with every figure of the
   monthly review in it, the ones that need somebody first. The counts above the
   list narrow it: critical or high findings, a Secure Score that fell, MFA under
@@ -2233,7 +2231,6 @@ On a tablet or a half-width window the layout and the preview take turns, with a
 to switch between them. A phone opens on the layout: press **+** between two blocks, or *Add block* at the end,
 to pick a block for that place from a searchable list.
 
-<!-- since 2.30.0 -->
 **Hide any figure.** Point at a figure in the preview and press *Hide*: the change under a number, its bar, a column of
 a table, a whole tile, a row count. Or tick what to show under the block's **Show or hide**, which is how it's done on a
 phone. Undo brings it back. Hiding only leaves something out: the figures that stay are the same as everywhere else.
@@ -2248,7 +2245,6 @@ report was: half an hour of one person's changes is one version, the last 40 are
 June") stays until the report is deleted. Look at any of them on a client and go back to it; the one you leave is kept
 too. A report you remove waits in **Removed** for 30 days, where *Put back* restores it with its versions; tick it again in any plan that sent it. If two people
 edit the same report, the second is told before anything is replaced.
-<!-- /since -->
 
 The *Compared with other clients* block sets the client beside the usual range of your other clients, without
 naming any of them. It's in none of the starting designs, so a client only gets it when you add it.

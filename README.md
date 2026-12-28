@@ -88,9 +88,7 @@ takes you to the next one. The list says which clients have nothing new, so you 
 **Custom reports** let an account manager build a client report by dragging in blocks: a verdict, key figures, failing
 checks, licences, a table from any report, your own text. Start from an executive summary, a full review, a licensing
 review or a **Quarterly review** ([example PDF](examples/quarterly-review.pdf)).
-<!-- since 2.30.0 -->
 Hide any figure by pointing at it, keep reports in folders, and go back to an earlier version when you need to.
-<!-- /since -->
 
 **Client documentation** describes how a client's Microsoft 365 is set up today, one section per topic, from domains and
 Conditional Access to devices and Teams. Send it monthly and the newest copy is always the current one.
