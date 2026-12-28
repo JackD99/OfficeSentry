@@ -59,24 +59,28 @@ ITEMS = (
         "Email",
         "Everything on your email block list, who added it and when it ends. Never the note beside it.",
         built=True,
+        kinds=("blocked_entry", "mail_extras_status"),
     ),
     Item(
         "protected_people",
         "Email",
         "Which of your people are protected from being impersonated in email. People outside are only counted.",
         built=True,
+        kinds=("protected_person", "mail_extras_status"),
     ),
     Item(
         "spoofed_senders",
         "Email",
         "Who sends email that looks like it's from you or a company you know, and whether it was let in.",
         built=True,
+        kinds=("spoofed_sender", "mail_extras_status"),
     ),
     Item(
         "priority_people",
         "Email",
         "Which of your people are marked as priority accounts in Microsoft 365.",
         built=True,
+        kinds=("priority_person", "mail_extras_status"),
     ),
     Item(
         "alert_details",

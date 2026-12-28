@@ -42,6 +42,7 @@ ONLY_IN_REPORTS = frozenset(
         "protected_person",
         "spoofed_sender",
         "priority_person",
+        "mail_extras_status",
     }
 )
 

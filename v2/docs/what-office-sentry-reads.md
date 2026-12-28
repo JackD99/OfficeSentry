@@ -526,12 +526,14 @@ time are kept with that tick, and they can switch it off again and delete what w
 If you've been told, Office Sentry also keeps:
 
 - Everything on your email block list, who added it and when it ends. Never
-  the note beside it.
+  the note beside it. Only as it was at the latest nightly reading.
 - Which of your people are protected from being impersonated in email.
-  People outside are only counted.
+  People outside are only counted. Only as it was at the latest nightly
+  reading.
 - Who sends email that looks like it's from you or a company you know, and
-  whether it was let in.
+  whether it was let in. Only as it was at the latest nightly reading.
 - Which of your people are marked as priority accounts in Microsoft 365.
+  Only as it was at the latest nightly reading.
 - What was behind a security alert: the file's fingerprint, the link's
   domain, the internet address or the app, where Microsoft calls it harmful.
 - Which apps are on each computer the company owns, with its memory and

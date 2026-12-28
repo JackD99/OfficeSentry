@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from officesentry import extra_data, report_access, retention, store
+from officesentry import extra_data, extra_data_delete, report_access, retention, store
 from officesentry.collectors import mail_extras as me
 from officesentry.exchange import ExchangeClient
 from officesentry.reports import data_reports
@@ -49,6 +49,7 @@ PEOPLE = [
     {"UserPrincipalName": "ann@x.com", "ExternalDirectoryObjectId": "u1", "MobilePhone": PHONE, "Notes": NOTE},
     {"UserPrincipalName": "chair_bank.example#EXT#@x.com", "ExternalDirectoryObjectId": "u9", "MobilePhone": PHONE},
 ]
+KINDS = {*me.ITEMS, me.STATUS}
 COMMANDS = {"Get-TenantAllowBlockListItems", "Get-AntiPhishPolicy", "Get-SpoofIntelligenceInsight", "Get-User"}
 
 
@@ -121,7 +122,7 @@ def test_the_reports_say_why_there_is_nothing(db, two_tenants):
 
 
 def left(db) -> set[str]:
-    return {r["kind"] for r in db.execute("SELECT DISTINCT kind FROM objects") if r["kind"] in me.ITEMS}
+    return {r["kind"] for r in db.execute("SELECT DISTINCT kind FROM objects") if r["kind"] in KINDS}
 
 
 def test_nothing_is_asked_or_kept_until_the_client_has_been_told(db, two_tenants, commands):
@@ -141,7 +142,7 @@ def test_telling_one_client_says_nothing_about_another(db, alpha, two_tenants, c
 
 def test_once_unticked_the_next_night_leaves_nothing_behind(db, alpha, commands):
     collect(db, alpha)
-    assert left(db) == set(me.ITEMS)
+    assert left(db) == KINDS
     extra_data.stop(db, alpha, "priya")
     commands.clear()
     assert collect(db, alpha) == "succeeded" and commands == []
@@ -149,6 +150,15 @@ def test_once_unticked_the_next_night_leaves_nothing_behind(db, alpha, commands)
     assert left(db) == set()
     stored_text = everything_stored(db)
     assert "prizes.example" not in stored_text and "mailings.example" not in stored_text
+
+
+def test_switching_off_can_delete_it_at_once(db, alpha):
+    collect(db, alpha)
+    extra_data.stop(db, alpha, "priya", delete=True)
+    assert report(db, alpha, "mail-block-list").unavailable == extra_data.OFF
+    extra_data_delete.forget(db, alpha)
+    assert left(db) == set()
+    assert "prizes.example" not in everything_stored(db)
 
 
 def test_what_is_kept_and_what_never_is(db, alpha):
@@ -286,7 +296,7 @@ def test_they_are_for_staff_and_never_emailed():
 
 
 def test_none_of_the_lists_is_kept_in_the_daily_history():
-    assert set(me.ITEMS) <= retention.LATEST_ONLY and set(me.ITEMS) <= report_access.ONLY_IN_REPORTS
+    assert KINDS <= retention.LATEST_ONLY and KINDS <= report_access.ONLY_IN_REPORTS
 
 
 def test_people_from_outside_are_counted_where_there_is_nobody_else(db, alpha):

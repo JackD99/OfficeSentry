@@ -43,11 +43,13 @@ def _status(snap: TenantSnapshot, out: DataReport, kind: str) -> dict | None:
     if why := extra_data.why_not(snap, ITEMS[kind], KEY):
         out.unavailable = why
         return None
-    status = (snap.objects(KEY, STATUS) or [None])[0]
-    if status is None:
-        out.unavailable = (
-            extra_data.NEXT if extra_data.keeps(snap.conn, snap.tenant["id"], ITEMS[kind]) else extra_data.OFF
-        )
+    found = snap.objects(KEY, STATUS)
+    status = (found or [None])[0]
+    if found is None and KEY in snap.runs:
+        out.unavailable = ONLY_NEWEST
+    elif status is None:
+        told = extra_data.keeps(snap.conn, snap.tenant["id"], ITEMS[kind])
+        out.unavailable = extra_data.NEXT if told else extra_data.OFF
     elif status.get("available") is False:
         out.unavailable = NO_EXCHANGE
     else:

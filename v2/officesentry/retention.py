@@ -129,6 +129,7 @@ LATEST_ONLY = frozenset(
         "protected_person",  # whom an attacker is expected to pretend to be
         "spoofed_sender",  # who sends with a faked address
         "priority_person",  # whom Microsoft is asked to watch more closely
+        "mail_extras_status",  # what was read of those four, and how many outsiders are on them
     }
 )
 # Lists kept in snapshots alone: big, or about people, and no report asks what they were on a day between.
