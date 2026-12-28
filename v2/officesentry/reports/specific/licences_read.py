@@ -1,4 +1,4 @@
-"""The licence and usage entries from what's been read since 2.28. Their rows are in ``detail_tables.py``."""
+"""The licence and usage entries from what's been read since 2.29. Their rows are in ``detail_tables.py``."""
 
 from __future__ import annotations
 

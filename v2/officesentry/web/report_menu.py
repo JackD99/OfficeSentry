@@ -100,6 +100,15 @@ def _item(tenant_id: int, e: library.Entry, places: dict, hide: frozenset[str]) 
     return item, ""
 
 
+def licence_gap(tenant, report: str):
+    """What the client's licences lack for a report (``capabilities.gap``)."""
+    try:
+        caps = store.tenant_capabilities(tenant)
+    except (KeyError, IndexError, TypeError, ValueError):  # a row without them, or not readable
+        caps = {}
+    return capabilities.gap(caps, report)
+
+
 def _reason(tenant_id: int, key: str, state: str) -> str:
     thing = set_aside.THINGS.get(key)
     if state == set_aside.EMPTY:

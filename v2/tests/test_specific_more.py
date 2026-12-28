@@ -1,4 +1,4 @@
-"""The report library's reports on what's read since 2.28: how devices came in, Intune's apps, how people sign in to
+"""The report library's reports on what's read since 2.29: how devices came in, Intune's apps, how people sign in to
 apps, what registrations ask for and every weakness. Each is seen finding the rows it should, and none says "None" for
 what Microsoft wouldn't answer."""
 

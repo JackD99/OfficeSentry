@@ -640,6 +640,7 @@ def test_the_report_menu_opens_a_library_report_viewed_last(client, db, seeded, 
     assert client.get(path).status_code == 200
     menu = client.get(f"/tenants/{seeded[0]}/data/guests").text
     assert f'href="{path}"' in menu and "/data/library:" not in menu
+    assert ">Library</span>" in menu.partition(f'href="{path}"')[2].partition("</a>")[0]  # not one to send a client
     picked = re.search(r'<option value="(library:[^"]+)"', menu).group(1)  # the list a phone has instead
     assert client.get(f"/tenants/{seeded[0]}/data?key={picked}").headers["Location"] == path
 

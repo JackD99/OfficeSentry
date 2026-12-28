@@ -79,7 +79,7 @@ AT_RISK = ("Medium risk", "High risk", "Compromised")
 
 
 def _said(device: dict, field: str) -> str | None:
-    """What a device says in one of the fields read since 2.28: None when Microsoft wasn't asked or wouldn't answer."""
+    """What a device says in one of the fields read since 2.29: None when Microsoft wasn't asked or wouldn't answer."""
     if field not in device:
         return None
     text = as_text(device.get(field)).strip()

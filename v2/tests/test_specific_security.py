@@ -38,7 +38,12 @@ MOVED = {
     "posts-date-moved": {"MC1"},
     "posts-removed": {"MC3"},
 }  # these need two nights
-FILTERED = [e.key for e in ENTRIES.values() if e.report in OURS and e.view.reads and e.key not in MOVED]
+ELSEWHERE = ("trusted-access", "named-locations")  # sign-in's table on our report: test_library_rows.py has its entries
+FILTERED = [
+    e.key
+    for e in ENTRIES.values()
+    if e.report in OURS and e.view.reads and e.key not in MOVED and (e.report, e.table) != ELSEWHERE
+]
 
 
 @pytest.fixture

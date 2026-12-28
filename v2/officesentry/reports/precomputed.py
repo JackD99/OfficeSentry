@@ -27,6 +27,7 @@ tenant's rows are kept in ``summary_cache``, one per kind:
 * ``specific:<report key>``: how many rows each specific report from that report has (``specific/counts.py``, which also
   adds what a report reads from the settings to the fingerprint);
 * ``places``: which of its reports have nothing to say, for its menus (``set_aside.py``, which says how old one may be);
+* ``lines``: what each report says in one line, for the list on the client's Reports page (``report_lines.py``);
 * ``search``: the fingerprint of the tenant's rows in ``search_index`` (``search_index.py``).
 
 The rows of every report are kept beside these, in tables of their own, for "Every row" (``kept_rows.py``).
@@ -53,6 +54,8 @@ A stored row is used only while its fingerprint matches what the row would be bu
 * ``rollup:admin-activity``, ``changes``, ``about`` and ``about:marks``: which admin changes somebody has said were
   expected;
 * ``rollup:ai-tools``: the AI tools an engineer allowed the client;
+* ``lines``: all of those, since it says what every report holds and how the evidence stands, with which findings were
+  put off or handed on;
 * ``seats:<month>``: the rules for what counts, what was decided by hand, the month before as recorded, and the
   time zone and style its dates are in. Never what was agreed: that's read as it is.
 
@@ -131,9 +134,9 @@ def _open_findings(conn, tenant_id: int, now: datetime) -> list:
 
 
 # Rows built from the audit log add-on's events, which are read between runs too (auditlog/day.py).
-DAY_KINDS = ("rollup:files-and-mailboxes", "about", "about:marks")
+DAY_KINDS = ("rollup:files-and-mailboxes", "about", "about:marks", "lines")
 # And with What changed's, those that say which admin changes are still to review, which confirming one alters.
-CONFIRMED_KINDS = ("rollup:admin-activity", "about", "about:marks")
+CONFIRMED_KINDS = ("rollup:admin-activity", "about", "about:marks", "lines")
 
 
 def _saved_answers(conn, tenant_id: int, now: datetime) -> list:
@@ -154,7 +157,17 @@ def _last_found(conn, tenant_id: int) -> str | None:
 
 
 # Kinds whose rows depend on the tenant's open findings and accepted risks.
-FINDINGS_KINDS = ("checks", "evidence", "review", "projects", "grade")
+FINDINGS_KINDS = ("checks", "evidence", "review", "projects", "grade", "lines")
+
+
+def _set_aside_findings(conn, tenant_id: int, now: datetime) -> list:
+    """Which open findings are put off or handed to somebody at ``now``: a report's sentence doesn't lead with those."""
+    rows = conn.execute(
+        "SELECT id FROM findings WHERE tenant_id = ? AND resolved_at IS NULL"
+        " AND (snoozed_until > ? OR handed_to IS NOT NULL) ORDER BY id",
+        (tenant_id, now.strftime(ISO)),
+    )
+    return [r["id"] for r in rows]
 
 
 MONTH_AGO = "checks-before"
@@ -334,7 +347,7 @@ class Rows:
             parts.append(self._fact(tenant, _open_findings, self.now))
         if self.kind in ("grade", "review"):
             parts.append(grade_rules.since(self.conn))
-        if self.kind == "evidence":
+        if self.kind in ("evidence", "lines"):
             parts.append(_saved_answers(self.conn, tenant["id"], self.now))
         if self.kind in ("upcoming", "microsoft"):  # what's switched off in Azure goes with Azure
             parts.append(azure.shown(self.conn, tenant))
@@ -344,7 +357,9 @@ class Rows:
             parts.append(_project_statuses(self.conn, tenant["id"]))
         if self.kind == "review":
             parts.append(_emergency_accounts(self.conn, tenant["id"]))
-        if self.like == "rollup:ai-tools":
+        if self.kind == "lines":
+            parts.append(_set_aside_findings(self.conn, tenant["id"], self.now))
+        if self.like in ("rollup:ai-tools", "lines"):
             parts.append(_allowed_ai_tools(self.conn, tenant["id"]))
         if self.kind.startswith(SEATS):
             parts.append(_seat_inputs(self.conn, tenant["id"], self.kind.removeprefix(SEATS)))
@@ -405,6 +420,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
         month_changes,
         monthly_review,
         our_standard,
+        report_lines,
         rollups,
         set_aside,
     )  # they import this module
@@ -435,6 +451,16 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
         kept_rows.refresh(conn, tenant, key, current.snap, lambda: built_report(key), rebuild)
         counts.refresh(conn, tenant, key, lambda: built_report(key), rebuild)
 
+    said = None if quick else report_lines.Making(conn, tenant, current.snap, rebuild)
+
+    def say(key: str) -> None:
+        """Last of all for a report: making its sentence marks its rows."""
+        try:
+            made = key in said.lines or key == report_lines.EVIDENCE
+            said.add(key, None if made else built_report(key))
+        except Exception:  # a sentence that can't be made mustn't take the client's other rows with it
+            log.exception("The line of report %s failed for tenant %s", key, tenant["id"])
+
     judged: dict[str, str] = {}  # where each report belongs in the client's menus
 
     def rollup(key: str) -> str:
@@ -458,8 +484,10 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
         title, description, *_ = data_reports.REPORTS[key]
         read_names(key)
         keep_rows(key)
+        why = rollup(key)
+        say(key)
         current.reports[key] = data_reports.DataReport(
-            key, title, description, dict(tenant), datetime.now(UTC), unavailable=rollup(key)
+            key, title, description, dict(tenant), datetime.now(UTC), unavailable=why
         )
     current.snap.memo.clear()  # the past runs they read
     for days in () if quick else month_changes.PERIODS:
@@ -482,6 +510,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
             read_names(key)
             rollup(key)
             keep_rows(key)
+            say(key)
             current.reports.pop(key, None)  # nothing else reads it
     for key, made in () if quick else SOURCES.items():  # what only the report library reads
         if made.shown is None or made.shown(conn, tenant):
@@ -489,6 +518,8 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
             current.reports.pop(key, None)
     if not quick:
         set_aside.keep(conn, tenant, judged, current.snap.runs)
+        say(report_lines.EVIDENCE)
+        said.keep()
     if names is not None:
         about.keep(conn, tenant, names)
     search_index.refresh(conn, tenant, snap=current.snap, rebuild=rebuild)

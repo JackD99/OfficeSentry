@@ -1,4 +1,4 @@
-"""The library's email entries on settings read since 2.28 (``mailbox_details_tables.py``, ``mail_policies_tables.py``):
+"""The library's email entries on settings read since 2.29 (``mailbox_details_tables.py``, ``mail_policies_tables.py``):
 each finds what it should in made-up data and leaves out what it shouldn't, and says so when it can't tell."""
 
 from __future__ import annotations
@@ -423,7 +423,7 @@ def test_a_list_exchange_did_not_give_is_never_an_empty_one(db, two_tenants, key
     assert not found.rows and not found.known
 
 
-OLD = {BOX: [own("ann")]}  # a mailbox stored before 2.28
+OLD = {BOX: [own("ann")]}  # a mailbox stored before 2.29
 NOT_READ = [
     *((key, OLD, ()) for key in (
         "mail-addresses-extra", "mailbox-keeping-purge", "mailbox-recorded-own", "mailboxes-held-back",

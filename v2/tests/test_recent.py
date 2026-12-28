@@ -45,6 +45,11 @@ def _section(page: str, label: str = "Recently viewed") -> str:
     return page[start : min(ends)]
 
 
+def _viewed(client, tenant_id: int) -> str:
+    """The recently viewed on a client's Reports page, or "" where there are none."""
+    return "".join(_html(client, f"/tenants/{tenant_id}/data").split('data-group="recent"')[1:]).split("</section>")[0]
+
+
 def _html(client, url) -> str:
     resp = client.get(url)
     assert resp.status_code == 200, (url, resp.status_code)
@@ -138,8 +143,7 @@ def test_where_they_list(admin, db, two_tenants):
     assert "Bravo Inc" in shown and "All clients" in shown
     assert "Recently viewed" not in _html(admin, "/reports?use=offboarding")
     # On one client: the same reports there, whichever client they were opened on.
-    for page in (_html(admin, f"/reports?tenant={alpha}"), _html(admin, f"/tenants/{alpha}/data")):
-        shown = _section(page)
+    for shown in (_section(_html(admin, f"/reports?tenant={alpha}")), _viewed(admin, alpha)):
         for key in ("mfa", "domains", "licences"):
             assert f'href="/tenants/{alpha}/data/{key}"' in shown
         assert f"/tenants/{bravo}/" not in shown
@@ -185,8 +189,7 @@ def test_a_report_their_role_lost_is_gone(client, db, two_tenants):
     assert not any("licences" in href for _, _, href in left)
     for _, _, href in left:  # and what's left opens
         _html(client, href)
-    for url in ("/reports", f"/tenants/{alpha}/data"):
-        assert "Licence waste" not in _section(_html(client, url))
+    assert "Licence waste" not in _section(_html(client, "/reports")) + _viewed(client, alpha)
     # Taken away on one client only.
     db.execute("UPDATE users SET role_id = ? WHERE id = ?", (roles.by_key(db, "second_line").id, uid))
     _html(client, f"/tenants/{bravo}/data/mfa")
@@ -199,7 +202,7 @@ def test_a_report_their_role_lost_is_gone(client, db, two_tenants):
     )
     hrefs = [href for _, _, href in _rows(client)]
     assert f"/tenants/{bravo}/data/mfa" in hrefs and f"/tenants/{alpha}/data/mfa" not in hrefs
-    assert "MFA coverage" not in _section(_html(client, f"/tenants/{alpha}/data"))
+    assert "MFA coverage" not in _viewed(client, alpha)
 
 
 def test_a_report_switched_off_or_deleted_is_gone(admin, db, two_tenants):
@@ -208,7 +211,7 @@ def test_a_report_switched_off_or_deleted_is_gone(admin, db, two_tenants):
     design = designs.create(db, "Board pack", "admin", designs.STARTERS["executive"][2])
     _html(admin, f"/tenants/{alpha}/designs/{design}")
     assert _rows(admin) == [("Board pack", "Alpha Ltd", f"/tenants/{alpha}/designs/{design}")]
-    assert "Board pack" in _section(_html(admin, f"/tenants/{alpha}/data"))
+    assert "Board pack" in _viewed(admin, alpha)
     db.execute("DELETE FROM report_designs WHERE id = ?", (design,))
     for key in ("files-and-mailboxes", "a-report-that-was-removed", "design:x"):  # the add-on switched off since
         recent.remember(db, uid, key, alpha)

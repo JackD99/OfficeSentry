@@ -577,7 +577,7 @@ def test_refresh_builds_every_kind_and_the_search_index(db, history):
     expected = {"changes:7", "changes:30", "changes:90", "checks", "evidence", "review", "projects", "grade", "search"}
     expected |= {f"rollup:{key}" for key in data_reports.REPORTS}
     this = seats.month_of(datetime.now(UTC))
-    expected |= {"about", "about:marks", "baseline", "upcoming", "microsoft", "places", "renewals"}
+    expected |= {"about", "about:marks", "baseline", "lines", "upcoming", "microsoft", "places", "renewals"}
     expected |= {f"seats:{this}", f"seats:{seats.shift(this, -1)}"}
     expected |= {f"changes-detail:{days}" for days in month_changes.PERIODS}
     asked = {e.report for e in ENTRIES.values() if kept_rows.keeps(e.report)}

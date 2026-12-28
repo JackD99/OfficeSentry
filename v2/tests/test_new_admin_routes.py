@@ -17,7 +17,6 @@ from officesentry import alerts, autotask, findings, roles, store
 from officesentry.admin_routes import UNIT_ROLE
 from officesentry.checks import RULES
 from officesentry.graph import GraphClient
-from officesentry.reports import behind
 from officesentry.snapshot import TenantSnapshot
 from officesentry.worker import execute_run
 from tests import graphdata as gd
@@ -494,7 +493,6 @@ def test_the_stored_finding_names_nobody(db, alpha):
             f["detail"]
             == "An account could give itself admin rights. Routes to admin has the details under this reference"
         )
-    assert behind.REPORT[KEY] == "routes-to-admin"
 
 
 def test_references_differ_between_clients_and_installs(db, two_tenants, world):  # noqa: F811

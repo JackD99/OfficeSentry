@@ -194,12 +194,14 @@ def test_the_report_lists_tag_what_the_licences_block(client, db, two_tenants):
     make_user(db, "admin")
     login(client, "admin")
     tab = client.get(f"/tenants/{alpha}/data").get_data(as_text=True)
-    assert "<strong>Needs Entra ID P2</strong>" in tab
+    assert re.search(
+        r'data/risky-users"[^>]*>Risky users</a>.*?<span class="row-figure">\s*Needs Entra ID P2<', tab, re.S
+    )
     assert "Needs Intune" not in tab and "Needs Exchange Online" not in tab
     picker = client.get(f"/tenants/{alpha}/data/mailboxes").get_data(as_text=True)
     assert "needs Entra ID P2</span>" in picker
     # A client whose licences haven't been read yet is told nothing about them.
-    assert "Needs " not in client.get(f"/tenants/{bravo}/data").get_data(as_text=True).split("report-directory")[-1]
+    assert "Needs " not in client.get(f"/tenants/{bravo}/data").get_data(as_text=True).split('id="client-reports"')[-1]
 
 
 def test_what_changed_counts_a_feature_lost_not_the_headcount(db, two_tenants):

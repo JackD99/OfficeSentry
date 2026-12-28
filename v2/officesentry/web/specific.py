@@ -63,6 +63,12 @@ from .reports import report_groups, rows_there
 
 bp = Blueprint("specific", __name__)
 
+
+def section_icon(key: str) -> str:
+    """The icon of a group of reports: its category's in the library, which has the same key and name."""
+    return next((c.icon for c in CATEGORIES if c.key == key), "")
+
+
 PIN = recent.SPECIFIC  # before the entry's key, among the reports a person starred (favourites.py)
 MAX_PINS = 40
 CHIPS = 5  # variations a list names beside a family

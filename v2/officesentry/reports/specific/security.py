@@ -1320,7 +1320,7 @@ once.add(
     words="users people retirement impact",
 )
 
-# -- From the details kept since 2.28 ------------------------------------------------------------
+# -- From the details kept since 2.29 ------------------------------------------------------------
 
 OPEN_INCIDENTS = ["Active", "In progress", "Awaiting action"]
 
