@@ -992,10 +992,11 @@ a.row-name:focus-visible::after { outline: 2px solid var(--accent); outline-offs
 .browse-list .browse-empty { margin: 0; padding: var(--space-3) var(--space-5); border-top: 1px solid var(--border); }
 .browse-late { margin: 0 0 var(--space-2); }
 #client-reports:focus { outline: none; }
+@media (max-width: 1100px) { :root .browse-list .row-list { --row-name: 11rem; --row-figure: 8rem; } }
 @media (max-width: 960px) {
   .report-browse, :root[data-design="previous"] .report-browse { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
   .browse-menu { position: static; max-height: none; }
-  .report-browse.ready .browse-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .report-browse.ready .browse-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }
   .report-browse.ready nav { display: none; }
   .report-browse.ready .browse-pick { display: block; }
   .browse-pick select { width: 100%; min-height: 44px; margin: 0; }
