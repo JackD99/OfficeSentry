@@ -83,8 +83,8 @@ Reports:
 - **A report shows one table at a time.** The row above it has a choice for each table and each figure that counts part of one, with how
   many there are. *Chart* and *Notes* show or hide the chart and what each row means, and your browser remembers which you use. Clients
   who sign in start with both on. Printing and downloads have every table, as before.
-- **A report's name opens the list of reports,** for one client or across all of them, in place of the *Change report* button. *Recently
-  viewed* there says which reports are from the library.
+- **A report's name opens the list of reports,** for one client or across all of them, in place of the *Change report* button, which
+  Clients still has. *Recently viewed* in the list says which reports are from the library.
 - **Searching the report library finds the right report first far more often.** Ask a whole question, use another form of a word, or
   misspell it. Reports about who changed something come lower unless that's what you asked.
 - **226 library reports that repeated part of another are now a filter on that one**, which leaves about 1,500. Old links, pins, recent
