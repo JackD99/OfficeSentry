@@ -275,9 +275,9 @@ class DistributionLists(Collector):
                 by_start.setdefault(entry["readTo"], []).append(address)
         queries, behind = 0, 0
         try:
-            for start, addresses in sorted(by_start.items()):
-                for i in range(0, len(addresses), TRACE_ADDRESSES):
-                    chunk = addresses[i : i + TRACE_ADDRESSES]
+            for start, lists_due in sorted(by_start.items()):
+                for i in range(0, len(lists_due), TRACE_ADDRESSES):
+                    chunk = lists_due[i : i + TRACE_ADDRESSES]
                     if queries >= TRACE_QUERIES:
                         behind += len(chunk)
                         continue
