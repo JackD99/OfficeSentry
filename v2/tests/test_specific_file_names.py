@@ -36,6 +36,7 @@ def told(monkeypatch):
     """What the client has been told of: everything, until a test takes something away."""
     items = set(KINDS)
     monkeypatch.setattr(extra_data, "kept", lambda conn, tenant_id: frozenset(items))
+    monkeypatch.setattr(extra_data, "why_not", lambda *_: None)
     return items
 
 
@@ -132,6 +133,24 @@ def test_the_tick_on_the_client_page_is_what_decides(db, two_tenants, finance):
     left = {r["kind"] for r in db.execute("SELECT DISTINCT kind FROM objects")}
     assert "library_tally" in left and not left & set(EVERY)
     assert not any(scan(db, alpha)[kind] for kind in EVERY)
+
+
+def test_what_is_to_be_deleted_isnt_carried_on(db, two_tenants, finance):
+    """Told again before the delete has run, on a night Microsoft doesn't answer."""
+    alpha = two_tenants[0]
+    items = [i.key for i in extra_data.offered(db, alpha)]
+    extra_data.told(db, alpha, items, "priya")
+    assert all(scan(db, alpha)[kind] for kind in EVERY)
+    extra_data.stop(db, alpha, "priya", delete=True)
+    extra_data.told(db, alpha, items, "priya")
+    first, again = "2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z"
+    db.execute("UPDATE runs SET started_at = ?", (first,))
+    db.execute("UPDATE extra_data_told SET told_at = ?", (first,))
+    db.execute("UPDATE extra_data_told SET stopped_at = ?, forget_at = ? WHERE stopped_at IS NOT NULL", (again, again))
+    db.execute("UPDATE extra_data_told SET told_at = ? WHERE stopped_at IS NULL", (again,))
+    kept = scan(db, alpha, r"/lists/[^/]+/items")
+    assert kept["library_tally"] and not any(kept[kind] for kind in EVERY)
+    assert all(scan(db, alpha)[kind] for kind in EVERY)
 
 
 def _files(names, **more) -> list[dict]:

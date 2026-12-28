@@ -11,6 +11,7 @@ import itertools
 from collections import defaultdict
 from collections.abc import Callable
 
+from .. import extra_data
 from ..file_kinds import LONG_PATH, PATH_LIMIT, WORTH_NAMING, ending, kind_of
 from ..file_names import CLIENT_MOST, SITE_MOST, looks_secret
 from ..snapshot import TenantSnapshot
@@ -118,10 +119,13 @@ class FilesByName:
             self.noted[why].add(row["pathLength"] if why == LONG_PATH else row["total"] or 1, row)
 
     def keep(self, last: TenantSnapshot, collector: str, sites: set[str]) -> None:
-        """What was last kept for some sites, in place of what was read of them now."""
+        """What was last kept for some sites, in place of what was read of them now. Not what somebody has asked to have
+        deleted since, which can still be there when the client was told again straight away."""
 
         def then(item: str, kind: str) -> list[dict]:
-            rows = last.objects(collector, kind) or [] if item in self.keeps else []
+            if item not in self.keeps or extra_data.why_not(last, item, collector):
+                return []
+            rows = last.objects(collector, kind) or []
             return [plain(r) for r in rows if r.get("siteUrl") in sites]
 
         for site in sites:

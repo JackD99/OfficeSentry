@@ -528,13 +528,14 @@ If you've been told, Office Sentry also keeps:
   Windows edition. Never personal devices or phones.
 - Which work apps people use on their phones, the kind of phone and when
   each app last checked in. Never the phone's name or what's in the app.
-- Who last changed the files on each SharePoint site, and how many. Only as
-  it was at the latest nightly reading.
-- Files whose names look like passwords or keys: the name, where it is and
-  who last changed it. Only as it was at the latest nightly reading.
+- Who last changed the files on each SharePoint site, how many, and when.
+  Only as it was at the latest nightly reading.
+- Files whose names look like passwords or keys: the name, where it is,
+  and who last changed it and when. Only as it was at the latest nightly
+  reading.
 - The largest programs, archives, backups and databases, and files with very
-  long paths: the name, where it is and who last changed it. Only as it was
-  at the latest nightly reading.
+  long paths: the name, where it is, and who last changed it and when. Only
+  as it was at the latest nightly reading.
 - Changes to your SharePoint sites, lists and labels, your mailboxes and
   distribution lists, and your email protection and Exchange settings: what
   was changed, when and by whom. Only if you approved the audit log add-on.

@@ -102,22 +102,22 @@ ITEMS = (
     Item(
         "site_changers",
         "Files",
-        "Who last changed the files on each SharePoint site, and how many.",
+        "Who last changed the files on each SharePoint site, how many, and when.",
         built=True,
         kinds=("site_editors",),
     ),
     Item(
         "secret_names",
         "Files",
-        "Files whose names look like passwords or keys: the name, where it is and who last changed it.",
+        "Files whose names look like passwords or keys: the name, where it is, and who last changed it and when.",
         built=True,
         kinds=("named_file", "named_file_total"),
     ),
     Item(
         "notable_files",
         "Files",
-        "The largest programs, archives, backups and databases, and files with very long paths: the name, where it is "
-        "and who last changed it.",
+        "The largest programs, archives, backups and databases, and files with very long paths: the name, where it is, "
+        "and who last changed it and when.",
         built=True,
         kinds=("noted_file", "noted_file_total"),
     ),
