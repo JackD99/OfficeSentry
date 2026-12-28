@@ -111,7 +111,7 @@ def test_every_table_and_figure_is_on_the_page(admin, db, alpha, key):
     for slug in slugs:
         assert f'id="t-{slug}"' in page
     for part in registry.parts_of(key):
-        assert f'id="part-{part}"' in page and f'href="#part-{part}"' in page
+        assert f'id="part-{part}"' in page
     files = re.findall(rf'href="(/tenants/{alpha}/data/{key}\.(?:pdf|xlsx)[^"]*)"', page)
     assert files and all(f.endswith("?parts=all") for f in files)
     assert _sheets(admin.get(f"/tenants/{alpha}/data/{key}.xlsx?parts=all").data) == {

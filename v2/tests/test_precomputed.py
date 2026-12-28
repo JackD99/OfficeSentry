@@ -690,7 +690,7 @@ def test_the_clients_page_leaves_the_rows_it_has_no_time_for_to_the_worker(clien
         assert "1 client still being worked out." in text and "Not ready yet" in text, page
         assert "still being worked out" not in ready[page] and "Not ready yet" not in ready[page], page
         assert "without data" not in text  # it has data: only the page's own row of it is missing
-    assert "across all clients" in ready["/"] and "across the 1 client ready so far" in client.get("/").text
+    assert ">All clients</th>" in ready["/"] and ">1 client</th>" in client.get("/").text  # what the totals add up
     queued = db.execute("SELECT tenant_id FROM tasks WHERE kind = 'precompute'").fetchall()
     assert [r["tenant_id"] for r in queued] == [bravo]  # once, however many pages asked
 
@@ -712,21 +712,21 @@ def test_the_clients_page_leaves_the_rows_it_has_no_time_for_to_the_worker(clien
 
 @pytest.mark.parametrize("layout", ["compare", "previous"])
 def test_the_findings_total_says_how_many_clients_it_counts(client, db, history, monkeypatch, layout):
-    """Someone kept out of Alpha's findings has a total of Bravo's alone, and the line under it says so."""
+    """Someone kept out of Alpha's findings has a total of Bravo's alone, and the line under the table says so."""
 
     alpha, bravo = history
     make_user(db, "sam", role="analyst", all_tenants=True)
     login(client, "sam")
     client.set_cookie("officesentry_design", layout)
-    assert "across all clients</div>" in client.get("/").text
+    assert "whose findings you can open" not in client.get("/").text
     sam = db.execute("SELECT * FROM users WHERE username = 'sam'").fetchone()
     roles.set_overrides(db, "admin", sam, [roles.Override("reports.security", alpha, False)])
     login(client, "sam")  # a change to what someone may open signs them out
-    assert "across the 1 client whose findings you can open</div>" in client.get("/").text
+    assert "Findings are added up for the 1 client whose findings you can open." in client.get("/").text
     # Alpha is ready and Bravo isn't: none of the ready clients is in the total.
     db.execute("DELETE FROM rollup_cache WHERE tenant_id = ?", (bravo,))
     monkeypatch.setattr(precomputed, "ROWS_WAIT", 0)
-    assert "across the 0 clients ready so far</div>" in client.get("/").text
+    assert "Findings are added up for the 0 clients whose findings you can open." in client.get("/").text
 
 
 def test_the_dashboards_totals_leave_out_the_clients_not_ready(db, history):

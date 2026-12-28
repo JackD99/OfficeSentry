@@ -37,7 +37,8 @@ def _page(client, address: str) -> str:
 
 def _clients(page: str, table: str) -> set[str]:
     """The clients with a row in this table."""
-    table = "compare-table" if 'id="compare-table"' in page else table  # Modern's own
+    if 'id="compare-table"' in page:  # Modern's own
+        table = "compare-table"
     body = page.split(f'id="{table}"', 1)[1].split("</table>")[0]
     return {f"Client {n}" for n in re.findall(r'<tr[^>]* data-name="client (\d+)', body)}
 

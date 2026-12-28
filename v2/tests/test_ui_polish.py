@@ -24,7 +24,7 @@ def test_overview_numbers_open_their_reports(client, db, two_tenants):
     login(client, "admin")
     page = client.get(f"/tenants/{alpha}").get_data(as_text=True)
     for key in ("secure-score", "mfa", "admins", "licences", "inactive"):
-        assert f'class="tile link" href="/tenants/{alpha}/data/{key}"' in page, key
+        assert f'<li><a href="/tenants/{alpha}/data/{key}"' in page, key
 
 
 def test_overview_changes_are_in_points_and_neutral_when_neither_way_is_better(client, db, two_tenants):
@@ -40,11 +40,10 @@ def test_overview_changes_are_in_points_and_neutral_when_neither_way_is_better(c
     make_user(db, "admin")
     login(client, "admin")
     page = client.get(f"/tenants/{alpha}").get_data(as_text=True)
-    assert '<span class="delta better">+7 pts</span> in 30 days' in page and "+7%" not in page
-    assert '<span class="delta flat">+1</span> in 30 days' in page
-    review = client.get("/").get_data(as_text=True)  # the Clients page: the same figures, a row each
-    assert '<span class="delta better tiny">+7 pts</span>' in review
-    assert '<span class="delta flat tiny">+1</span>' in review
+    assert '<span class="delta better">+7 pts</span><span class="wide-words"> in 30 days' in page and "+7%" not in page
+    assert '<span class="delta flat">+1</span><span class="wide-words"> in 30 days' in page
+    clients = client.get("/").get_data(as_text=True)  # the same change, beside the figure
+    assert '<span class="moved-by" title="+7 points in 30 days">+7</span>' in clients
 
 
 def test_empty_tables_are_one_line(client, db, two_tenants):
@@ -57,7 +56,7 @@ def test_empty_tables_are_one_line(client, db, two_tenants):
     empty = [s for s in report.sections if not s.rows]
     assert empty, "the seeded MFA report has an empty table"
     page = client.get(f"/tenants/{alpha}/data/mfa").get_data(as_text=True)
-    assert page.count('class="card flush empty-section"') == len(empty)
+    assert page.count('<p class="no-rows">') == len(empty)
     assert empty[0].empty in page
 
 
@@ -120,14 +119,14 @@ def test_every_check_has_a_short_action():
 
 
 def test_failing_checks_lead_with_the_problem(client, db, two_tenants):
-    """The check name is the goal ("No inactive accounts"); under Needs attention it read as the opposite."""
+    """The check name is the goal ("No inactive accounts"); under To fix it read as the opposite."""
     alpha, _ = two_tenants
     seed_tenant(db, alpha)
     make_user(db, "admin")
     login(client, "admin")
     page = client.get(f"/tenants/{alpha}").get_data(as_text=True)
-    attention = page.split("<h2>Needs attention</h2>")[1].split("</section>")[0]
-    assert '#check-admin_mfa">1 admin without MFA' in attention
+    attention = page.split('id="to-fix-name"')[1].split("</section>")[0]
+    assert re.search(r'#check-admin_mfa"[^>]*>1 admin without MFA', attention)
     assert "Have every admin without MFA register a strong method." in attention
     assert "Every admin has MFA registered" not in attention
     review = client.get(f"/tenants/{alpha}/report").get_data(as_text=True)
@@ -135,10 +134,9 @@ def test_failing_checks_lead_with_the_problem(client, db, two_tenants):
     assert "Give every administrator a second sign-in step" in asked and "Every admin has" not in asked
 
 
-def test_tenants_page_explains_the_coloured_counts(client, db, two_tenants):
+def test_the_clients_page_names_each_severity_over_its_counts(client, db, two_tenants):
     make_user(db, "admin")
     login(client, "admin")
     page = client.get("/").get_data(as_text=True)
-    assert 'class="sev-legend"' in page
     for level in ("Critical", "High", "Medium", "Low"):
-        assert f"{level}</span>" in page
+        assert f">{level}</button>" in page

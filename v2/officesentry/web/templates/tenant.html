@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, ts, tenant_header with context %}
+{% from "_macros.html" import icon, ts, tenant_header, sev_counts with context %}
 {% from "_tenant_health.html" import checklist, tools_card with context %}
 {% from "_grade.html" import badge %}
 {% from "_peers.html" import peers_table %}
@@ -70,7 +70,7 @@
 {% if secure %}
 <section class="card flush to-fix" aria-labelledby="to-fix-name">
   {% set shown = attention[:FIX_SHOWN] %}
-  {% call row_head('To fix', attention|length if attention else none, id='to-fix-name') %}{% if attention %}<a href="{{ findings_page }}">All {{ open_total|plural('open finding') }}</a>{% endif %}{% endcall %}
+  {% call row_head('To fix', attention|length if attention else none, id='to-fix-name') %}{% if attention %}{{ sev_counts(report.known_counts) }} <a href="{{ findings_page }}">All {{ open_total|plural('open finding') }}</a>{% endif %}{% endcall %}
   {% if attention %}
   <ul class="row-list marked short">
     {% for r in shown %}{{ list_row(r.summary|trim('.'), findings_page ~ '#check-' ~ r.key, figure='{:,}'.format(r.findings|length), mark=r.severity, title=r.action ~ '.') }}

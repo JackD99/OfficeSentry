@@ -216,8 +216,8 @@ def dashboard():
     secure = [r for r in rows if can("reports.security", r["tenant"]["id"])]
     scored = [r for r in rows if can("reports.tenant", r["tenant"]["id"])]
     scores = [r["kpis"]["secure_score.pct"].value for r in scored if r["kpis"]["secure_score.pct"].value is not None]
-    trends = dashboard_trends(g.db, secure)
-    if scored != secure:
+    trends = {} if len(tenants) > 1 else dashboard_trends(g.db, secure)  # only a single client's page draws them
+    if len(tenants) < 2 and scored != secure:
         trends.pop("score_trend", None)
         trends |= {k: v for k, v in dashboard_trends(g.db, scored).items() if k == "score_trend"}
     summary = {

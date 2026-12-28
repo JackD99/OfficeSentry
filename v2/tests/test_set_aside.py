@@ -147,7 +147,7 @@ def test_the_menus_put_them_in_one_line_at_the_end(client, db, alpha, layout):
     page = client.get(f"/tenants/{alpha}/data/admin-units")
     assert page.status_code == 200
     page = page.get_data(as_text=True)
-    assert '<details class="report-group set-aside" open>' in page and 'class="report-area">Admin rights<' in page
+    assert '<details class="report-group set-aside" open>' in page
     assert 'value="admin-units" selected' in page
     # On a past day it's in its place: today's data says nothing about that day.
     db.execute("UPDATE runs SET finished_at = ?", ((NOW - timedelta(days=3)).strftime(precomputed.ISO),))

@@ -231,7 +231,7 @@ def test_a_clients_page_is_its_checklist_until_there_is_data(client, db, alpha):
     _run(db, alpha, "users", "queued")
     page = client.get(f"/tenants/{alpha}").get_data(as_text=True)
     assert "Set up Alpha Ltd" in page and f'data-progress="/tenants/{alpha}/setup-progress"' in page
-    assert "No data yet" not in page and "Find a report" not in page
+    assert "No data yet" not in page and 'id="to-fix-name"' not in page
     # What to do in Entra: where, and the app's exact name.
     assert 'href="https://entra.microsoft.com/alpha.onmicrosoft.com"' in page
     name = db.execute("SELECT name FROM app_connections").fetchone()["name"]
@@ -243,7 +243,7 @@ def test_a_clients_page_is_its_checklist_until_there_is_data(client, db, alpha):
     _run(db, alpha, "users")
     said = client.get(f"/tenants/{alpha}/setup-progress").get_json()
     assert said["finished"] is True and said["done"] == 1
-    assert "Find a report" in client.get(f"/tenants/{alpha}").get_data(as_text=True)
+    assert 'id="to-fix-name"' in client.get(f"/tenants/{alpha}").get_data(as_text=True)
 
 
 def test_the_count_never_goes_back_and_says_what_waits_for_global_reader(client, db, alpha):

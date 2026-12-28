@@ -188,8 +188,7 @@ def test_all_clients_picks_reports_from_the_all_reports_menu(client, db, vault, 
     make_user(db, "admin")
     login(client, "admin")
     page = client.get("/").get_data(as_text=True)
-    assert "data-compare" in page and "downloads-menu" in page and "Client tools" in page
-    assert "Open findings" in page
+    assert 'id="clients-table"' in page and "downloads-menu" in page and "Client tools" in page
     assert "Review PDF" not in page  # neither client has been read yet, so there's no review to explain
     picker = _picker(page)
     hrefs = re.findall(r'href="(/|/across/[^"]+)"', picker)  # the summaries, then the reports
@@ -512,14 +511,12 @@ def test_the_clients_page_names_only_the_figures_a_role_sees(client, db, two_ten
     seed_tenant(db, alpha, precompute=True)
     make_user(db, "admin")
     login(client, "admin")
-    assert "Findings, Secure Score, MFA, admins and licence waste for every client" in client.get("/").text
+    assert {"critical", "secure_score.pct", "waste"} <= set(re.findall(r'<th[^>]* data-col="([^"]+)"', client.get("/").text))
     client.post("/logout")
     role_user(db, "desk", "first_line", tenants=[alpha, bravo])  # no findings or licences
     login(client, "desk")
-    [said] = re.findall(
-        r'<p class="muted small m0">([^<]*for every client, with the change over 30 days\.)', client.get("/").text
-    )
-    assert "Secure Score" not in said and "findings" not in said.lower() and "licence" not in said
+    shown = set(re.findall(r'<th[^>]* data-col="([^"]+)"', client.get("/").text))
+    assert shown and not shown & {"critical", "high", "medium", "low", "new", "resolved", "secure_score.pct", "waste"}
 
 
 @pytest.mark.parametrize("layout", ["compare", "previous"])
@@ -534,4 +531,5 @@ def test_a_comparison_says_its_dots_and_its_total_in_words(client, db, two_tenan
     page = client.get("/across/admins").text + client.get("/across/devices").text
     dots = re.findall(r'<span class="dot (bad|warn|ok)"></span>(<span class="sr-only">[^<]+:</span>)?', page)
     assert dots and all(words for _, words in dots), dots
-    assert "Total for 2 clients" in client.get("/").text
+    assert '<th scope="row">All clients</th>' in client.get("/").text
+    assert "Total for 2 clients" in client.get("/across/evidence").text

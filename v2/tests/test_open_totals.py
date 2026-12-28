@@ -95,15 +95,22 @@ def test_the_pages_say_the_same_number(client, db, two_tenants):
     total = len(_table(db, tenant, NOW))
     overview = client.get(f"/tenants/{alpha}").get_data(as_text=True)
     assert f">All {total} open findings</a>" in overview
-    assert re.search(rf"\d+ checks to act on, with {total} open findings", overview)
+    split = re.search(r'aria-label="(\d+) critical, (\d+) high, (\d+) medium, (\d+) low"', overview)
+    assert sum(map(int, split.groups())) == total
     listed = client.get(f"/tenants/{alpha}/findings").get_data(as_text=True)
     assert (
         f'Open <span class="n">{total}</span>' in listed
         and f'<span class="count-badge" title="Rows">{total}<' in listed
     )
-    assert f"{total} open findings" in client.get("/").get_data(as_text=True)
+    assert _on_clients(client, "Alpha Ltd") == total
     rows = client.get(f"/tenants/{alpha}/report.csv").get_data(as_text=True)
     assert rows.count("\n") >= total
+
+
+def _on_clients(client, name: str) -> int:
+    """The open findings in this client's row of the Clients page, whatever their severity."""
+    row = re.search(rf'<tr data-name="{name.lower()} .*?</tr>', client.get("/").get_data(as_text=True), re.S).group()
+    return sum(int(n) for n in re.findall(r'<td class="num sev-n [^"]*" data-sort="(\d+)"', row))
 
 
 def _say_the_same(client, db, tenant_id: int, expected: set) -> None:
@@ -112,7 +119,7 @@ def _say_the_same(client, db, tenant_id: int, expected: set) -> None:
     assert _table(db, tenant, NOW) == expected
     counts = monthly_review.rollup_row(db, tenant, cached=True)["counts"]
     assert {s: n for s, n in counts.items() if n} == Counter(severity for _, _, severity in expected)
-    assert f"{total} open findings" in client.get("/").get_data(as_text=True)
+    assert _on_clients(client, tenant["name"]) == total
     listed = client.get(f"/tenants/{tenant_id}/findings").get_data(as_text=True)
     assert f'Open <span class="n">{total}</span>' in listed
 

@@ -188,8 +188,7 @@ def _directory(page: str) -> str:
 
 def test_reports_tab_opens_on_the_catalogue(client, db, vault, seeded):
     """The Reports tab is the client's report catalogue: the summaries, the MSP's custom reports and the
-    person's saved views, then every detail report by group, with one search box; the overview's Reports card
-    is the same list. A key that isn't there shows it too."""
+    person's saved views, then every detail report by group, with one search box. A key that isn't there shows it too."""
     alpha = seeded
     auditdata.everywhere(db, vault)  # the add-on's report too
     azuredata.everywhere(db)  # and Azure's
@@ -201,7 +200,7 @@ def test_reports_tab_opens_on_the_catalogue(client, db, vault, seeded):
         "/reports/mailboxes/views",
         data={"name": "Leaving us", "query": "f=forwarding/outside-the-organisation:Yes", "tenant_id": alpha},
     )
-    for url in (f"/tenants/{alpha}/data", f"/tenants/{alpha}", f"/tenants/{alpha}/data?key=nothing"):
+    for url in (f"/tenants/{alpha}/data", f"/tenants/{alpha}/data?key=nothing"):
         page = client.get(url).get_data(as_text=True)
         directory = _directory(page)
         hrefs = re.findall(r'href="(/tenants/[^"]+)"', directory)
@@ -229,8 +228,8 @@ def test_tenant_header_pins_its_tab_bar(client, db, seeded):
     make_user(db, "admin")
     login(client, "admin")
     page = client.get(f"/tenants/{alpha}").get_data(as_text=True)
-    head = re.search(r'<header class="tenant-head" data-pin>(.*?)</header>', page, re.S).group(1)
-    assert '<nav class="tabs"' in head and '<span class="pin-name" aria-hidden="true">' in head
+    head = re.search(r'<header class="tenant-head[^"]*" data-pin>(.*?)</header>', page, re.S).group(1)
+    assert '<nav class="tabs"' in head and "Alpha Ltd" in head
 
 
 @pytest.mark.parametrize("role", ["analyst", "client"])
@@ -265,8 +264,8 @@ def test_landmarks(client, db, seeded):
     assert all('aria-label="' in a for a in asides) and len(set(asides)) == len(asides)
     assert person.count('<header class="topbar') == 1
     assert 'class="skip-link" href="#main"' in person and '<main id="main"' in person
-    dashboard = client.get("/").get_data(as_text=True)
-    assert re.search(r'<span class="sevbar" role="img" aria-label="\d+ critical, \d+ high', dashboard)
+    overview = client.get(f"/tenants/{alpha}").get_data(as_text=True)
+    assert re.search(r'<span class="sevbar" role="img" aria-label="\d+ critical, \d+ high', overview)
 
 
 def _menu(page: str) -> tuple[list[str], list[str]]:

@@ -173,8 +173,9 @@
 </div>
 {% endif %}
 {% else %}
-{#- The parts say how many of each, so the answer is written out only where there's no list of new things to say it. -#}
-{% if not data.new %}<p class="page-says" role="status">{{ data.sentence() }}</p>{% endif %}
+{#- The parts' headings say how many of each. The answer in a sentence is for whoever can't take them in at a glance, and
+    is on the page where nothing is new. -#}
+<p class="page-says{{ ' sr-only' if data.new }}" id="ledger" role="status">{{ data.sentence() }}</p>
 {% if held %}<p class="callout warn" id="held">{{ icon('clock') }}<span><strong>{% if held|length == 1 %}{{ held[0][0].name|possessive }} first report is waiting to go.</strong> {{ held[0][1].text }}{% else %}{{ held|length }} first reports are waiting to go.</strong>{% if held|map(attribute=1)|map(attribute='why')|unique|list == ['name'] %} Your company name is missing. Add it under Settings, Branding.{% endif %}{% endif %} <a href="{{ url_for('email.overview') }}">See what's waiting</a></span></p>{% endif %}
 {% if left_out %}<p class="callout warn">{{ icon('send') }}<span><strong>{{ left_out|length|plural('address', 'addresses') }} no longer {{ 'gets' if left_out|length == 1 else 'get' }} some emails.</strong> {{ 'Its account is' if left_out|length == 1 else 'Their accounts are' }} gone, or can't open what's in them. <a href="{{ url_for('email.overview', _anchor='left-out') }}">See who and which emails</a></span></p>{% endif %}
 {% set yours = data.handed_to(current_user.id) %}
@@ -221,11 +222,11 @@
 <p>{% if data.entries and data.fine %}{{ data.fine|plural('other client') }} {{ 'needs' if data.fine == 1 else 'need' }} nothing today. {% endif %}{% if one_company() %}<a href="{{ url_for('tenants.dashboard') }}">Everything about your company</a>{% else %}Every client, worst first, is on <a href="{{ url_for('tenants.dashboard') }}">Clients</a>.{% endif %}</p>
 {% include "_real_clients_left.html" %}
 {% include "_grades_waiting.html" %}
-{% if mine != 'today' %}{{ make_home('today') }}{% endif %}
 </div>
 {% for id, people in lists.items() %}<template id="{{ id }}">{{ hand_list(people) }}</template>{% endfor %}
 {% if lists %}<template id="snooze-for">{{ snooze_list() }}</template>{% endif %}
 {% endif %}
+{% if mine != 'today' %}<div class="under-list">{{ make_home('today') }}</div>{% endif %}
 {% endblock %}
 {% block scripts %}
 {% if marks_seen %}<script src="{{ url_for('static', filename='today.js') }}" nonce="{{ csp_nonce }}"></script>{% endif %}

@@ -22,8 +22,8 @@
 {% macro value(row, c) -%}
 {% set v = row.values.get(c.key) %}
 {%- if v is none or v == '' %}{{ CLOSED }}
-{%- elif c.kind == 'pct' %}{{ '%g'|format(v|round|int) }}%{% set d = row.deltas.get(c.key) %}{% if d and d|abs >= 0.5 %} <span class="moved-by{{ ' worse' if d < 0 }}" title="{{ '%+g'|format(d) }} points in 30 days">{{ '%+d'|format(d|round|int) }}</span>{% endif %}
-{%- elif c.kind == 'money' %}{% if v is string %}<span class="faint">{{ v }}</span>{% elif not v %}<span class="faint">0</span>{% else %}{{ v|money(rollup.currency, 0) }}{% endif %}
+{%- elif c.kind == 'pct' %}{{ '%g'|format(v) }}%{% set d = row.deltas.get(c.key) %}{% if d and d|abs >= 0.5 %} <span class="moved-by{{ ' worse' if d < 0 }}" title="{{ '%+g'|format(d) }} points in 30 days">{{ '%+d'|format(d|round|int) }}</span>{% endif %}
+{%- elif c.kind == 'money' %}{% if v is string %}<span class="faint">{{ v }}</span>{% elif not v %}<span class="faint">0</span>{% else %}{{ v|money(rollup.currency, 2) }}{% endif %}
 {%- else %}{{ number(v|int if v is number and v == v|int else v) }}{% endif %}
 {%- endmacro %}
 {% macro href_of(t, link) -%}
@@ -80,7 +80,7 @@
         <th scope="row">{{ 'All clients' if filters[0].on and not rollup.without_data else (rollup.rows|length - rollup.without_data)|plural('client') }}</th>
         {% if grade_rows %}<td></td>{% endif %}
         {% if sees_findings %}{% set v = total.values.get('open') %}{% for s in ('critical', 'high', 'medium', 'low') %}<td class="num">{{ '{:,}'.format(v.get(s, 0)) if v else CLOSED }}</td>{% endfor %}{% endif %}
-        {% for c in columns if c.key != 'open' %}<td class="num">{% if c.kind == 'pct' %}{% set all = [] %}{% for r in rollup.rows if not r.note and r.values.get(c.key) is number %}{% set _ = all.append(r.values[c.key]) %}{% endfor %}{% if all %}<span title="The average of {{ all|length|plural('client') }}">{{ '%g'|format((all|sum / all|length)|round|int) }}%</span>{% else %}{{ CLOSED }}{% endif %}{% else %}{{ value(total, c) }}{% endif %}</td>{% endfor %}
+        {% for c in columns if c.key != 'open' %}<td class="num">{% if c.kind == 'pct' %}{% set all = [] %}{% for r in rollup.rows if not r.note and r.values.get(c.key) is number %}{% set _ = all.append(r.values[c.key]) %}{% endfor %}{% if all %}<span title="The average of {{ all|length|plural('client') }}">{{ '%g'|format((all|sum / all|length)|round(1)) }}%</span>{% else %}{{ CLOSED }}{% endif %}{% else %}{{ value(total, c) }}{% endif %}</td>{% endfor %}
         {% if can('reports.security') %}<td></td>{% endif %}
       </tr>
       {% endif %}
@@ -95,10 +95,10 @@
         {%- if state and state[0] != 'ok' %} {{ page_link(url_for('tenants.collection', tenant_id=t.id) if t.consented_at else url_for('tenants.tenant', tenant_id=t.id), state[1], 'pill ' ~ state[0], title=state[2]) }}{% endif %}
         {%- if row.partly and can('reports.security', t.id) %} <span class="pill" title="{{ row.partly }}">Partly checked</span>{% endif %}</span>
         {%- set mfa = row.values.get('mfa.registered_pct') %}{% set score = row.values.get('secure_score.pct') %}
-        <span class="on-phone also">{% if row.note %}{{ row.note }}{% else %}{% if mfa is number %}MFA {{ '%g'|format(mfa|round|int) }}%{% endif %}{% if score is number %}{{ ', score ' if mfa is number else 'Score ' }}{{ '%g'|format(score|round|int) }}%{% endif %}{% endif %}</span></td>
+        <span class="on-phone also">{% if row.note %}{{ row.note }}{% else %}{% if mfa is number %}MFA {{ '%g'|format(mfa) }}%{% endif %}{% if score is number %}{{ ', score ' if mfa is number else 'Score ' }}{{ '%g'|format(score) }}%{% endif %}{% endif %}</span></td>
       {% if grade_rows %}<td class="grade-col" data-sort="{{ {'A': 1, 'B': 2, 'C': 3, 'D': 4, 'E': 5}.get(letter, '') }}">{% if letter %}{{ badge(letter, 'xs', href=url_for('grade.page', tenant_id=t.id), title='Grade ' ~ letter ~ ': how ' ~ t.name ~ ' is graded') }}{% else %}{{ CLOSED }}{% endif %}</td>{% endif %}
       {% if row.note %}
-      <td class="no-data muted" colspan="{{ columns|length + (3 if sees_findings else 0) + (1 if can('reports.security') else 0) }}">{{ 'Still being worked out' if row.pending else row.note }}</td>
+      <td class="no-data muted" colspan="{{ columns|length + (3 if sees_findings else 0) + (1 if can('reports.security') else 0) }}">{{ 'Not ready yet' if row.pending else row.note }}</td>
       {% else %}
       {% if sees_findings %}{% for s in ('critical', 'high', 'medium', 'low') %}{% set n = counts.get(s) if counts else none %}<td class="num sev-n {{ s }}{{ ' worst' if n and (s == 'critical' or (s == 'high' and not counts.get('critical'))) }}" data-sort="{{ '' if n is none else n }}">{% if n %}<a href="{{ url_for('reports.tenant_findings', tenant_id=t.id, f='open-findings/flag:' ~ s) }}#t-open-findings" title="{{ t.name }}: {{ n }} {{ s }}">{{ '{:,}'.format(n) }}<span class="on-phone"> {{ s }}</span></a>{% elif n is none %}{{ CLOSED }}{% else %}<span class="faint">0</span>{% endif %}</td>{% endfor %}{% endif %}
       {% for c in columns if c.key != 'open' %}{% set sv = row.sort_value(c) %}{% set link = row.links.get(c.key) %}{% set href = href_of(t, link)|trim if link else '' %}
@@ -115,7 +115,7 @@
   {{ show_rest(shown, noun='client') }}
   {% endif %}
 </section>
-{% if rollup.rows|length > rollup.without_data %}<p class="footnote">+2 is a change of two points in 30 days.{% if 'waste' in has %} Waste is licences that are unassigned, or held by disabled or inactive users, at your {% if can('settings.manage') %}<a href="{{ url_for('reports.prices') }}">licence prices</a>{% else %}licence prices{% endif %}.{% endif %}</p>{% endif %}
+{% if rollup.rows|length > rollup.without_data %}<p class="footnote">{% if summary.findings_closed and sees_findings %}Findings are added up for the {{ summary.severe_clients|plural('client') }} whose findings you can open. {% endif %}+2 is a change of two points in 30 days (green is better, red is worse).{% if 'waste' in has %} Waste is licences that are unassigned, or held by disabled or inactive users, at your {% if can('settings.manage') %}<a href="{{ url_for('reports.prices') }}">licence prices</a>{% else %}licence prices{% endif %}.{% endif %}</p>{% endif %}
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>

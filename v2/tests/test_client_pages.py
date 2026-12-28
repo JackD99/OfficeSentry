@@ -52,10 +52,10 @@ def test_every_page_of_a_client_says_how_old_its_data_is(client, db, two_tenants
     seed_tenant(db, alpha)
     make_user(db, "admin")
     login(client, "admin")
-    for path in ("", "/findings", "/changes", "/data", "/users", "/grade"):
+    for path in ("", "/findings", "/changes", "/data", "/users", "/grade", "/data/mfa"):
         assert "Data from <time" in _text(client.get(f"/tenants/{alpha}{path}")), path
-    report = _text(client.get(f"/tenants/{alpha}/data/mfa"))  # a report says its own, once
-    assert "Last read <time" in report and "Data from <time" not in report
+    # A report says when its own rows were read too, which can be another day.
+    assert "Last read <time" in _text(client.get(f"/tenants/{alpha}/data/mfa"))
     # Nothing collected: it says so, and claims no date.
     page = _text(client.get(f"/tenants/{beta}"))
     assert "Data from <time" not in page and 'class="data-age"' in page
@@ -115,7 +115,7 @@ def test_an_approved_month_without_a_date_still_opens(client, db, two_tenants):
     assert steps == {"Prepared": "ok", "Approved": "ok", "Sent": ""}
     make_user(db, "admin")
     login(client, "admin")
-    assert "Review for Alpha Ltd" in _text(client.get(f"/tenants/{alpha}"))
+    assert "Review and annotate" in _text(client.get(f"/tenants/{alpha}"))
 
 
 def test_an_automatic_plan_gives_its_next_date_and_zone(db, two_tenants):
@@ -151,7 +151,7 @@ def test_reviews_leads_with_whats_left_or_why_nothing_is(client, db, two_tenants
     page = _text(client.get(f"/reporting/{this_month()}/{alpha}"))
     assert "All reviews" in page and f'href="/reporting/{this_month()}"' in page and "Where it's got to" in page
     page = _text(client.get(f"/tenants/{alpha}"))
-    assert "Review for " in page and f"/reporting/{this_month()}/{alpha}" in page
+    assert 'id="review"' in page and f"/reporting/{this_month()}/{alpha}" in page
 
 
 def test_reviews_are_for_staff_who_review(client, db, two_tenants):
