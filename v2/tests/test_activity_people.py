@@ -191,15 +191,16 @@ def test_out_of_hours_is_in_the_installs_own_time_zone(client):
 
 
 def test_a_new_address_and_a_first_change(client):
+    # Two that follow each other can both be moved back to the same Friday, so the later is an hour later.
     client.write(
         change(weekday(200), by("boss@x.com"), on="Last summer"),
         change(weekday(30), by("boss@x.com"), on="First"),
         change(weekday(28), by("boss@x.com", "20.10.5.99"), on="Same network"),
         change(weekday(20), by("boss@x.com", HOME), on="From home"),
         change(weekday(10), by("boss@x.com", FAR), on="Somewhere else"),
-        change(weekday(9), by("boss@x.com", FAR), on="And again"),
+        change(weekday(9, 12), by("boss@x.com", FAR), on="And again"),
         change(weekday(8), by("plain@x.com"), on="Never before"),
-        change(weekday(7), by("plain@x.com"), on="But now"),
+        change(weekday(7, 12), by("plain@x.com"), on="But now"),
         signins=[
             signed_in("boss@x.com", weekday(60), HOME, "GB", 1),
             signed_in("boss@x.com", weekday(61), OFFICE, "GB", 3),
