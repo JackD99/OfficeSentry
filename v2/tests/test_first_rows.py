@@ -17,7 +17,7 @@ from tests.conftest import login, make_user
 
 # Page, the list's name in the address, the rows it opens with, its table, and its download.
 LISTS = [
-    ("/", "clients", first_rows.CLIENTS, "rollup-table", None),
+    ("/", "clients", first_rows.CLIENTS, "clients-table", None),
     ("/across/checks", "check-matrix", first_rows.CHECKS, "check-matrix", "/across/checks.csv"),
     ("/across/mfa", "clients", first_rows.CLIENTS, "rollup-table", "/across/mfa.csv"),
     ("/admin/tenants", "clients", first_rows.CLIENTS, "tenant-table", None),

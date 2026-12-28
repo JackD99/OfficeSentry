@@ -161,7 +161,10 @@ def test_saving_names_what_was_saved_beside_the_choices(client, db, two_tenants)
     assert saved.headers["Location"].endswith("/account#appearance")
     page = client.get("/account").get_data(as_text=True)
     section = page[page.index('id="appearance"') :]
-    assert "Saved: Compact, Standard rows, Dark, Bottle green." in section and "client reports keep your branding" in section
+    assert (
+        "Saved: Compact, Standard rows, Dark, Bottle green." in section
+        and "client reports keep your branding" in section
+    )
     assert "Saved:" not in client.get("/account").get_data(as_text=True)  # once
     client.post("/logout")
     make_user(db, "client", role="client", tenants=[alpha])
@@ -174,7 +177,13 @@ def test_saving_names_what_was_saved_beside_the_choices(client, db, two_tenants)
 def test_nonsense_is_refused(client, db):
     make_user(db, "ana", role="analyst", all_tenants=True)
     login(client, "ana")
-    for form in ({"theme": "sepia"}, {"theme": "dark", "accent": "orange"}, {"theme": "dark", "design": "neon"}, {"theme": "dark", "rows": "huge"}, {}):
+    for form in (
+        {"theme": "sepia"},
+        {"theme": "dark", "accent": "orange"},
+        {"theme": "dark", "design": "neon"},
+        {"theme": "dark", "rows": "huge"},
+        {},
+    ):
         assert client.post("/account/appearance", data=form).status_code == 400
     row = db.execute("SELECT theme, accent FROM users WHERE username = 'ana'").fetchone()
     assert (row["theme"], row["accent"]) == ("system", "green")
@@ -185,7 +194,12 @@ def test_a_client_chooses_light_or_dark_only(client, db, two_tenants):
     make_user(db, "client", role="client", tenants=[alpha])
     login(client, "client")
     page = client.get("/account").get_data(as_text=True)
-    assert "Light or dark" in page and 'name="accent"' not in page and 'name="design"' not in page and 'name="rows"' not in page
+    assert (
+        "Light or dark" in page
+        and 'name="accent"' not in page
+        and 'name="design"' not in page
+        and 'name="rows"' not in page
+    )
     posted = client.post(
         "/account/appearance", data={"theme": "dark", "accent": "plum", "design": "previous", "rows": "roomy"}
     )

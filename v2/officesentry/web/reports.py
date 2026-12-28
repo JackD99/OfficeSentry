@@ -56,7 +56,18 @@ from ..reports.rows import ByKey
 from ..severity import SEVERITY_RANK
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from . import as_of, expected_changes, follow, graphs, lending, report_strip, row_details, saved_views, shared_faults, story
+from . import (
+    as_of,
+    expected_changes,
+    follow,
+    graphs,
+    lending,
+    report_strip,
+    row_details,
+    saved_views,
+    shared_faults,
+    story,
+)
 from . import evidence as evidence_pages
 from . import finding as finding_pages
 from .access import (

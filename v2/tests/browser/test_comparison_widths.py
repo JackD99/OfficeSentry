@@ -61,5 +61,5 @@ def test_compacts_widest_table_says_what_is_out_of_sight(opened, site):
     assert "more columns to the right" in said.inner_text()
     page.get_by_role("button", name="Show the columns to the right").click()
     page.wait_for_function("() => document.querySelector('.wide-nav + .table-scroll').scrollLeft > 0")
-    first = page.locator("#rollup-table tbody td").first.bounding_box()
+    first = page.locator("#clients-table tbody td").first.bounding_box()
     assert first["x"] == pytest.approx(page.locator(".wide-nav + .table-scroll").bounding_box()["x"], abs=2)

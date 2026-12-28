@@ -3,6 +3,7 @@ goes to and when, and approving, queueing and sending as separate steps."""
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from html import unescape
 
@@ -58,7 +59,9 @@ def test_every_page_of_a_client_says_how_old_its_data_is(client, db, two_tenants
     assert "Last read <time" in _text(client.get(f"/tenants/{alpha}/data/mfa"))
     # Nothing collected: it says so, and claims no date.
     page = _text(client.get(f"/tenants/{beta}"))
-    assert "Data from <time" not in page and 'class="data-age"' in page
+    assert "Data from <time" not in page and re.search(
+        r'class="sub">\s*<a class="pill \w+" href="[^"]+/collection"', page
+    )
     # A client's people see when, not how collection is going.
     make_user(db, "client", role="client", tenants=[alpha])
     client.post("/logout")

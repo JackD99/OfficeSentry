@@ -511,7 +511,9 @@ def test_the_clients_page_names_only_the_figures_a_role_sees(client, db, two_ten
     seed_tenant(db, alpha, precompute=True)
     make_user(db, "admin")
     login(client, "admin")
-    assert {"critical", "secure_score.pct", "waste"} <= set(re.findall(r'<th[^>]* data-col="([^"]+)"', client.get("/").text))
+    assert {"critical", "secure_score.pct", "waste"} <= set(
+        re.findall(r'<th[^>]* data-col="([^"]+)"', client.get("/").text)
+    )
     client.post("/logout")
     role_user(db, "desk", "first_line", tenants=[alpha, bravo])  # no findings or licences
     login(client, "desk")

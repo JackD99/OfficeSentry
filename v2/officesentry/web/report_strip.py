@@ -21,7 +21,9 @@ class Choice:
     n: str  # how many rows, as the figure says it; "" for a part that couldn't be read
     href: str
     on: bool = False
-    loads: bool = False  # the link changes the rows, so the page is asked for again (data-view); else it only shows a table
+    loads: bool = (
+        False  # the link changes the rows, so the page is asked for again (data-view); else it only shows a table
+    )
     tone: str = ""  # bad or warn, for a figure somebody should act on
     about: str = ""
 
@@ -86,8 +88,8 @@ def _nothing(narrowing: tuple) -> bool:
 
 
 def _order(table: Table) -> int:
-    """What's all to be looked at, then the rest, then the settings behind it, then what's empty. Otherwise as the report
-    has them."""
+    """What's all to be looked at, then the rest, then the settings behind it, then what's empty. Otherwise as the
+    report has them."""
     section = table.tv.section
     if not table.tv.total:
         return 2
@@ -98,7 +100,7 @@ def _order(table: Table) -> int:
 
 
 def build(report, tables, links: dict, view: views.View) -> Strip:
-    """``tables``: the page's TableViews; ``links``: ``views.headline_links``; ``view``: what the page is filtered to."""
+    """``tables``: the page's TableViews; ``links``: ``views.headline_links``; ``view``: what it's filtered to."""
     numbers: dict[str, int] = {}
     found = []
     for tv in tables:
@@ -120,13 +122,18 @@ def build(report, tables, links: dict, view: views.View) -> Strip:
 
     facts = []
     for key, part, hrefs in parts:
-        figures = [*zip(part.tiles, hrefs["tiles"], strict=True), *zip(part.highlights, hrefs["highlights"], strict=True)]
+        figures = [
+            *zip(part.tiles, hrefs["tiles"], strict=True),
+            *zip(part.highlights, hrefs["highlights"], strict=True),
+        ]
         for item, href in figures:
             address = urlsplit(href)
             table = by_slug.get(address.fragment.removeprefix("t-"))
             n = _count(item.value)
-            if table and _is_whole(item.value, table.tv.total) and _nothing(
-                _narrowing(views.View.parse(address.query), table.tv.slug)
+            if (
+                table
+                and _is_whole(item.value, table.tv.total)
+                and _nothing(_narrowing(views.View.parse(address.query), table.tv.slug))
             ):
                 continue  # "41 of 54", above a table of 41
             if table is None or n is None or (item.rows and item.rows.by):

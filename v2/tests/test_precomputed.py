@@ -690,7 +690,7 @@ def test_the_clients_page_leaves_the_rows_it_has_no_time_for_to_the_worker(clien
         assert "1 client still being worked out." in text and "Not ready yet" in text, page
         assert "still being worked out" not in ready[page] and "Not ready yet" not in ready[page], page
         assert "without data" not in text  # it has data: only the page's own row of it is missing
-    assert ">All clients</th>" in ready["/"] and ">1 client</th>" in client.get("/").text  # what the totals add up
+    assert ">All clients</th>" in ready["/"] and "total-row" not in client.get("/").text  # nothing is added up from one
     queued = db.execute("SELECT tenant_id FROM tasks WHERE kind = 'precompute'").fetchall()
     assert [r["tenant_id"] for r in queued] == [bravo]  # once, however many pages asked
 

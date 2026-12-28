@@ -70,7 +70,7 @@
 {% if secure %}
 <section class="card flush to-fix" aria-labelledby="to-fix-name">
   {% set shown = attention[:FIX_SHOWN] %}
-  {% call row_head('To fix', attention|length if attention else none, id='to-fix-name') %}{% if attention %}{{ sev_counts(report.known_counts) }} <a href="{{ findings_page }}">All {{ open_total|plural('open finding') }}</a>{% endif %}{% endcall %}
+  {% call row_head('To fix', attention|length if attention else none, id='to-fix-name') %}{% if attention %}{{ sev_counts(report.known_counts) }} <a href="{{ findings_page }}">All {{ '{:,}'.format(open_total) }}<span class="wide-words"> open finding{{ 's' if open_total != 1 }}</span></a>{% endif %}{% endcall %}
   {% if attention %}
   <ul class="row-list marked short">
     {% for r in shown %}{{ list_row(r.summary|trim('.'), findings_page ~ '#check-' ~ r.key, figure='{:,}'.format(r.findings|length), mark=r.severity, title=r.action ~ '.') }}

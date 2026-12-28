@@ -41,8 +41,9 @@ def test_the_preview_changes_before_save_and_the_page_does_not(browser, cfg, db,
         page.get_by_role("radio", name=other, exact=True).check()
         page.get_by_role("radio", name="Bottle green").check()
         page.get_by_role("radio", name="Compact").check()
-        expect(state).to_have_text(f"Not saved yet: Compact, {other}, Bottle green.")
-        expect(preview).to_have_attribute("aria-label", f"Preview: Compact, {other}, Bottle green")
+        page.get_by_role("radio", name="Roomy").check()
+        expect(state).to_have_text(f"Not saved yet: Compact, Roomy rows, {other}, Bottle green.")
+        expect(preview).to_have_attribute("aria-label", f"Preview: Compact, Roomy rows, {other}, Bottle green")
         assert all(colour(preview, name) != value for name, value in before.items())
         assert {name: colour(root, name) for name in before} == before
         assert row.evaluate("e => e.offsetHeight") == height
@@ -58,6 +59,6 @@ def test_the_preview_changes_before_save_and_the_page_does_not(browser, cfg, db,
         page.get_by_role("radio", name="Bottle green").check()
         wanted = {name: colour(preview, name) for name in before}
         page.locator("#appearance").get_by_role("button", name="Save").click()
-        expect(state).to_contain_text(f"Saved: Modern, {other}, Bottle green.")
+        expect(state).to_contain_text(f"Saved: Modern, Standard rows, {other}, Bottle green.")
         expect(page.locator("#appearance-h")).to_be_focused()
         assert {name: colour(root, name) for name in before} == wanted

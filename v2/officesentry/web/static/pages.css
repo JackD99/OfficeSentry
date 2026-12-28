@@ -28,6 +28,7 @@
 .client-id > .sub:empty { display: none; }
 .client-who { position: relative; display: flex; align-items: center; min-width: 0; }
 .client-name { margin: 0; color: var(--text); font-size: var(--fs-md); font-weight: 600; line-height: 1.25; letter-spacing: normal; overflow-wrap: anywhere; text-wrap: balance; }
+.client-who > .client-name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-overflow: ellipsis; } /* the switcher has it whole */
 /* The whole name opens the switcher, not only its arrow. */
 .client-who > .client-switch { position: static; flex: none; }
 .client-switch > summary { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-sm); color: var(--muted); cursor: pointer; }
@@ -41,19 +42,19 @@
 .client-panel .no-match { margin: var(--space-2) var(--space-2) 0; color: var(--muted); font-size: var(--fs-sm); }
 .client-about { margin: 0 var(--space-1) var(--space-2); color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .on-phone { display: none; }
-.tenant-head .tabs { flex: 1 1 auto; align-items: stretch; margin: 0; border-bottom: 0; }
+.tenant-head .tabs { flex: 1 0 auto; align-items: stretch; margin: 0; border-bottom: 0; }
 .tenant-head .tabs a { display: flex; align-items: center; margin-bottom: 0; padding-inline: var(--space-2-5); }
 .tenant-head .actions { display: flex; flex: none; align-items: center; gap: var(--space-2); }
 .tenant-head .actions:not(:has(*)) { display: none; }
 @media (max-width: 1199px) {
   .client-line { flex-wrap: wrap; justify-content: space-between; }
   .client-id { min-height: 48px; }
-  .tenant-head .tabs { order: 3; flex-basis: 100%; min-height: 40px; }
+  .tenant-head .tabs { order: 3; flex: 1 1 100%; min-height: 40px; }
 }
 @media (min-width: 60.01em) and (max-width: 1399px) {
   :root[data-design="previous"]:not(.menu-folded) .client-line { flex-wrap: wrap; justify-content: space-between; }
   :root[data-design="previous"]:not(.menu-folded) .client-id { min-height: 48px; }
-  :root[data-design="previous"]:not(.menu-folded) .tenant-head .tabs { order: 3; flex-basis: 100%; min-height: 40px; }
+  :root[data-design="previous"]:not(.menu-folded) .tenant-head .tabs { order: 3; flex: 1 1 100%; min-height: 40px; }
 }
 @media (min-width: 641px) and (min-height: 600px) {
   /* Under the bar across the top (20), so its menus open over it. */
@@ -71,7 +72,7 @@
   .tenant-head.in-bar .client-switch > summary { position: absolute; visibility: hidden; }
   .tenant-head.in-bar :is(.client-id > .grade, .data-age) { display: none; }
   .tenant-head.in-bar .sub .pill { margin: var(--space-2) 0; }
-  .tenant-head .tabs { order: 1; flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(-1 * var(--page-x)); padding-inline: calc(var(--page-x) - var(--space-2-5)); }
+  .tenant-head .tabs { order: 1; flex: 1 1 100%; min-width: 0; flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(-1 * var(--page-x)); padding-inline: calc(var(--page-x) - var(--space-2-5)); }
   .tenant-head .actions { order: 2; flex-basis: 100%; padding-bottom: var(--space-3); }
   .tenant-head .actions:has(> .for-month:only-child) { display: none; } /* it's on the overview and among the reports */
   .tenant-head .for-month { display: none; }
@@ -195,14 +196,13 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
   .table-card.has-lead > .card-head > .toolbar-actions { flex-wrap: nowrap; margin: var(--space-2) calc(-1 * var(--space-4)) 0; padding-inline: var(--space-4); overflow-x: auto; scrollbar-width: none; }
   .table-card.has-lead > .card-head > .toolbar-actions > * { flex: none; }
   .table-card.has-lead > .card-head > .toolbar-actions > .search.sm { width: 150px; }
-  .facts { flex-wrap: nowrap; margin-inline: calc(-1 * var(--page-x)); padding-inline: var(--page-x); overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
-  .facts li { flex: none; }
   .report-bar > .toolbar-actions .word, .report-bar .downloads-menu > summary .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .report-bar .downloads-menu > summary .chev { display: none; }
   /* A row is its name, then the rest of it as running words, each with its column's name: two or three lines. */
   .has-lead table.stack-sm tbody tr:not(.row-note):not(.group-head):not(.inspect-slot) { position: relative; padding: var(--space-2) var(--space-10) var(--space-2) var(--space-4); }
   .has-lead table.stack-sm tbody tr:not(.row-note) > td:not(:first-child):not(.row-action):not(:has(> .pick)):not([colspan]) { display: inline; padding: 0; margin-right: var(--space-2-5); border: 0; color: var(--text-2); font-size: var(--fs-sm); text-align: left; white-space: normal; }
   .has-lead table.stack-sm tbody tr:not(.row-note) > td:not(:first-child):not(.row-action):not(:has(> .pick)):not([colspan])::before { display: inline; margin-right: var(--space-1); padding: 0; color: var(--muted); font-size: inherit; font-weight: 400; white-space: nowrap; }
+  .has-lead table.stack-sm tbody tr:not(.row-note) > td:not(:first-child):not(.row-action):not(:has(> .pick)):not([colspan])::after { content: "\200B"; } /* somewhere to break the line between one field and the next */
   .has-lead table.stack-sm tbody tr > td:first-child { padding-inline: 0; }
   .has-lead table.stack-sm tbody tr > td:empty { display: none !important; }
   .has-lead table.stack-sm td:has(> .pick) { position: absolute; top: 0; right: 0; padding: 0; }
@@ -237,7 +237,7 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
   .client-list :is(th, td) { padding: calc((var(--row-h) - 1.45em) / 2) var(--space-2); line-height: 1.45; vertical-align: middle; white-space: nowrap; }
   .client-list .table-scroll thead th { white-space: nowrap; }
   .client-list :is(th, td):first-child { padding-left: var(--space-5); }
-  .client-list td.tenant-col { max-width: none; min-width: 0; }
+  .client-list td.tenant-col { max-width: 26em; min-width: 0; white-space: normal; text-wrap: balance; }
   .client-list .tenant-col .pill { margin: -2px 0 -2px var(--space-1); }
   .client-list .grade { margin-block: -3px; vertical-align: middle; }
   .client-list .row-pdf .btn { min-height: 0; margin-block: -4px; padding: 3px var(--space-1-5); }
@@ -318,7 +318,9 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
 }
 @media (max-width: 60em) {
   .page-says { font-size: var(--fs-base); }
-  .figure-list li > :first-child { display: block; overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
+  /* A label may take two lines, with the numbers across a row still level. */
+  .figure-list li { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-row: span 3; align-items: end; }
+  .to-fix .row-head-end .wide-words { display: none; }
 }
 
 /* -- Tabs that are the page's heading, with its controls at their end (Today) ----------------------------------------- */
@@ -398,3 +400,5 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
   .today-list .deadline-group summary > strong { grid-column: 1 / -1; }
 }
 .row-head-end:has(.sevbar) { display: flex; align-items: center; gap: var(--space-3); }
+/* What is read out but not seen stays inside the row that scrolls. */
+.table-card :is(.toolbar-actions, .table-scroll, .btn) { position: relative; }

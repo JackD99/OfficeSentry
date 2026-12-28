@@ -149,7 +149,8 @@ body.branded .brand .logo { background: var(--brand); color: var(--on-brand); }
   /* On a client's pages the bar, which stays in view, says whose they are. */
   .bar-client { display: flex; flex: 0 1 auto; align-items: center; gap: var(--space-1); min-width: 0; min-height: 44px; color: var(--sidebar-strong); font-weight: 600; line-height: 1.25; }
   .bar-client:hover { text-decoration: none; }
-  .bar-client > span { min-width: 0; overflow-wrap: anywhere; }
+  .bar-client > span { display: -webkit-box; min-width: 0; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-overflow: ellipsis; } /* the menu it opens has it whole */
+  .topbar.has-client .brand { flex: none; }
   .bar-client:not(.opens) .turns { display: none; }
   .bar-client[aria-expanded="true"] .turns { transform: scaleY(-1); }
   .topbar .bar-grade { display: inline-grid; flex: none; }

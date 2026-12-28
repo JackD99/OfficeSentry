@@ -50,9 +50,9 @@ def test_the_reports_name_is_the_page_title(client, alpha, design):
     page = client.get(f"/tenants/{alpha}/data/mfa").get_data(as_text=True)
     assert f'data-design="{design}"' in page
     assert re.findall(r"<h1[^>]*>(.*?)</h1>", page) == ["MFA coverage"]
-    assert '<span class="client-name">Alpha Ltd</span>' in page  # whose report it is
+    assert re.search(r'<span class="client-name"[^>]*>Alpha Ltd</span>', page)  # whose report it is
     assert re.search(r'<div class="report-scope"><span>Last read <time ', page)
-    assert page.count('class="date-pick"') == 1
+    assert page.count('type="date" name="on"') == 1
     assert page.count('class="downloads-menu') + page.count('class="menu downloads-menu') == 1
 
 
@@ -90,7 +90,8 @@ def test_every_page_with_several_formats_has_one_download_menu_on_a_phone(client
     for url in ("/findings", "/changes", "/evidence/insurance", "/timeline", "/data/mfa"):
         page = client.get(f"/tenants/{alpha}{url}").text
         wide, menu = page.count("downloads-wide"), page.count("menu downloads-menu")
-        assert wide == menu == 1, (url, wide, menu)
+        # A report has the menu at every width: its other actions are beside it.
+        assert (wide, menu) == (0 if url == "/data/mfa" else 1, 1), (url, wide, menu)
         items = page.split("menu downloads-menu")[1].split("</details>")[0]
         assert items.count("<a ") == items.count("<strong>") > 1, url
 

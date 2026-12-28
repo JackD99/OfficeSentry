@@ -188,7 +188,8 @@ def _directory(page: str) -> str:
 
 def test_reports_tab_opens_on_the_catalogue(client, db, vault, seeded):
     """The Reports tab is the client's report catalogue: the summaries, the MSP's custom reports and the
-    person's saved views, then every detail report by group, with one search box. A key that isn't there shows it too."""
+    person's saved views, then every detail report by group, with one search box. A key that isn't
+    there shows it too."""
     alpha = seeded
     auditdata.everywhere(db, vault)  # the add-on's report too
     azuredata.everywhere(db)  # and Azure's
@@ -370,7 +371,7 @@ def test_a_page_opened_from_a_list_says_where_it_came_from(client, db, seeded):
     for url, back in backs.items():
         page = client.get(url).get_data(as_text=True)
         assert f'<div class="crumbs">{back}</div>' in page, url
-        assert page.count("<h1") == 1 and f"<h1>{'Alpha Ltd'}</h1>" in page, url  # the client's name
+        assert page.count("<h1") == 1 and re.search(r"<h1[^>]*>Alpha Ltd</h1>", page), url  # the client's name
         assert ">Back</a>" not in page, url
     sid = db.execute(
         "INSERT INTO email_schedules (kind, tenant_id, reports, include_xlsx, frequency, day_of_week, day_of_month,"

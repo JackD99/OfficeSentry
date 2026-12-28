@@ -54,8 +54,14 @@ def test_days_still_open_after_the_tables_change_in_place(browser, site, report)
         assert before
         inactive = page.locator("svg.chart [data-day]:not(.go)")
         outside = inactive.count()
+        # A short first table has nothing to sort by: the choices over the rows lead to one that has.
+        others = page.locator(".table-panel:visible .strip a[href^='#']:not([aria-current])")
+        for n in range(others.count()):
+            if page.locator("main th a.sort:visible").count():
+                break
+            others.nth(n).click()
         for _ in range(2):
-            _swap(page, page.locator("main th a.sort").first.click)
+            _swap(page, page.locator("main th a.sort:visible").first.click)
             assert days.count() == before and inactive.count() == outside
         _swap(page, page.go_back)
         assert days.count() == before
@@ -71,7 +77,7 @@ def test_days_still_open_after_the_tables_change_in_place(browser, site, report)
             page.mouse.click(x, y)
         assert len(sent) == 1 and f"on={day}" in page.url  # once, and the sort is still in the address
         assert query in page.url
-        expect(page.locator("form.date-pick input[name=on]")).to_have_value(day)
+        expect(page.locator("input#as-it-was")).to_have_value(day)
 
 
 def test_the_day_named_is_the_day_opened_beside_a_long_forecast(browser, site, daily_storage):
@@ -115,7 +121,7 @@ def test_on_a_phone_a_tap_picks_a_day_and_the_buttons_step_to_its_neighbours(bro
         title = page.locator(f'svg.chart:visible [data-day="{target}"] title').text_content()
         expect(said).to_have_text(title)
         # The choice of view and the days stay after the tables change in place.
-        _swap(page, page.locator("main th a.sort, main a.tile[data-view]").first.click)
+        _swap(page, page.locator("main :is(th a.sort, .strip a, .facts a)[data-view]:visible").first.click)
         expect(page.get_by_role("radio", name="With forecast")).to_be_checked()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.touchscreen.tap(*_middle(page.locator(f'svg.chart:visible [data-day="{target}"]')))

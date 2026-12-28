@@ -2,7 +2,7 @@
  * else the one the page starts on. The row of choices above the rows is links, and each table has it above its own rows
  * with its own choice marked, so this only shows one and puts the others away. Without script they're all there. */
 (function () {
-  var showing = '';
+  var showing = '', opened = '';  // the table on show, and the one the page opened on
 
   function panels() { return Array.prototype.slice.call(document.querySelectorAll('.table-set > .table-panel')); }
 
@@ -37,6 +37,7 @@
     // A change to the rows keeps the table it was made on, whatever its address names.
     show(named(location.hash) || all.filter(function (p) { return p.getAttribute('data-table') === showing; })[0] ||
       all.filter(function (p) { return !p.classList.contains('is-behind'); })[0] || all[0], false);
+    if (!opened) opened = showing;
   }
 
   document.addEventListener('click', function (e) {
@@ -49,7 +50,9 @@
     show(panel, true);
   });
   window.addEventListener('hashchange', function () { show(named(location.hash), false); });
-  window.addEventListener('popstate', function () { if (location.hash) show(named(location.hash), false); });
+  window.addEventListener('popstate', function () {  // back to the address without a # is back to where it opened
+    show(named(location.hash) || panels().filter(function (p) { return p.getAttribute('data-table') === opened; })[0], false);
+  });
   /* The chart and the rows' notes, on or off for every report until changed (data_report.html sets them before the page draws). */
   var root = document.documentElement;
   function marks() {

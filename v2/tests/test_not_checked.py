@@ -243,7 +243,7 @@ def test_licence_waste_says_why_it_has_no_figure_once(client, db, two_tenants):
     db.execute("DELETE FROM runs WHERE tenant_id = ? AND collector = 'users'", (alpha,))
     page = client.get(f"/tenants/{alpha}").get_data(as_text=True)
     tile = page[page.index("Licence waste / month") :]
-    assert tile[: tile.index("</a>")].count("Users not collected yet") == 1
+    assert tile[: tile.index("</li>")].count("Users not collected yet") == 1
     report = monthly_review.build(db, store.get_tenant(db, alpha), NOW)
     book = load_workbook(BytesIO(export.to_xlsx(report)))
     (line,) = [r for r in book["Summary"].iter_rows(values_only=True) if "Licence waste / month (GBP)" in r]

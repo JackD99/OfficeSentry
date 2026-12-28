@@ -54,8 +54,8 @@ def test_one_choice_is_marked_and_every_table_is_on_the_page(client, db, two_ten
     seed_tenant(db, alpha)
     make_user(db, "admin")
     login(client, "admin")
-    page = client.get(f"/tenants/{alpha}/data/mfa").get_data(as_text=True)
+    page = client.get(f"/tenants/{alpha}/data/devices").get_data(as_text=True)
     bar = page[page.index('class="strip"') :]
     assert bar[: bar.index("</nav>")].count('aria-current="true"') == 1
-    panels = re.findall(r'<div class="table-panel"[^>]*>', page)
+    panels = re.findall(r'<div class="table-panel[^>]*>', page)
     assert len(panels) > 1 and not any("hidden" in p for p in panels)

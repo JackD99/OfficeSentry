@@ -931,7 +931,7 @@ a.row-name:focus-visible::after { outline: 2px solid var(--accent); outline-offs
 .row-figure strong { color: var(--text); font-size: var(--fs-base); font-weight: 600; font-variant-numeric: tabular-nums; }
 .list-row.needs .row-figure strong { color: var(--sev-high); }
 .row-head { display: flex; align-items: center; gap: var(--space-2); min-height: calc(var(--row-h) + var(--space-2)); padding: 0 var(--space-5); }
-.row-head h2, .row-head h3 { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--fs-md); font-weight: 600; }
+.row-head h2, .row-head h3 { display: flex; flex: none; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--fs-md); font-weight: 600; }
 .row-head .icon { flex: none; width: 18px; height: 18px; color: var(--accent); }
 .row-head .n { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .row-head-end { margin-left: auto; font-size: var(--fs-sm); }
