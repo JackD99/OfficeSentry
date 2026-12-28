@@ -130,6 +130,10 @@ LATEST_ONLY = frozenset(
         "spoofed_sender",  # who sends with a faked address
         "priority_person",  # whom Microsoft is asked to watch more closely
         "mail_extras_status",  # what was read of those four, and how many outsiders are on them
+        "site_editors",  # who last changed the files on each site
+        "noted_file",  # files worth a look: long paths, programs, old backups
+        "alert_item",  # the files, links, addresses and apps behind each alert
+        "alert_item_status",  # that they were read
     }
 )
 # Lists kept in snapshots alone: big, or about people, and no report asks what they were on a day between.
@@ -137,9 +141,7 @@ SNAPSHOT_ONLY = frozenset(
     {
         "user_usage_detail",  # what each person did in each Microsoft 365 service
         "service_day",  # how many people used each service each day: Microsoft's 30 days move on every night
-        "site_editors",  # who last changed the files on each site
         "library_tally",  # each library's files by kind, age and size
-        "noted_file",  # files worth a look: long paths, programs, old backups
     }
 )
 # What the daily history (``state_history.py``) never records.

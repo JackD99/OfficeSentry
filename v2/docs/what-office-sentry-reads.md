@@ -230,7 +230,7 @@ built from the checks, so they use all of the information below.
 | `DeviceManagementApps.Read.All` *(new in 2.2)* | Intune app protection policies and the apps Intune deploys, with their versions. | To show whether company data in apps on phones (including personal ones) is protected by a PIN and kept inside managed apps. | Intune policies (app protection). Needs an Intune licence. |
 | `Sites.Read.All` on **Office 365 SharePoint Online** *(new in 2.2)* | Who is in each site's SharePoint groups, and which lists and subsites have permissions of their own, and how many older versions of a file each library keeps (it needs the app's certificate). **Not** who holds which permission level: SharePoint only tells that to an app with full control of every site, which Office Sentry never asks for. Microsoft lists it under SharePoint, separately from Microsoft Graph's permission of the same name. **Never** what's inside the files, although this permission [would allow it](#what-office-sentry-never-opens) too. | Graph doesn't say who is in SharePoint's own groups, so without it "who has access to this site" is incomplete. | Site permissions; SharePoint storage; the guests with full control check. Until it's approved, Site permissions says it's waiting for it. |
 | `DeviceLocalCredential.ReadBasic.All` *(new in 2.4)* | Whether each computer backs up its local administrator password in Entra ID with Windows LAPS, when it last did and when the password next changes. **Never** the password itself. | A local admin password that's the same on every computer, or never changes, lets one leak open them all: computers without a backup are listed. | Devices (Local admin passwords); the Windows LAPS check. |
-| `SecurityAlert.Read.All` *(new in 2.4)* | Alerts Microsoft Defender raised: title, severity, status, who it's assigned to, which service raised it, when, what it turned out to be, and the accounts and devices it names. **Not** the emails, files or commands behind an alert. | So alerts nobody has looked at stand out, without signing in to the Defender portal. | Security alerts; the Defender alerts check. Not offered in Microsoft 365 operated by 21Vianet. |
+| `SecurityAlert.Read.All` *(new in 2.4)* | Alerts Microsoft Defender raised: title, severity, status, who it's assigned to, which service raised it, when, what it turned out to be, and the accounts and devices it names. **Not** the emails, file names or commands behind an alert. What was harmful in it is only kept [once you've been told](#extra-data-once-youve-been-told). | So alerts nobody has looked at stand out, without signing in to the Defender portal. | Security alerts; the Defender alerts check. Not offered in Microsoft 365 operated by 21Vianet. |
 | `SecurityIncident.Read.All` *(new in 2.4)* | Defender's incidents, which group related alerts: name, severity, status, who it's assigned to and when. | So one attack shows once, with whoever is dealing with it. | Security alerts. Not offered in Microsoft 365 operated by 21Vianet. |
 | `ServiceHealth.Read.All` *(new in 2.4)* | Whether each Microsoft 365 service is working, and the outages and advisories Microsoft reports for your tenant: title, service, status and dates. | So a problem on Microsoft's side is known before anyone spends time troubleshooting it. | Service health. |
 | `ServiceMessage.Read.All` *(new in 2.4)* | Microsoft's message centre posts for your tenant: title, services, category, whether it's a major change and any date to act by. **Not** the post's text. | So a change with a deadline, such as a feature retiring, is seen before the deadline passes. | Service health. |
@@ -534,8 +534,11 @@ If you've been told, Office Sentry also keeps:
   whether it was let in. Only as it was at the latest nightly reading.
 - Which of your people are marked as priority accounts in Microsoft 365.
   Only as it was at the latest nightly reading.
-- What was behind a security alert: the file's fingerprint, the link's
-  domain, the internet address or the app, where Microsoft calls it harmful.
+- What was behind a security alert, where Microsoft calls it harmful or an
+  attacker used it: the file's fingerprint, the link's domain, the internet
+  address or the app's name, and what Microsoft Defender did about it. Never
+  the file's name or the email. Only as it was at the latest nightly
+  reading.
 - Which apps, in which version, are on each computer the company owns, with
   its memory and Windows edition. Never personal devices or phones. Only as
   it was at the latest nightly reading.

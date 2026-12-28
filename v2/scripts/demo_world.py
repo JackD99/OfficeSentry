@@ -26,6 +26,7 @@ from collections import Counter
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from functools import cached_property
+from hashlib import sha256
 
 import demo_admin_routes
 import demo_ai
@@ -2494,7 +2495,7 @@ class World:
             p = self.c.named(who)
             extra = {
                 "incidentId": f"{n + 300}",
-                "evidence": [securitydata._user(p.address)],
+                "evidence": [securitydata._user(p.address), *self._behind(title, bool(done))],
                 "assignedTo": f"helpdesk@{MSP_DOMAIN}" if done or opened - self.age > 1 else None,
             }
             if done:
@@ -2517,6 +2518,19 @@ class World:
             "issues": _issues(self.age),
             "messages": _messages(self.age),
         }
+
+    def _behind(self, title: str, done: bool) -> list[dict]:
+        """What Defender blames for an alert: the same few links and files turn up at several clients."""
+        one = int(self.c.chance(f"behind {title}") * 3)
+        if "URL" in title or "link" in title:
+            site = ("pay-secure.example", "parcel-notice.example", "shared-invoice.example")[one]
+            found = [securitydata.item("url", done="blocked" if done else "pendingApproval", url=f"https://{site}/x")]
+            if "clicked" in title:
+                address = f"198.51.100.{23 + one}"
+                found.append(securitydata.item("ip", "unknown", ipAddress=address, roles=["attacker"]))
+            return found
+        digest = (securitydata.HASH, *(sha256(f"demo {n}".encode()).hexdigest() for n in (1, 2)))[one]
+        return [securitydata.file("setup.exe", digest, "malicious", "remediated" if done else "active")]
 
     @cached_property
     def incidents(self) -> list[tuple]:
