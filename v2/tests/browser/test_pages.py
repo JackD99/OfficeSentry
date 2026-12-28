@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from .conftest import THEMES, VIEWPORTS
+from .conftest import FROZEN, THEMES, VIEWPORTS
 from .pages import PAGES
 
 HERE = Path(__file__).resolve().parent
@@ -49,6 +49,9 @@ STEADY = """() => {
     field.style.display = display;
   }
 }"""
+# The browser's clock stops where the portal's does. Otherwise "Can be read again in 5 minutes" is long past by the
+# browser's own, and becomes Refresh now a second after the page opens: before the picture on some runs, not on others.
+STOPPED = f"Date.now = () => {int(FROZEN.timestamp() * 1000)};"
 AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]
 
 
@@ -58,6 +61,7 @@ AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]
 def test_page(spec, viewport, theme, site, contexts, request):
     server, ids, _ = site
     page = contexts(spec.user, viewport, theme).new_page()
+    page.add_init_script(STOPPED)
     try:
         finding = server.finding_id(ids[0]) if "{f}" in spec.path else None
         response = page.goto(server.url + spec.path.format(t=ids[0], o=ids[-1], f=finding))
