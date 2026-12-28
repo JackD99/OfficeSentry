@@ -96,9 +96,9 @@ ITEMS = (
     Item(
         "phone_work_apps",
         "Devices",
-        "Which work apps people use on their phones and in which version, the kind of phone, whether it's been "
-        "jailbroken, and when each app was first used and last checked in. Never the phone's name or what's in the "
-        "app.",
+        "Which work apps people use on their phones and in which version, the kind of phone and its system version, "
+        "whether it's been jailbroken, and when each app was first used and last checked in. Never the phone's name or "
+        "what's in the app.",
         built=True,
         kinds=("protected_app",),
     ),

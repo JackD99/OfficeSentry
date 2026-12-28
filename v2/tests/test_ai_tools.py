@@ -10,6 +10,7 @@ from html import unescape
 import pytest
 
 from officesentry import ai_tools, known_apps, store
+from officesentry.collectors.detected_apps import _owned
 from officesentry.reports import ai_tools as made
 from officesentry.reports import answers, data_reports, precomputed, views
 from officesentry.snapshot import TenantSnapshot
@@ -230,6 +231,34 @@ def test_a_device_the_company_doesnt_own_is_only_counted(db, two_tenants, connec
     assert set(_rows(report, made.ON_DEVICES)) == {"md2|ChatGPT"}
     assert _rows(report, made.TOOLS)["ChatGPT"]["Devices"] == "1, and 2 not named"
     assert "SOMEBODYS-PC" not in str([s.rows for s in report.sections])
+
+
+@pytest.mark.parametrize(
+    ("said", "listed", "company"),
+    [
+        (None, "company", True),  # Microsoft leaves it out of this answer: the nightly list of devices knows
+        ("unknown", "company", True),
+        ("company", None, True),  # enrolled since the list was read
+        ("company", "unknown", True),
+        ("company", "personal", False),
+        ("personal", "company", False),
+        (None, "personal", False),
+        ("unknown", "unknown", False),
+        (None, None, False),
+    ],
+)
+def test_who_owns_a_device_with_an_ai_tool(said, listed, company):
+    row = {"managedDeviceOwnerType": listed} if listed else None
+    assert _owned({"managedDeviceOwnerType": said}, row) is company
+
+
+def test_the_owner_comes_from_the_list_of_devices_when_the_answer_leaves_it_out(db, two_tenants, connected):
+    ann = {k: v for k, v in ANN.items() if k != "managedDeviceOwnerType"}
+    stranger = {"id": "md9", "deviceName": "SOMEBODYS-PC", "userPrincipalName": "x@x.com"}
+    seed_tenant(db, two_tenants[0], detected_apps=INSTALLED, on_devices=ON | {"ai1": [ann, stranger], "ai2": []})
+    report = _build(db, two_tenants[0])
+    assert "md1|ChatGPT" in _rows(report, made.ON_DEVICES)
+    assert _rows(report, made.TOOLS)["ChatGPT"]["Devices"] == "1, and 1 not named"
 
 
 def _devices(snap) -> list[dict]:
