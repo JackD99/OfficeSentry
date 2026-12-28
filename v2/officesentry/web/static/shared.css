@@ -350,9 +350,6 @@ table:has(.line-actions) .row-action { width: 1%; min-width: 0; padding-left: 0;
 .library-bar:has(~ .searching) [data-describe] { display: none; }
 .report-all:not(.card) { padding-top: var(--space-4); border-top: 1px solid var(--border); }
 
-/* A client's Reports tab: what to send or plan in rectangles, then every report, and beside it (.lib-side) what to start
-   on and the person's own, each a line instead of a button. */
-
 /* A search's results and a question's reports: a row each, with what it shows and the same report for every client. */
 :is(.searching, .one-by-one) .report-columns { columns: auto; }
 .searching .report-about { display: none; }

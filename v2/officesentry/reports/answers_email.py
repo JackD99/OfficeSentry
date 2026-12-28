@@ -555,9 +555,9 @@ def phones(asked: Asked, snap: TenantSnapshot) -> Answer | None:
         if n == 1 and name:
             link = only(attention, syncing, "Mailbox", "Device")
             note = names.mark(said[syncing[0]]["Mailbox"]) or "whose sign-in is blocked"
-            return Answer(
-                _sentence(_s(name, link), _s(f", {note}, still has a {said[syncing[0]]['Device']} getting mail")), then
-            )
+            device = said[syncing[0]]["Device"]
+            a = "an" if device[:1] in "AEIOUaeiou" else "a"
+            return Answer(_sentence(_s(name, link), _s(f", {note}, still has {a} {device} getting mail")), then)
         link = only(attention, syncing, "Why", "Mailbox", "Device")
         words = verb(n, "belongs to someone whose sign-in is blocked", "belong to people whose sign-in is blocked")
         return Answer(
