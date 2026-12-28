@@ -20,7 +20,7 @@
       <input class="search sm" type="search" data-filter="sites" placeholder="Find a site…" aria-label="Find a site">
     </div>
   </div>
-  <p class="intro">Open any site to see its storage and what fills it, how it's shared, the team behind it, its activity and its history on one page. {% if sees_findings %}Sites with open findings or anyone links come first, system sites last.{% else %}Sites with anyone links come first, system sites last.{% endif %}</p>
+  <p class="intro">{% if sees_findings %}Sites with open findings or anyone links first, system sites last.{% else %}Sites with anyone links first, system sites last.{% endif %}</p>
   <div class="table-scroll{{ ' tall' if rows|length > 12 }}" data-key="sites">
   <table class="stack-sm sortable" id="sites">
     <thead><tr>

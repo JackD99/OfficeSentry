@@ -50,7 +50,7 @@
     {% for r in ticks %}<input type="hidden" name="digest-{{ r.tenant.id }}" value="{{ r.digest }}">{% endfor %}
   </form>{% endif %}
   <div class="table-scroll">
-  <table class="stack-sm sortable" id="seats-table">
+  <table class="stack-sm sortable{{ ' ticks' if ticks }}" id="seats-table">
     <thead><tr>{% if ticks %}<th class="tick-col"><span class="sr-only">Select</span></th>{% endif %}
       <th aria-sort="none"><button type="button" class="sort">Client</button></th>
       {% for line in lines %}<th class="num" aria-sort="none"><button type="button" class="sort">{{ titles[line] }}</button></th>{% endfor %}

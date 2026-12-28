@@ -484,6 +484,13 @@ main .tiles:not(.keep) .foot { grid-column: 1 / -1; }
   :is(.subtabs, .jump-counts, .tab-pages) > * { flex: none; }
   .subtabs a, .jump-counts a { min-height: 40px; }
   .tab-pages:not(.places) a { padding-block: var(--space-2-5); }
+  .across-bar :is(.subtabs, .jump-counts) { margin-inline: 0; padding-inline: 0; }
+  .has-lead table.stack-sm td:not(:first-child) > .sub { display: inline; margin-left: var(--space-1); }
+  /* A row that can be ticked: the box at its left, and the name after it leads. */
+  .has-lead table.stack-sm.ticks tbody tr:not(.row-note):not(.group-head):not(.inspect-slot):not(.status-row) { padding-left: calc(var(--space-4) + 30px); }
+  .has-lead table.stack-sm.ticks tbody tr > td:first-child { position: absolute; top: var(--space-1-5); left: var(--space-4); }
+  .has-lead table.stack-sm.ticks tbody tr:not(.row-note) > td:nth-child(2):not(.row-action):not([colspan]):not(:has(> .pick)) { display: block; color: var(--text); font-size: var(--fs-base); font-weight: 600; }
+  .has-lead table.stack-sm.ticks tbody tr:not(.row-note) > td:nth-child(2):not(.row-action):not([colspan]):not(:has(> .pick))::before { content: none; }
   .across-top { flex-wrap: wrap; }
   .across-top > .toolbar-actions { flex: 1 1 100%; flex-wrap: nowrap; }
   .across-top .group-picker { flex: 1; min-width: 0; }

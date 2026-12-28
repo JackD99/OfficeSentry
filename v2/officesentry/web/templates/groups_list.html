@@ -19,7 +19,7 @@
       <input class="search sm" type="search" data-filter="groups" placeholder="Find a group…" aria-label="Find a group">
     </div>
   </div>
-  <p class="intro">Open any group to see its owners and members, what it gives them, its mail and files, how it's set up and its history on one page. {% if sees_findings %}Groups with open findings or no active owner come first.{% else %}Groups with no active owner come first.{% endif %}</p>
+  <p class="intro">{% if sees_findings %}Groups with open findings or no active owner first.{% else %}Groups with no active owner first.{% endif %}</p>
   <div class="table-scroll{{ ' tall' if rows|length > 12 }}" data-key="groups">
   <table class="stack-sm sortable" id="groups">
     <thead><tr>
