@@ -740,6 +740,7 @@ def _tickets(conn, asked: Asked) -> None:
             _take_settings(conn, (f"{desk.key}.",))
             _replace(conn, f"{desk.key}_company_list", "1")
             _replace(conn, f"{desk.key}_companies", here)
+            _clients_tickets(conn, desk)
             continue
         # Today's may be the intruder's, so it's the copy's, but only where both say the same. The others' tickets go to
         # the MSP's own company, or aren't made, until somebody matches them again.
@@ -757,6 +758,21 @@ def _tickets(conn, asked: Asked) -> None:
             f" (SELECT 1 FROM today.{desk.key}_companies t WHERE {same})",
             (moved and any(accounts[1]),),
         )
+
+
+def _clients_tickets(conn, desk) -> None:
+    """Clients' own choices of ticket go with the connection's: the copy's can hold another account's IDs."""
+    if not _columns(conn, "client_settings"):
+        return
+    keys = tuple(desk.client_keys)
+    marks = ",".join("?" * len(keys))
+    conn.execute(f"DELETE FROM main.client_settings WHERE key IN ({marks})", keys)
+    conn.execute(
+        "INSERT INTO main.client_settings (tenant_id, key, value, updated_by, updated_at)"
+        " SELECT tenant_id, key, value, updated_by, updated_at FROM today.client_settings"
+        f" WHERE key IN ({marks}) AND tenant_id IN (SELECT id FROM main.tenants)",
+        keys,
+    )
 
 
 def _take_settings(conn, keys: tuple[str, ...]) -> None:

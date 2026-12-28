@@ -454,3 +454,23 @@ def test_it_is_off_until_somebody_connects_one(admin, db, two_tenants):
 def test_itglue_regions_are_the_documented_ones():
     assert ITGLUE in {address for _, address in tools.ITGLUE_REGIONS.values()}
     assert all(re.fullmatch(r"https://api\.((eu|au)\.)?itglue\.com", a) for _, a in tools.ITGLUE_REGIONS.values())
+
+
+def test_one_client_sends_its_own_parts_and_nobody_adds_what_they_cannot_open(
+    admin, db, vault, service, two_tenants, monkeypatch
+):
+    from officesentry.web import client_overrides
+
+    alpha, bravo = two_tenants
+    connect(db, vault, service, **{"documentation.parts": "tenant,licences"})
+    _on(db, alpha)
+    page = f"/tenants/{alpha}/overrides"
+    admin.post(page, data={"key": "documentation.parts", "action": "save", "value": ["tenant"]})
+    parts = [settings.chosen_parts(settings.load(db, t)) for t in (alpha, bravo, None)]
+    assert parts == [("tenant",), ("tenant", "licences"), ("tenant", "licences")]
+    monkeypatch.setattr(client_overrides, "opens_on", lambda tenant_id: lambda report: report != "admins")
+    admin.post(page, data={"key": "documentation.parts", "action": "save", "value": ["tenant", "admins"]})
+    assert settings.chosen_parts(settings.load(db, alpha)) == ("tenant",)
+    settings.save(db, {"documentation.parts": "tenant,admins"})  # nor by going back to a default that has it
+    admin.post(page, data={"key": "documentation.parts", "action": "clear"})
+    assert settings.chosen_parts(settings.load(db, alpha)) == ("tenant",)

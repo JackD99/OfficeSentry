@@ -33,7 +33,7 @@
   <div class="card-head"><h2>{{ title|ours }}</h2><span class="pill">{{ rows|length }}</span></div>
   <p class="intro">{{ about|ours }}</p>
   {% for a in rows[:shown] %}{{ one(a, state) }}{% endfor %}
-  {% if rows|length > shown %}<details class="pad"><summary>Show the other {{ rows|length - shown }}</summary>{% for a in rows[shown:] %}{{ one(a, state) }}{% endfor %}</details>{% endif %}
+  {% if rows|length > shown %}<details class="more-answers"><summary>Show the other {{ rows|length - shown }}</summary>{% for a in rows[shown:] %}{{ one(a, state) }}{% endfor %}</details>{% endif %}
 </section>
 {% endfor %}
 {% endblock %}

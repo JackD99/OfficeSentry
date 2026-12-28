@@ -15,6 +15,7 @@ from officesentry import (
     backup_copies,
     carry_over,
     change_ledger,
+    client_settings,
     cloud_backups,
     cloud_log,
     domain_lookups,
@@ -28,6 +29,7 @@ from officesentry import (
     outside_services,
     phone_numbers,
     restoring,
+    share_links,
     store,
     tasks,
     tenant_keys,
@@ -833,3 +835,29 @@ def test_the_copy_of_the_activity_log_goes_on_where_it_was(cloud, monkeypatch, t
         # Turned off and back on by the restore, it goes again from when it was turned off.
         assert copied.count("since") == (1 if now else 2) and "backup_restored" in copied
         assert "already copied" not in log.told()
+
+
+@pytest.mark.parametrize("why", [carry_over.LOST, carry_over.BROKE_IN, carry_over.UNDO])
+def test_what_one_client_keeps_private_stays_private(install, db, two_tenants, why):
+    """Numbers part-hidden and links stopped since the copy for one client don't show or open again."""
+    alpha, bravo = two_tenants
+    phone_numbers.save_full(db, True)
+    client_settings.save(db, bravo, phone_numbers.FULL_KEY, "1", "boss")
+    name = install.backup()
+    client_settings.save(db, alpha, phone_numbers.FULL_KEY, "0", "boss")
+    client_settings.save(db, alpha, client_settings.SHARE_KEY, "off", "boss")
+    phone_numbers.save_full(db, False)
+    client_settings.clear(db, bravo, phone_numbers.FULL_KEY)
+    assert install.restore(name, why)["state"] == "done"
+    assert phone_numbers.in_full(db, two_tenants) == set()
+    assert share_links.left_out(db, alpha) and not share_links.left_out(db, bravo)
+
+
+def test_a_clients_own_queue_isnt_brought_back_from_another_account(install, db, two_tenants):
+    alpha, bravo = two_tenants
+    client_settings.save(db, alpha, "autotask.queue", "8", "boss")
+    name = install.backup()
+    client_settings.clear(db, alpha, "autotask.queue")
+    client_settings.save(db, bravo, "autotask.queue", "9", "boss")
+    assert install.restore(name)["state"] == "done"
+    assert client_settings.every(db, ("autotask.queue",)) == {bravo: {"autotask.queue": "9"}}

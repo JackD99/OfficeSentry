@@ -65,6 +65,10 @@ severity, one ticket for a problem however long it lasts, and new tries after 5 
 Each ticket carries a reference of its own (its external reference), which is looked for before the ticket is sent again, so a lost
 answer doesn't make two. When that can't be checked, it isn't sent again, and the page says so.
 
+<!-- since 2.31.0 -->
+One client can have its own ticket fields, priorities, due time and ticket text, though not its own board. Open the client, then **Settings → Defaults and overrides** ([Defaults and overrides](client-overrides.md)).
+<!-- /since -->
+
 ## When it doesn't work
 
 | What you see | What to do |
