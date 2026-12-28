@@ -1556,7 +1556,7 @@ def put_back(conn, design_id: int) -> None:
     conn.execute("UPDATE report_designs SET removed_at = NULL, removed_by = NULL WHERE id = ?", (design_id,))
 
 
-def delete(conn, design_id: int) -> None:
+def erase(conn, design_id: int) -> None:
     """Deletes a design in Removed for good, with its versions. What it showed stays, for the files sent of it."""
     if get_removed(conn, design_id) is None:
         return
@@ -1571,7 +1571,7 @@ def prune(conn, now: datetime | None = None) -> int:
     before = ((now or datetime.now(UTC)) - REMOVED_FOR).strftime("%Y-%m-%dT%H:%M:%SZ")
     gone = [r["id"] for r in removed(conn) if r["removed_at"] < before]
     for design_id in gone:
-        delete(conn, design_id)
+        erase(conn, design_id)
     return len(gone)
 
 

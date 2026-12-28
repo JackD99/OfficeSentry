@@ -297,7 +297,7 @@ def put_back(design_id: int):
 @needs("designs.manage", "settings.manage")
 def delete_for_good(design_id: int):
     row = _removed_or_404(design_id)
-    designs.delete(g.db, row["id"])
+    designs.erase(g.db, row["id"])
     audit(g.db, g.user["username"], "report_design_deleted", None, f"{row['id']}: {row['name']}, for good")
     flash(f"Deleted “{row['name']}” and its versions.", "success")
     return redirect(url_for("designs.index", removed=1) if designs.removed(g.db) else url_for("designs.index"))

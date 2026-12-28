@@ -396,7 +396,7 @@ def test_a_sent_file_still_asks_for_what_the_report_showed_then(client, db, two_
     check("changed since")
     designs.remove(db, did, "admin")
     check("removed")
-    designs.delete(db, did)
+    designs.erase(db, did)
     check("deleted")
     assert designs.create(db, "Another", "admin") != did  # or its files would be taken for this one's
     db.execute("DELETE FROM report_designs_gone")  # deleted by an earlier release: only for who opens every area

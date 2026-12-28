@@ -30,7 +30,7 @@ def editor(browser, site):
     yield opened, lambda: designs.document(designs.get(db, design_id))
     context.close()
     designs.remove(db, design_id)
-    designs.delete(db, design_id)
+    designs.erase(db, design_id)
     db.close()
 
 
