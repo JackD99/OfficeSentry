@@ -150,12 +150,12 @@
   <div class="client-id">
     {% if not staff %}<a class="up" href="{{ url_for('tenants.dashboard') }}">Your reports</a>{% endif %}
     <div class="client-who">
-      {% if slim %}<span class="client-name" title="{{ tenant.tenant_ref }}">{{ tenant.name }}</span>{% else %}<h1 class="client-name" title="{{ tenant.tenant_ref }}">{{ tenant.name }}</h1>{% endif %}
+      {% if slim %}<span class="client-name" title="{{ tenant.name }}, {{ tenant.tenant_ref }}">{{ tenant.name }}</span>{% else %}<h1 class="client-name" title="{{ tenant.name }}, {{ tenant.tenant_ref }}">{{ tenant.name }}</h1>{% endif %}
       {% if others %}
       <details class="menu client-switch" id="client-switch" data-recent="{{ current_user.id }}" data-here="{{ tid }}">
         <summary title="Open this page for another client">{{ icon('chevron', 'turns') }}<span class="sr-only">Switch client</span></summary>
         <div class="menu-panel client-panel">
-          <p class="client-about">{{ tenant.tenant_ref }}{% if data and data.last %}<span class="on-phone"> · Data from {{ ts(data.last) }}</span>{% endif %}</p>
+          <p class="client-about">{% if tenant.name|length > 40 %}{{ tenant.name }}<br>{% endif %}{{ tenant.tenant_ref }}{% if data and data.last %}<span class="on-phone"> · Data from {{ ts(data.last) }}</span>{% endif %}</p>
           <div class="picker-search">
             {{ icon('search') }}<label for="client-find" class="sr-only">Find a client</label>
             <input id="client-find" type="search" placeholder="Find a client" autocomplete="off" maxlength="100" data-report-search="client-list">
