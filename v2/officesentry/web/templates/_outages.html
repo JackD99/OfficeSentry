@@ -27,21 +27,31 @@
 
 {% macro _client(t) %}<a href="{{ url_for('tenants.tenant', tenant_id=t.id) }}">{{ t.name }}</a>{% endmacro %}
 
-{% macro _clients(o) -%}
-{% if o.clients|length == 1 %}<div class="small">Affects {{ _client(o.clients[0].tenant) }}</div>
-{% else %}<details class="small"><summary>Affects {{ o.clients|length|plural('client') }}</summary>
-  <ul class="outages-clients">{% for c in o.clients %}<li>{{ _client(c.tenant) }}</li>{% endfor %}</ul></details>{% endif %}
+{% macro _who(clients) -%}
+<ul class="outages-clients">{% for t in clients %}<li>{{ _client(t) }}</li>{% endfor %}</ul>
+{%- endmacro %}
+
+{#- One outage over many clients: a line that opens on what Microsoft says and who it touches. -#}
+{% macro _across_line(o, unchecked) -%}
+<details class="outage-line"><summary><strong>{{ o.sentence() }}</strong>
+    <span class="who">{{ o.clients[0].tenant.name if o.clients|length == 1 else o.clients|length|plural('client') }}{% if unchecked %}, {{ unchecked|length }} not checked{% endif %}</span></summary>
+  {% if o.impact or o.title %}<p class="small">{{ o.impact or o.title }}</p>{% endif %}
+  <div class="small">Affects {{ o.clients|length|plural('client') }}:{{ _who(o.clients|map(attribute='tenant')) }}</div>
+  {% if unchecked %}<div class="small">{{ unchecked|length|plural('client') }} couldn't be checked:{{ _who(unchecked) }}</div>{% endif %}
+</details>
 {%- endmacro %}
 
 {#- Over many clients (``outages.Across``). -#}
 {% macro outages_across(found) -%}
 {% if found.outages %}
-{% call _callout(found.outages, _clients) %}
-{% if found.unchecked %}
-<details class="small muted"><summary>{{ found.unchecked|length|plural('client') }} couldn't be checked</summary>
-  <ul class="outages-clients">{% for t in found.unchecked %}<li>{{ _client(t) }}</li>{% endfor %}</ul></details>
-{% endif %}
-{% endcall %}
+<section class="callout warn outages" aria-label="Microsoft outages">{{ icon('alert') }}
+  <div class="grow">
+    {% for o in found.outages[:SHOWN] %}{{ _across_line(o, found.unchecked) }}{% endfor %}
+    {% if found.outages|length > SHOWN %}
+    <details class="small"><summary>{{ (found.outages|length - SHOWN)|plural('more outage') }}</summary>{% for o in found.outages[SHOWN:] %}{{ _across_line(o, found.unchecked) }}{% endfor %}</details>
+    {% endif %}
+  </div>
+</section>
 {% endif %}
 {%- endmacro %}
 

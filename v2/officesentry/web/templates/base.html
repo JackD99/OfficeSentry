@@ -241,12 +241,12 @@
       </nav>
       <div class="settings-body">
       {% endif %}
-      {#- The other pages of the place that's open (web/places.py), with how much is waiting on each. -#}
-      {% if menu_staff and work_places().here %}{% with links = work_places().links() %}{% if links %}
+      {#- The other pages of the place that's open (web/places.py), with how much is waiting on each. Today draws it beside its own controls. -#}
+      {% block places %}{% if menu_staff and work_places().here %}{% with links = work_places().links() %}{% if links %}
       <nav class="tab-pages places" aria-label="{{ work_places().here.title }}">
         {% for v in links %}<a href="{{ v.href }}"{% if v.on %} class="active" aria-current="page"{% endif %}{% if v.count %} title="{{ v.words }}"{% endif %}>{{ v.title }}{% if v.count %} <span class="n" aria-hidden="true">{{ '{:,}'.format(v.count) }}</span><span class="sr-only">, {{ v.words }}</span>{% endif %}</a>
         {% endfor %}
-      </nav>{% endif %}{% endwith %}{% endif %}
+      </nav>{% endif %}{% endwith %}{% endif %}{% endblock %}
       {{ menu_flashes() }}
       {% block content %}{% endblock %}
       {% if setting_here %}</div></div>{% endif %}
