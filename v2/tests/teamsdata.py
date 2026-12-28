@@ -19,7 +19,15 @@ PARTNER = "partner-tenant-id"
 
 
 def _channel(cid, name, kind="standard", created="2025-02-01T09:00:00Z"):
-    return {"id": cid, "displayName": name, "membershipType": kind, "createdDateTime": created, "tenantId": HOME}
+    return {
+        "id": cid,
+        "displayName": name,
+        "membershipType": kind,
+        "createdDateTime": created,
+        "tenantId": HOME,
+        "isArchived": False,
+        "email": "",
+    }
 
 
 def _member(name, email, roles=(), tenant=HOME):
@@ -72,7 +80,7 @@ def _ago(days: int) -> str:
     return (TODAY - timedelta(days=days)).isoformat()
 
 
-def _activity(tid, name, last, users, messages=0):
+def _activity(tid, name, last, users, messages=0, *, channels=None, guests=0):
     return {
         "reportRefreshDate": _ago(2),
         "teamId": tid,
@@ -84,8 +92,10 @@ def _activity(tid, name, last, users, messages=0):
             {
                 "reportPeriod": 90,
                 "activeUsers": users,
-                "activeChannels": 1 if users else 0,
-                "guests": 0,
+                "activeChannels": (1 if users else 0) if channels is None else channels,
+                "activeSharedChannels": 0,
+                "activeExternalUsers": 0,
+                "guests": guests,
                 "channelMessages": messages,
                 "postMessages": 0,
                 "replyMessages": 0,

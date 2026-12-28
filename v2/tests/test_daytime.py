@@ -8,6 +8,7 @@ the test says. Tests move the time themselves: the night is now, and the day is 
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import re
 import socket
@@ -26,6 +27,7 @@ from officesentry import (
     day_pictures,
     daytime,
     events,
+    extra_data,
     finding_history,
     findings,
     gate,
@@ -351,6 +353,18 @@ def test_an_alert_that_was_resolved_closes_its_finding_and_the_rest_of_the_list_
     assert query["$filter"].startswith("lastUpdateDateTime ge ")
     assert portal.ids("security_alerts", "security_alert") == ["old", "other"]
     assert portal.open() == [("defender_alerts", "other")]
+
+
+def test_extra_data_switched_off_during_a_read_is_not_kept_by_it(portal, db, monkeypatch):
+    """Whatever the collector was told when it began."""
+    portal.night()
+    item = dataclasses.replace(extra_data.ITEMS[0], built=True, kinds=("security_alert",))
+    monkeypatch.setattr(extra_data, "ITEMS", (item, *extra_data.ITEMS[1:]))
+    portal.ms.alert("d1", portal.at(10 * MINUTE))
+    portal.day(16 * MINUTE)
+    base = {"security_alerts": {"id": portal.row("security_alerts")["base_run_id"]}}
+    kept = day_pictures.of(db, portal.a, base)["security_alerts"].objects
+    assert "security_alert" not in kept and "security_alert_status" in kept
 
 
 def test_someone_back_at_risk_within_the_day_keeps_their_finding_and_alerts_nobody_twice(portal):

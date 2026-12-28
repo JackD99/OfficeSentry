@@ -11,6 +11,10 @@ subjects, senders or recipients.
 The top spam and phishing recipients come from Microsoft's own summary (Get-MailTrafficSummaryReport, the
 Defender portal's "Top senders and recipients"), which every tenant with Exchange Online has and Global
 Reader can read: the top 20 addresses and how many such messages each got in the last 30 days.
+
+Two more of Microsoft's summaries go back 90 days, with nothing about any one message: how all mail ended up each
+day (Get-MailFlowStatusReport, ``mail_flow_day``) and how many messages each mail flow rule acted on each day
+(Get-MailTrafficPolicyReport, ``mail_rule_hit_day``).
 """
 
 from __future__ import annotations
@@ -30,6 +34,11 @@ TRACE_PAGE = 5000  # Microsoft's largest ResultSize
 TRACE_QUERIES = 30  # per run; Microsoft accepts 100 every 5 minutes per tenant, shared with distribution lists
 KEEP_DAYS = 30  # per-day counts kept, the longest window the report shows
 TOP_DAYS = 30
+REPORT_DAYS = 90  # as far back as Microsoft's daily summaries go
+REPORT_PIECE = 30  # days asked for at a time, so an answer stays well short of the 1,000 rows it may be cut at
+RULE_PAGE = 5000  # Microsoft's largest PageSize
+RULE_PAGES = 10
+RULE_ROWS = 10_000  # rule and day pairs kept, the newest first
 TOP = {"spam": "TopSpamRecipient", "phish": "TopPhishRecipient"}
 
 # The message trace's Status, in the report's words. "Expanded" is a distribution list handing the message on
@@ -98,6 +107,7 @@ class MailFlow(Collector):
         }
         self._flow(ctx, now, accepted)
         self._top(ctx, now)
+        self._history(ctx, now)
 
     @staticmethod
     def _flow(ctx: RunContext, now: datetime, accepted: set[str]) -> None:
@@ -207,3 +217,67 @@ class MailFlow(Collector):
                     )
         ctx.objects("top_recipient", rows)
         ctx.objects("top_recipient_status", [("status", {"read": read, "days": TOP_DAYS, "from": iso(start)})])
+
+    @staticmethod
+    def _history(ctx: RunContext, now: datetime) -> None:
+        """Microsoft's own daily counts of the last 90 days. Each is stored only when all of it was read."""
+        first = (now - timedelta(days=REPORT_DAYS)).replace(hour=0, minute=0, second=0)
+        read = {"mail_flow_day": False, "mail_rule_hit_day": False}
+        cut = 0
+        try:
+            days: dict[str, dict[tuple[str, str], int]] = {}
+            start = first
+            while start < now:
+                stop = min(start + timedelta(days=REPORT_PIECE), now)
+                asked = {"StartDate": iso(start), "EndDate": iso(stop - timedelta(seconds=1))}
+                for r in ctx.exchange.invoke("Get-MailFlowStatusReport", asked):
+                    when = parse_ts(r.get("Date"))
+                    if when is None:
+                        continue
+                    day = days.setdefault(when.date().isoformat(), {})
+                    key = (str(r.get("Direction") or ""), str(r.get("EventType") or ""))
+                    day[key] = day.get(key, 0) + to_int(r.get("MessageCount"))
+                start = stop
+            ctx.objects(
+                "mail_flow_day",
+                [
+                    (d, {"day": d, "counts": [[*key, n] for key, n in sorted(c.items())]})
+                    for d, c in sorted(days.items())
+                ],
+            )
+            read["mail_flow_day"] = True
+        except ExchangeError as exc:
+            ctx.log(f"Microsoft's daily mail counts weren't available: {exc.message}", "warning")
+        try:
+            hits: dict[tuple[str, str], int] = {}
+            for page in range(1, RULE_PAGES + 1):
+                found = ctx.exchange.invoke(
+                    "Get-MailTrafficPolicyReport",
+                    {
+                        "EventType": "TransportRuleHits",
+                        "StartDate": iso(first),
+                        "EndDate": iso(now),
+                        "Page": page,
+                        "PageSize": RULE_PAGE,
+                    },
+                )
+                for r in found:
+                    when, rule = parse_ts(r.get("Date")), r.get("TransportRule")
+                    if when is None or not isinstance(rule, str) or not rule:
+                        continue
+                    key = (when.date().isoformat(), rule)
+                    hits[key] = hits.get(key, 0) + to_int(r.get("MessageCount"))
+                if len(found) < RULE_PAGE:
+                    break
+            else:
+                cut = len(hits)
+            cut = len(hits) if len(hits) > RULE_ROWS else cut
+            newest = sorted(hits.items(), reverse=True)[:RULE_ROWS]
+            ctx.objects(
+                "mail_rule_hit_day",
+                [(f"{day}|{rule}", {"day": day, "rule": rule, "messages": n}) for (day, rule), n in newest],
+            )
+            read["mail_rule_hit_day"] = True
+        except ExchangeError as exc:
+            ctx.log(f"How often each mail flow rule was used wasn't available: {exc.message}", "warning")
+        ctx.objects("mail_history_status", [("status", {"read": read, "cut": cut, "from": iso(first)})])

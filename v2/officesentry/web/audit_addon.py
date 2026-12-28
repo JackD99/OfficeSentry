@@ -364,7 +364,7 @@ def client(tenant_id: int):
         "audit_addon_client.html",
         subject=subject.removeprefix("Subject: ").strip(),
         body=body.strip(),
-        stored=events.counts(g.db, t["id"])["activity"],
+        stored=sum(events.counts(g.db, t["id"], ("activity", "adminrecords")).values()),
         **ctx,
     )
 

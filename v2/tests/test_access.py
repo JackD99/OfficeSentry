@@ -2,9 +2,11 @@ import re
 
 import pytest
 
-from officesentry import store
+from officesentry import permissions, report_access, roles, store
+from officesentry.collectors import REGISTRY
 from officesentry.config import setup_token
 from tests.conftest import PASSWORD, login, make_user
+from tests.test_state_history import _collect
 
 # The brand colours and logo are public on purpose: the sign-in page shows them (see web/branding.py).
 PUBLIC = {
@@ -88,6 +90,38 @@ def test_run_of_other_tenant_is_hidden(client, db, two_tenants):
     login(client, "analyst")
     assert client.get(f"/runs/{run_id}").status_code == 404
     assert client.post(f"/tenants/{bravo}/collect").status_code == 404
+
+
+def _rows_shown(client, db, tenant_id, collector, kind) -> bool:
+    run = _collect(db, tenant_id, {kind: [("1", {"who": "ann@x.com"})]}, collector, 1)
+    page = client.get(f"/runs/{run}?kind={kind}")
+    assert page.status_code == 200
+    return "ann@x.com" in page.get_data(as_text=True)
+
+
+def test_stored_rows_need_the_same_access_as_their_reports(app, db, two_tenants):
+    alpha, _ = two_tenants
+    held = {"reports.email", "collect"}
+    role = roles.get(db, roles.create(db, "test", "Email", "", permissions.STAFF, permissions.GRANTED, held))
+    uid = make_user(db, "email", role=role.column, tenants=[alpha])
+    db.execute("UPDATE users SET role_id = ? WHERE id = ?", (role.id, uid))
+    make_user(db, "admin")
+    some, everything = app.test_client(), app.test_client()
+    login(some, "email")
+    login(everything, "admin")
+    for collector, kind in (("mailboxes", "mailbox"), ("quarantine", "message")):
+        assert _rows_shown(some, db, alpha, collector, kind)
+    for collector in ("shared_files", "users", "devices", "security_alerts", "phone_numbers", "own_app"):
+        assert not _rows_shown(some, db, alpha, collector, "thing"), collector
+        assert _rows_shown(everything, db, alpha, collector, "thing"), collector
+    for kind in report_access.ONLY_IN_REPORTS:  # nobody, whatever they hold
+        assert not _rows_shown(everything, db, alpha, "shared_files", kind), kind
+
+
+def test_every_collector_says_what_its_rows_need():
+    for key in REGISTRY:
+        needs = report_access.collector_capabilities(key)
+        assert needs and set(needs) <= set(permissions.KEYS), key
 
 
 def test_user_without_grants_sees_nothing(client, db, two_tenants):
@@ -281,3 +315,10 @@ def test_a_report_this_version_doesnt_know_needs_managing_settings():
 
     assert report_capability("mfa") == "reports.identity"
     assert report_capability("made-by-a-newer-version") == "settings.manage"
+
+
+def test_what_only_the_report_library_reads_needs_what_the_library_needs():
+    from officesentry import report_access
+
+    assert report_access.collector_capabilities("mail_policies") == ("reports.email",)
+    assert report_access.collector_capabilities("intune_apps") == ("reports.devices",)

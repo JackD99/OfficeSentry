@@ -132,6 +132,19 @@ About 70 kinds of record out of the thousand or so Microsoft logs for SharePoint
 Files opened or edited, and mail read by its owner, are left out. OneDrive sync downloads and uploads are counted per person
 and day rather than kept one by one.
 
+**Once you've ticked that a client has been told**, under **Extra data** on its Settings tab, about 230 more kinds are kept:
+changes to sites, lists and labels, mailboxes and distribution lists, email protection, connectors and admin roles in
+Exchange.
+
+- They're in the report library under Activity, for your team only. They aren't on Timelines, and send no alerts.
+- They start from when you ticked it. Nothing earlier is kept.
+- They say who changed what and when, and which settings. What a setting became is only kept where it can't be a password,
+  a message or somebody's address, though people added to a list and senders you allow or block are named. An automatic
+  reply's words are never kept, only that it was set.
+- Microsoft's own changes come in thousands, so 20 of a kind are kept a day.
+- They're kept as long as the rest, and deleted with it.
+
+
 ### Alerts through the day
 
 By default Office Sentry also reads each client's audit log **every 30 minutes**, so you hear about what can't wait
@@ -171,6 +184,16 @@ it.
 
 A client can have its own period, on its **Settings → Defaults and overrides** page. The request email and the pack give the
 client's own, so send the pack again if you change it afterwards.
+
+**Records from before 2.27.** The first night after the update to 2.29, records the add-on stored before 2.27 are brought in
+line with what it stores now. No event is deleted, and who did what and when stay as they were. The activity log says how
+many before it starts, and again when it's done.
+
+- **It can't be undone.** Backups made before that night keep the older records until they expire. So do alerts already
+  raised, for up to 30 days.
+- After restoring a backup, it looks again by itself: the next night after the restore command, or once you've finished
+  looking over a restore made on the Backups page.
+- Each month's file needs about twice its own size free. If there isn't room, it tries again the next day.
 
 ## 5. Switching it off
 

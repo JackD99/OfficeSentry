@@ -7,6 +7,7 @@ from datetime import date, timedelta
 from .. import score_history
 from ..graph import GraphError
 from ..text import plural
+from ..values import text_or_none
 from .base import Collector, RunContext, register
 
 BASELINE_DAYS = 30  # control-level changes are shown against the day closest to this far back
@@ -21,6 +22,49 @@ def baseline(scores: list[dict], days: int = BASELINE_DAYS) -> dict | None:
     target = latest - timedelta(days=days)
     earlier = [s for s in scores[1:] if date.fromisoformat(s["createdDateTime"][:10]) <= target]
     return earlier[0] if earlier else scores[-1]
+
+
+AREAS = ("identity", "data", "device", "apps", "infrastructure")
+
+
+def _number(value) -> float | None:
+    return value if isinstance(value, int | float) and not isinstance(value, bool) else None
+
+
+def averages(score: dict) -> list[tuple[str, dict]]:
+    """What other organisations score in each area: everyone, those of this size, and those in this industry where
+    Microsoft sends it. ``averageScore`` is left out: Microsoft doesn't say whether it's points or a percentage."""
+    found = score.get("averageComparativeScores")
+    out = {}
+    for row in found if isinstance(found, list) else []:
+        if not isinstance(row, dict) or not (basis := text_or_none(row.get("basis"))):
+            continue
+        kept = {
+            "basis": basis,
+            "from": text_or_none(row.get("SeatSizeRangeLowerValue")),
+            "to": text_or_none(row.get("SeatSizeRangeUpperValue")),
+        }
+        for area in AREAS:
+            kept[area] = _number(row.get(f"{area}Score"))
+            kept[f"{area}Max"] = _number(row.get(f"{area}ScoreMax"))
+        out[basis] = kept
+    return list(out.items())
+
+
+def marked(updates) -> dict | None:
+    """What the client last said about a control: that it's covered elsewhere, say. None when it has said nothing."""
+    rows = [u for u in updates if isinstance(u, dict)] if isinstance(updates, list) else []
+    if not rows:
+        return None
+    last = max(reversed(rows), key=lambda u: text_or_none(u.get("updatedDateTime")) or "")
+    state = text_or_none(last.get("state"))
+    if not state or state.lower() == "default":
+        return None
+    return {
+        "state": state,
+        "by": text_or_none(last.get("updatedBy")),
+        "when": text_or_none(last.get("updatedDateTime")),
+    }
 
 
 @register
@@ -70,6 +114,8 @@ class SecureScore(Collector):
         ]
         ctx.objects("secure_score_control", controls)
 
+        ctx.objects("secure_score_average", averages(latest))
+
         past = baseline(scores)
         if past:
             day = past["createdDateTime"][:10]
@@ -107,6 +153,13 @@ class SecureScore(Collector):
                         "implementationCost": p.get("implementationCost"),
                         "rank": p.get("rank"),
                         "deprecated": p.get("deprecated"),
+                        # Since 2.29.
+                        "threats": [t for t in p["threats"] if text_or_none(t)]
+                        if isinstance(p.get("threats"), list)
+                        else [],
+                        "tier": text_or_none(p.get("tier")),
+                        "actionUrl": text_or_none(p.get("actionUrl")),
+                        "marked": marked(p.get("controlStateUpdates")),
                     },
                 )
                 for p in profiles

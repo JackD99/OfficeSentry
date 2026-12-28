@@ -7,13 +7,14 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from officesentry import deadlines, domain_names, store
+from officesentry import deadlines, domain_names, extra_data, store
 from officesentry.reports import azure_backup, azure_security, data_reports, registry
 from officesentry.reports.specific import ENTRIES, security_tables
 from officesentry.reports.specific.judge import judge
 from officesentry.snapshot import TenantSnapshot
 from tests import azuredata as az
 from tests import domaindata as dd
+from tests import securitydata as sec
 from tests.devicedata import days_ago
 from tests.seed import seed_tenant
 
@@ -42,6 +43,7 @@ FILTERED = [e.key for e in ENTRIES.values() if e.report in OURS and e.view.reads
 
 @pytest.fixture
 def seeded(db, two_tenants):
+    extra_data.told(db, two_tenants[0], [i.key for i in extra_data.offered(db, two_tenants[0])], "priya")
     seed_tenant(db, two_tenants[0])
     return two_tenants
 
@@ -159,8 +161,19 @@ def _control(name, score):
     return {"_id": name, "controlName": name, "controlCategory": "Apps", "score": score}
 
 
-def _profile(name, impact, effort):
-    return {"_id": name, "title": name, "maxScore": 5, "userImpact": impact, "implementationCost": effort}
+def _profile(name, impact, effort, *threats, tier="Core", marked=None):
+    profile = {"_id": name, "title": name, "maxScore": 5, "userImpact": impact, "implementationCost": effort}
+    return {**profile, "threats": list(threats), "tier": tier, "marked": marked}
+
+
+def _mark(state, days, by="u1"):
+    return {"state": state, "by": by, "when": days_ago(days)}
+
+
+def _seen(name, days=3, **more):
+    """An alert read since its investigation, methods and names have been kept."""
+    kept = dict.fromkeys(("investigation", "firstActivity", "threat", "family", "actor", "detector"))
+    return _alert(name, days, **{**kept, "techniques": [], **more})
 
 
 MADE_UP = {
@@ -171,10 +184,30 @@ MADE_UP = {
         _control("Finished", 5),
     ],
     ("secure_score", "secure_score_control_profile"): [
-        _profile("Easy", "Low", "Low"),
-        _profile("Noticed", "High", "Low"),
-        _profile("Dropped", "Low", "High"),
-        _profile("Finished", "Low", "Low"),
+        _profile("Easy", "Low", "Low", "Account breach", "Password cracking", "Malicious Insider"),
+        _profile("Noticed", "High", "Low", "Account Breach", "Data Exfiltration", marked=_mark("Ignored", 10)),
+        _profile("Dropped", "Low", "High", "Data Deletion", "Elevation of Privilege", tier="Defense In Depth"),
+        _profile("Finished", "Low", "Low", "Account breach", marked=_mark("thirdParty", 500)),
+    ],
+    ("secure_score", "secure_score_average"): [
+        {
+            "_id": "AllTenants",
+            "basis": "AllTenants",
+            "apps": 40,
+            "appsMax": 100,
+            "identity": 41.66,
+            "identityMax": 60.98,
+        },
+        {
+            "_id": "TotalSeats",
+            "basis": "TotalSeats",
+            "from": "1",
+            "to": "100",
+            "apps": 45.0,
+            "appsMax": 60.0,
+            "identity": 1.0,
+            "identityMax": 100.0,
+        },
     ],
     ("secure_score", "secure_score_control_past"): [
         {"_id": name, "controlName": name, "score": score, "date": days_ago(30)[:10]}
@@ -192,9 +225,21 @@ MADE_UP = {
         _alert("Really was one", 3, status="resolved", classification="truePositive", determination="phishing"),
         _alert("Wasn't one", 3, status="resolved", classification="falsePositive"),
         _alert("Nobody said", 3, status="resolved", classification="unknown"),
+        _seen(
+            "Asks first", investigation="pendingApproval", users=["ann@x.com"], techniques=["T1566.002", "T1566.001"]
+        ),
+        _seen("Gave up", investigation="innerFailure", users=["bob@x.com"], techniques=["T1566"], actor="Storm-1"),
+        _seen("Old system", investigation="unsupportedOs", status="resolved", techniques=["T9999"], threat="Emotet"),
+        _seen("Sorted", investigation="successfullyRemediated", firstActivity=days_ago(5), family="Emotet"),
+        _seen("Quick", firstActivity=days_ago(3)),
+        _seen("Leaver", source="microsoftInsiderRiskManagement", techniques=["T1530"], investigation="running"),
     ],
     ("security_alerts", "security_incident"): [
         {"_id": "900", "name": "Six weeks old", "severity": "low", "status": "active", "created": days_ago(42)},
+        {"_id": "902", "name": "Do it now", "severity": "low", "status": "active", "priority": 86},
+        {"_id": "903", "name": "Not so bad", "severity": "low", "status": "inProgress", "priority": 85},
+        {"_id": "904", "name": "No score", "severity": "low", "status": "active", "priority": None},
+        {"_id": "905", "name": "Was bad", "severity": "low", "status": "resolved", "priority": 99},
         {"_id": "901", "name": "Over", "severity": "low", "status": "resolved", "classification": "truePositive"},
     ],
     ("service_health", "service_message"): [
@@ -275,14 +320,43 @@ MADE_UP = {
 # What each has to find among them, by the first column. Every other filter has rows on both sides in the test tenant.
 FINDS = {
     "alert-people-admins": {"ann@x.com"},
+    "alert-items-repeated": {"login.pay-secure.example"},
+    "alert-items-to-do": {"files.pay-secure.example", sec.HASH, sec.ATTACKERS_ADDRESS},
+    "alert-items-apps": {"Mail Backup Pro"},
     "alert-people-again": {"ann@x.com"},
     "alert-devices-again": {"NOT-OURS"},
     "alert-devices-unmanaged": {"NOT-OURS"},
     "alerts-time-slow": {"Took a month"},
     "incidents-closed": {"Over"},
     "score-controls-done": {"Finished"},
+    "score-controls-extra": {"Dropped"},
+    "score-threat-accounts": {"Easy", "Noticed"},
+    "score-threat-data": {"Noticed"},
+    "score-threat-passwords": {"Easy"},
+    "score-threat-insider": {"Easy"},
+    "score-threat-deletion": {"Dropped"},
+    "score-threat-admin": {"Dropped"},
+    "score-behind": {"Apps"},
+    "score-marked-ignored": {"Noticed"},
+    "score-marked-elsewhere": {"Finished"},
+    "score-marked-old": {"Finished"},
+    "alerts-fix-waiting": {"Asks first"},
+    "alerts-fix-failed": {"Gave up"},
+    "alerts-not-investigated": {"Old system"},
+    "alerts-fixed": {"Sorted"},
+    "alerts-delay-day": {"Sorted"},
+    "attack-methods-open": {"Phishing"},
+    "attack-methods-people": {"Phishing"},
+    "named-attackers": {"Storm-1"},
+    "named-threats-open": {"Storm-1", "Emotet"},
+    "incidents-by-priority": {"Do it now", "Not so bad", "No score"},
+    "incidents-top-priority": {"Do it now"},
     "dlp-kinds-idle": {"Passport"},
     "retention-labels-unused": {"Keep a year"},
+    "microsoft-contacts-left": {"eve@x.com"},
+    "microsoft-contacts-elsewhere": {"support@it-company.example"},
+    "contact-details-missing": {"Privacy statement", "Security phone number"},
+    "privacy-contact": {"Privacy contact", "Privacy statement"},
     "alert-recipients-blocked": {"bob@x.com"},
     "alert-recipients-others": {"gone@x.com"},
     "domain-people-none": {"half.example"},
@@ -387,7 +461,64 @@ def test_a_person_is_counted_for_attacks_not_for_what_staff_did(db, made_up):
     """Data loss and insider risk alerts are about conduct, so nobody is listed or counted for one."""
     rows = {r[0]: r for r in _report(db, made_up, "alert-people").sections[0].rows}
     assert "dlp@x.com" not in rows
-    assert rows["ann@x.com"][1:3] == [3, 3]  # the seeded one and two made up here
+    assert rows["ann@x.com"][1:3] == [4, 4]  # the seeded one and three made up here
+
+
+def test_incidents_come_in_microsofts_order(db, made_up):
+    found = judge(_report(db, made_up, "incident-contents"), ENTRIES["incidents-by-priority"])
+    assert [found.section.rows[r][0] for r in found.rows][:3] == [
+        "Phishing involving one user",  # 91
+        "Do it now",  # 86
+        "Not so bad",  # 85
+    ]
+
+
+def test_one_way_in_is_counted_once_for_each_alert(db, made_up):
+    ways = {r[1]: r for r in _report(db, made_up, "alert-causes").sections[2].rows}
+    assert ways["T1566"][:5] == ["Phishing", "T1566", 4, 3, 3]  # one of the four alerts shows two kinds of it
+    assert ways["T9999"][0] == "Another method"
+    assert "T1530" not in ways  # about a leaver's own conduct, so it isn't an attack
+
+
+def test_an_alert_from_before_the_details_were_kept_is_never_a_none(db, seeded, monkeypatch):
+    """A daytime read only brings what changed, so the rest stay as they were until the night."""
+    real = TenantSnapshot.objects
+    held = [_alert("Read before", 3)]
+    monkeypatch.setattr(
+        TenantSnapshot, "objects", lambda self, c, kind: held if kind == "security_alert" else real(self, c, kind)
+    )
+    keys = ("alerts-investigated", "alerts-fix-waiting", "alerts-delay-day", "attack-methods", "named-attackers")
+    for new in ([], [_seen("Read since")]):
+        held += new
+        report = _report(db, seeded[0], "alert-causes")
+        for key in keys:
+            assert not judge(report, ENTRIES[key]).known, (key, new)
+    del held[0]
+    report = _report(db, seeded[0], "alert-causes")
+    assert judge(report, ENTRIES["alerts-fix-waiting"]).known
+    assert not judge(report, ENTRIES["alerts-delay-day"]).known  # it doesn't say when it started
+
+
+def test_controls_from_before_the_details_were_kept_are_never_a_none(db, seeded, monkeypatch):
+    real = TenantSnapshot.objects
+
+    def objects(self, collector, kind):
+        rows = real(self, collector, kind)
+        if kind == "secure_score_average":
+            return []
+        if kind != "secure_score_control_profile":
+            return rows
+        return [{k: v for k, v in p.items() if k not in ("threats", "tier", "actionUrl", "marked")} for p in rows]
+
+    monkeypatch.setattr(TenantSnapshot, "objects", objects)
+    keys = ("score-threats", "score-threat-accounts", "score-controls-extra", "score-compared", "score-behind")
+    for key in (*keys, "score-marked", "score-marked-ignored"):
+        assert not judge(_report(db, seeded[0], ENTRIES[key].report), ENTRIES[key]).known, key
+
+
+def test_a_mark_says_who_made_it(db, made_up):
+    rows = {r[0]: r for r in _report(db, made_up, "score-marks").sections[0].rows}
+    assert rows["Noticed"][2:5] == ["Ignored", 5, "ann@x.com"]
 
 
 def test_what_a_source_shows_needs_everything_its_rows_are_from():
@@ -404,6 +535,91 @@ def test_nothing_read_is_never_an_empty_table(db, two_tenants):
     for key in OURS & registry.SOURCES.keys():
         report = _report(db, two_tenants[0], key)
         assert report.unavailable, key
+
+
+def _contacts(monkeypatch, org, gone=(), **rows):
+    """The seeded client with these contacts, extra rows of a kind, and what these data sources read missing."""
+    real, read = TenantSnapshot.objects, TenantSnapshot.has
+
+    def objects(self, collector, kind, *args, **kwargs):
+        if collector in gone:
+            return None
+        if kind == "organization":
+            return [{"_id": "t", "verifiedDomains": [{"name": "X.com"}], **org}]
+        return [*(real(self, collector, kind, *args, **kwargs) or []), *rows.get(kind, ())]
+
+    monkeypatch.setattr(TenantSnapshot, "objects", objects)
+    monkeypatch.setattr(TenantSnapshot, "has", lambda self, c: c not in gone and read(self, c))
+
+
+WHOSE = {
+    "ann@x.com": "Somebody here",
+    "ANN@x.com ": "Somebody here",
+    "blocked@x.com": "Blocked account",
+    "shared@x.com": "Shared mailbox",  # its account is blocked by design
+    "staff@x.com": "Group",
+    "eve@x.com": "Deleted account",
+    "back@x.com": "Somebody here",  # somebody new has a deleted account's address
+    "left@x.com": "Deleted account",  # only by the name it signed in with
+    "never@x.com": "Nobody found",
+    "support@msp.example": "Another company",
+}
+ROWS = {
+    "user": [
+        {"_id": "b", "userPrincipalName": "blocked@x.com", "mail": None, "accountEnabled": False},
+        {"_id": "s", "userPrincipalName": "shared@x.com", "mail": "shared@x.com", "accountEnabled": False},
+        {"_id": "n", "userPrincipalName": "back@x.com", "mail": "back@x.com", "accountEnabled": True},
+    ],
+    "mailbox": [{"_id": "s", "PrimarySmtpAddress": "Shared@x.com", "RecipientTypeDetails": "SharedMailbox"}],
+    "group": [{"_id": "g", "mail": "staff@x.com"}],
+    "deleted_user": [
+        {"_id": "d1", "mail": "back@x.com", "userPrincipalName": "f" * 32 + "back@x.com"},
+        {"_id": "d2", "mail": None, "userPrincipalName": "0123456789abcdef0123456789ABCDEF" + "left@x.com"},
+    ],
+}
+
+
+@pytest.mark.parametrize(("address", "whose"), WHOSE.items())
+def test_whose_each_address_microsoft_has_is(db, seeded, monkeypatch, address, whose):
+    _contacts(monkeypatch, {"technicalNotificationMails": [address]}, **ROWS)
+    report = _report(db, seeded[0], "microsoft-contacts")
+    ((shown, state, uses),) = report.sections[0].rows
+    assert any("aliases" in note for note in report.notes) == (whose == "Nobody found")
+    assert (shown, state, uses) == (address.strip(), whose, "Technical contact")
+
+
+@pytest.mark.parametrize("gone", ["users", "mailboxes", "groups", "deleted_items"])
+def test_nobody_is_said_to_have_left_before_everybody_was_read(db, seeded, monkeypatch, gone):
+    _contacts(monkeypatch, {"technicalNotificationMails": ["never@x.com"]}, gone=(gone,))
+    report = _report(db, seeded[0], "microsoft-contacts")
+    assert report.sections[0].rows[0][1] == "Not known"
+    found = judge(report, ENTRIES["microsoft-contacts-left"])
+    assert not found.rows and not found.known
+
+
+def test_one_address_for_everything_is_one_row(db, seeded, monkeypatch):
+    org = {"technicalNotificationMails": ["a@b.example"], "securityComplianceNotificationMails": ["A@b.example"]}
+    _contacts(monkeypatch, org | {"privacyProfile": {"contactEmail": "a@b.example"}})
+    ((address, _, uses),) = _report(db, seeded[0], "microsoft-contacts").sections[0].rows
+    assert (address, uses.count("contact")) == ("a@b.example", 3)
+
+
+def test_a_contact_microsoft_did_not_send_is_not_known_and_an_empty_one_is_not_filled_in(db, seeded, monkeypatch):
+    _contacts(monkeypatch, {"technicalNotificationMails": [], "securityPhoneSet": None, "privacyProfile": None})
+    report = _report(db, seeded[0], "microsoft-contacts")
+    assert {r[0]: r[1] for r in report.sections[1].rows} == {
+        "Technical contact": "No",
+        "Security contact": "Not known",
+        "Security phone number": "Not known",
+        "Privacy contact": "No",
+        "Privacy statement": "No",
+    }
+    assert not judge(report, ENTRIES["microsoft-contacts"]).known  # no address, but one part wasn't read
+
+
+def test_contacts_from_before_they_were_kept_are_not_none(db, seeded, monkeypatch):
+    _contacts(monkeypatch, {})
+    assert "next collection" in _report(db, seeded[0], "microsoft-contacts").unavailable
 
 
 def test_posts_that_moved_and_went(db, two_tenants):
@@ -440,6 +656,6 @@ def test_one_company_is_one_line_however_many_name_servers_it_has(server, compan
 
 
 def test_who_and_what_alerts_name_is_for_staff_and_never_emailed():
-    for key in ("alert-people", "alert-devices", "incident-contents"):
+    for key in ("alert-people", "alert-devices", "incident-contents", "alert-causes", "alert-items"):
         source = registry.source_of(key)
         assert source.staff_only and not source.sent, key

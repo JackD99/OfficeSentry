@@ -232,6 +232,7 @@ CLOUDS: dict[str, Cloud] = {
             "risk_detections": f"Microsoft doesn't offer Entra ID Protection (risk detections) in {_CHINA}.",
             "usage.apps": f"Microsoft doesn't offer the Microsoft 365 Apps usage report in {_CHINA}.",
             "usage.copilot": f"Microsoft doesn't offer Copilot in {_CHINA}.",
+            "usage.engage": f"Microsoft doesn't offer Viva Engage in {_CHINA}.",
             "audit_activity": f"Microsoft doesn't document its audit log feed for {_CHINA}, so the audit log "
             "add-on isn't available there.",
             "security_alerts": f"Microsoft doesn't offer Defender alerts and incidents through Graph in {_CHINA}.",

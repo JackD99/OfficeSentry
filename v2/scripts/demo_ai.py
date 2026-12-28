@@ -63,7 +63,8 @@ def add(swaps: dict, client: str, people: list[dict], devices: list[dict], tools
     for n, (name, version, maker, share) in enumerate((*INSTALLED, OLLAMA)[:tools] if computers else ()):
         found = _some(f"{client} {name} installed", computers, share)
         rows.append(trustdata._app(f"ai-app{n}", name, version, len(found), maker))
-        on[f"ai-app{n}"] = [{k: d.get(k) for k in ("id", "deviceName", "userPrincipalName")} for d in found]
+        fields = ("id", "deviceName", "userPrincipalName", "managedDeviceOwnerType")
+        on[f"ai-app{n}"] = [{k: d.get(k) for k in fields} for d in found]
     return {"detected_apps": rows, "on_devices": on}
 
 

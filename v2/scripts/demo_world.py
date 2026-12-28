@@ -26,12 +26,16 @@ from collections import Counter
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from functools import cached_property
+from hashlib import sha256
 
 import demo_admin_routes
 import demo_ai
 import demo_backups
 import demo_baseline
 import demo_data as dd
+import demo_details
+import demo_files
+import demo_mail
 import demo_phones
 import demo_score
 import demo_weaknesses
@@ -2076,6 +2080,12 @@ class World:
             for p in self.staff
             if p.uid in self.licences and p.uid != "u2"
         ]
+        answers["ONEDRIVE_USAGE"] += [  # leavers', which stay for a while after the account goes
+            sharepoint_data._drive(u["mail"], int((2 + n) * 3.7 * GB), activity=28)
+            | {"siteUrl": f"https://{self.c.tenant}-my.sharepoint.com/personal/{re.sub('[@.]', '_', u['mail'])}"}
+            for n, u in enumerate(self.deleted_users)
+            if u["assignedLicenses"]
+        ]
         answers = dd.one_onedrive(answers, self.usage["kw"]["active"], self.ann.address)
         return {"groups": groups, "answers": answers}
 
@@ -2257,6 +2267,9 @@ class World:
                 continue
             gid, name = g["id"], g["displayName"]
             channels[gid] = [channel(f"c-{gid}", "General"), channel(f"c-{gid}-2", "Planning")]
+            if gid == "g1":
+                channels[gid][1]["email"] = "planning@emea.teams.example"
+                channels[gid].append(channel(f"c-{gid}-3", "Office move 2024") | {"isArchived": True})
             apps[gid] = [app("Planner", "store")]
             if gid == "g1":
                 channels[gid].append(channel("c-private", "Managers", "private"))
@@ -2274,7 +2287,13 @@ class World:
             quiet = gid == "g3"
             activity.append(
                 teamsdata._activity(
-                    gid, name, None if quiet else teamsdata._ago(2 + n), 0 if quiet else 3 + n, 30 + n * 9
+                    gid,
+                    name,
+                    None if quiet else teamsdata._ago(2 + n),
+                    0 if quiet else 3 + n,
+                    30 + n * 9,
+                    channels=0 if quiet else 1 if gid == "g1" else 2,
+                    guests=1 if gid == "g2" and self.guests else 0,
                 )
             )
         return {
@@ -2476,7 +2495,7 @@ class World:
             p = self.c.named(who)
             extra = {
                 "incidentId": f"{n + 300}",
-                "evidence": [securitydata._user(p.address)],
+                "evidence": [securitydata._user(p.address), *self._behind(title, bool(done))],
                 "assignedTo": f"helpdesk@{MSP_DOMAIN}" if done or opened - self.age > 1 else None,
             }
             if done:
@@ -2499,6 +2518,19 @@ class World:
             "issues": _issues(self.age),
             "messages": _messages(self.age),
         }
+
+    def _behind(self, title: str, done: bool) -> list[dict]:
+        """What Defender blames for an alert: the same few links and files turn up at several clients."""
+        one = int(self.c.chance(f"behind {title}") * 3)
+        if "URL" in title or "link" in title:
+            site = ("pay-secure.example", "parcel-notice.example", "shared-invoice.example")[one]
+            found = [securitydata.item("url", done="blocked" if done else "pendingApproval", url=f"https://{site}/x")]
+            if "clicked" in title:
+                address = f"198.51.100.{23 + one}"
+                found.append(securitydata.item("ip", "unknown", ipAddress=address, roles=["attacker"]))
+            return found
+        digest = (securitydata.HASH, *(sha256(f"demo {n}".encode()).hexdigest() for n in (1, 2)))[one]
+        return [securitydata.file("setup.exe", digest, "malicious", "remediated" if done else "active")]
 
     @cached_property
     def incidents(self) -> list[tuple]:
@@ -2651,6 +2683,7 @@ class World:
     def usage(self) -> dict:
         """Who uses what, from Microsoft's usage reports."""
         active, apps, mail_apps, mail, teams, activations = [], [], [], [], [], []
+        on, onedrive, sharepoint = [], [], []
         copilot, by_date = [], {}
         for p in self.staff:
             plans = self.licences.get(p.uid)
@@ -2679,6 +2712,9 @@ class World:
                 apps.append(usagedata.app_user(p.address))
                 mail.append({**usagedata.email_user(p.address), "displayName": p.name})
                 teams.append(usagedata.teams_user(p.address))
+                on.append(usagedata.teams_device_user(p.address))
+                onedrive.append(usagedata.files_user(p.address))
+                sharepoint.append(usagedata.files_user(p.address, pages=0))
                 continue
             if mail_only or web_only or not p.desk:
                 word = () if mail_only else ("Web",)
@@ -2696,7 +2732,11 @@ class World:
                 used |= {"otherForMobile": ["Undetermined"], "imap4App": ["Undetermined"]}
             mail_apps.append(usagedata.mail_app_user(p.address, **(used or {"outlookForWeb": ["Undetermined"]})))
             mail.append({**usagedata.email_user(p.address, 10 + n * 2, 90 + n * 7, 80 + n * 6), "displayName": p.name})
-            teams.append(usagedata.teams_user(p.address, *(() if mail_only else (n, n * 3, 1, n // 6))))
+            did = usagedata.did(n, n, not mail_only, not mail_only, not mail_only)
+            teams.append(usagedata.teams_user(p.address, *(() if mail_only else (n, n * 3, 1, n // 6)), **did[0]))
+            on.append(usagedata.teams_device_user(p.address, *did[1]))
+            onedrive.append(usagedata.files_user(p.address, *did[2]))
+            sharepoint.append(usagedata.files_user(p.address, *did[3], pages=0 if mail_only else n))
             if p.desk and not mail_only and not web_only:
                 row = copy.deepcopy(usagedata.ACTIVATIONS[0])
                 row |= {"userPrincipalName": p.address, "displayName": p.name}
@@ -2719,7 +2759,13 @@ class World:
         if copilot:
             trend = [round(enabled * min(0.85, 0.35 + d / 150)) if (d % 7) < 5 else enabled // 6 for d in range(85)]
             kw |= {"copilot": copilot, "trend": usagedata.copilot_trend(trend, enabled), "by_date": by_date}
-        return {"kw": kw, "EMAIL": mail, "TEAMS": teams, "ACTIVATIONS": activations}
+        did = {
+            "TEAMS_ON": on,
+            "ONEDRIVE": onedrive,
+            "SHAREPOINT": sharepoint,
+            "DAY_COUNTS": usagedata.by_day(len(mail_apps)),
+        }
+        return {"kw": kw, "EMAIL": mail, "TEAMS": teams, "ACTIVATIONS": activations, **did}
 
     # -- Activity ----------------------------------------------------------------------------
 
@@ -3060,11 +3106,18 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
             "onPremisesLastSyncDateTime": last,
             "onPremisesLastPasswordSyncDateTime": last,
         }
+    keeper, leaver = (next(p.address for p in client.people if p.uid == uid) for uid in ("u1", "u2"))
+    cared_for = client.level_at(age) >= 60
     names = [client.domain, f"{client.base}-uk.example", f"{client.tenant}.onmicrosoft.com"]
     usage, groups, apps = w.usage, w.groups, w.apps
+    exchange = {**w.exchange, **w.purview}
+    care = (client.level_at(age) > 45) + (client.level_at(age) > 70)
+    mail_use = demo_mail.add(exchange, client.domain, client.tenant, w.now, care)
+    away = dict(w.auto_replies)
+    demo_mail.regions(away, care)
     swaps = {
         graphdata: {
-            "EXCHANGE": {**w.exchange, **w.purview},
+            "EXCHANGE": exchange,
             "ROLE_DEFINITIONS": dd.role_definitions(),
             "ROLE_ASSIGNMENTS": w.role_assignments,
             "ROLE_ELIGIBILITY": w.eligible,
@@ -3075,11 +3128,19 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
                 if w.has("sharing_anyone")
                 else "externalUserSharingOnly",
                 "sharingDomainRestrictionMode": "none",
+                **demo_files.settings(not w.has("sharing_anyone")),
             },
             "ORGANIZATION": {
                 "id": f"org-{client.base}",
                 "displayName": client.name,
                 "verifiedDomains": [{"name": n, "isDefault": i == 0} for i, n in enumerate(names)],
+                "technicalNotificationMails": [keeper if cared_for else leaver, "support@previous-it.example"],
+                "securityComplianceNotificationMails": [keeper] if cared_for else [],
+                "securityComplianceNotificationPhones": ["+44 20 7946 0000"] if cared_for else [],
+                "privacyProfile": {
+                    "contactEmail": keeper if cared_for else None,
+                    "statementUrl": f"https://{client.domain}/privacy" if cared_for else None,
+                },
                 **sync,
             },
             "SECURE_SCORE_PROFILES": demo_score.PROFILES,
@@ -3107,7 +3168,7 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
         identitydata: w.intune_roles,
         groupdata: groups,
         sharepoint_data: w.sites["answers"],
-        usagedata: {k: usage[k] for k in ("EMAIL", "TEAMS", "ACTIVATIONS")},
+        usagedata: {k: v for k, v in usage.items() if k != "kw"},
     }
     if client.staff > 110:
         swaps[graphdata] |= _admin_units(w)
@@ -3131,7 +3192,7 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
         "registration": w.registration,
         "secure_scores": w.secure_scores,
         "auth_methods_policy": w.methods_policy,
-        "usage_kw": usage["kw"],
+        "usage_kw": usage["kw"] | {"mailboxes": mail_use},
         "deleted_users": w.deleted_users,
         "risky_users": w.risky_users,
         "risk_detections": w.risk_detections,
@@ -3146,10 +3207,11 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
         "on_devices": ai["on_devices"],
         "agents_kw": {"agents": w.agents},
         "inbox_rules": w.inbox_rules,
-        "auto_replies": w.auto_replies,
+        "auto_replies": away,
         "phones_kw": {"numbers": demo_phones.numbers(phones, w.users)},
         "calls_kw": client.call_log,
     }
+    demo_details.add(swaps, seed, client.base, client.name, w.users)
     return w, swaps, seed
 
 

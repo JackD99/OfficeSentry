@@ -20,6 +20,9 @@ isn't set means today's behaviour, so nothing changes on upgrade:
 * activity log: forever, and never less than ``AUDIT_FLOOR_DAYS``;
 * phone call totals about people (``phone_calls.py``): this month and the two before
   it, only in the latest collection and never in the daily history;
+* lists the report library needs only as they are now (``LATEST_ONLY``): which apps are on which computer, say. Only
+  the latest collection keeps them, and never the daily history;
+* lists nobody asks for by date (``SNAPSHOT_ONLY``): as long as their snapshots, and never in the daily history;
 * who was counted in a recorded month of Seats to bill (``seats.py``): 25 months,
   then its names go and its figures stay;
 * distributors' bills (``bills.py``): 25 months, counting this one. A file nobody finished adding goes after a day;
@@ -28,10 +31,13 @@ isn't set means today's behaviour, so nothing changes on upgrade:
   always kept, since month-end reporting compares against it;
 * activity history (``events.py``, the monthly event files): raw sign-ins
   180 days, daily sign-in summaries 25 months, directory audit events
-  7 years and the audit log add-on's file and mailbox events 2 years.
+  7 years and the audit log add-on's file and mailbox events 2 years, with
+  its admin changes kept for clients who have been told (``extra_data.py``).
   These are the plan's recommended defaults (decision D18), so they
   apply from the upgrade on; a month older than its period is deleted as a
-  file, and rows of a tenant that no longer exists are swept away.
+  file, and rows of a tenant that no longer exists are swept away;
+* the Intune, provisioning and Windows 365 logs (``adminlogs/``): 12 months for
+  everybody, with no setting, because that's what clients are told.
 
 A client can have its own period for anything kept about it (``client_settings.RETENTION_KEYS``: all of these
 except run logs, the activity log and distributors' bills), one setting at a time; the rest follow the
@@ -108,6 +114,43 @@ SIGNIN_KINDS = (
 )
 # Totals about one person's phone calls, or one number's. Only the latest collection keeps any.
 CALL_KINDS = phone_calls.ABOUT_PEOPLE
+# Lists kept as they are now and no further back. A name nothing stores yet does no harm, so add one here before its
+# collector is written, never after: what was recorded meanwhile would stay.
+LATEST_ONLY = frozenset(
+    {
+        "device_apps",  # which apps are on each company computer
+        "device_app_name",  # the names those are given by number
+        "protected_app",  # whose phone has which protected work app
+        "weakness_cve",  # each known weakness, and how many devices have it
+        "named_file",  # files whose names look like they hold a password
+        "named_file_total",  # and how many each site has
+        "noted_file",  # files worth a look: long paths, programs, old backups
+        "noted_file_total",
+        "site_editors",  # who last changed the files on each site
+        "mail_flow_day",  # how much mail went each day: each collection holds all its own days
+        "mail_rule_hit_day",  # how often each mail rule was used each day, in the same way
+        "deleted_mailbox",
+        "inactive_mailbox",
+        "mail_contact",  # people outside the client
+        "blocked_entry",  # what the client has blocked in email, and who blocked it
+        "protected_person",  # whom an attacker is expected to pretend to be
+        "spoofed_sender",  # who sends with a faked address
+        "priority_person",  # whom Microsoft is asked to watch more closely
+        "mail_extras_status",  # what was read of those four, and how many outsiders are on them
+        "alert_item",  # the files, links, addresses and apps behind each alert
+        "alert_item_status",  # that they were read
+    }
+)
+# Lists kept in snapshots alone: big, or about people, and no report asks what they were on a day between.
+SNAPSHOT_ONLY = frozenset(
+    {
+        "user_usage_detail",  # what each person did in each Microsoft 365 service
+        "service_day",  # how many people used each service each day: Microsoft's 30 days move on every night
+        "library_tally",  # each library's files by kind, age and size
+    }
+)
+# What the daily history (``state_history.py``) never records.
+UNRECORDED = frozenset((*SIGNIN_KINDS, *CALL_KINDS, *LATEST_ONLY, *SNAPSHOT_ONLY))
 
 # key: (label, minimum, maximum, what "keep" means). None as a value means forever (or follow snapshots).
 LIMITS = {
@@ -531,11 +574,14 @@ def history_cutoffs(policy: Policy, now: datetime | None = None) -> dict[str, da
 
 
 HISTORY_STORES = {
-    "history_signin_days": "signins",
-    "history_daily_months": "daily",
-    "history_audit_years": "audits",
-    "history_activity_months": "activity",
+    "history_signin_days": ("signins",),
+    "history_daily_months": ("daily",),
+    "history_audit_years": ("audits",),
+    "history_activity_months": ("activity", "adminrecords"),  # both from the audit log add-on
 }
+# Stores with no setting, and the months each keeps. Clients are told how long (``extra_data.ITEMS``), so a longer time
+# would need them told again.
+FIXED_MONTHS = {"intune": 12, "provisioning": 12, "cloudpcs": 12}
 # Each log's history is the stores read from it: the sign-in log's is its sign-ins and their daily summaries.
 # The audit log add-on reads one log per content type (auditlog/feed.CONTENT_TYPES) into the activity store.
 HISTORY_SOURCES = {
@@ -587,6 +633,32 @@ def prune_calls(conn, months: int, now: datetime | None = None, dry_run: bool = 
     return deleted
 
 
+def prune_superseded(conn, dry_run: bool = False) -> int:
+    """Delete (or count) the ``LATEST_ONLY`` lists in every collection but the client's latest good one. There's no
+    setting for it, so it's the same for every client. Returns rows deleted."""
+    kinds = sorted(LATEST_ONLY)
+    marks = ",".join("?" * len(kinds))
+    held = conn.execute(
+        "SELECT o.run_id, o.kind, SUM(o.items) AS items, r.tenant_id, r.collector FROM objects o"
+        f" JOIN runs r ON r.id = o.run_id WHERE o.kind IN ({marks}) AND r.finished_at IS NOT NULL"
+        " GROUP BY o.run_id, o.kind ORDER BY o.run_id",
+        kinds,
+    ).fetchall()
+    latest = {
+        source: store.latest_run(conn, *source) for source in {(row["tenant_id"], row["collector"]) for row in held}
+    }
+    deleted = 0
+    for row in held:
+        newest = latest[row["tenant_id"], row["collector"]]
+        if newest is None or row["run_id"] >= newest["id"]:
+            continue
+        deleted += row["items"]
+        if not dry_run:
+            with transaction(conn, immediate=True):
+                conn.execute("DELETE FROM objects WHERE run_id = ? AND kind = ?", (row["run_id"], row["kind"]))
+    return deleted
+
+
 def _as_plan(policy: Policy | Plan) -> Plan:
     return policy if isinstance(policy, Plan) else Plan(policy)
 
@@ -611,13 +683,16 @@ def prune_history(
     else:
         cutoffs, own = keep_all, {tenant_id: history_cutoffs(p.policy(tenant_id), now)}
     out = {
-        key: events.prune(
-            conn,
-            HISTORY_STORES[key],
-            cutoffs[key],
-            dry_run=dry_run,
-            own={t: theirs[key] for t, theirs in own.items()},
-            keep=keep,
+        key: sum(
+            events.prune(
+                conn,
+                kept_in,
+                cutoffs[key],
+                dry_run=dry_run,
+                own={t: theirs[key] for t, theirs in own.items()},
+                keep=keep,
+            )
+            for kept_in in HISTORY_STORES[key]
         )
         for key in cutoffs
     }
@@ -631,6 +706,18 @@ def prune_history(
         )
         expected_changes.prune(conn, [(history_cutoffs(g, now)["history_audit_years"], w) for g, w in whose])
     return out
+
+
+def prune_fixed(conn, now: datetime | None = None, keep: Iterable[int] = ()) -> int:
+    """Delete what's older than it's ever kept from the logs in ``FIXED_MONTHS``, each of which then starts there.
+    ``keep`` is ``events.prune``'s. Returns rows deleted."""
+    now = now or datetime.now(UTC)
+    deleted = 0
+    for log_store, months in FIXED_MONTHS.items():
+        cutoff = _months_ago(now, months)
+        deleted += events.prune(conn, log_store, cutoff, keep=keep)
+        events.trim_coverage(conn, log_store, cutoff)
+    return deleted
 
 
 def _starts(cutoffs: dict[str, datetime | None], keys) -> datetime | None:
@@ -726,7 +813,8 @@ EFFECTS = {
     "history_signin_days": "Activity history can't list or download single sign-ins from before then.",
     "history_daily_months": "Activity history has no sign-in totals from before then.",
     "history_audit_years": "Admin changes from before then can't be looked up. Microsoft only keeps 30 days itself.",
-    "history_activity_months": "Files and mailbox access from before then can't be looked up.",
+    "history_activity_months": "Files, mailbox access and what admins changed in SharePoint and Exchange from before "
+    "then can't be looked up.",
     "findings_days": "Reviews can't show what was fixed before then, and a problem that comes back shows as new.",
     "run_log_days": "Older collections no longer show their progress lines. Warnings and errors stay.",
     "audit_days": "Who did what in Office Sentry before then can't be looked up.",
@@ -867,6 +955,7 @@ def apply(conn, cfg, now: datetime | None = None) -> dict[str, int]:
             lambda: each(lambda g, w: seats.prune_names(conn, g.seat_months, now=now, whose=w), "seat_months"),
             "monthly name list",
         ),
+        ("superseded", lambda: prune_superseded(conn), "row only the latest collection keeps"),
         ("bill_months", lambda: bills.prune(conn, p.default.bill_months, now=now), "distributor's bill"),
         (
             "issued_days",
@@ -878,7 +967,7 @@ def apply(conn, cfg, now: datetime | None = None) -> dict[str, int]:
         done[key] = step()
         if done[key]:
             log.info("Retention: removed %s", plural(done[key], noun))
-    done |= dict.fromkeys((*HISTORY_STORES, "history_orphans"), 0)
+    done |= dict.fromkeys((*HISTORY_STORES, "history_fixed", "history_orphans"), 0)
     try:
         keep = backup_copies.kept_history(conn, cfg)
     except backup_signing.SigningKeyError:  # said on the Backups page. What a restore left out can't be told apart
@@ -888,6 +977,12 @@ def apply(conn, cfg, now: datetime | None = None) -> dict[str, int]:
         done[key] = n
         if n:
             log.info("Retention: removed %s from the activity history (%s)", plural(n, "row"), LABELS[key].lower())
+    done["history_fixed"] = prune_fixed(conn, now, keep)
+    if done["history_fixed"]:
+        log.info(
+            "Retention: removed %s from the Intune, provisioning and Windows 365 logs",
+            plural(done["history_fixed"], "change"),
+        )
     done["history_orphans"] = events.sweep(conn, keep)
     if done["history_orphans"]:
         log.info(

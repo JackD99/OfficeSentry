@@ -17,6 +17,7 @@ DUE = {
 }
 USUAL = {"SPB": 38, "O365_BUSINESS_ESSENTIALS": 38, "AAD_PREMIUM_P2": 66}  # for any other client
 REST = 150
+SELLER = "5e000009-0000-4000-8000-000000000009"  # the partner that sold Business Premium
 REASON = "Two people start next month, so we'd keep a licence ready for each of them."
 
 
@@ -24,13 +25,16 @@ def subscriptions(base: str, skus: list[dict]) -> list[dict]:
     """A subscription for each of the client's licences, as many as it has, and the fixtures' old one."""
     due = DUE.get(base, USUAL)
     bought = [
-        licencedata.subscription(
-            f"sub-{s['skuId'].removeprefix('sku-')}",
-            s["skuId"],
-            s["skuPartNumber"],
-            total=s["prepaidUnits"]["enabled"],
-            ends_in=due.get(s["skuPartNumber"], REST),
-        )
+        {
+            **licencedata.subscription(
+                f"sub-{s['skuId'].removeprefix('sku-')}",
+                s["skuId"],
+                s["skuPartNumber"],
+                total=s["prepaidUnits"]["enabled"],
+                ends_in=due.get(s["skuPartNumber"], REST),
+            ),
+            "ownerTenantId": SELLER if s["skuPartNumber"] == "SPB" else None,
+        }
         for s in skus
         if s["prepaidUnits"].get("enabled")
     ]

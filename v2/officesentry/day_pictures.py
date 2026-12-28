@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import zlib
+from collections.abc import Iterable
 from datetime import datetime
 from functools import cached_property
 
@@ -62,6 +63,19 @@ def save(
         " metrics = excluded.metrics",
         (tenant_id, collector, base_run_id, at, packed, json.dumps(metrics)),
     )
+
+
+def leave_out(conn, tenant_id: int, kinds: Iterable[str]) -> None:
+    """Take ``kinds`` out of the client's pictures. The rest of each stays: the next read by day only asks for what
+    changed since the last one, so what this one found wouldn't be read again until the night."""
+    for r in conn.execute("SELECT collector, objects FROM day_pictures WHERE tenant_id = ?", (tenant_id,)).fetchall():
+        objects = json.loads(zlib.decompress(r["objects"]))
+        rest = {k: rows for k, rows in objects.items() if k not in kinds}
+        if len(rest) < len(objects):
+            conn.execute(
+                "UPDATE day_pictures SET objects = ? WHERE tenant_id = ? AND collector = ?",
+                (zlib.compress(json.dumps(rest).encode()), tenant_id, r["collector"]),
+            )
 
 
 def forget(conn, tenant_id: int, collector: str, but: int) -> None:

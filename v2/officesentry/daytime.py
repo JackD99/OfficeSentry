@@ -60,6 +60,7 @@ from . import (
     clouds,
     day_pictures,
     events,
+    extra_data,
     findings,
     formatting,
     gate,
@@ -541,9 +542,9 @@ class Reader:
             if not done:
                 return False  # a run finished meanwhile: it read all of this, and later
             if changed or source.edited(ctx.before, ctx.kinds):
-                day_pictures.save(
-                    conn, tenant["id"], collector.key, base["id"], now, ctx.kinds, ctx.metrics, news=changed
-                )
+                # Extra data may have been switched off for the client since the read began.
+                kinds = {k: rows for k, rows in ctx.kinds.items() if not extra_data.withheld(conn, tenant["id"], k)}
+                day_pictures.save(conn, tenant["id"], collector.key, base["id"], now, kinds, ctx.metrics, news=changed)
             if collector.key == activity_alerts.COLLECTOR:
                 events = [dict(data, _id=i) for i, data in ctx.kinds.get("admin_event", {}).items()]
                 activity_alerts.note_by_day(conn, tenant["id"], base["id"], events, now)

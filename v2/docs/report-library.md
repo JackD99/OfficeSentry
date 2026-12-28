@@ -1,6 +1,6 @@
 # The report library
 
-**Reports** has the pages you'd send to a client. The **Report library** has the detail behind them: over a thousand
+**Reports** has the pages you'd send to a client. The **Report library** has the detail behind them: over 1,700
 specific reports, each the answer to one question. "Who can search everybody's mail?" "Which leavers still have a
 licence?" "Which apps stop working this month?"
 
@@ -48,8 +48,42 @@ buttons that would send them aren't there.
 The library follows the access you've already given people. Somebody who can't open email reports doesn't see email
 reports here, in a list, a count or a search, and nobody sees a client they haven't been given.
 
+## Reports that wait until the client has been told
+
+A few reports keep more than the client was told when they approved Office Sentry. They stay empty until somebody ticks
+that the client has been told, on the client's **Settings** tab under **Extra data**, or for many at once in
+**Settings**, **Extra data**. There's a message ready to send, and nothing new to approve.
+
+Three of the logs behind them are Microsoft's own:
+
+| Log | First reading goes back | Needs |
+|---|---|---|
+| Changes made in Intune | A year | Intune |
+| Accounts Entra creates and removes in other apps | 30 days, all Microsoft keeps | Entra ID P1 |
+| Changes to Windows 365 Cloud PCs | A year, or as far as Microsoft has it | Windows 365 |
+
+They're kept for a year. They say who changed what and when, and which settings. What a setting was and became is only
+kept for Intune's compliance rules: anywhere else it could be a password, a key or a script. Only your team sees these
+reports, and they can't be emailed.
+
+The [audit log add-on](audit-log-addon.md) keeps more too: changes to SharePoint sites, lists and labels, to mailboxes and
+distribution lists, and to Exchange's own settings. They start from when you ticked that the client was told, and are kept
+as long as the rest of what the add-on reads.
+
+Switch it off for a client and nothing more is kept. **Also delete what was kept** is ticked for you.
+
 ## Where the rows come from
 
-Nothing new is read from Microsoft for the library, and it asks for no new permissions. Its reports use what Office Sentry
-collects each night: see [what Office Sentry reads](what-office-sentry-reads.md). The numbers are counted after each
-collection.
+The library asks for no new permissions. Its reports use what Office Sentry collects each night, some of it read only for
+the library: see [what Office Sentry reads](what-office-sentry-reads.md). The numbers are counted after each collection, so a
+report that a new version adds may stay empty until the next one.
+
+A few reports stay empty until you've ticked that the client has been told, under **Extra data** on their *Settings* tab.
+Two of them are about devices:
+
+- **Apps on each company computer**: which computers have an app, which are missing what the others have, and each one's
+  memory and Windows edition. Only computers Intune marks as the company's: never a phone, a personal device or one
+  whose owner isn't known. At least 50 computers are read each night, so a large client takes up to a week the first
+  time.
+- **Work apps on phones**: who uses Outlook, Teams and other apps under an app protection policy, and who reads work mail
+  without one. Never the phone's name or its other apps.

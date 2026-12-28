@@ -11,7 +11,10 @@ Where it lives
   * ``audits``: every directory audit event, its full text compressed;
   * ``activity``: the audit log add-on's records (``auditlog/``): the file, sharing and mailbox events it keeps,
     one row each with its full text compressed, and OneDrive sync traffic counted per person and day
-    (``activity_count``, one row per batch Microsoft delivered it in, so reading a batch twice counts it once).
+    (``activity_count``, one row per batch Microsoft delivered it in, so reading a batch twice counts it once);
+  * ``intune``, ``provisioning`` and ``cloudpcs``: who changed what in Intune, in the systems Entra creates accounts in,
+    and on Cloud PCs; and ``adminrecords``: admin changes from the add-on's log beyond ``activity``'s. Only for clients
+    who have been told (``extra_data.py``), cleaned before they're written, and all laid out alike (``adminlogs/``).
 
   A sign-in's ``ca`` label holds its Conditional Access result and, on lines after it, which policies applied and how
   each came out (``policy_results.py``): sign-ins share a few hundred combinations, so it costs next to nothing, and
@@ -70,8 +73,15 @@ from .graph import GraphError, LicenseRequired, PermissionMissing, is_transient
 
 log = logging.getLogger(__name__)
 
-STORES = ("signins", "daily", "audits", "activity")
-TABLE = {"signins": "signin", "daily": "daily", "audits": "audit", "activity": "activity"}
+ADMIN_STORES = ("intune", "provisioning", "cloudpcs", "adminrecords")  # ``adminlogs/entries.py`` reads and writes them
+STORES = ("signins", "daily", "audits", "activity", *ADMIN_STORES)
+TABLE = {
+    "signins": "signin",
+    "daily": "daily",
+    "audits": "audit",
+    "activity": "activity",
+    **dict.fromkeys(ADMIN_STORES, "entry"),
+}
 # A table beside a store's own that also holds tenants' rows, by ``tenant`` and ``day``.
 COUNTS = {"activity": "activity_count"}
 # A table beside a store's own with more about some of its rows, by the same key. Older files don't have it.
@@ -179,6 +189,17 @@ SCHEMA = {
         tenant INTEGER NOT NULL, day TEXT NOT NULL, actor INTEGER NOT NULL, operation INTEGER NOT NULL,
         batch TEXT NOT NULL, n INTEGER NOT NULL,
         PRIMARY KEY (tenant, day, actor, operation, batch)) WITHOUT ROWID""",
+    ),
+    **dict.fromkeys(
+        ADMIN_STORES,
+        (
+            _LABEL,
+            """CREATE TABLE IF NOT EXISTS entry (
+        tenant INTEGER NOT NULL, ts INTEGER NOT NULL, id NOT NULL,
+        area INTEGER NOT NULL, action INTEGER NOT NULL, result INTEGER NOT NULL,
+        who INTEGER NOT NULL, target INTEGER NOT NULL, detail BLOB NOT NULL,
+        PRIMARY KEY (tenant, ts, id)) WITHOUT ROWID""",
+        ),
     ),
 }
 
@@ -2293,15 +2314,24 @@ def delete_tenant(base: Path | None, key: int) -> int:
 
 
 def delete_activity(conn, tenant_id: int) -> int:
-    """Delete what the audit log add-on collected for a tenant (its records and counts) and forget how far its
-    feed was read. Returns the records deleted."""
+    """Delete what the audit log add-on collected for a tenant (its records and counts, and the admin changes kept
+    besides) and forget how far its feed was read. Returns the records deleted."""
     with transaction(conn, immediate=True):
         conn.execute("DELETE FROM event_cursors WHERE tenant_id = ? AND source LIKE 'activity:%'", (tenant_id,))
     where = _where(conn, tenant_id)
     if where is None:
         return 0
     base, key = where
-    return _delete_store(base, "activity", key)
+    return _delete_store(base, "activity", key) + _delete_store(base, "adminrecords", key)
+
+
+def delete_log(conn, tenant_id: int, store: str) -> int:
+    """Delete a tenant's rows of one store and forget how far the log of that name was read. Returns the rows
+    deleted."""
+    with transaction(conn, immediate=True):
+        conn.execute("DELETE FROM event_cursors WHERE tenant_id = ? AND source = ?", (tenant_id, store))
+    where = _where(conn, tenant_id)
+    return _delete_store(where[0], store, where[1]) if where else 0
 
 
 def sweep(conn, keep=()) -> int:

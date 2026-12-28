@@ -86,6 +86,7 @@ from .. import (
     day_pictures,
     emergency,
     expected_changes,
+    extra_data,
     formatting,
     grade_rules,
     laptops,
@@ -320,6 +321,7 @@ class Rows:
         parts = [*self.shared, tenant["capabilities"], tenant["cloud"], self._fact(tenant, _last_run)]
         parts.append(licences.own_margin(tenant))
         parts.append(self._fact(tenant, day_pictures.stamp))
+        parts.append(self._fact(tenant, extra_data.stamp))
         if since is not None:
             parts.append(_last_run(self.conn, tenant["id"], since.strftime(ISO)))
         if self.kind == MONTH_AGO:

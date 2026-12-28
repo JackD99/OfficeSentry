@@ -32,8 +32,13 @@ NAMES = {
     "daily": "daily sign-in summaries",
     "audits": "directory changes",
     "activity": "files and mailbox events",
+    "intune": "Intune changes",
+    "provisioning": "accounts in other systems",
+    "cloudpcs": "Cloud PC changes",
+    "adminrecords": "SharePoint and Exchange admin changes",
 }
-READ = ("signins", "audits")  # stores whose name is also the log's in ``event_cursors``
+# Stores whose name is also the log's in ``event_cursors``. Not the admin logs': a month without a change is ordinary.
+READ = ("signins", "audits")
 FILE = re.compile(rf"(?:^|/)({'|'.join(events.STORES)})/(\d{{4}}-\d{{2}})\.db(?:{re.escape(backups.COMPRESSED)})?$")
 
 Month = tuple[str, str]  # (store, "2026-09")

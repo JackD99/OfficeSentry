@@ -50,17 +50,22 @@ from officesentry.entra import DEFENDER_PERMISSIONS  # noqa: E402
 from officesentry.reports import designs  # noqa: E402
 from officesentry.snapshot import TenantSnapshot  # noqa: E402
 from scripts import (  # noqa: E402
+    demo_admin_logs,
     demo_admin_routes,
     demo_ai,
     demo_azure,
     demo_backups,
     demo_baseline,
     demo_bills,
+    demo_details,
     demo_domains,
+    demo_files,
+    demo_mail,
     demo_phones,
     demo_renewals,
     demo_score,
     demo_seats,
+    demo_told,
     demo_year_plan,
 )
 from scripts.demo_laptops import laptops  # noqa: E402
@@ -485,7 +490,9 @@ def staff(t: dict, rng: random.Random, now: datetime, mfa_share: float, joined_r
                 "mail": upn,
                 "userType": "Member",
                 "accountEnabled": True,
-                "assignedLicenses": [{"skuId": sku}],
+                "assignedLicenses": [
+                    {"skuId": sku, "disabledPlans": OFF_FOR_SOME if sku == "sku-bp" and i % 17 == 6 else []}
+                ],
                 "jobTitle": JOB_TITLES[department] if head else f"Head of {department}",
                 "department": department,
                 "manager": manager,
@@ -536,15 +543,38 @@ def staff(t: dict, rng: random.Random, now: datetime, mfa_share: float, joined_r
     return users, registration, active, apps
 
 
+# Services somebody can have switched off in Business Premium, by ID.
+SWITCHES = {
+    "57ff2da0-773e-42df-b2af-ffb7a2317929": "TEAMS1",
+    "159f4cd6-e380-449f-a816-af1a9ef76344": "FORMS_PLAN_E1",
+    "7547a3fe-08ee-4ccb-b430-5077c5041653": "YAMMER_ENTERPRISE",
+}
+OFF_FOR_SOME = [i for i, n in SWITCHES.items() if n != "FORMS_PLAN_E1"]
+
+
 def counts(active: list[dict]) -> dict[str, list[dict]]:
     """How many emails and Teams messages, calls and meetings each person had, by index so no other figure moves."""
     email, teams = [*usagedata.EMAIL], [*usagedata.TEAMS]
+    on, onedrive, sharepoint = [*usagedata.TEAMS_ON], [*usagedata.ONEDRIVE], [*usagedata.SHAREPOINT]
     for i, row in enumerate(active):
         upn, n = row["userPrincipalName"], i * 37 % 100
         mail = (10 + n * 2, 90 + n * 7, 80 + n * 6) if row["exchangeLastActivityDate"] else ()
         email.append({**usagedata.email_user(upn, *mail), "displayName": row["displayName"]})
-        teams.append(usagedata.teams_user(upn, *((n, n * 3, 1, n // 6) if row["teamsLastActivityDate"] else ())))
-    return {"EMAIL": email, "TEAMS": teams}
+        did = usagedata.did(i, n, *(bool(row[f"{s}LastActivityDate"]) for s in ("teams", "oneDrive", "sharePoint")))
+        teams.append(
+            usagedata.teams_user(upn, *((n, n * 3, 1, n // 6) if row["teamsLastActivityDate"] else ()), **did[0])
+        )
+        on.append(usagedata.teams_device_user(upn, *did[1]))
+        onedrive.append(usagedata.files_user(upn, *did[2]))
+        sharepoint.append(usagedata.files_user(upn, *did[3], pages=n if row["sharePointLastActivityDate"] else 0))
+    return {
+        "EMAIL": email,
+        "TEAMS": teams,
+        "TEAMS_ON": on,
+        "ONEDRIVE": onedrive,
+        "SHAREPOINT": sharepoint,
+        "DAY_COUNTS": usagedata.by_day(sum(1 for r in active if r["exchangeLastActivityDate"])),
+    }
 
 
 def mail_apps(active: list[dict]) -> list[dict]:
@@ -584,6 +614,7 @@ def skus(
     bp["servicePlans"] = [
         *bp["servicePlans"],
         *({"servicePlanName": p, "provisioningStatus": "Success"} for p in more_plans),
+        *({"servicePlanName": n, "servicePlanId": i, "provisioningStatus": "Success"} for i, n in SWITCHES.items()),
     ]
     basic = {
         "skuId": "sku-basic",
@@ -1152,6 +1183,7 @@ def quarantined(t: dict, staff: list[str], targets: list[str]) -> list[dict]:
         who = rng.choice(staff)
         held.append(quarantinedata.message(len(held), who, kind, 0.6 + n, "REQUESTED", sender=sender))
     held.append(quarantinedata.message(len(held), targets[0], "Phish", 6.3, "RELEASED", sender=phishers[0]))
+    held.append(quarantinedata.message(len(held), staff[0], "High Confidence Phish", 8.2, "DENIED", sender=phishers[1]))
     return held
 
 
@@ -1221,24 +1253,28 @@ def threats(t: dict, staff: list[str], now: datetime) -> dict:
             gap(malware, "Enable the common attachments filter", "False", "True", "Hold risky kinds of attachment"),
         ]
         standard, strict = standard + weak, strict + weak
+
+    def entry(value: str, action: str = "Allow", **more) -> dict:
+        return data.entry(value, action, ModifiedBy=f"harbourit@{t['base']}.onmicrosoft.com", **more)
+
     allowed = {
         "northwindtraders": {
             "Sender": [
-                data.entry("supplierhub.example", Notes="Invoices kept landing in Junk", LastUsedDate=_iso(now)),
-                data.entry("offers@deals.example", "Block"),
+                entry("supplierhub.example", Notes="Invoices kept landing in Junk", LastUsedDate=_iso(now)),
+                entry("offers@deals.example", "Block"),
             ],
         },
         "fabrikam": {
             "Sender": [
-                data.entry("labpartners.example"),
-                data.entry("results@dentlab-uk.example", expires=21, Notes="Lab results, until their DMARC is fixed"),
+                entry("labpartners.example"),
+                entry("results@dentlab-uk.example", expires=21, Notes="Lab results, until their DMARC is fixed"),
             ],
         },
     }.get(
         t["base"],
         {
-            "Sender": [data.entry("accounts@paypa1-billing.example", "Block")],
-            "Url": [data.entry("events.example/tickets", RemoveAfter=45, LastUsedDate=_iso(now - timedelta(days=9)))],
+            "Sender": [entry("accounts@paypa1-billing.example", "Block")],
+            "Url": [entry("events.example/tickets", RemoveAfter=45, LastUsedDate=_iso(now - timedelta(days=9)))],
         },
     )
     clicks = [data.click(0, staff[3 % len(staff)], "Blocked", "paypa1-billing.example")] if defender else []
@@ -1809,11 +1845,22 @@ def _list_item(
     }
 
 
-def _library(t: dict, now: datetime, slug: str, size: int, rng: random.Random) -> list[dict]:
-    """Folders and files adding up to ``size``: big files nobody opens, files with long version histories."""
+def _library(t: dict, now: datetime, slug: str, size: int, authors: list[str], rng: random.Random) -> list[dict]:
+    """Folders and files adding up to ``size``, by four ``authors`` and somebody who has left (Bob): big files nobody
+    opens, files with long version histories."""
     root = f"/sites/{slug}/Shared Documents"
-    authors = [_upn(t, k) for k in ("ann", "carl", "eve", "carol")]
-    out, left = [], size - (int(9.6 * GB) + 31 * GB if slug == "practice" else 0)  # the two files added below
+    left_us = _upn(t, "bob")
+
+    def author(n: int, days: int) -> str:
+        return left_us if days > 1500 or slug == "marketing" else authors[n % len(authors)]
+
+    everyday = demo_files.everyday(slug)
+    out = [
+        _list_item(t, now, f"{root}/{path}", total=taken, modified=days, by=author(n, days))
+        for n, (path, taken, days) in enumerate(everyday)
+    ]
+    left = size - sum(taken for _, taken, _ in everyday)
+    left -= int(9.6 * GB) + 31 * GB if slug == "practice" else 0  # the two files added below
     folders = FOLDERS.get(slug, ["Projects", "Archive", "Templates", "Shared", "Scans"])
     for n, folder in enumerate(folders):
         part = left * (0.42 if n < len(folders) - 1 else 1.0)
@@ -1873,7 +1920,7 @@ def _library(t: dict, now: datetime, slug: str, size: int, rng: random.Random) -
                 current=14 * MB,
                 version="1184.0",
                 modified=0,
-                by=_upn(t, "carl"),
+                by=authors[1],
             )
         )
         out.append(_list_item(t, now, f"{root}/Practice database backup.bak", total=31 * GB, modified=820))
@@ -2183,6 +2230,8 @@ def sharepoint(
     then, current = t.get("storage", (0.3, 0.32))
     quota = tenant_quota(tenant_skus).total
     total = int(quota * (then if first else current))
+    working = [u["userPrincipalName"] for u in users if u.get("accountEnabled") and u["userType"] == "Member"]
+    authors = working[:: max(len(working) // 4, 1)][:4]
     sites, drives, quotas, lists, items, recycle, usage, delta = [], {}, {}, {}, {}, {}, [], {}
     for slug, title, share, bin_gb, template in DENTAL_SITES if t.get("sites") == "dental" else OFFICE_SITES:
         sid = "site-fin" if slug == "finance" else f"site-{slug}"
@@ -2224,7 +2273,7 @@ def sharepoint(
                 for name, parts in (("Contracts archive_v12.zip", 2), ("Board pack 2023_v8.pdf", 3))
             ]
         # A site's storage counts its recycle bin too, so the files leave room for it and the parts add up.
-        items[f"lst-{slug}"] = _library(t, now, slug, size - hold - bin_gb * GB, rng)
+        items[f"lst-{slug}"] = _library(t, now, slug, size - hold - bin_gb * GB, authors, rng)
         recycle[sid] = (
             []
             if not bin_gb
@@ -2280,6 +2329,11 @@ def sharepoint(
         sharepoint_data._drive(u["userPrincipalName"], int(rng.uniform(0.5, 60) * GB), activity=rng.choice([1, 2, 4]))
         for u in users
         if u["userType"] == "Member" and u.get("assignedLicenses")
+    ]
+    onedrives += [  # a leaver's, which stays for a while after the account goes
+        sharepoint_data._drive(u["mail"], int(11.4 * GB), activity=27)
+        for u in deleted_people(t, now)
+        if u["id"] == "du1"
     ]
     onedrives[0]["storageUsedInBytes"] = NEARLY_FULL  # Ann's: what's filling it is in the storage report
     return {
@@ -2815,10 +2869,11 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
         everyone = [with_licence(u, "sku-cpc", now) if u["id"] in cpc_ids else u for u in everyone]
         calling = {u["id"] for u in demo_phones.plan_holders(t, everyone)}
         everyone = [with_licence(u, "sku-calling", now) if u["id"] in calling else u for u in everyone]
-        bp = sum(1 for u in everyone if {"skuId": "sku-bp"} in u.get("assignedLicenses", []))
-        basic = sum(1 for u in everyone if {"skuId": "sku-basic"} in u.get("assignedLicenses", []))
-        p2 = sum(1 for u in everyone if {"skuId": "sku-p2"} in u.get("assignedLicenses", []))
-        defender = sum(1 for u in everyone if {"skuId": "sku-mdo2"} in u.get("assignedLicenses", []))
+        held = Counter(x["skuId"] for u in everyone for x in u.get("assignedLicenses") or [])
+        bp = held["sku-bp"]
+        basic = held["sku-basic"]
+        p2 = held["sku-p2"]
+        defender = held["sku-mdo2"]
         tenant_skus = skus(t, bp, basic, p2, len(remote), defender, len(calling))
         rng = random.Random(t["name"] + "extras")  # noqa: S311
         entra, managed = devices(everyone, rng)
@@ -2884,10 +2939,19 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
         demo_admin_routes.apps_with_roles(extras)
         demo_admin_routes.people_of_apps(extras, working[6:9], "sp-roamly")
         demo_backups.connect(extras, t["base"])
+        care = {"contoso": 2, "northwindtraders": 1}.get(t["base"], 0)
+        mail_use = demo_mail.add(extras[graphdata]["EXCHANGE"], f"{t['base']}.{t['tld']}", t["base"], now, care)
+        away = replies(t, everyone, now, first)
+        demo_mail.regions(away, care)
         # More of them each month: one five weeks ago, and what somebody added since.
         tools = 1 if first else {"contoso": 3, "northwindtraders": 5}.get(t["base"], 2)
         ai = demo_ai.add(extras, t["name"], [ann, *working], managed, tools)
         ai["detected_apps"] = [*trustdata.DETECTED_APPS, *ai["detected_apps"]]
+        extras[graphdata].setdefault(
+            "SHAREPOINT_SETTINGS", graphdata.SHAREPOINT_SETTINGS | demo_files.settings(t["base"] == "contoso")
+        )
+        seed |= ai
+        demo_details.add(extras, seed, t["base"], t["name"], everyone)
         with Swapped(extras):
             seed_tenant(
                 db,
@@ -2905,16 +2969,16 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                     "active": used,
                     "apps": usagedata.APP_USERS + apps,
                     "mail_apps": usagedata.MAIL_APPS + mail_apps(active),
+                    "mailboxes": mail_use,
                 },
                 inbox_rules=rules,
-                auto_replies=replies(t, everyone, now, first),
+                auto_replies=away,
                 phones_kw={"numbers": demo_phones.numbers(t, everyone)},
                 calls_kw=demo_phones.calls(t, everyone, now),
                 security_kw=security_alerts(t),
                 teams_kw={"groups": groups_activity(directory["GROUPS"] + group_extras["GROUPS"])},
                 # Without the licence Microsoft returns no reviews.
                 access_reviews=None if t.get("p2") else {"reviews": []},
-                **ai,
                 **seed,
             )
 
@@ -3433,6 +3497,8 @@ def add_tenant(db, connection_id: int, t: dict, now: datetime, **seed) -> int:
     tid = store.create_tenant(db, t["name"], f"{tenant_name(t)}.onmicrosoft.com", connection_id)
     db.execute("UPDATE tenants SET consented_at = ? WHERE id = ?", (utcnow(), tid))
     had_reports(db, tid)
+    if t["base"] != "fabrikam":  # who hasn't been told, so the reports say so there
+        demo_told.tell(db, tid, _iso(now - timedelta(days=36)))
     collect(db, tid, t, now, first=True, **seed)
     backdate(db, tid, 35)
     activity_history(db, tid, t, now)
@@ -3466,6 +3532,7 @@ def populate(
     ids = [add_tenant(db, cid, t, now) for t in TENANTS]
     groups(db, ids)
     audit_log(db, vault, ids, now)
+    demo_admin_logs.fill(db, ids, now)
     defender_approvals(db, vault, ids)
     demo_azure.fill(db, {ids[0]: demo_azure.busy, ids[2]: demo_azure.tidy})
     demo_domains.fill(db, ids)
@@ -3709,6 +3776,8 @@ def audit_records(t: dict, people: list[str], now: datetime, rng: random.Random)
                     Parameters=auditdata._params(Identity=f"{boss}:\\Calendar", User=assistant, AccessRights="Editor"),
                 )
             )
+        more_files, more_mail = demo_admin_logs.from_addon(day, back, sp, ex, host, sites, admin, staff)
+        files, mail = files + more_files, mail + more_mail
         batches["Audit.SharePoint"].append((day + timedelta(hours=18, minutes=20), files))
         batches["Audit.Exchange"].append((day + timedelta(hours=18, minutes=40), mail))
     return batches
@@ -3722,6 +3791,7 @@ def audit_log(db, vault, ids: list[int], now: datetime) -> None:
 
     # Started a week ago, so the first read takes everything Microsoft still lists and nothing shows as lost.
     auditdata.addon_on(db, vault, ids, started_at=auditdata.iso(now - timedelta(days=6, hours=23)))
+    demo_admin_logs.tell(db, ids, now)  # before it's read
     for tid, t in zip(ids, TENANTS, strict=False):
         tenant = store.get_tenant(db, tid)
         users = TenantSnapshot(db, tenant).objects("users", "user") or []

@@ -21,6 +21,7 @@ from .. import (
     month_end,
     phone_calls,
     phone_numbers,
+    report_access,
     signin_checks,
     store,
     tenant_groups,
@@ -660,8 +661,14 @@ def run(run_id: int):
     ).fetchall()
     metrics = g.db.execute("SELECT key, value FROM metrics WHERE run_id = ? ORDER BY key", (run_id,)).fetchall()
     kind = request.args.get("kind")
-    # Phone call totals say who rang how much, which this page's own access doesn't cover.
-    withheld = kind in phone_calls.CALL_KINDS and not can("reports.calls", t["id"])
+    # What was stored takes the same access as the reports made from it.
+    withheld = ""
+    if kind in report_access.ONLY_IN_REPORTS:
+        withheld = "This list is about people, so it's only shown in the reports made from it."
+    elif kind in phone_calls.CALL_KINDS and not can("reports.calls", t["id"]):
+        withheld = "These totals say who made calls. You need access to Phone calls to see them."
+    elif kind and not any(can(c, t["id"]) for c in report_access.collector_capabilities(r["collector"])):
+        withheld = "You need access to the reports made from this to see it."
     sample = store.run_objects(g.db, run_id, kind=kind, limit=200) if kind and not withheld else []
     if kind == "phone_number":
         full = phone_numbers.show_full(g.db)

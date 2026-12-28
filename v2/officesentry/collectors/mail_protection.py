@@ -16,7 +16,7 @@ TEXT_LIMIT = 500  # characters kept of free text: a rule's description or commen
 LIST_LIMIT = 50  # items kept of a list setting (sender domains, file types)
 # Allowed sender lists are kept whole (Microsoft allows 1,024 entries), so every entry is checked for free mail or
 # the organisation's own domains, and counted.
-WHOLE_LISTS = {"AllowedSenderDomains", "AllowedSenders"}
+WHOLE_LISTS = {"AllowedSenderDomains", "AllowedSenders", "BlockedSenderDomains", "BlockedSenders", "FileTypes"}
 WHOLE_LIST_LIMIT = 1024
 
 RULE_FIELDS = (
@@ -125,6 +125,12 @@ POLICY_FIELDS = {
         "SpamZapEnabled",
         "PhishZapEnabled",
         "InlineSafetyTipsEnabled",
+        # What people can do themselves with mail held for each reason: the name of a quarantine policy.
+        "SpamQuarantineTag",
+        "HighConfidenceSpamQuarantineTag",
+        "PhishQuarantineTag",
+        "HighConfidencePhishQuarantineTag",
+        "BulkQuarantineTag",
     ),
     "anti_phish": (
         "Enabled",
@@ -140,6 +146,10 @@ POLICY_FIELDS = {
         "EnableOrganizationDomainsProtection",
         "EnableTargetedDomainsProtection",
         "EnableTargetedUserProtection",
+        "SpoofQuarantineTag",
+        "MailboxIntelligenceQuarantineTag",
+        "TargetedUserQuarantineTag",
+        "TargetedDomainQuarantineTag",
     ),
     "anti_malware": (
         "EnableFileFilter",
@@ -147,6 +157,7 @@ POLICY_FIELDS = {
         "FileTypes",
         "ZapEnabled",
         "EnableInternalSenderAdminNotifications",
+        "QuarantineTag",
     ),
     "safe_links": (
         "EnableSafeLinksForEmail",
@@ -158,8 +169,9 @@ POLICY_FIELDS = {
         "TrackClicks",
         "AllowClickThrough",
         "DisableUrlRewrite",
+        "DoNotRewriteUrls",
     ),
-    "safe_attachments": ("Enable", "Action", "Redirect"),
+    "safe_attachments": ("Enable", "Action", "Redirect", "QuarantineTag"),
 }
 # Counted, not kept: who an anti-phishing policy protects from impersonation is a list of names.
 COUNTED = {"anti_phish": ("TargetedUsersToProtect", "TargetedDomainsToProtect")}

@@ -72,6 +72,37 @@ ADDED = [  # what Microsoft starts counting part-way through (``added``), and no
 ]
 SET_UP_AFTER = 14  # days until a new computer has every setting
 
+TIERS = {"meeting_externalcontrol": "Advanced", "spo_idle_session_timeout": "Defense In Depth"}
+THREATS = {
+    "Identity": ["Account breach", "Password Cracking"],
+    "Apps": ["Account breach", "Data Exfiltration"],
+    "Data": ["Data Exfiltration", "Data Spillage"],
+}
+MARKED = {  # what the client told Microsoft it doesn't need
+    "mdo_spam_notifications_only_for_admins": ("ignored", "2026-02-03T10:12:00Z"),
+    "dlp_datalossprevention": ("thirdParty", "2025-06-17T14:40:00Z"),
+}
+AVERAGES = [  # as Microsoft sends them: everyone, and clients with as many seats
+    {
+        "basis": basis,
+        **size,
+        **{f"{area}Score": score for area, (score, _) in areas.items()},
+        **{f"{area}ScoreMax": most for area, (_, most) in areas.items()},
+    }
+    for basis, size, areas in (
+        (
+            "AllTenants",
+            {},
+            {"identity": (24.1, 45.0), "data": (4.9, 18.0), "device": (41.3, 90.0), "apps": (17.6, 39.0)},
+        ),
+        (
+            "TotalSeats",
+            {"SeatSizeRangeLowerValue": "1", "SeatSizeRangeUpperValue": "100"},
+            {"identity": (29.7, 45.0), "data": (3.2, 18.0), "device": (52.2, 90.0), "apps": (22.6, 39.0)},
+        ),
+    )
+]
+
 PROFILES = [
     {
         "id": name,
@@ -80,6 +111,14 @@ PROFILES = [
         "controlCategory": category,
         "userImpact": "Low" if most < 9 else "Moderate",
         "implementationCost": "Low" if most < 9 else "Moderate",
+        "tier": TIERS.get(name, "Core"),
+        "threats": THREATS.get(category, []),
+        "actionUrl": "https://security.microsoft.com/securescore",
+        "controlStateUpdates": [
+            {"state": MARKED[name][0], "updatedBy": None, "updatedDateTime": MARKED[name][1]}
+            if name in MARKED
+            else {"state": "Default", "updatedBy": None, "updatedDateTime": None}
+        ],
     }
     for name, title, most, category, *_ in (*CONTROLS, *APPS, *COMPUTERS, *ADDED)
 ]
@@ -141,6 +180,7 @@ def daily(
                 "currentScore": round(sum(s["score"] for s in scores), 2),
                 "maxScore": float(whole),
                 "controlScores": scores,
+                "averageComparativeScores": AVERAGES,
             }
         )
     return out

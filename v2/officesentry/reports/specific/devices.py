@@ -275,10 +275,6 @@ profiles = topic("policies").family(
 )
 profiles.add("profiles", "All", "Configuration profiles", "What each sets, and who gets it.", words="intune settings")
 profiles.add(
-    "profiles-custom", "Custom", "Configuration profiles with custom settings",
-    "Written by hand, so check that somebody knows what they do.", has={"type": "Custom"}, words="oma-uri csp",
-)  # fmt: skip
-profiles.add(
     "profiles-usb", "USB storage", "Profiles that block USB storage", "Who can't copy files to a USB stick.",
     has={"settings": "Blocks USB storage"}, words="removable storage stick drive",
 )  # fmt: skip

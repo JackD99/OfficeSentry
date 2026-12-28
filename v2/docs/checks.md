@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-85 checks, 63 data sources (collectors) and 79 detail reports.
+85 checks, 68 data sources (collectors) and 79 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -191,19 +191,20 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `admin_roles` | Admin roles | Who holds each directory role, active and PIM-eligible, including through groups and people who can activate membership of such a group (PIM for groups), when a time-limited membership ends, and what activating each privileged role asks for. | `RoleManagement.Read.Directory`, `PrivilegedEligibilitySchedule.Read.AzureADGroup`, `PrivilegedAssignmentSchedule.Read.AzureADGroup` |
 | `admin_units` | Administrative units | Every administrative unit, whether it is assigned or dynamic and restricted, and the users, groups and devices in each. The admins scoped to each unit come from Admin roles. | `Directory.Read.All` |
 | `agents` | AI agents | The AI agents with their own identity in Entra ID (Microsoft Entra Agent ID), and the application permissions each was given. | `AgentIdentity.Read.All`, `Application.Read.All` |
-| `app_consents` | Apps and consents | Third-party apps, the permissions granted to them, the secrets and certificates added to them here, and app secrets or certificates expiring. | `Application.Read.All`, `Directory.Read.All` |
+| `app_consents` | Apps and consents | Third-party apps, how people sign in to them, the permissions granted to them, the secrets and certificates added to them here, and what the apps registered here ask for. | `Application.Read.All`, `Directory.Read.All` |
 | `app_people` | Who uses and owns apps | Who may use each app that isn't open to everyone, and who owns the apps registered here. | `Application.Read.All` |
 | `app_sign_ins` | App sign-ins | When each enterprise app last signed in, for a person or on its own (needs Entra ID P1). | `AuditLog.Read.All` |
 | `apple_tokens` | Apple certificates and tokens | When Intune's Apple push certificate, app purchase tokens and enrolment tokens run out. | `DeviceManagementServiceConfig.Read.All` |
 | `auth_methods_policy` | Sign-in methods policy | Which sign-in methods the tenant allows and for whom, the registration campaign and system-preferred MFA. | `Policy.Read.All`, `Directory.Read.All` |
 | `auto_replies` | Automatic replies | Which mailboxes have an out-of-office reply on or scheduled, and who it goes to. | `MailboxSettings.Read` |
-| `autopilot` | Autopilot and enrolment | Computers registered with Windows Autopilot, and which devices Intune lets people enrol. | `DeviceManagementServiceConfig.Read.All` |
+| `autopilot` | Autopilot and enrolment | Computers registered with Windows Autopilot, which devices and how many Intune lets people enrol, what a new computer waits for while it sets itself up, and Windows Hello. | `DeviceManagementServiceConfig.Read.All` |
 | `cloud_pcs` | Windows 365 Cloud PCs | Every Cloud PC, who it belongs to, its plan and state, and when it was last used. | `CloudPC.Read.All` |
+| `computer_apps` | Apps on company computers | Which apps are on each company-owned computer, with its memory and Windows edition, for clients who have been told. Never phones, tablets or personal devices (needs Intune). | `DeviceManagementManagedDevices.Read.All` |
 | `conditional_access` | Conditional Access | Conditional Access policies, their named locations and the Security Defaults setting. | `Policy.Read.All` |
 | `connection` | Connection and permissions | Whether the app's permissions are granted in this tenant and it holds the Global Reader role. | `Application.Read.All`, `RoleManagement.Read.Directory` |
 | `data_protection` | Data protection rules | The data loss, sensitivity label and retention rules set up in Microsoft Purview: what they cover, and whether they're on. Never the files or messages themselves (needs Global Reader). | `Purview Exchange.ManageAsApp` |
 | `deleted_items` | Deleted users and groups | Users and Microsoft 365 groups in the Entra ID recycle bin, and how many days are left to restore each before Microsoft deletes it for good. | `Directory.Read.All` |
-| `detected_apps` | Installed apps | Every app and version Intune has found on managed devices, with how many devices have each, and which devices have an AI tool. | `DeviceManagementManagedDevices.Read.All` |
+| `detected_apps` | Installed apps | Every app and version Intune has found on managed devices, with how many devices have each, and which company devices have an AI tool. | `DeviceManagementManagedDevices.Read.All` |
 | `device_health` | Laptop health | Whether Microsoft Defender Antivirus is on, up to date and scanning on each Windows PC, the threats it found, and Endpoint analytics: Windows 11 readiness, start-up time, restarts and crashes. | `DeviceManagementManagedDevices.Read.All` |
 | `devices` | Devices | Devices registered or joined to Entra ID, which have a BitLocker recovery key saved and which back up a local admin password with Windows LAPS, and Intune compliance (and the settings a device fails), encryption and check-in for managed devices (needs Intune). | `Directory.Read.All`, `DeviceManagementManagedDevices.Read.All`, `BitlockerKey.ReadBasic.All`, `DeviceLocalCredential.ReadBasic.All`, `DeviceManagementConfiguration.Read.All` |
 | `directory_sync` | Directory sync | Whether accounts are synced from on-premises Active Directory, when directory and password hash sync last ran, and how each domain signs in and how often its passwords expire. Where accounts are synced, also the addresses that clash with another account's, group's or contact's. | `Organization.Read.All`, `Directory.Read.All` |
@@ -214,11 +215,14 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `group_nesting` | Group nesting | How many members each security group and distribution list has, the groups inside each, and dynamic membership rules. | `Directory.Read.All` |
 | `groups` | Groups and Teams | Every group, the owners, members and guests of each team and Microsoft 365 group, when each was last used, who can create them and whether unused ones expire. | `Directory.Read.All`, `Reports.Read.All` |
 | `inbox_rules` | Inbox rules | Every mailbox's inbox rules, to spot forwarding and rules that hide mail. | `MailboxSettings.Read` |
+| `intune_apps` | Apps sent out by Intune | The apps added to Intune and who each is installed for, offered to or removed from, Apple licences bought and used, the names of settings pushed into apps, and the phone apps each app protection policy covers. | `DeviceManagementApps.Read.All` |
 | `intune_policies` | Intune policies | Intune compliance policies, configuration profiles and Windows update rings, settings catalog and endpoint security policies, and app protection for iOS and Android, with whom each is assigned to (needs Intune). | `DeviceManagementConfiguration.Read.All`, `DeviceManagementApps.Read.All` |
 | `intune_roles` | Intune admin roles | Who holds Intune's own admin roles, through which groups, and over which devices and people. | `DeviceManagementRBAC.Read.All`, `Directory.Read.All` |
 | `legacy_signins` | Legacy sign-ins | Sign-ins over SMTP AUTH, IMAP, POP and other basic-auth clients in the last 30 days (needs Entra ID P1). | `AuditLog.Read.All` |
 | `m365_usage` | Microsoft 365 usage | Who used email, Teams, OneDrive, SharePoint and the Office apps in the last 30 days, from Microsoft's usage reports. | `Reports.Read.All`, `ReportSettings.Read.All` |
+| `mail_extras` | Email block list and protected people | What's on the block list, whom phishing policies protect by name, who sends with a faked address, and priority accounts. Only for clients marked as told about it (needs Global Reader). | `Exchange.ManageAsApp` |
 | `mail_flow` | Mail flow | How much mail each domain sends and receives, how much is delivered, sent to Junk, quarantined or failed, and who gets the most spam and phishing (needs Global Reader). | `Exchange.ManageAsApp` |
+| `mail_policies` | Email policies and limits | What webmail and phones are allowed to do with mail, how long mail is kept, who may forward it outside, what people can do with held mail, and accounts Microsoft has stopped from sending (needs Global Reader). | `Exchange.ManageAsApp` |
 | `mail_protection` | Mail rules and protection | Mail flow rules, connectors, and the anti-spam, anti-phishing and anti-malware policies (with Safe Links and Safe Attachments where Defender for Office 365 is licensed) and whom each applies to (needs Global Reader). | `Exchange.ManageAsApp` |
 | `mailbox_usage` | Mailbox size | Size and item count of every mailbox, against its quota (needs Global Reader). | `Exchange.ManageAsApp` |
 | `mailboxes` | Mailboxes | Mailboxes, forwarding, delegated access and organisation mail settings (needs Global Reader). | `Exchange.ManageAsApp` |
@@ -230,6 +234,7 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `phishing_training` | Phishing simulations and training | Microsoft Defender's phishing simulations of the last year, who fell for or reported each, and the training people were given. | `AttackSimulation.Read.All` |
 | `phone_calls` | Teams phone calls | What calls to and from outside numbers cost each month and who made them, as totals only. | `CallRecord-PstnCalls.Read.All` |
 | `phone_numbers` | Teams phone numbers | Every Teams phone number, how it's provided and what it's assigned to. | `TeamsTelephoneNumber.Read.All` |
+| `phone_work_apps` | Work apps on phones | Which work apps people use on phones under an app protection policy, the kind of phone and when each app last checked in, for clients who have been told. Never the phone's name or its other apps (needs Intune). | `DeviceManagementApps.Read.All` |
 | `quarantine` | Quarantine | How much mail was quarantined and why, who it was aimed at, and what people asked to have released (needs Global Reader). | `Exchange.ManageAsApp` |
 | `risk_detections` | Risk detections | What Entra ID Protection saw behind each risky sign-in and account in the last 90 days (needs Entra ID P2). | `IdentityRiskEvent.Read.All` |
 | `risky_users` | Risky users | Accounts Entra ID Protection rates at risk or confirmed compromised, and those resolved in the last 90 days (needs Entra ID P2). | `IdentityRiskyUser.Read.All` |
@@ -356,13 +361,13 @@ Every application permission the app requests (all read-only) and the collectors
 | `Software.Read.All` | Defender for Endpoint (the Defender app) | The software on each device, and when support for it ends | `software_weaknesses` |
 | `Vulnerability.Read.All` | Defender for Endpoint (the Defender app) | Known weaknesses in that software | `software_weaknesses` |
 | `DeviceLocalCredential.ReadBasic.All` | Microsoft Graph | Whether a computer's local admin password is backed up (never the password) | `devices` |
-| `DeviceManagementApps.Read.All` | Microsoft Graph | Intune app protection policies and managed apps | `intune_policies` |
+| `DeviceManagementApps.Read.All` | Microsoft Graph | Intune app protection policies and managed apps | `intune_apps`, `intune_policies`, `phone_work_apps` |
 | `DeviceManagementConfiguration.Read.All` | Microsoft Graph | Intune configuration and compliance policies | `devices`, `intune_policies`, `microsoft_baseline` |
-| `DeviceManagementManagedDevices.Read.All` | Microsoft Graph | Intune device compliance | `detected_apps`, `device_health`, `devices` |
+| `DeviceManagementManagedDevices.Read.All` | Microsoft Graph | Intune device compliance | `computer_apps`, `detected_apps`, `device_health`, `devices` |
 | `DeviceManagementRBAC.Read.All` | Microsoft Graph | Intune admin roles and the groups that hold them | `intune_roles`, `microsoft_baseline` |
 | `DeviceManagementServiceConfig.Read.All` | Microsoft Graph | Windows Autopilot devices and Intune enrolment settings | `apple_tokens`, `autopilot`, `microsoft_baseline` |
 | `Directory.Read.All` | Microsoft Graph | Groups, roles, guests, domains | `admin_units`, `app_consents`, `auth_methods_policy`, `deleted_items`, `devices`, `directory_sync`, `group_nesting`, `groups`, `intune_roles`, `teams`, `tenant_profile` |
-| `Exchange.ManageAsApp` | Exchange Online | Mailbox forwarding, permissions and mail settings (read-only cmdlets) | `distribution_lists`, `email_threats`, `exchange_admins`, `mail_flow`, `mail_protection`, `mailbox_usage`, `mailboxes`, `mobile_devices`, `quarantine` |
+| `Exchange.ManageAsApp` | Exchange Online | Mailbox forwarding, permissions and mail settings (read-only cmdlets) | `distribution_lists`, `email_threats`, `exchange_admins`, `mail_extras`, `mail_flow`, `mail_policies`, `mail_protection`, `mailbox_usage`, `mailboxes`, `mobile_devices`, `quarantine` |
 | `IdentityRiskEvent.Read.All` | Microsoft Graph | Risk detections: why Entra ID Protection flagged a sign-in or an account | `risk_detections` |
 | `IdentityRiskyUser.Read.All` | Microsoft Graph | Risky users (Entra ID P2) | `risky_users` |
 | `MailboxSettings.Read` | Microsoft Graph | Inbox rules | `auto_replies`, `inbox_rules` |

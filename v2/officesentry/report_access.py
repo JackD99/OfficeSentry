@@ -4,10 +4,11 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from functools import cache
 
 from . import permissions
 from .reports import data_reports, designs, findings_report
-from .reports.registry import DECLARED, source_of
+from .reports.registry import DECLARED, SOURCES, source_of
 
 
 def report_capability(key: str) -> str:
@@ -24,6 +25,44 @@ def report_capabilities(key: str) -> tuple[str, ...]:
     report library name (``registry.source``)."""
     made = source_of(key)
     return made.needs if made else (report_capability(key),)
+
+
+# Lists about people that are only ever shown as a library report shows them: cut short, added up or with each opening
+# written down. Nobody gets their stored rows. Add a list like that here before its collector is written.
+ONLY_IN_REPORTS = frozenset(
+    {
+        "device_apps",
+        "protected_app",
+        "named_file",
+        "named_file_total",
+        "noted_file",
+        "noted_file_total",
+        "site_editors",
+        "user_usage_detail",
+        "mail_contact",
+        "alert_item",
+        "alert_item_status",
+        "blocked_entry",
+        "protected_person",
+        "spoofed_sender",
+        "priority_person",
+        "mail_extras_status",
+    }
+)
+
+
+@cache
+def collector_capabilities(collector: str) -> tuple[str, ...]:
+    """What the stored rows of a collector need, any one of these: what the reports made mostly from it need, or those
+    that read it at all when there are none. One only the report library reads needs what all of the library's rows made
+    mostly from it need. One nothing reads feeds the checks."""
+    reads = [(r.collectors, report_capability(key)) for key, r in DECLARED.items() if collector in r.collectors]
+    mostly = {c for collectors, c in reads if collectors[0] == collector}
+    if not reads:
+        source_of("")  # loads the library's rows
+        made = [set(m.needs) for m in SOURCES.values() if m.collectors[0] == collector]
+        mostly = set.intersection(*made) if made else set()
+    return tuple(sorted(mostly or {c for _, c in reads})) or ("reports.security",)
 
 
 def whole_report_capabilities(key: str) -> set[str]:

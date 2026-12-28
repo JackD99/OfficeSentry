@@ -563,13 +563,52 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
     {
-        "version": "2.27.0",
-        "title": "Over a thousand answers",  # the band's heading
+        "version": "2.29.0",
+        "title": "Over 1,700 answers",  # the band's heading
         # a sentence under it
+        "summary": "Over 450 more reports in the library, some of them off until you've told each client. No new "
+        "permissions to approve.",
+        "chip": "Over 1,700 reports",  # a few words for the link at the top of the page
+        "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
+            {
+                "icon": "search",
+                "title": "What changed overnight",
+                "text": "Mailboxes, forwarding, inbox rules, sharing and mail protection, compared with the night before, "
+                "and who makes the changes.",
+                "href": "/docs/report-library/",
+                "link": "The report library",
+            },
+            {
+                "icon": "shield",
+                "title": "Tell them first, then see more",
+                "text": "Some reports keep more about a client, so they're off until you tick that you've told them. "
+                "Switching off can delete what was kept.",
+                "href": "/docs/what-it-reads/",
+                "link": "What clients read",
+            },
+            {
+                "icon": "review",
+                "title": "The apps on each computer",
+                "text": "Which company computers have an app, which are behind, and which are missing what the others have. "
+                "Never a personal device.",
+                "href": "/docs/report-library/",
+                "link": "The report library",
+            },
+        ],
+        "also": [  # smaller changes, a few words each
+            "What each email policy does",
+            "A year of changes in Intune",
+            "What was behind each alert",
+            "Secure Score beside similar companies",
+        ],
+    },
+    {
+        "version": "2.27.0",
+        "title": "Over a thousand answers",
         "summary": "A library of over a thousand specific reports, each the answer to one question. And one command, or "
         "one form in Azure, to your own Office Sentry. No new permissions to approve.",
-        "chip": "The report library",  # a few words for the link at the top of the page
-        "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
+        "chip": "The report library",
+        "items": [
             {
                 "icon": "search",
                 "title": "The report library",

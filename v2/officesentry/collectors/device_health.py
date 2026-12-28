@@ -54,6 +54,9 @@ STATE_FIELDS = {  # stored name: Microsoft's
     "lastQuickScan": "lastQuickScanDateTime",
     "lastFullScan": "lastFullScanDateTime",
     "lastReported": "lastReportedDateTime",
+    "engine": "engineVersion",
+    "app": "antiMalwareVersion",
+    "signatureVersion": "signatureVersion",
 }
 PERFORMANCE_FIELDS = {
     "name": "deviceName",

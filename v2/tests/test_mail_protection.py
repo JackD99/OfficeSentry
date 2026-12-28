@@ -91,7 +91,7 @@ def test_collects_rules_connectors_and_policies_keeping_only_what_the_report_use
         "anti_malware:Default",
         "anti_malware:Finance malware",
     }
-    assert len(policies["anti_malware:Default"]["FileTypes"]) == mail_protection.LIST_LIMIT
+    assert len(policies["anti_malware:Default"]["FileTypes"]) == 60  # whole, so the count of them is right
     # Who an anti-phishing policy protects from impersonation is counted, not kept.
     assert policies["anti_phish:Office365 AntiPhish Default"]["TargetedUsersToProtect"] == 1
     finance = policies["anti_malware:Finance malware"]["rule"]
@@ -153,7 +153,7 @@ def test_report_describes_each_rule_connector_and_policy_and_what_needs_a_look(d
     assert policies["Anti-spam", "Default"]["Applies to"] == "Everyone no other policy covers"
     assert policies["Anti-spam", "Standard Preset Security Policy"]["Preset"] == "Standard"
     assert policies["Anti-malware", "Finance malware"]["Applies to"] == "Members of Finance"
-    assert "Common attachments filter: on (50 file types)" in policies["Anti-malware", "Default"]["Settings"]
+    assert "Common attachments filter: on (60 file types)" in policies["Anti-malware", "Default"]["Settings"]
     section = next(s for s in report.sections if s.title == "Protection policies")
     flags = {(row[1], row[0]): flag for row, flag in zip(section.rows, section.flags, strict=True)}
     assert flags["Anti-spam", "Default"] == "medium"  # partner.example allowed
@@ -348,9 +348,9 @@ def test_a_long_allow_list_is_checked_whole():
     """Every allowed sender domain is kept, so one past the first 50 is still found to be free mail."""
     allowed = [f"partner{n}.com" for n in range(60)] + ["gmail.com"]
     kept = mail_protection._kept(
-        {"AllowedSenderDomains": allowed, "FileTypes": allowed}, ("AllowedSenderDomains", "FileTypes")
+        {"AllowedSenderDomains": allowed, "DoNotRewriteUrls": allowed}, ("AllowedSenderDomains", "DoNotRewriteUrls")
     )
-    assert len(kept["AllowedSenderDomains"]) == 61 and len(kept["FileTypes"]) == mail_protection.LIST_LIMIT
+    assert len(kept["AllowedSenderDomains"]) == 61 and len(kept["DoNotRewriteUrls"]) == mail_protection.LIST_LIMIT
     policy = {"kind": "anti_spam", "Name": "Default", "IsDefault": True, **kept}
     [(severity, text)] = [p for p in mp.policy_problems(policy, {"x.com"}) if "skip spam" in p[1]]
     assert severity == "high"

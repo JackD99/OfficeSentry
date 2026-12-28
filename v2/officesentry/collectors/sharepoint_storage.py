@@ -14,16 +14,16 @@ counts towards the total. OneDrives don't count
 towards the tenant's SharePoint storage; they're only walked when nearly full.
 
 Only totals per site and library and the largest few hundred files, folders
-and recycle bin items are stored. Everything here is GET only.
+and recycle bin items are stored, and what ``sharepoint_files.py`` keeps once the
+client has been told. Everything here is GET only.
 """
 
 from __future__ import annotations
 
-import heapq
-import itertools
 from datetime import UTC, datetime, timedelta
 from urllib.parse import unquote, urlparse
 
+from ..file_kinds import Tally
 from ..graph import GraphError, PermissionMissing, unanswered
 from ..snapshot import TenantSnapshot
 from ..text import plural
@@ -32,6 +32,7 @@ from ..usage_sites import finder
 from ..values import int_or_none
 from .base import Collector, RunContext, register
 from .sharepoint import record_total
+from .sharepoint_files import FilesByName, Top
 from .sharepoint_lookup import DRIVE_FIELDS, SITE_FIELDS, Lookups, is_system_site, plain, refused
 
 ITEM_FIELDS = "FileLeafRef,FileRef,FSObjType,SMTotalSize,SMTotalFileStreamSize,SMTotalFileCount,_UIVersionString"
@@ -61,6 +62,7 @@ TOP_FOLDERS = 150
 MAX_SITES = 3000
 MAX_PAGES_PER_LIBRARY = 200  # 200 pages of 999 items: about 200,000 items per library
 MAX_PAGES = 6000  # per run, so one huge tenant can't hold the worker for a day
+TALLY = "library_tally"
 RECYCLE_SITES = 25  # sites whose recycle bins are listed item by item
 RECYCLE_PAGES = 20
 RECYCLE_TOP = 25  # items kept per site
@@ -71,6 +73,10 @@ def _int(value) -> int:
         return int(float(value or 0))
     except (TypeError, ValueError):
         return 0
+
+
+def _told(value) -> bool:
+    return value is not None and value != ""
 
 
 def version_number(value) -> int:
@@ -114,37 +120,16 @@ def quota_row(drive: dict | None) -> dict:
     }
 
 
-class _Top:
-    """The ``n`` largest rows by a key, without holding every row."""
-
-    def __init__(self, n: int):
-        self.n, self.heap, self.tie = n, [], itertools.count()
-
-    def add(self, value: int, row: dict) -> None:
-        if value <= 0:
-            return
-        entry = (value, next(self.tie), row)
-        if len(self.heap) < self.n:
-            heapq.heappush(self.heap, entry)
-        elif value > self.heap[0][0]:
-            heapq.heapreplace(self.heap, entry)
-
-    def without(self, sites: set[str]) -> None:
-        self.heap = [e for e in self.heap if e[2]["siteUrl"] not in sites]
-        heapq.heapify(self.heap)
-
-    def rows(self) -> list[dict]:
-        return [row for _, _, row in sorted(self.heap, key=lambda e: (-e[0], e[1]))]
-
-
 class _Scan:
     """Running totals and top lists across every library walked in one run."""
 
-    def __init__(self, now: datetime):
+    def __init__(self, now: datetime, by_name: FilesByName):
+        self.by_name = by_name  # who last changed files, and files named: only what the client has been told of
+        self.now, self.tallies = now, []  # each library's files, counted by kind, age and size
         self.stale_before = (now - timedelta(days=STALE_DAYS)).strftime(ISO)
-        self.largest, self.versions, self.stale = _Top(TOP_FILES), _Top(TOP_FILES), _Top(TOP_FILES)
-        self.folders = _Top(TOP_FOLDERS)
-        self.onedrive = _Top(TOP_FILES)  # OneDrive files are kept apart: they don't use the tenant's storage
+        self.largest, self.versions, self.stale = Top(TOP_FILES), Top(TOP_FILES), Top(TOP_FILES)
+        self.folders = Top(TOP_FOLDERS)
+        self.onedrive = Top(TOP_FILES)  # OneDrive files are kept apart: they don't use the tenant's storage
         self.pages = 0
         self.unanswered = False  # Microsoft didn't answer for a library of the site being read
 
@@ -164,6 +149,9 @@ class _Scan:
             for row in last.objects(collector, kind) or []:
                 if row.get("siteUrl") in sites:
                     top.add(row.get(size) or 0, plain(row))
+        self.tallies = [t for t in self.tallies if t["siteUrl"] not in sites]
+        self.tallies += [plain(t) for t in last.objects(collector, TALLY) or [] if t.get("siteUrl") in sites]
+        self.by_name.keep(last, collector, sites)
 
     def library(self, ctx: RunContext, path: str, lst: dict, where: dict) -> dict | None:
         """Walk one library's items. Returns its totals, or None if it couldn't be read."""
@@ -195,6 +183,8 @@ class _Scan:
             "lastModified": None,
             "complete": not result.truncated,
         }
+        tally = Tally(self.now)
+        by_name = not (where["personal"] or lib["preservationHold"]) and self.by_name.begin(where)
         for item in result.items:
             f = item.get("fields") or {}
             ref = f.get("FileRef") or ""
@@ -237,6 +227,9 @@ class _Scan:
             if where["personal"]:
                 self.onedrive.add(total, row)
                 continue
+            tally.add(f.get("FileLeafRef"), ref, total, modified, _told(f.get("SMTotalSize")))
+            if by_name:
+                self.by_name.add(row, ref)
             self.largest.add(total, row)
             self.versions.add(versions or 0, row)
             if stale:
@@ -244,6 +237,9 @@ class _Scan:
         if result.truncated:
             ctx.warn(f"Stopped reading {lst.get('webUrl')} after {result.pages} pages; its totals are partial")
             ctx.truncated = True
+        if not where["personal"]:
+            same = ("site", "siteUrl", "library", "webUrl", "preservationHold", "files", "total", "complete")
+            self.tallies.append({k: lib[k] for k in same} | tally.data())
         return lib
 
 
@@ -272,7 +268,7 @@ class SharePointStorage(Collector):
             ctx.objects("storage_status", [("status", {"available": False, "reason": reason})])
             return
 
-        scan = _Scan(datetime.now(UTC))
+        scan = _Scan(datetime.now(UTC), FilesByName(ctx.keeps_extra))
         team_sites = [
             s for s in sites if not s.get("isPersonalSite") and "-my.sharepoint." not in (s.get("webUrl") or "")
         ]
@@ -363,7 +359,8 @@ class SharePointStorage(Collector):
         catalog.save()
 
         ctx.objects("site_storage", site_rows)
-        ctx.objects("library_storage", [(f"{x['siteUrl']}|{x['webUrl']}".lower(), x) for x in libraries])
+        for kind, found in (("library_storage", libraries), (TALLY, scan.tallies)):
+            ctx.objects(kind, [(f"{x['siteUrl']}|{x['webUrl']}".lower(), x) for x in found])
         for kind, top in (
             ("large_file", scan.largest),
             ("version_file", scan.versions),
@@ -372,6 +369,8 @@ class SharePointStorage(Collector):
             ("onedrive_file", scan.onedrive),
         ):
             ctx.objects(kind, [(r["webUrl"] or f"{r['siteUrl']}/{r['path']}", r) for r in top.rows()])
+        for kind, found in scan.by_name.rows().items():
+            ctx.objects(kind, found)
         ctx.objects("recycle_item", recycled)
         ctx.objects("onedrive_storage", onedrives)
         ctx.objects(
@@ -416,7 +415,7 @@ class SharePointStorage(Collector):
                 if unanswered(exc):
                     unread.add(site.get("webUrl"))
                 continue
-            top = _Top(RECYCLE_TOP)
+            top = Top(RECYCLE_TOP)
             for i in items:
                 top.add(
                     _int(i.get("size")),

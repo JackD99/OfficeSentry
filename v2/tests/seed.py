@@ -15,7 +15,7 @@ from officesentry.graph import GRAPH_ROOT, GraphClient
 from officesentry.purview import PURVIEW_ROOT
 from officesentry.worker import execute_run
 from tests import adminactivitydata as ad
-from tests import adminroutesdata
+from tests import adminroutesdata, computerappsdata, intuneappsdata
 from tests import agentdata as agd
 from tests import autopilotdata as apd
 from tests import baselinedata as bsd
@@ -97,6 +97,10 @@ def exchange_callback(data):
     def callback(request):
         body = json.loads(request.body)["CmdletInput"]
         name, params = body["CmdletName"], body.get("Parameters") or {}
+        # Answers from the same command about something else: deleted mailboxes, or archives.
+        for switch in ("InactiveMailboxOnly", "SoftDeletedMailbox", "Archive"):
+            if params.get(switch):
+                name = f"{name} -{switch}"
         result = data.get(name, [])
         if callable(result):  # answers from the parameters, as Microsoft would
             result = result(params)
@@ -260,6 +264,8 @@ def mock_tenant(
     cross_tenant=None,
     partners=None,
     detected_apps=None,
+    intune_apps_kw=None,
+    computer_apps_kw=None,
     on_devices=None,
     agents_kw=None,
     autopilot_kw=None,
@@ -346,6 +352,8 @@ def mock_tenant(
     )
     paged(rsps, f"{V1}/directory/deviceLocalCredentials", dd.LAPS_BACKUPS if laps is None else laps)
     mock_intune(rsps, **(intune_kw or {}))
+    intuneappsdata.mock(rsps, paged, **(intune_apps_kw or {}))
+    computerappsdata.mock(rsps, **(computer_apps_kw or {}))
     mock_security(rsps, **(security_kw or {}))
     mock_group_eligibility(rsps, gd.GROUP_ELIGIBILITY)
     mock_group_eligibility(rsps, gd.GROUP_ASSIGNMENTS, "assignmentScheduleInstances")

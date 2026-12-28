@@ -214,6 +214,16 @@ SETTINGS: tuple[Setting, ...] = (
     ),
     Setting(
         CLIENTS,
+        "extra_data.settings",
+        "Extra data",
+        "Which clients have been told we keep more?",
+        "chosen",
+        "Off for each client until you tick that they've been told.",
+        keywords="told consent notice privacy extra more data kept intune log apps files alerts",
+        for_clients=True,
+    ),
+    Setting(
+        CLIENTS,
         "defender_app.settings",
         "Defender for Endpoint",
         "Which clients' devices do we check for software weaknesses?",

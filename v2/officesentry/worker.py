@@ -71,7 +71,7 @@ from . import (
     upcoming,
 )
 from .arm import ArmError
-from .auditlog import addon, day
+from .auditlog import addon, day, older
 from .auditlog.feed import FeedClient, FeedError
 from .azure import AzureProblem
 from .collectors import REGISTRY, RunContext
@@ -758,6 +758,7 @@ JOB_MODULES = (
     "officesentry.auditlog.jobs",
     "officesentry.defender_jobs",
     "officesentry.azure_jobs",
+    "officesentry.extra_data_delete",
     "officesentry.nightly_backup",
     "officesentry.cloud_log",
     "officesentry.new_server",
@@ -1010,6 +1011,12 @@ def _daily(conn, cfg: Config) -> None:
         log.exception("Pruning old snapshots failed")
         _rollback(conn)
         removed = True
+    if not gate.holding(cfg.data_dir):
+        try:
+            older.run(conn)
+        except sqlite3.Error:
+            log.exception("Bringing older audit records up to date failed; trying again tomorrow")
+            _rollback(conn)
     warm_rollups(conn)
     try:
         benchmark.freeze(conn)  # the month's ranges for peer comparison, on its first day

@@ -10,6 +10,7 @@ from html import unescape
 import pytest
 
 from officesentry import ai_tools, known_apps, store
+from officesentry.collectors.detected_apps import _owned
 from officesentry.reports import ai_tools as made
 from officesentry.reports import answers, data_reports, precomputed, views
 from officesentry.snapshot import TenantSnapshot
@@ -71,7 +72,7 @@ INSTALLED = [
 
 
 def _on(device: str, name: str, user: str) -> dict:
-    return {"id": device, "deviceName": name, "userPrincipalName": user}
+    return {"id": device, "deviceName": name, "userPrincipalName": user, "managedDeviceOwnerType": "company"}
 
 
 ANN, BOB = _on("md1", "LAPTOP-ANN", "ann@x.com"), _on("md2", "LAPTOP-BOB", "bob@x.com")
@@ -205,6 +206,63 @@ def test_the_devices_name_who_has_them_and_open_their_pages(db, alpha):
     ann = rows["md1|ChatGPT"]
     assert (ann["Device"], ann["Person"], ann["Version"]) == ("LAPTOP-ANN", "ann@x.com", "1.2025.100, 1.2025.90")
     assert ann["Device"].page_href.startswith(f"/tenants/{alpha}/devices/")
+
+
+@pytest.mark.parametrize("before_2_29", [False, True])
+def test_a_device_the_company_doesnt_own_is_only_counted(db, two_tenants, connected, monkeypatch, before_2_29):
+    """Personal, or with no owner known; and in a collection from before 2.29, which named every device."""
+    hers, unknown = ANN | {"managedDeviceOwnerType": "personal"}, _on("md9", "SOMEBODYS-PC", "x@x.com")
+    unknown.pop("managedDeviceOwnerType")
+    seed_tenant(
+        db, two_tenants[0], detected_apps=INSTALLED, on_devices={"ai1": [hers, unknown, BOB], "ai2": [hers], "ai3": []}
+    )
+    snap = TenantSnapshot(db, store.get_tenant(db, two_tenants[0]))
+    stored = str(snap.objects("detected_apps", "ai_tool_devices"))
+    assert "LAPTOP-BOB" in stored and "LAPTOP-ANN" not in stored and "SOMEBODYS-PC" not in stored
+    if before_2_29:
+        named = [{"id": d["id"], "name": d["deviceName"], "user": d["userPrincipalName"]} for d in (hers, unknown, BOB)]
+        rows = {"ai1": {"on": named}, "ai2": {"on": named[:1]}, "ai3": {"on": []}}
+        old = [{"_id": i, **r} for i, r in rows.items()]
+        listed = [{**d, "managedDeviceOwnerType": "personal"} if d["_id"] == "md1" else d for d in _devices(snap)]
+        real = TenantSnapshot.objects
+        said = {"ai_tool_devices": old, "managed_device": listed}
+        monkeypatch.setattr(TenantSnapshot, "objects", lambda s, c, k: said[k] if k in said else real(s, c, k))
+    report = _build(db, two_tenants[0])
+    assert set(_rows(report, made.ON_DEVICES)) == {"md2|ChatGPT"}
+    assert _rows(report, made.TOOLS)["ChatGPT"]["Devices"] == "1, and 2 not named"
+    assert "SOMEBODYS-PC" not in str([s.rows for s in report.sections])
+
+
+@pytest.mark.parametrize(
+    ("said", "listed", "company"),
+    [
+        (None, "company", True),  # Microsoft leaves it out of this answer: the nightly list of devices knows
+        ("unknown", "company", True),
+        ("company", None, True),  # enrolled since the list was read
+        ("company", "unknown", True),
+        ("company", "personal", False),
+        ("personal", "company", False),
+        (None, "personal", False),
+        ("unknown", "unknown", False),
+        (None, None, False),
+    ],
+)
+def test_who_owns_a_device_with_an_ai_tool(said, listed, company):
+    row = {"managedDeviceOwnerType": listed} if listed else None
+    assert _owned({"managedDeviceOwnerType": said}, row) is company
+
+
+def test_the_owner_comes_from_the_list_of_devices_when_the_answer_leaves_it_out(db, two_tenants, connected):
+    ann = {k: v for k, v in ANN.items() if k != "managedDeviceOwnerType"}
+    stranger = {"id": "md9", "deviceName": "SOMEBODYS-PC", "userPrincipalName": "x@x.com"}
+    seed_tenant(db, two_tenants[0], detected_apps=INSTALLED, on_devices=ON | {"ai1": [ann, stranger], "ai2": []})
+    report = _build(db, two_tenants[0])
+    assert "md1|ChatGPT" in _rows(report, made.ON_DEVICES)
+    assert _rows(report, made.TOOLS)["ChatGPT"]["Devices"] == "1, and 1 not named"
+
+
+def _devices(snap) -> list[dict]:
+    return snap.objects("devices", "managed_device")
 
 
 def test_an_allowed_tool_is_flagged_again_once_it_reaches_more(db, alpha, monkeypatch):

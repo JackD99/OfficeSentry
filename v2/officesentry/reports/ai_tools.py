@@ -132,11 +132,13 @@ def _tools(snap: TenantSnapshot, found: Iterable[ai.Tool], state: str, readable:
             people = _behind(snap, str(len(tool.people)), PEOPLE, tool.name)
         else:
             people = "0" if tool.connected else ""
-        if state != "read" or (tool.devices_unread and not tool.devices):
+        if state != "read" or (tool.devices_unread and not (tool.devices or tool.unnamed)):
             on = "" if state == "unavailable" else NOT_KNOWN if state != "read" or tool.installed else "0"
         elif tool.devices:
             said = f"{len(tool.devices)}{' or more' if tool.devices_unread else ''}"
-            on = _behind(snap, said, ON_DEVICES, tool.name)
+            on = _behind(snap, f"{said}, and {tool.unnamed} not named" if tool.unnamed else said, ON_DEVICES, tool.name)
+        elif tool.unnamed:
+            on = f"{tool.unnamed} not named"
         else:
             on = "0"
         table.add(
@@ -195,9 +197,10 @@ def _devices(snap: TenantSnapshot, found: Iterable[ai.Tool], state: str) -> Sect
     table = Section(
         ON_DEVICES,
         ["Device", "Tool", "Person", "Version"],
-        intro="Computers and phones managed in Intune that have an AI tool installed, and who uses each.",
+        intro="The company's computers and phones that have an AI tool installed, and who uses each. Personal devices, "
+        "and any whose owner Intune doesn't know, are counted above and never named.",
         empty={
-            "read": "None of the AI tools Office Sentry recognises is installed on a managed device.",
+            "read": "None of the AI tools Office Sentry recognises is installed on a company device.",
             "unavailable": "Not known: installed apps come from Intune, which this client doesn't have.",
         }.get(state, "Not known: which devices have an AI tool hasn't been read."),
         about=("Device", "Tool"),
@@ -275,9 +278,9 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     if state == "read" and (machines or not unread):
         out.tiles.append(
             Tile(
-                "Devices with one",
+                "Company devices with one",
                 f"{len(machines)} or more" if unread else len(machines),
-                "Managed in Intune",
+                "Owned by the company and managed in Intune",
                 rows=Rows(ON_DEVICES, by="device and tool"),
             )
         )

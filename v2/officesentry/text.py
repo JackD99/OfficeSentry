@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import html
+import re
 import unicodedata
 
 # Words whose plural doesn't follow the endings below.
@@ -109,3 +111,16 @@ def one_line(text: str) -> str:
 def fold(text: str) -> str:
     """``text`` as it sorts: without case or accents, so "Åsa" comes before "Bea" rather than after "Zoe"."""
     return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c)).casefold()
+
+
+# A tag that never closes is read once, so a long message of them stays quick.
+_TAGS = re.compile(r"<(script|style)\b.*?(?:</\1\s*>|\Z)|<[^<>]+>", re.IGNORECASE | re.DOTALL)
+_SPACE = re.compile(r"\s+")
+
+
+def plain_text(message, limit: int = 300) -> str:
+    """HTML (an automatic reply, a mail tip) as one line of plain text, cut at ``limit`` characters."""
+    if not isinstance(message, str):
+        return ""
+    text = _SPACE.sub(" ", html.unescape(_TAGS.sub(" ", message))).strip()
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"

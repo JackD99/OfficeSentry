@@ -627,7 +627,10 @@ SETTINGS: dict[str, frozenset[str]] = {
     for names, kept in (
         (("New-InboxRule", "Set-InboxRule", "Enable-InboxRule", "Remove-InboxRule"), _INBOX_RULE),
         (("UpdateInboxRules",), ("RuleId", "RuleName", "RuleState", "RuleActions")),
-        (("New-TransportRule", "Set-TransportRule", "Remove-TransportRule"), (*_ANY_RULE, *FLOW_FORWARDS, "Mode")),
+        (
+            ("New-TransportRule", "Set-TransportRule", "Remove-TransportRule"),
+            (*_ANY_RULE, *FLOW_FORWARDS, *RULE_DELETES, "Mode"),
+        ),
         (("Set-Mailbox",), ("Identity", *FORWARDING)),
         (
             (

@@ -25,6 +25,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
+import demo_admin_logs
 import demo_ai
 import demo_data as dd
 import demo_domains
@@ -32,6 +33,7 @@ import demo_renewals
 import demo_score
 import demo_seats
 import demo_settings
+import demo_told
 import demo_year_plan
 import responses
 from demo_sectors import SECTORS
@@ -496,6 +498,8 @@ def add_client(db, connection_id: int, client: Client) -> int:
     joined = iso(client.since + 1)
     db.execute("UPDATE tenants SET created_at = ?, consented_at = ? WHERE id = ?", (joined, joined, tid))
     dd.had_reports(db, tid)
+    if client.chance("told") < 0.8:
+        demo_told.tell(db, tid, joined)
     activity(db, tid, client)
     collected = ages(client)
     people = {k: p.name for k, p in client.roles.items()}
@@ -811,6 +815,7 @@ def audit_log(db, vault, ids: dict[str, int]) -> None:
     clients = [c for c in CLIENTS if c.audit_log]
     now = datetime.now(UTC)
     auditdata.addon_on(db, vault, [ids[c.name] for c in clients], started_at=iso(6 + 23 / 24))
+    demo_admin_logs.tell(db, [ids[c.name] for c in clients], now)  # before it's read
     for c in clients:
         t = {
             "name": c.name,
@@ -879,6 +884,7 @@ def populate(db, vault, cfg=None, *, clients: list[Client] | None = None, say=la
         ids[c.name] = add_client(db, cid, c)
         say(f"{c.name}: {len(c.staff_at(0))} people")
     defender_approvals(db, vault, ids)
+    demo_admin_logs.fill(db, list(ids.values()))
     demo_domains.fill(db, list(ids.values()))
     look = {
         "brand_name": "Harbour IT",

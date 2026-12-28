@@ -183,9 +183,20 @@ people without MFA with their last sign-in.
 | **AI tools** | which AI tools people have connected or installed, what each can reach, who approved it |
 | **Alerts and awareness** | Microsoft Defender's incidents and alerts, service health, the message centre, Secure Score, phishing simulations and training |
 
+New in 2.29:
+
+- **Over 1,700 reports in the library**, with new ones about email, devices, files, Teams, phones, alerts and licences.
+- **What changed overnight** in mailboxes, forwarding, inbox rules, sharing and mail protection, and who makes the changes.
+- **More read, with nothing new to approve**: what Intune sends out, what kinds of file fill each site, how Defender rates each
+  device, and what each email policy does.
+- **Extra data, once a client has been told.** Some reports can say more than clients were told when they approved Office Sentry.
+  They're off for each client until you tick that you've told them, and switching off can delete what was kept. They cover the
+  apps on each company computer, work apps on phones, what was behind each security alert, and who changed what in Intune, Windows
+  365, Exchange and SharePoint.
+
 New in 2.27:
 
-- **The report library**: over 1,200 specific reports, each the answer to one question, found by search, by category or by the job
+- **The report library**: specific reports, each the answer to one question, found by search, by category or by the job
   you're doing.
 - **Install with one command**, or from one form in Azure, down to the link that creates your admin account.
 - **Who's in Exchange's own admin groups**, such as Discovery Management, without holding any role in Entra ID.

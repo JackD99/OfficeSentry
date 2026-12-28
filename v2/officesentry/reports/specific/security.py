@@ -3,6 +3,7 @@ Microsoft's changes, settings, other organisations and Azure."""
 
 from __future__ import annotations
 
+from ... import alert_items
 from . import security_tables  # noqa: F401  (the rows of the families at the end)
 from .categories import topic
 
@@ -1340,6 +1341,7 @@ held.add(
     "Incidents closed in the last 30 days",
     "How each one ended.",
     only={"status": "Resolved"},
+    show=("outcome",),
     words="defender xdr resolved outcome history",
 )
 
@@ -1549,3 +1551,390 @@ once.add(
     least={"changes": 2},
     words="users retirement several",
 )
+
+# -- From the details kept since 2.29 ------------------------------------------------------------
+
+OPEN_INCIDENTS = ["Active", "In progress", "Awaiting action"]
+
+held.add(
+    "incidents-by-priority",
+    "By priority",
+    "Open incidents in Microsoft's order",
+    "Which to open first, if you can only do one.",
+    only={"status": OPEN_INCIDENTS},
+    sort="-priority",
+    words="defender xdr priority score triage",
+)
+held.add(
+    "incidents-top-priority",
+    "Top priority",
+    "Open incidents Microsoft puts top",
+    "It scores these over 85 out of 100.",
+    only={"status": OPEN_INCIDENTS},
+    least={"priority": 86},
+    sort="-priority",
+    words="defender xdr urgent critical priority score",
+)
+automatic = topic("alerts").family(
+    "What Defender did by itself",
+    "Its own investigations, and where one needs you.",
+    "alert-causes",
+    "automatic-investigations",
+)
+automatic.add(
+    "alerts-investigated",
+    "All",
+    "Alerts Defender investigated by itself",
+    "The ones that need somebody come first.",
+    words="automated investigation remediation air",
+)
+automatic.add(
+    "alerts-fix-waiting",
+    "Waiting for approval",
+    "Automatic fixes waiting for approval",
+    "Defender knows what to do. Say yes or no in its Action center.",
+    only={"result": "Waiting for approval"},
+    words="automated investigation remediation pending action center",
+)
+automatic.add(
+    "alerts-fix-failed",
+    "Failed",
+    "Automatic fixes that failed",
+    "Defender tried and couldn't finish, so finish it by hand.",
+    only={"result": ["Failed", "Stopped", "Partly done"]},
+    words="automated investigation remediation error terminated partial",
+)
+automatic.add(
+    "alerts-not-investigated",
+    "Not investigated",
+    "Alerts Defender couldn't investigate",
+    "An old system, or a kind of alert it doesn't cover.",
+    only={"result": "Not investigated"},
+    words="automated investigation unsupported",
+)
+automatic.add(
+    "alerts-fixed",
+    "Fixed",
+    "Alerts Defender fixed by itself",
+    "Worth showing a client what they pay for.",
+    only={"result": "Fixed"},
+    words="automated investigation remediated value",
+)
+sooner = topic("past-alerts").family(
+    "Time before an alert",
+    "How long it was going on before Defender said so.",
+    "alert-causes",
+    "from-first-sign-to-alert",
+)
+sooner.add(
+    "alerts-delay",
+    "All",
+    "How long before each alert was raised",
+    "The longest first.",
+    words="dwell time detection delay first activity",
+)
+sooner.add(
+    "alerts-delay-day",
+    "Over a day",
+    "Alerts raised more than a day after it started",
+    "Look at what happened in between, not only the alert.",
+    least={"hours-before": 24},
+    words="dwell time detection delay slow late",
+)
+means = topic("past-alerts").family("Attack methods", "What attackers tried here.", "alert-causes", "attack-methods")
+means.add(
+    "attack-methods",
+    "All",
+    "Attack methods seen",
+    "The most used first.",
+    words="mitre att&ck technique tactics",
+)
+means.add(
+    "attack-methods-open",
+    "Still open",
+    "Attack methods in open alerts",
+    "What somebody may be trying now.",
+    least={"open": 1},
+    words="mitre att&ck technique current",
+)
+means.add(
+    "attack-methods-people",
+    "Several people",
+    "Attack methods used on several people",
+    "Worth warning everybody about.",
+    least={"people": 2},
+    words="mitre att&ck technique campaign training",
+)
+called = topic("past-alerts").family(
+    "Named malware and attackers", "Threats Microsoft knew by name.", "alert-causes", "named-malware-and-attackers"
+)
+called.add(
+    "named-threats",
+    "All",
+    "Malware and attackers Defender named",
+    "The most alerts first.",
+    words="threat family actor virus ransomware",
+)
+called.add(
+    "named-attackers",
+    "Attackers",
+    "Attackers Microsoft named",
+    "A group it follows, so it's rarely a one-off.",
+    only={"what-it-is": "Attacker"},
+    words="threat actor group nation state",
+)
+called.add(
+    "named-threats-open",
+    "Still open",
+    "Named malware and attackers in open alerts",
+    "Not dealt with yet.",
+    least={"open": 1},
+    words="threat family actor virus current",
+)
+
+guards = topic("secure-score").family(
+    "Secure Score by threat", "Which controls would stop what.", "score-detail", "every-control"
+)
+guards.add(
+    "score-threats",
+    "Each threat",
+    "Secure Score points left by threat",
+    "One control can guard against several of these, so don't add them up.",
+    table="points-by-threat",
+    words="risk category attack",
+)
+for _key, _threat, _button, _title, _about in (
+    (
+        "accounts",
+        "Stolen accounts",
+        "Stolen accounts",
+        "Controls that stop stolen accounts",
+        "Do these before anything else.",
+    ),
+    ("data", "Stolen data", "Stolen data", "Controls that stop data being stolen", "Mostly sharing, apps and devices."),
+    (
+        "passwords",
+        "Guessed passwords",
+        "Guessed passwords",
+        "Controls that stop guessed passwords",
+        "MFA does most of it.",
+    ),
+    ("insider", "Somebody inside", "Somebody inside", "Controls against somebody inside", "For staff who mean harm."),
+    ("deletion", "Deleted data", "Deleted data", "Controls that stop data being deleted", "Check the backups as well."),
+    (
+        "admin",
+        "Gaining admin rights",
+        "Gaining admin rights",
+        "Controls that stop people gaining admin rights",
+        "One small way in shouldn't open everything.",
+    ),
+):
+    guards.add(
+        f"score-threat-{_key}",
+        _button,
+        f"{_title}, not finished",
+        _about,
+        only={"guards-against": _threat},
+        but={"in-place": "Yes"},
+        sort="-points-left",
+        words="threat risk improve recommendations",
+    )
+controls.add(
+    "score-controls-extra",
+    "Beyond the basics",
+    "Secure Score controls beyond the basics",
+    "Microsoft calls these defense in depth or advanced. Do the core ones first.",
+    only={"level": ["Extra", "Advanced"]},
+    words="tier defense in depth advanced",
+)
+others = topic("secure-score").family(
+    "Compared with others",
+    "This client's points beside Microsoft's averages.",
+    "score-detail",
+    "compared-with-other-organisations",
+)
+others.add(
+    "score-compared",
+    "All",
+    "Secure Score against similar organisations",
+    "By area. The furthest behind comes first.",
+    words="benchmark average peers industry size",
+)
+others.add(
+    "score-behind",
+    "Behind",
+    "Where the Secure Score is behind similar organisations",
+    "A good place to start a conversation.",
+    only={"compared": "Behind"},
+    words="benchmark average peers below worse",
+)
+marks = topic("secure-score").family(
+    "Marked controls", "What somebody said doesn't need doing.", "score-marks", "marked-controls"
+)
+marks.add(
+    "score-marked",
+    "All",
+    "Secure Score controls somebody has marked",
+    "Who decided, and when. The newest first.",
+    words="ignored accepted risk third party exception",
+)
+marks.add(
+    "score-marked-elsewhere",
+    "Another product",
+    "Controls covered by another product",
+    "Check the client still has it.",
+    only={"marked": "Covered by another product"},
+    words="third party mitigated exception",
+)
+marks.add(
+    "score-marked-ignored",
+    "Ignored",
+    "Controls the client chose to ignore",
+    "Keep a note of why: an insurer may ask.",
+    only={"marked": "Ignored"},
+    words="accepted risk exception",
+)
+marks.add(
+    "score-marked-old",
+    "Over a year ago",
+    "Controls marked over a year ago",
+    "Ask whether the reason still holds.",
+    age={"when-utc": "gt365"},
+    words="stale review ignored exception",
+)
+
+writes_to = topic("tenant-settings").family(
+    "Who Microsoft writes to",
+    "The addresses it has for this client, and whose they are.",
+    "microsoft-contacts",
+    "addresses",
+)
+writes_to.add(
+    "microsoft-contacts",
+    "All",
+    "Who Microsoft writes to about this client",
+    "The ones to check come first.",
+    words="technical contact notification email security privacy dpo",
+)
+writes_to.add(
+    "microsoft-contacts-left",
+    "To check",
+    "Microsoft contacts who may have left",
+    "The account is blocked or deleted, or nobody here has the address.",
+    only={"whose-it-is": list(security_tables.CHECK)},
+    words="technical contact leaver former blocked deleted notification",
+    also=("leavers",),
+)
+writes_to.add(
+    "microsoft-contacts-elsewhere",
+    "Another company",
+    "Microsoft contacts at another company",
+    "Is it you, or the support company they had before?",
+    only={"whose-it-is": security_tables.ELSEWHERE},
+    words="technical contact partner msp supplier external",
+)
+filled = topic("tenant-settings").family(
+    "Contact details Microsoft asks for",
+    "Technical, security and privacy, and which are filled in.",
+    "microsoft-contacts",
+    "what-s-filled-in",
+)
+filled.add(
+    "contact-details",
+    "All",
+    "Contact details Microsoft asks for",
+    "What each is for, and what it's set to.",
+    words="technical security privacy contact statement phone",
+)
+filled.add(
+    "contact-details-missing",
+    "Not filled in",
+    "Contact details nobody has filled in",
+    "With no privacy contact, Microsoft tells the global admins instead.",
+    only={"filled-in": "No"},
+    words="technical security privacy contact missing empty",
+)
+filled.add(
+    "privacy-contact",
+    "Privacy",
+    "Privacy contact and statement",
+    "GDPR audits often ask for both.",
+    only={"detail": [security_tables.PRIVACY, "Privacy statement"]},
+    words="gdpr dpo data protection officer url policy",
+)
+
+behind = topic("alerts").family(
+    "What's behind the alerts",
+    "The files, links, addresses and apps Microsoft holds to blame.",
+    "alert-items",
+    "behind-the-alerts",
+)
+behind.add(
+    "alert-items",
+    "All",
+    "Files, links, addresses and apps in alerts",
+    "What's in open alerts comes first.",
+    words="evidence indicator ioc hash url domain ip malicious suspicious defender",
+)
+behind.add(
+    "alert-items-repeated",
+    "Several alerts",
+    "The same thing behind several alerts",
+    "One cause, so deal with it once.",
+    least={"alerts": 2},
+    sort="-alerts",
+    words="evidence indicator ioc repeated common campaign",
+    also=("past-alerts",),
+)
+behind.add(
+    "alert-items-to-do",
+    "To deal with",
+    "Threats in open alerts that nobody has dealt with",
+    "Defender left it, or is waiting for an answer.",
+    only={"what-was-done": list(alert_items.TO_DO)},
+    least={"open-alerts": 1},
+    words="evidence remediation pending approval active unremediated",
+)
+for _key, _what, _button, _title, _about, _words in (
+    (
+        "files",
+        alert_items.FILE,
+        "Files",
+        "Harmful files in alerts",
+        "Search for the hash in Defender to see where else it is.",
+        "malware hash sha256 virus",
+    ),
+    (
+        "links",
+        alert_items.LINK,
+        "Links",
+        "Harmful links in alerts, by domain",
+        "Block the domain if nobody needs it.",
+        "phishing url website domain",
+    ),
+    (
+        "addresses",
+        alert_items.ADDRESS,
+        "Addresses",
+        "Attackers' addresses in alerts",
+        "Check the sign-ins from each one.",
+        "ip attacker sign-in",
+    ),
+    (
+        "apps",
+        alert_items.APP,
+        "Apps",
+        "Harmful apps in alerts",
+        "Is the app still allowed here?",
+        "oauth consent cloud enterprise",
+    ),
+):
+    behind.add(
+        f"alert-items-{_key}",
+        _button,
+        _title,
+        _about,
+        only={"what-it-is": alert_items.WHAT[_what]},
+        show=("app-id",) if _what == alert_items.APP else (),
+        words=f"evidence indicator ioc {_words}",
+    )

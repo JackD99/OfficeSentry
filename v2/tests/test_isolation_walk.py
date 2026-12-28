@@ -48,6 +48,7 @@ import responses
 from officesentry import (
     defender_app,
     delivery,
+    extra_data,
     issued,
     leaving,
     month_end,
@@ -243,6 +244,7 @@ FORMS = {
     "audit_addon.mark_sent": lambda ids: {"sent": "1"},
     "audit_addon.switch_off": lambda ids: {"delete": "1"},
     "azure.switch_off": lambda ids: {"delete": "1"},
+    "extra_data.save": lambda ids: {"told": "1", "item": [i.key for i in extra_data.ITEMS]},
     "projects.set_status": lambda ids: {"status": next(iter(projects.STATUSES)), "note": "Agreed by phone"},
     "reporting.add_action": lambda ids: {"title": "Turn on MFA for everyone", "detail": "By the end of the month"},
     "reporting.add_note": lambda ids: {"rule_key": "admin_mfa", "body": "Spoke to the client", "visibility": "staff"},
@@ -296,6 +298,7 @@ BUTTONS = {
     "documentation.same_company",
     "documentation.switch_off",
     "documentation.switch_on",
+    "extra_data.stop",
     "email.delete_alert",
     "email.delete_contact",
     "email.delete_schedule",

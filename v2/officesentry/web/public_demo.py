@@ -64,6 +64,7 @@ SETTINGS_PAGES = frozenset(
         "domain_lookups.settings",
         "documentation.settings",
         "email.settings",
+        "extra_data.settings",
         "groups.edit",
         "groups.index",
         "own_checks.index",

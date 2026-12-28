@@ -2,7 +2,7 @@
 
 Shapes follow what Get-MobileDevice, Get-MobileDeviceStatistics, Get-DistributionGroup,
 Get-DistributionGroupMember and Get-MessageTraceV2 return through the admin API's InvokeCommand, and Graph's
-``/users/{id}/mailboxSettings/automaticRepliesSetting``, including fields Office Sentry must not keep (phone
+``/users/{id}/mailboxSettings``, including fields Office Sentry must not keep (phone
 numbers, IMEIs, recovery passwords, subjects and senders). Times are relative to now, so the trace falls in
 the window each run reads.
 """
@@ -253,7 +253,6 @@ EXCHANGE = {
 
 def auto_reply(status="disabled", audience="all", start=None, end=None, internal="", external=""):
     return {
-        "@odata.context": f"{V1}/$metadata#users('x')/mailboxSettings/automaticRepliesSetting",
         "status": status,
         "externalAudience": audience,
         "scheduledStartDateTime": {"dateTime": start or "2026-10-01T08:00:00.0000000", "timeZone": "UTC"},
@@ -263,6 +262,12 @@ def auto_reply(status="disabled", audience="all", start=None, end=None, internal
     }
 
 
+def in_region(reply: dict, zone: str | None, language: dict | None) -> dict:
+    """The same mailbox in another time zone and language than the rest."""
+    return reply | {"_region": {"timeZone": zone, "language": language}}
+
+
+WORKING_FROM = "07:15:00.0000000"  # when somebody starts work: never stored
 AUTO_REPLIES = {
     "u1": auto_reply(
         "alwaysEnabled",
@@ -284,14 +289,19 @@ def mock_auto_replies(rsps, replies=None):
         found = replies.get(uid)
         if found is None:
             return 404, {}, json.dumps({"error": {"code": "ErrorItemNotFound", "message": "No mailbox."}})
-        return 200, {}, json.dumps(found)
+        settings = {
+            "@odata.context": f"{V1}/$metadata#users('x')/mailboxSettings",
+            "timeZone": "GMT Standard Time",
+            "language": {"locale": "en-GB", "displayName": "English (United Kingdom)"},
+            "workingHours": {"startTime": WORKING_FROM, "daysOfWeek": ["monday"]},
+            "automaticRepliesSetting": {k: v for k, v in found.items() if k != "_region"},
+            **found.get("_region", {}),
+        }
+        return 200, {}, json.dumps(settings)
 
     rsps.add_callback(
         responses.GET,
-        re.compile(
-            re.escape(V1) + r"/users/[^/]+/mailboxSettings/"
-            r"automaticRepliesSetting"
-        ),
+        re.compile(re.escape(V1) + r"/users/[^/]+/mailboxSettings$"),
         callback=callback,
         content_type="application/json",
     )

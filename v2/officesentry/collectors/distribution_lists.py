@@ -1,8 +1,9 @@
 """Distribution lists: their settings, owners and members, and how much mail each one gets.
 
 Lists and their owners (ManagedBy) come from Get-DistributionGroup, members from
-Get-DistributionGroupMember (one call per list). Room lists are left out: they group meeting rooms
-for the room finder and never carry mail.
+Get-DistributionGroupMember (one call per list). Room lists are kept apart (``room_list``): they group meeting
+rooms for the room finder and never carry mail. So are lists whose members Exchange works out from a rule
+(``dynamic_list``), and outside people in the address book (``mail_contact``).
 
 Activity comes from the message trace (Get-MessageTraceV2): a message sent to a list shows once with
 the status "Expanded" and the list as recipient. Microsoft keeps 90 days of trace but answers at most
@@ -22,6 +23,7 @@ from ..devices import parse_ts
 from ..exchange import ExchangeAccessDenied, ExchangeError
 from ..text import plural
 from .base import Collector, RunContext, register
+from .exchange import ADDRESSES_KEPT, addresses
 
 GROUP_FIELDS = (
     "ExternalDirectoryObjectId",
@@ -36,9 +38,35 @@ GROUP_FIELDS = (
     "RequireSenderAuthenticationEnabled",
     "HiddenFromAddressListsEnabled",
     "ModerationEnabled",
+    "ModeratedBy",
+    "AcceptMessagesOnlyFromSendersOrMembers",
+    "RejectMessagesFromSendersOrMembers",
+    "BypassModerationFromSendersOrMembers",
     "IsDirSynced",
     "WhenCreatedUTC",
     "WhenChangedUTC",
+)
+DYNAMIC_FIELDS = (
+    "DisplayName",
+    "PrimarySmtpAddress",
+    "RecipientFilter",
+    "RecipientFilterType",
+    "IncludedRecipients",
+    "ConditionalDepartment",
+    "ConditionalCompany",
+    "ConditionalStateOrProvince",
+    "ManagedBy",
+    "RequireSenderAuthenticationEnabled",
+    "HiddenFromAddressListsEnabled",
+    "WhenCreatedUTC",
+)
+CONTACT_FIELDS = (
+    "DisplayName",
+    "ExternalEmailAddress",
+    "RecipientTypeDetails",
+    "HiddenFromAddressListsEnabled",
+    "WhenCreatedUTC",
+    "IsDirSynced",
 )
 MEMBER_FIELDS = (
     "Name",
@@ -52,6 +80,10 @@ MEMBER_FIELDS = (
 LIST_LIMIT = 1000  # lists whose members are read each run
 MEMBERS_KEPT = 200  # members stored per list; counts are always complete
 OWNERS_KEPT = 20
+ROOM_LISTS_KEPT = 200  # each is a request of its own
+DYNAMIC_KEPT = 500
+CONTACTS_KEPT = 5000
+FILTER_LIMIT = 1000  # characters kept of a dynamic list's rule
 
 TRACE_DAYS = 10  # the most Microsoft answers in one message trace query
 TRACE_SETTLE = timedelta(hours=1)  # trace data can take a while to appear, so stop reading an hour short of now
@@ -75,9 +107,14 @@ def _list_id(g: dict) -> str:
     return str(g.get("ExternalDirectoryObjectId") or g.get("Guid") or g.get("PrimarySmtpAddress") or "?")
 
 
+def _outside(value) -> str:
+    """An address as Exchange gives outside ones, "SMTP:ann@example.com"."""
+    return str(value or "").removeprefix("SMTP:").removeprefix("smtp:")
+
+
 def _member(m: dict) -> dict:
     kind = m.get("RecipientTypeDetails") or m.get("RecipientType") or ""
-    external = str(m.get("ExternalEmailAddress") or "").removeprefix("SMTP:").removeprefix("smtp:")
+    external = _outside(m.get("ExternalEmailAddress"))
     return {
         "name": m.get("DisplayName") or m.get("Name"),
         "address": m.get("PrimarySmtpAddress") or external or None,
@@ -99,17 +136,17 @@ class DistributionLists(Collector):
             ctx.log("Tenant has no Exchange Online licence; nothing to collect")
             ctx.objects("distribution_list", [])
             return
-        groups = [
-            g
-            for g in ctx.exchange.invoke("Get-DistributionGroup", {"ResultSize": "Unlimited"})
-            if g.get("RecipientTypeDetails") != "RoomList"
-        ]
+        every = ctx.exchange.invoke("Get-DistributionGroup", {"ResultSize": "Unlimited"})
+        groups = [g for g in every if g.get("RecipientTypeDetails") != "RoomList"]
         groups.sort(key=lambda g: str(g.get("DisplayName") or g.get("Name") or "").lower())
         if len(groups) > LIST_LIMIT:
             ctx.warn(f"Read members for the first {LIST_LIMIT} of {len(groups)} distribution lists")
         rows, failed = [], 0
         for i, g in enumerate(groups):
             row = {f: g.get(f) for f in GROUP_FIELDS}
+            main = str(g.get("PrimarySmtpAddress") or "").lower()
+            # An empty list is kept, so one stored before 2.29 (which has none) can be told from one with no others.
+            row["OtherAddresses"] = sorted(set(addresses(g.get("EmailAddresses"))) - {main})[:ADDRESSES_KEPT]
             owners = [o for o in (g.get("ManagedBy") or []) if isinstance(o, str)]
             row.update({"ManagedBy": owners[:OWNERS_KEPT], "ownerCount": len(owners), "membersRead": False})
             if i < LIST_LIMIT:
@@ -138,6 +175,7 @@ class DistributionLists(Collector):
         if failed:
             ctx.warn(f"Could not read the members of {plural(failed, 'distribution list')}")
         ctx.objects("distribution_list", rows)
+        self._beside(ctx, [g for g in every if g.get("RecipientTypeDetails") == "RoomList"])
         self._activity(ctx, [r for _, r in rows])
 
         data = [r for _, r in rows]
@@ -145,6 +183,63 @@ class DistributionLists(Collector):
         ctx.metric(
             "mail.distribution_lists_empty", sum(r.get("membersRead") and not r.get("memberCount") for r in data)
         )
+
+    @staticmethod
+    def _beside(ctx: RunContext, room_lists: list[dict]) -> None:
+        """Room lists, dynamic lists and outside contacts. Each is stored only when it was read, and the status says
+        which were."""
+        read, cut = {"room_list": True}, {}
+        rows = []
+        for g in sorted(room_lists, key=lambda g: str(g.get("DisplayName") or "").lower())[:ROOM_LISTS_KEPT]:
+            row = {"name": g.get("DisplayName"), "address": g.get("PrimarySmtpAddress"), "rooms": None}
+            try:
+                members = ctx.exchange.invoke(
+                    "Get-DistributionGroupMember",
+                    {"Identity": g.get("Guid") or g.get("PrimarySmtpAddress"), "ResultSize": "Unlimited"},
+                )
+                row["rooms"] = [
+                    {k: v for k, v in _member(m).items() if k in ("name", "address")} for m in members[:MEMBERS_KEPT]
+                ]
+            except ExchangeError as exc:
+                ctx.warn(f"Could not read the rooms in {g.get('DisplayName')}: {exc.message}")
+            rows.append((_list_id(g), row))
+        if len(room_lists) > ROOM_LISTS_KEPT:
+            cut["room_list"] = len(room_lists)
+        ctx.objects("room_list", rows)
+
+        def ask(cmdlet: str) -> list[dict] | None:
+            try:
+                return ctx.exchange.invoke(cmdlet, {"ResultSize": "Unlimited"})
+            except ExchangeError as exc:  # a refusal included: the lists above are read
+                ctx.log(f"Couldn't read {cmdlet}: {exc.message}", "warning")
+                return None
+
+        dynamic = ask("Get-DynamicDistributionGroup")
+        read["dynamic_list"] = dynamic is not None
+        if dynamic is not None:
+            if len(dynamic) > DYNAMIC_KEPT:
+                cut["dynamic_list"] = len(dynamic)
+            rows = []
+            for g in dynamic[:DYNAMIC_KEPT]:
+                row = {f: g.get(f) for f in DYNAMIC_FIELDS}
+                row["RecipientFilter"] = str(row["RecipientFilter"] or "")[:FILTER_LIMIT]
+                rows.append((str(g.get("Guid") or g.get("PrimarySmtpAddress") or "?"), row))
+            ctx.objects("dynamic_list", rows)
+
+        contacts, users = ask("Get-MailContact"), ask("Get-MailUser")
+        read["mail_contact"] = contacts is not None and users is not None
+        if read["mail_contact"]:
+            # Guests are mail users too, and the guest reports have them.
+            both = [*contacts, *(u for u in users if u.get("RecipientTypeDetails") != "GuestMailUser")]
+            if len(both) > CONTACTS_KEPT:
+                cut["mail_contact"] = len(both)
+            rows = []
+            for c in both[:CONTACTS_KEPT]:
+                row = {f: c.get(f) for f in CONTACT_FIELDS}
+                row["ExternalEmailAddress"] = _outside(row["ExternalEmailAddress"]).lower()
+                rows.append((str(c.get("ExternalDirectoryObjectId") or c.get("Guid") or c.get("Name") or "?"), row))
+            ctx.objects("mail_contact", rows)
+        ctx.objects("address_book_status", [("status", {"read": read, "cut": cut})])
 
     @staticmethod
     def _activity(ctx: RunContext, lists: list[dict]) -> None:
@@ -180,9 +275,9 @@ class DistributionLists(Collector):
                 by_start.setdefault(entry["readTo"], []).append(address)
         queries, behind = 0, 0
         try:
-            for start, addresses in sorted(by_start.items()):
-                for i in range(0, len(addresses), TRACE_ADDRESSES):
-                    chunk = addresses[i : i + TRACE_ADDRESSES]
+            for start, lists_due in sorted(by_start.items()):
+                for i in range(0, len(lists_due), TRACE_ADDRESSES):
+                    chunk = lists_due[i : i + TRACE_ADDRESSES]
                     if queries >= TRACE_QUERIES:
                         behind += len(chunk)
                         continue

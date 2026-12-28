@@ -11,6 +11,7 @@ from collections.abc import Callable, Iterable
 from datetime import UTC, datetime, timedelta
 
 from ... import adminactivity, events
+from ... import directory_access as access
 from ... import directory_changes as changes
 from ... import directory_objects as objects
 from ...devices import parse_ts
@@ -342,7 +343,7 @@ def settings(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     dated=False,
 )
 def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
-    logged, span = _logged(snap, now, report, YEAR, changes.wants(objects.APPS, objects.APP_PEOPLE))
+    logged, span = _logged(snap, now, report, YEAR, changes.wants(objects.APPS, objects.APP_PEOPLE, access.APP_SYNC))
     if report.unavailable:
         return
     end = parse_ts(snap.as_of) or now
@@ -352,6 +353,7 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     found = [(c, [c.change], [c.what] if c.what else []) for c in objects.apps(logged)] + approved
     found.sort(key=lambda f: f[0].at, reverse=True)
     people = objects.app_people(logged, _types(snap))
+    copied = access.of_kind(logged, access.APP_SYNC, {})
     report.sections = [
         _table(
             "App changes",
@@ -373,6 +375,13 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             ([*_start(c), c.what, *_by(c)] for c in people if not c.failed),
         ),
         _failed("App changes that failed", span, [c for c, *_ in found] + people, subject="App or person"),
+        _table(
+            "Account sync and remote access",
+            ["App or connector"],
+            span,
+            "Accounts copied to and from other apps, and apps on the client's own servers opened to the internet.",
+            ([*_start(c)[:2], _lines(c.what), *_by(c)] for c in copied if not c.failed),
+        ),
     ]
 
 
@@ -385,10 +394,10 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     dated=False,
 )
 def groups(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
-    logged, span = _logged(snap, now, report, YEAR, changes.wants(objects.GROUPS))
+    logged, span = _logged(snap, now, report, YEAR, changes.wants(objects.GROUPS, access.JOIN_REQUESTS))
     if report.unavailable:
         return
-    found = objects.groups(logged)
+    found, asked = objects.groups(logged), access.of_kind(logged, access.JOIN_REQUESTS, _types(snap))
     report.sections = [
         _table(
             "Group changes",
@@ -398,6 +407,13 @@ def groups(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             ([*_start(c), c.what, c.before, c.after, *_by(c)] for c in found if not c.failed),
         ),
         _failed("Group changes that failed", span, found, subject="Group"),
+        _table(
+            "Requests to join groups",
+            ["Account", "Group"],
+            span,
+            "Who asked to join a group, and what its owner said.",
+            ([*_start(c), _lines(c.what), *_by(c)] for c in asked if not c.failed),
+        ),
     ]
 
 

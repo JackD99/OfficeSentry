@@ -111,7 +111,7 @@ def windows_support(version: str | None, today: date) -> OsSupport:
     return OsSupport(release.name, "supported", release.pro_end, f"{release.name}, supported")
 
 
-BOOL_FIELDS = frozenset({"accountEnabled", "isCompliant", "isManaged", "isEncrypted", "available"})
+BOOL_FIELDS = frozenset({"accountEnabled", "isCompliant", "isManaged", "isEncrypted", "isSupervised", "available"})
 SIZE_FIELDS = frozenset({"totalStorageSpaceInBytes", "freeStorageSpaceInBytes"})
 
 
@@ -224,6 +224,12 @@ def version(device: dict) -> str | None:
 def is_personal(device: dict) -> bool:
     """An Intune device marked as its user's own."""
     return (device.get("managedDeviceOwnerType") or "").lower() == "personal"
+
+
+def is_company(device: dict) -> bool:
+    """An Intune device marked as the company's. One whose owner isn't known isn't."""
+    owner = device.get("managedDeviceOwnerType")
+    return isinstance(owner, str) and owner.lower() == "company"
 
 
 def is_server(device: dict) -> bool:

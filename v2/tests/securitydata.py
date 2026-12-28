@@ -35,8 +35,28 @@ def _alert(id_, title, severity, status, source, created, **extra) -> dict:
         "description": "Microsoft's description, not kept.",
         "recommendedActions": "Microsoft's advice, not kept.",
         "evidence": [],
+        "firstActivityDateTime": created,
+        "investigationState": "unknown",
+        "mitreTechniques": [],
         **extra,
     }
+
+
+HASH = "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f"  # EICAR's harmless test file
+ATTACKERS_ADDRESS = "198.51.100.23"
+# What an alert's evidence says beside what's kept of it: never stored, whether or not the client has been told.
+NEVER_KEPT = ("Ann Smith payslip", "Users\\\\ann", "invoice-for-ann", "10.0.0.7", "8.8.8.8", "chrome.exe")
+
+
+def item(sort: str, verdict: str = "malicious", done: str = "none", **more) -> dict:
+    """One thing Defender found in an alert, as Microsoft describes it."""
+    kind = f"#microsoft.graph.security.{sort}Evidence"
+    return {"@odata.type": kind, "verdict": verdict, "remediationStatus": done, "roles": [], **more}
+
+
+def file(name: str, sha256: str | None, verdict: str = "malicious", done: str = "none") -> dict:
+    details = {"fileName": name, "filePath": "C:\\Users\\ann\\Downloads", "sha256": sha256, "sha1": None}
+    return item("file", verdict, done, fileDetails=details)
 
 
 def _user(upn=None, account=None, domain=None) -> dict:
@@ -57,6 +77,10 @@ ALERTS = [
         days_ago(2),
         incidentId="101",
         category="InitialAccess",
+        investigationState="pendingApproval",
+        firstActivityDateTime=days_ago(4),
+        mitreTechniques=["T1566.002"],
+        detectionSource="microsoftDefenderForOffice365",
         evidence=[
             _user("ann@x.com"),
             {
@@ -69,6 +93,10 @@ ALERTS = [
                 "subject": "Your invoice is overdue",
                 "recipientEmailAddress": "ann@x.com",
             },
+            item("url", done="blocked", url="https://login.pay-secure.example/invoice-for-ann?who=ann@x.com"),
+            item("url", "suspicious", "pendingApproval", url="http://files.pay-secure.example/invoice-for-ann"),
+            item("ip", "unknown", ipAddress=ATTACKERS_ADDRESS, roles=["attacker"]),
+            item("ip", "noThreatsFound", ipAddress="8.8.8.8", roles=["attacker"]),
         ],
     ),
     # Open, medium, someone is on it: PowerShell on Bob's laptop, run by a local account.
@@ -82,6 +110,10 @@ ALERTS = [
         incidentId="102",
         assignedTo="helpdesk@msp.example",
         category="Execution",
+        investigationState="failed",
+        mitreTechniques=["T1059.001", "T1027"],
+        threatFamilyName="PsLoad",
+        detectionSource="microsoftDefenderForEndpoint",
         evidence=[
             {
                 "@odata.type": "#microsoft.graph.security.deviceEvidence",
@@ -94,6 +126,9 @@ ALERTS = [
                 "processCommandLine": COMMAND_LINE,
                 "userAccount": {"accountName": "bob", "domainName": "LAPTOP-BOB"},
             },
+            file("Ann Smith payslip.exe", HASH, done="active"),
+            file("chrome.exe", "ab" * 32, "noThreatsFound"),
+            item("ip", ipAddress="10.0.0.7"),
         ],
     ),
     # Open, low.
@@ -119,9 +154,16 @@ ALERTS = [
         incidentId="103",
         classification="truePositive",
         determination="phishing",
+        investigationState="successfullyRemediated",
+        mitreTechniques=["T1566.002", "T1204"],
+        actorDisplayName="Storm-0539",
         lastUpdateDateTime=days_ago(5),
         resolvedDateTime=days_ago(5),
-        evidence=[_user("dan@x.com")],
+        evidence=[
+            _user("dan@x.com"),
+            item("url", done="blocked", url="https://login.pay-secure.example/invoice-for-ann"),
+            item("oauthApplication", "suspicious", "remediated", appId="5f3c1a52-0b1d", displayName="Mail Backup Pro"),
+        ],
     ),
     # Resolved long ago: not kept.
     _alert(
@@ -156,7 +198,7 @@ def _incident(id_, name, severity, status, created, **extra) -> dict:
 
 
 INCIDENTS = [
-    _incident("101", "Phishing involving one user", "high", "active", days_ago(2)),
+    _incident("101", "Phishing involving one user", "high", "active", days_ago(2), priorityScore=91),
     _incident(
         "102",
         "Execution incident on one endpoint",

@@ -1,0 +1,52 @@
+{#- What's kept only for clients who have been told: the list, the message, and each client (web/extra_data.settings). -#}
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, icon, ts with context %}
+{% from "_scope.html" import scope_here with context %}
+{% from "_extra_data.html" import listed, message %}
+{% block title %}Extra data · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head"><div><h2 class="page-title">Extra data</h2>
+  <p class="sub">Some reports can say more than clients were told when they approved Office Sentry. It's off for each client until you tick that they've been told.</p></div></div>
+{{ scope_here() }}
+{% if not items %}
+<div class="card empty"><h2>Nothing extra to keep</h2><p>This version of Office Sentry keeps nothing more than clients were told when they approved it.</p></div>
+{% else %}
+<section class="card" id="list">
+  <h2>What it adds</h2>
+  <p class="muted small m0">As the client reads it.</p>
+  {{ listed(areas) }}
+  <p class="muted small m0">It needs no new approval from the client.{% if items|selectattr('with_addon')|list %} Changes to sites, mailboxes and email protection need the audit log add-on as well.{% endif %}</p>
+</section>
+<details class="card part">
+  <summary class="card-head"><h2>A message to send them</h2></summary>
+  {{ message(subject, body) }}
+</details>
+<form method="post" action="{{ url_for('extra_data.save_many') }}">{{ csrf() }}
+<section class="card flush" id="clients">
+  <div class="card-head"><h2>Clients</h2></div>
+  {% if clients %}
+  {% for item in items %}<input type="hidden" name="item" value="{{ item.key }}">{% endfor %}
+  <table class="stack-sm">
+    <thead><tr><th>Client</th><th>Extra data</th><th>Told</th></tr></thead>
+    <tbody>
+    {% for t, row, missing in clients %}
+    <tr><td>{% if acting and missing %}<input type="checkbox" name="client" value="{{ t.id }}" aria-label="Choose {{ t.name }}"> {% endif %}<a class="strong" href="{{ url_for('extra_data.client', tenant_id=t.id) }}">{{ t.name }}</a></td>
+      <td data-label="Extra data">{% if not row %}<span class="pill">Off</span>{% elif missing %}<span class="pill warn">On, with more to tell</span>{% else %}<span class="pill ok">On</span>{% endif %}</td>
+      <td data-label="Told">{% if row %}<span>{{ ts(row.told_at) }}, says {{ row.told_by }}</span>{% else %}Not yet{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="intro muted">No clients yet.</p>
+  {% endif %}
+</section>
+{% if acting and clients|selectattr(2)|list %}
+<section class="card">
+  <label class="check"><input type="checkbox" name="told" value="1" required> The clients I've chosen have been told</label>
+  <p class="small muted">Your name and the time are kept with each one. It starts with the next nightly collection.</p>
+  <div class="form-actions"><button class="primary">Keep it for them</button></div>
+</section>
+{% endif %}
+</form>
+{% endif %}
+{% endblock %}

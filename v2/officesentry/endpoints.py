@@ -355,6 +355,28 @@ GRAPH: tuple[Endpoint, ...] = (
         "brings Microsoft's Deprecation and Sunset headers, and without SIGNIN_DETAILS when one is refused",
     ),
     Endpoint("/auditLogs/directoryAudits", V1, "AuditLog.Read.All", ("identity_reports_tenant", "identity_reports")),
+    # Only for clients told that these three logs are kept (collectors/admin_logs.py).
+    Endpoint(
+        "/auditLogs/provisioning",
+        V1,
+        "AuditLog.Read.All",
+        ("identity_reports_tenant", "identity_reports"),
+        fallback="Needs Entra ID P1; its reports say so",
+    ),
+    Endpoint(
+        "/deviceManagement/auditEvents",
+        V1,
+        "DeviceManagementApps.Read.All",
+        ("intune",),
+        fallback="Needs Intune; its reports say so",
+    ),
+    Endpoint(
+        "/deviceManagement/virtualEndpoint/auditEvents",
+        V1,
+        "CloudPC.Read.All",
+        ("cloud_pcs",),
+        fallback="Needs Windows 365; its reports say so",
+    ),
     Endpoint(
         "/reports/authenticationMethods/userRegistrationDetails",
         V1,
@@ -422,7 +444,12 @@ GRAPH: tuple[Endpoint, ...] = (
             "getOffice365ActivationsUserDetail",
             "getEmailActivityUserDetail(period={period})",
             "getEmailAppUsageUserDetail(period={period})",
+            "getMailboxUsageDetail(period={period})",
             "getTeamsUserActivityUserDetail(period={period})",
+            "getTeamsDeviceUsageUserDetail(period={period})",
+            "getOneDriveActivityUserDetail(period={period})",
+            "getSharePointActivityUserDetail(period={period})",
+            "getOffice365ActiveUserCounts(period={period})",
             "getTeamsTeamActivityDetail(period={period})",
             "getOffice365GroupsActivityDetail(period={period})",
             "getSharePointSiteUsageDetail(period={period})",
@@ -533,6 +560,21 @@ GRAPH: tuple[Endpoint, ...] = (
         ("intune",),
         fallback="Which devices have an AI tool is shown as not known",
     ),
+    # The apps on each company-owned computer, for clients who have been told (collectors/computer_apps.py).
+    *(
+        Endpoint(
+            path,
+            BETA,
+            "DeviceManagementManagedDevices.Read.All",
+            ("intune",),
+            fallback=fallback,
+            beta="v1.0 doesn't give the apps on a device",
+        )
+        for path, fallback in (
+            ("/deviceManagement/managedDevices/{id}", "Asked for in two parts; that computer is shown as not read yet"),
+            ("/deviceManagement/managedDevices/{id}/detectedApps", "That computer is shown as not read yet"),
+        )
+    ),
     # Antivirus on each computer, what it found, and Endpoint analytics.
     *(
         Endpoint(path, V1, "DeviceManagementManagedDevices.Read.All", ("intune",), fallback=f"Needs Intune{fallback}")
@@ -603,6 +645,47 @@ GRAPH: tuple[Endpoint, ...] = (
             ("/deviceAppManagement/androidManagedAppProtections", "DeviceManagementApps.Read.All"),
         )
     ),
+    # The apps Intune sends out, the settings pushed into apps, and what each app protection policy covers.
+    *(
+        Endpoint(
+            path,
+            BETA,
+            "DeviceManagementApps.Read.All",
+            ("intune",),
+            fallback="Needs Intune; shown as waiting until the client approves the permission (2.2)",
+            beta=beta,
+        )
+        for path, beta in (
+            ("/deviceAppManagement/mobileApps", "v1.0 doesn't say which apps are assigned to anyone"),
+            ("/deviceAppManagement/mobileAppConfigurations", "v1.0 has no Android settings"),
+            ("/deviceAppManagement/targetedManagedAppConfigurations", "Read with the list above, which is in beta"),
+        )
+    ),
+    *(
+        Endpoint(
+            f"/deviceAppManagement/{path}",
+            V1,
+            "DeviceManagementApps.Read.All",
+            ("intune",),
+            fallback="Needs Intune; that app or policy is shown as not read",
+        )
+        for path in (
+            "mobileApps/{id}/assignments",
+            "mobileAppConfigurations/{id}/assignments",
+            "targetedManagedAppConfigurations/{id}/assignments",
+            "targetedManagedAppConfigurations/{id}/apps",
+            "iosManagedAppProtections/{id}/apps",
+            "androidManagedAppProtections/{id}/apps",
+        )
+    ),
+    Endpoint(  # which work apps people use on phones, for clients who have been told (collectors/phone_work_apps.py)
+        "/deviceAppManagement/managedAppRegistrations",
+        BETA,
+        "DeviceManagementApps.Read.All",
+        ("intune",),
+        fallback="Needs Intune; shown as waiting until the client approves the permission (2.2)",
+        beta="v1.0 doesn't say which device in Intune an app is on",
+    ),
     # Intune's own admin roles (permission added in 2.8; skipped while the client hasn't approved it). Which
     # assignments belong to which role comes from one call per role.
     *(
@@ -634,7 +717,7 @@ GRAPH: tuple[Endpoint, ...] = (
         BETA,
         "DeviceManagementServiceConfig.Read.All",
         ("intune",),
-        fallback="Needs Intune; the baseline shows the setting as not read",
+        fallback="Needs Intune; who gets that enrolment setting is shown as not read",
         beta="Enrolment notices are only in beta, and so is who gets each",
     ),
     Endpoint(
@@ -715,7 +798,7 @@ GRAPH: tuple[Endpoint, ...] = (
     ),
     # Mailbox settings.
     Endpoint("/users/{id}/mailFolders/inbox/messageRules", V1, "MailboxSettings.Read", ("outlook",)),
-    Endpoint("/users/{id}/mailboxSettings/automaticRepliesSetting", V1, "MailboxSettings.Read", ("outlook",)),
+    Endpoint("/users/{id}/mailboxSettings", V1, "MailboxSettings.Read", ("outlook",)),
     # SharePoint and OneDrive, in SharePoint resource units.
     Endpoint(
         "/sites/getAllSites",
@@ -916,6 +999,72 @@ EXCHANGE += tuple(
             "Asked once for each kind of entry; a kind that fails is named in the report",
         ),
     )
+)
+
+# Email policies and limits, the address book and Microsoft's daily mail counts: each is read on its own, and one that
+# fails or is refused is shown as unread, never as empty.
+EXCHANGE += tuple(
+    Endpoint(
+        cmdlet,
+        ("beta",),
+        "Exchange.ManageAsApp and Global Reader",
+        ("exchange",),
+        api="exchange",
+        fallback=fallback,
+    )
+    for fallback, cmdlets in (
+        (
+            "Undocumented InvokeCommand endpoint; without it the detailed reports that use it say it couldn't be read",
+            (
+                "Get-ActiveSyncDeviceAccessRule",
+                "Get-ActiveSyncOrganizationSettings",
+                "Get-ApplicationAccessPolicy",
+                "Get-ArcConfig",
+                "Get-AuthenticationPolicy",
+                "Get-BlockedConnector",
+                "Get-BlockedSenderAddress",
+                "Get-DkimSigningConfig",
+                "Get-ExternalInOutlook",
+                "Get-HostedConnectionFilterPolicy",
+                "Get-HostedOutboundSpamFilterRule",
+                "Get-JournalRule",
+                "Get-MobileDeviceMailboxPolicy",
+                "Get-OrganizationRelationship",
+                "Get-OwaMailboxPolicy",
+                "Get-QuarantinePolicy",
+                "Get-ReportSubmissionPolicy",
+                "Get-RetentionPolicy",
+                "Get-RetentionPolicyTag",
+                "Get-SharingPolicy",
+                "Get-TenantAllowBlockListSpoofItems",
+            ),
+        ),
+        (
+            "Asked once for every row; without it distribution lists still show, and the reports on it say it "
+            "couldn't be read",
+            (
+                "Get-DynamicDistributionGroup",
+                "Get-MailContact",
+                "Get-MailUser",
+            ),
+        ),
+        (
+            "Asked only for a client marked as told about it; without it the detailed reports that use it say it "
+            "couldn't be read",
+            (
+                "Get-SpoofIntelligenceInsight",
+                "Get-User",
+            ),
+        ),
+        (
+            "Goes back 90 days; without it mail flow is still counted from the message trace",
+            (
+                "Get-MailFlowStatusReport",
+                "Get-MailTrafficPolicyReport",
+            ),
+        ),
+    )
+    for cmdlet in cmdlets
 )
 
 # SharePoint's own REST API (``sharepoint_api.py``), for what Graph doesn't expose: SharePoint group members and

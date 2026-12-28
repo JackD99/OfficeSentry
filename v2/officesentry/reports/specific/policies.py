@@ -105,3 +105,12 @@ gaps.add(
     "app-protection-gaps", "All", "Gaps in app protection policies", "Each thing a policy could stop and doesn't.",
     words="mam phone outlook data leak pin copy paste backup screenshots encryption save sharing",
 )  # fmt: skip
+
+written = topic("policies").family(
+    "Settings written by hand", "Custom settings, one by one.", REPORT, "settings-written-by-hand"
+)
+written.add(
+    "profiles-custom", "All", "Custom settings written by hand",
+    "Check that somebody knows what each is for. Many have a proper setting in Intune by now.",
+    words="oma-uri csp custom configuration profile policy path",
+)  # fmt: skip

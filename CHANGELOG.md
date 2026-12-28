@@ -9,6 +9,130 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
+## [2.29.0] - 2026-12-28
+
+**Over 1,700 reports in the library, and more about each client once you've told them.** 457 are new. 338 of them work straight
+away: email, devices, files, Teams, phones, alerts, licences, and what changed from one night to the next. The other 119 keep more
+than clients were told when they approved Office Sentry, so each client's are off until you tick that you've told them. No client
+has to approve anything again. This release also holds everything planned for 2.28, which wasn't released by itself.
+
+### Action required
+
+- **To use the new reports,** tell each client, then tick that you have: on the client's Settings tab, **Extra data**, or for many
+  clients at once in **Settings**, **Extra data**. Both have a message ready to send. Until then nothing more is read or kept.
+- **If you use the audit log add-on,** the first night after the update changes records it stored before 2.27. **That can't be
+  undone.** See *Changed*.
+
+Most of the other new reports fill in after the first nightly collection.
+
+### New Microsoft permissions
+
+None. Office Sentry reads more with the permissions clients have already given, including 28 more read-only Exchange commands. Two
+of those, and everything else under **Extra data**, are only for clients who have been told.
+[What Office Sentry reads](v2/docs/what-office-sentry-reads.md) lists what is kept, for how long, and what never is.
+
+### Database upgrade
+
+Yes, applied on start as usual, after a copy of the database is made. 2.27.0 refuses the upgraded database, so going back means
+restoring that copy. Migration 130 adds a table for who said a client had been told, and when. It takes a moment, whatever the
+size of the database.
+
+### Added
+
+For clients who have been told:
+
+- **Extra data, once a client has been told.** Off for every client until you tick it. Switching it off can also delete what was
+  kept, from every collection and every log. A client switched off since a backup was made stays off when you restore it.
+- **These 119 reports are for your own team.** They're in the report library, a client login can't open them, and they're never
+  emailed. They fill in after the next nightly collection.
+- **Apps on each company computer.** Which computers have an app, which have an older version than the others, and which are
+  missing what the others have. Remote access tools, file sharing, AI tools, games, VPNs, old Java and more. Also each one's memory
+  and Windows edition. Only computers Intune marks as the company's are read, never a phone, a personal device or one whose owner
+  isn't known. At least 50 are read each night, so a large client takes up to a week the first time.
+- **Work apps on phones.** Who uses Outlook, Teams and others under a protection policy, whose phone is jailbroken or hasn't
+  checked in for 90 days, who still has them after leaving, and who reads work mail with nothing protecting it.
+- **Changes in Intune, other apps and Cloud PCs.** Who wiped, locked or retired a device, and whether somebody did it to many at
+  once. Who changed a compliance rule, an app, a script or an Intune role. Which starters got an account in the client's other
+  apps, which leavers lost theirs, and why some failed. Who rebuilt a Cloud PC. Changes are kept for a year, and the first reading
+  goes back as far as Microsoft has them, up to a year.
+- **Changes in Exchange and SharePoint**, with the audit log add-on. Who deleted a site, changed what members can share, made a
+  mailbox shared, took off a hold, set somebody else's automatic reply, allowed a sender, changed a spam policy or added an
+  Exchange admin. They start from the day you tick that the client has been told, and are kept as long as the rest of the add-on's
+  records.
+- **What was behind Defender's alerts.** The harmful files, links, addresses and apps, what Defender did about each, which are
+  behind several alerts and which nobody has dealt with. A file is kept by its hash and a link by its domain: never file names,
+  whole links or emails.
+- **Who last changed the files on each site**, and which sites rest on people who have left.
+- **Files named like passwords or keys**, anywhere in SharePoint, by the name alone. It never opens a file. Also the largest
+  programs, mail archives, backups and databases, and files whose paths are too long. Each list has a limit, and the page says when
+  there are more.
+- **Email.** Everything on the block list, who is protected from impersonation and whether that works, who sends with the client's
+  own address or somebody else's, and who is marked as a priority account.
+
+For every client, straight away:
+
+- **What changed overnight.** Mailboxes, forwarding, inbox rules, shared files, sites, Teams, devices, mail protection, email
+  records and sharing rules, each compared with the night before. Microsoft's directory log doesn't have these.
+- **Who makes the changes.** Each admin, app and IT partner, with changes made out of hours, from a new address, from an
+  unusual country, or many at once. Also access packages, access reviews, joiner and leaver workflows, and risky accounts
+  somebody dismissed.
+- **Email protection, setting by setting.** What each spam, phishing, malware, Safe Links and Safe Attachments policy does,
+  which do nothing, who is left out, and which senders and servers are let past the filter. Where each domain's mail goes, who
+  can send as it, and the size and age of each signing key.
+- **Mailboxes and lists.** Every email address and what it belongs to, who can write to each mailbox and list, approvers who
+  have left, and which apps can get into mailboxes by themselves. How long deleted mail can be got back, which archives are
+  nearly full, and what still depends on a mailbox before you delete it.
+- **Signs of a break-in, legal holds and calls** are for your own team, and can't be emailed: mailboxes with a risky rule or a
+  dangerous link clicked, who placed each hold and when, and phone calls by person and by number.
+- **Phishing tests.** Who fell for or reported each one, results by month and department, and people never tested.
+- **What Intune sends out.** Who each app is installed for, offered to or removed from, which nobody gets and which are still
+  sent in an old version. What each group gets, how each device was enrolled, and work apps on phones that nothing protects.
+- **How Defender rates each device**, its risk and exposure, for your own team only. Also the Defender version on each
+  computer, and every known weakness by its CVE number.
+- **How people sign in to each app**, with apps that keep a shared password, apps Microsoft has blocked, permissions nobody
+  agreed to, unsafe sign-in addresses, and who hears before a certificate ends.
+- **What's in the files.** Kinds of file on each site, such as video, old Office files, backups and databases, with how old and
+  how large they are. Paths too long for SharePoint, empty files, and the day each leaver's OneDrive is due to go.
+- **Shared files with telling names**, such as pay, health or identity papers. It goes by the name alone and never opens a
+  file. Names that suggest passwords or keys are for your own team only.
+- **Teams and phones.** Channels, guests and other companies that are active, channels with an email address, phone numbers
+  with no emergency address, and numbers on their way from another provider.
+- **More about alerts and Secure Score.** What Defender did by itself, which fixes wait for approval or failed, how long an
+  attack had been going on, incidents in Microsoft's order of priority, and Secure Score beside organisations of the same size.
+- **More about licences and use.** Who sold each subscription, services switched off inside a licence, what each person uses
+  Teams on, and Teams meetings by department, office or country. Meetings are never shown for one person: groups of under five
+  people are put together.
+- **Who Microsoft writes to about each client**: the technical, security and privacy contacts it has, which have left, and
+  which were never filled in.
+
+### Changed
+
+- **Records the audit log add-on stored before 2.27 are brought in line with what it stores now**, once, the first night after the
+  update. No event is deleted, and who did what and when stay as they were. **This can't be undone.** Backups made before that night
+  keep the older records until they expire, and so do alerts from the last 30 days. The activity log says how many records there are
+  before it starts, and again when it's done.
+- *AI tools and agents* names only devices the company owns. Personal devices, and any whose owner Intune doesn't know, are counted
+  and never named.
+- **Long lists take less room, and less is kept about people.** Lists nobody needs by date are never put in the daily history,
+  and some, such as each known weakness on a client's devices, are only kept in that client's latest collection.
+  [DEPLOY.md](v2/DEPLOY.md), "What each kind of history is", explains it. There's nothing to set.
+- A report opened for an earlier day whose list is no longer kept says there's no data for it, not that there was nothing.
+- A collection's own page shows the stored rows to people who can open the reports made from them.
+- The storage scan counts the files in each library by kind, age and size, the next time it runs. It keeps counts, not names.
+- In the activity reports, an IT partner's staff are shown by their company's name instead of a long ID.
+- *Configuration profiles with custom settings* in the report library is now *Custom settings written by hand*, with a row for
+  each setting. Pins and schedules keep working.
+- *Email security and delivery* in the report library has a heading for what's allowed and blocked, and its long lists are
+  grouped into fewer lines.
+
+### Fixed
+
+- An anti-malware policy that blocks more than 50 file types showed 50. It now shows how many there are.
+- Defender incidents that wait for the client's own answer were left out. They're now listed and counted as open.
+- Alerts from Microsoft Purview's insider risk management, Microsoft Sentinel and Defender for Cloud now say where they came
+  from. The names fill in after the next nightly collection. Insider risk alerts show less here: open them in Defender for the
+  detail.
+
 ## [2.27.0] - 2026-12-26
 
 **Over 1,200 specific reports, and an install that takes minutes.** The new report library answers one question at a time, for
@@ -4855,6 +4979,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
+[2.29.0]: https://github.com/JackD99/OfficeSentry/compare/v2.27.0...v2.29.0
 [2.27.0]: https://github.com/JackD99/OfficeSentry/compare/v2.26.0...v2.27.0
 [2.26.0]: https://github.com/JackD99/OfficeSentry/compare/v2.25.0...v2.26.0
 [2.25.0]: https://github.com/JackD99/OfficeSentry/compare/v2.18.0...v2.25.0

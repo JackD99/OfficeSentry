@@ -16,6 +16,7 @@ from ... import mailprotection as mp
 from ...authmethods import mfa_set_up
 from ...collectors.email_threats import KEEP_DAYS as THREAT_DAYS
 from ...collectors.exchange import SYSTEM_MAILBOX_TYPES
+from ...collectors.mailbox_window import coverage_kind
 from ...collectors.quarantine import KEEP_DAYS, KIND_NAMES, THREATS
 from ...devices import iso_day, parse_ts
 from ...hybrid import privileged_principals
@@ -511,7 +512,7 @@ def mailbox_access_people(snap: TenantSnapshot, now: datetime, out: DataReport) 
             "user_details": ("Mailbox's department", "Their department", "Same department"),
         },
     )
-    if unread and snap.objects("mailboxes", "mailbox_permission_coverage"):
+    if unread and snap.objects("mailboxes", coverage_kind("mailbox_permission")):
         out.notes.append("Who can open some mailboxes hasn't been read yet, so their access isn't known.")
 
     lists = Section(

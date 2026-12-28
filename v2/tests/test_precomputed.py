@@ -584,7 +584,8 @@ def test_refresh_builds_every_kind_and_the_search_index(db, history):
     off = {
         k for k in asked if k in SOURCES and SOURCES[k].shown and not SOURCES[k].shown(db, store.get_tenant(db, alpha))
     }
-    assert off == {"domain-companies"}  # domain lookups aren't switched on here
+    # Neither domain lookups nor the audit log add-on is switched on here.
+    assert off == {"domain-companies", "site-admin-log", "exchange-admin-log"}
     asked -= off
     expected |= {f"{precomputed.SPECIFIC}{key}" for key in asked}
     assert kinds == expected

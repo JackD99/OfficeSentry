@@ -388,12 +388,15 @@ def _clients(conn, asked: Asked) -> None:
         "audit_feeds",
         "azure_access",
         "defender_approvals",
+        "extra_data_told",
         "event_cursors",
         "audit_alerts",
         "change_alerts",
         "held_run_alerts",
     ):
         _replace(conn, table, here)
+    # The copy can hold what was deleted since: it goes again (``extra_data_delete.py``).
+    conn.execute("UPDATE main.extra_data_told SET forgotten_at = NULL WHERE forget_at IS NOT NULL")
     columns = ", ".join(_columns(conn, "event_tenants"))
     conn.execute(
         f"INSERT INTO main.event_tenants ({columns}) SELECT {columns} FROM today.event_tenants WHERE {here}"
@@ -1045,6 +1048,8 @@ def keep_longer(copy, cfg, today: KeptFor) -> Longer:
                     client_settings.save(copy, t, key, value, "a restore")
     for policy, whose in kept_for(copy, cfg).plan.groups("call_months"):
         retention.prune_calls(copy, policy.call_months, whose=whose)
+    if "items" in _columns(copy, "objects"):  # a copy from before then is older than those lists
+        retention.prune_superseded(copy)
 
     def than(before: retention.Plan) -> list[str]:
         for_all = retention.lengthened(before.default, default)
