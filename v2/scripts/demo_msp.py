@@ -25,6 +25,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
+import demo_admin_logs
 import demo_ai
 import demo_data as dd
 import demo_domains
@@ -814,6 +815,7 @@ def audit_log(db, vault, ids: dict[str, int]) -> None:
     clients = [c for c in CLIENTS if c.audit_log]
     now = datetime.now(UTC)
     auditdata.addon_on(db, vault, [ids[c.name] for c in clients], started_at=iso(6 + 23 / 24))
+    demo_admin_logs.tell(db, [ids[c.name] for c in clients], now)  # before it's read
     for c in clients:
         t = {
             "name": c.name,
@@ -882,6 +884,7 @@ def populate(db, vault, cfg=None, *, clients: list[Client] | None = None, say=la
         ids[c.name] = add_client(db, cid, c)
         say(f"{c.name}: {len(c.staff_at(0))} people")
     defender_approvals(db, vault, ids)
+    demo_admin_logs.fill(db, list(ids.values()))
     demo_domains.fill(db, list(ids.values()))
     look = {
         "brand_name": "Harbour IT",

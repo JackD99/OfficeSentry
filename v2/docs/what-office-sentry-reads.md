@@ -554,15 +554,19 @@ If you've been told, Office Sentry also keeps:
 - The largest programs, archives, backups and databases, and files with very
   long paths: the name, where it is, and who last changed it and when. Only
   as it was at the latest nightly reading.
-- Changes to your SharePoint sites, lists and labels, your mailboxes and
-  distribution lists, and your email protection and Exchange settings: what
-  was changed, when and by whom. Only if you approved the audit log add-on.
+- Changes to your SharePoint sites and lists, the labels on your files and
+  sites, your mailboxes and distribution lists, and your email protection
+  and Exchange settings: what was changed, when and by whom, and the people,
+  files and senders it was about, including people outside your
+  organisation. Only from now on, and kept as long as the rest of the audit
+  log. Only if you approved the audit log add-on.
 - Changes made in Intune, which manages your devices: what was changed, when
-  and by whom. Kept for a year.
-- Accounts that Microsoft Entra created, changed or removed in your other
-  systems by itself. Kept for a year.
+  and by whom. Read back a year the first time, and kept for a year.
+- Accounts and groups that Microsoft Entra created, switched off or removed
+  in your other systems by itself, and the ones it couldn't. Read back a
+  month the first time, and kept for a year.
 - Changes made to your Windows 365 Cloud PCs: what was changed, when and by
-  whom. Kept for a year.
+  whom. Read back a year the first time, and kept for a year.
 
 It still opens no email, file or chat for any of this, and changes nothing.
 

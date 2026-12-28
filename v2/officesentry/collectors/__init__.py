@@ -55,6 +55,7 @@ from . import admin_apps  # noqa: F401  (reads the apps and the admin roles just
 from . import own_app  # noqa: F401  (reads the connection check's permissions and roles)
 from . import azure_estate, azure_security  # noqa: F401  (only for clients Azure is switched on for)
 from . import domain_registration  # noqa: F401  (only while domain lookups are on; reuses the domains read above)
+from . import admin_logs  # noqa: F401  (only for clients told that these logs are kept)
 from . import audit_activity  # noqa: F401  (the audit log add-on's; only for clients it's on for)
 from .base import REGISTRY, Collector, RunContext, core, for_tenant
 

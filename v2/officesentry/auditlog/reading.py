@@ -18,6 +18,7 @@ Only one read of a client goes on at a time (``only_one``): two would each save 
 from __future__ import annotations
 
 import dataclasses
+import logging
 import os
 import time
 from collections import Counter
@@ -25,7 +26,8 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
-from .. import events, own_checks
+from .. import events, extra_data, own_checks
+from ..adminlogs import addon_records, entries
 from ..backups import database_file
 from ..db import transaction
 from ..devices import parse_ts
@@ -38,6 +40,8 @@ except ImportError:  # Windows
     import msvcrt
 
     fcntl = None
+
+log = logging.getLogger(__name__)
 
 SLICE = 6 * 3600  # the feed is listed six hours at a time, and the cursor saved after each
 OVERLAP = 15 * 60  # each read lists again from 15 minutes before where the last one stopped
@@ -183,6 +187,7 @@ class Reading:
             self.expired += 1
             return
         self.batches += 1
+        self._beside(records)
         kept, counted, whole = [], Counter(), {}
 
         def watch(a: events.Activity) -> None:
@@ -231,6 +236,31 @@ class Reading:
                 watch(a)
         self.kept += added.rows
         self.new += added.new
+
+    def _beside(self, records: list) -> None:
+        """Keep the admin changes the add-on itself leaves out, for a client who has been told, from then on. Nothing
+        else here knows of them. The client may be switched off meanwhile, so it's asked before and after."""
+        store, item = addon_records.STORE, addon_records.ITEM
+        since = parse_ts(extra_data.since(self.conn, self.tenant_id, item))
+        if since is None:
+            return
+        found = []
+        for record in records:
+            if (at := parse_ts(record.get("CreationTime"))) is None or at < since:
+                continue
+            try:
+                e = addon_records.entry(record)
+            except Exception as exc:  # its text could hold what was in the record, so only its type is noted
+                log.warning("An admin change in the audit log couldn't be read: %s", type(exc).__name__)
+                continue
+            if e is not None:
+                found.append(e)
+        if found:
+            entries.add(self.base, store, self.key, found)
+        if not extra_data.keeps(self.conn, self.tenant_id, item):
+            row = extra_data.last_for(self.conn, self.tenant_id)
+            if row is None or row["forget_at"] is not None:
+                events.delete_log(self.conn, self.tenant_id, store)
 
 
 def forget_state(conn, tenant_id: int) -> None:

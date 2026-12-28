@@ -50,6 +50,7 @@ from officesentry.entra import DEFENDER_PERMISSIONS  # noqa: E402
 from officesentry.reports import designs  # noqa: E402
 from officesentry.snapshot import TenantSnapshot  # noqa: E402
 from scripts import (  # noqa: E402
+    demo_admin_logs,
     demo_admin_routes,
     demo_ai,
     demo_azure,
@@ -3531,6 +3532,7 @@ def populate(
     ids = [add_tenant(db, cid, t, now) for t in TENANTS]
     groups(db, ids)
     audit_log(db, vault, ids, now)
+    demo_admin_logs.fill(db, ids, now)
     defender_approvals(db, vault, ids)
     demo_azure.fill(db, {ids[0]: demo_azure.busy, ids[2]: demo_azure.tidy})
     demo_domains.fill(db, ids)
@@ -3774,6 +3776,8 @@ def audit_records(t: dict, people: list[str], now: datetime, rng: random.Random)
                     Parameters=auditdata._params(Identity=f"{boss}:\\Calendar", User=assistant, AccessRights="Editor"),
                 )
             )
+        more_files, more_mail = demo_admin_logs.from_addon(day, back, sp, ex, host, sites, admin, staff)
+        files, mail = files + more_files, mail + more_mail
         batches["Audit.SharePoint"].append((day + timedelta(hours=18, minutes=20), files))
         batches["Audit.Exchange"].append((day + timedelta(hours=18, minutes=40), mail))
     return batches
@@ -3787,6 +3791,7 @@ def audit_log(db, vault, ids: list[int], now: datetime) -> None:
 
     # Started a week ago, so the first read takes everything Microsoft still lists and nothing shows as lost.
     auditdata.addon_on(db, vault, ids, started_at=auditdata.iso(now - timedelta(days=6, hours=23)))
+    demo_admin_logs.tell(db, ids, now)  # before it's read
     for tid, t in zip(ids, TENANTS, strict=False):
         tenant = store.get_tenant(db, tid)
         users = TenantSnapshot(db, tenant).objects("users", "user") or []
