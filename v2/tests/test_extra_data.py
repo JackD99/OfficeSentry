@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from officesentry import day_pictures, events, extra_data, extra_data_delete, retention, store
+from officesentry.auditlog import addon
 from officesentry.collectors.base import RunContext
 from officesentry.db import connect
 from officesentry.reports import precomputed
@@ -73,7 +74,7 @@ def test_changes_from_the_add_on_are_only_offered_with_the_add_on(db, clients, m
     alpha = clients[0]
     build(monkeypatch, FIRST, ADDON)
     extra_data.told(db, alpha, [FIRST, ADDON], "priya")
-    monkeypatch.setattr(extra_data.addon, "shown", lambda conn, tenant_id: True)
+    monkeypatch.setattr(addon, "shown", lambda conn, tenant_id: True)
     assert extra_data.kept(db, alpha) == {FIRST}  # approving the add-on later isn't being told about this
     extra_data.told(db, alpha, [FIRST, ADDON], "priya")
     assert ctx(db, alpha).keeps_extra(ADDON)
@@ -144,7 +145,7 @@ def test_rows_worked_out_ahead_are_worked_out_again(db, clients):
 
 
 def test_what_clients_are_told_is_what_the_page_for_them_says():
-    text = re.sub(r"\s+", " ", DOCS.read_text())
+    text = re.sub(r"\s+", " ", DOCS.read_text(encoding="utf-8"))
     missing = [i.key for i in extra_data.ITEMS if i.words not in text]
     assert not missing, "docs/what-office-sentry-reads.md has to say the same as extra_data.ITEMS"
 
@@ -360,7 +361,9 @@ def test_everything_this_release_keeps_says_where_it_is():
         assert not i.built or i.kinds or i.logs, f"{i.key}: which lists or logs is it kept in?"
         assert set(i.kinds) <= known, f"{i.key}: put its lists in retention.LATEST_ONLY or SNAPSHOT_ONLY"
         assert set(i.logs) <= set(events.STORES), i.key
-        assert not i.built or i.said in re.sub(r"\s+", " ", DOCS.read_text()), f"{i.key}: say how long it's kept"
+        assert not i.built or i.said in re.sub(r"\s+", " ", DOCS.read_text(encoding="utf-8")), (
+            f"{i.key}: say how long it's kept"
+        )
 
 
 def test_the_page_offers_to_delete_it(staff, db, listed):

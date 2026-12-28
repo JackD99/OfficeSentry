@@ -22,7 +22,6 @@ import json
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from .auditlog import addon
 from .db import audit, transaction, utcnow
 
 PAGE = "Settings, Extra data"  # where it's switched on for a client
@@ -178,6 +177,8 @@ def item(key: str) -> Item:
 
 def offered(conn, tenant_id: int) -> list[Item]:
     """What this release can keep for the client once they've been told."""
+    from .auditlog import addon  # reading its feed asks this module what's kept
+
     built = [i for i in ITEMS if i.built]
     if any(i.with_addon for i in built) and not addon.shown(conn, tenant_id):
         built = [i for i in built if not i.with_addon]
