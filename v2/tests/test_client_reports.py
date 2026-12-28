@@ -12,6 +12,8 @@ import pytest
 from officesentry import client_portal, store
 from officesentry.reports import answers, data_reports, precomputed, registry, report_lines
 from officesentry.web import client_reports
+from tests.conftest import login, make_user
+from tests.seed import seed_tenant
 
 NAMED = ("inbox-rules", "mailbox-permissions", "leavers", "people-first")
 SOURCE = "\n".join(p.read_text(encoding="utf-8") for p in Path(data_reports.__file__).parent.glob("*.py"))
@@ -184,9 +186,9 @@ def test_one_report_that_fails_leaves_the_rest(client, db, alpha, monkeypatch):
 def test_a_report_that_wasnt_read_says_so(client, db, alpha):
     make_user(db, "admin")
     login(client, "admin")
-    db.execute("DELETE FROM runs WHERE collector = 'mailboxes' AND tenant_id = ?", (alpha,))
+    db.execute("DELETE FROM runs WHERE collector = 'autopilot' AND tenant_id = ?", (alpha,))
     precomputed.refresh(db, store.get_tenant(db, alpha))
-    row = _rows(_page(client, alpha))[f"/tenants/{alpha}/data/mailboxes"]
+    row = _rows(_page(client, alpha))[f"/tenants/{alpha}/data/autopilot"]
     assert row == {"say": "", "figure": "Not read", "needs": False}
 
 

@@ -99,8 +99,8 @@ def test_the_reports_page_and_a_clients_tab_count_the_same(client, db, two_tenan
     designs.create(db, "Board pack", "admin")
     every = int(re.search(r"(\d+) reports,", _html(client, f"/reports?tenant={alpha}"))[1])
     page = _html(client, f"/tenants/{alpha}/data")
-    planning = 4  # projects, renewals, the year plan and seats, which aren't reports
-    assert int(re.search(r'>Everything<span class="n">(\d+)<', page)[1]) == every + planning
+    tabs, planning = 2, 4  # findings and changes; projects, renewals, the year plan and seats
+    assert int(re.search(r'>Everything<span class="n">(\d+)<', page)[1]) == every - tabs + planning
 
 
 def test_favourites_open_from_the_reports_page(client, db, two_tenants):
