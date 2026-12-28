@@ -233,15 +233,18 @@ Rules:
 - **The Clients page** (`clients_list.html`): a row per client with every figure in it, sorted by what needs somebody. The
   counts above it narrow it (`web/client_list.py`), and *Columns* hides what somebody doesn't read. A figure that opens
   something opens exactly the rows it counts.
-- **Headline figures** (`.tiles`), for a page whose figures aren't in its list: a row on the page itself, split by thin lines, with no box: they are read,
-  not worked in. The first lines up with the page's edge. Each has a label, the figure at `--fs-figure` and a
-  short note or the change since last time. Put the figure that
-  answers the page's question first; it is not set larger. Figures are in the text colour; one that needs
-  someone has a dot in its status colour before its label (`tone-bad`, `tone-warn`). A unit after a figure
-  ("+2.5 points") is smaller and quieter, and words in a figure's place ("Not enough history") are set as
-  text (`_figure.html`). On a phone the figures are 24px in both layouts, and an odd number of them
-  gives the first the whole line. Inside a card, a few figures (`.mini-stats`) are one row split by lines, never
-  boxes in a box.
+- **Headline figures** (`.tiles`), for a page whose figures aren't in its list: one line of labels and numbers on the page
+  itself, with a short note under each, and no box: they are read, not worked in. Put the figure that answers the page's
+  question first; it is not set larger. Figures are in the text colour; one that needs someone has a dot in its status
+  colour before its label (`tone-bad`, `tone-warn`). Words in a figure's place ("Not enough history") are set as text
+  (`_figure.html`). Inside a card, a few figures (`.mini-stats`) are one row split by lines. Figures that count the rows of a list on the same page are its choices instead (below).
+- **Choices** (`.strip` of `.pick-one`): which rows a list shows, in the list's own head beside its search, filters and
+  download. *All* is first, then one for each figure that counts some of the rows, with how many. The one that's on is
+  marked, and each is a link, so it can be sent to somebody. `list_choices` and `figure_choices` in `_summary.html` draw
+  them. Tabs inside a page (`.subtabs`, `.jump-counts`) look the same. On a phone each is one line that moves sideways.
+- **Tabs of a place** (`.places`: Today, My work, Old findings, What changed) are their pages' heading, with the open
+  page's own controls at the end of the same line, or under it on a phone.
+- **A long sentence in a row** (`.more.long`) is two lines until somebody opens it, so rows stay level.
 - **Cards** (`.card`): a white box with a border and a 15px title. A card that holds a table is `.flush`:
   its title row, toolbar (search, filter, columns, copy, download) and table run edge to edge.
 - **Tables**: headings small, grey and sentence case on the card itself, with a
@@ -289,9 +292,9 @@ Rules:
 - **Grades**: a bold letter in a tinted square in the colour of what holds it there (A and B green, C
   medium, D high, E critical); a client without one gets a dashed square.
 - **Pills and tags**: each has one job and one look. Counts are plain tabular figures beside their label;
-  states (Paused, Archived) are soft tags; New and Fixed are change tags; downloads (PDF, XLSX) are one
-  joined control (`downloads()`), not pills, and on a phone one *Download* menu that says what each format holds. Tags have
-  small corners (`--radius-xs`).
+  states (Paused, Archived) are soft tags; New and Fixed are change tags. Tags have small corners (`--radius-xs`).
+- **Downloads** (`downloads()`) are one *Download* menu at every width, which says what each format holds. A page with one
+  format has a button that names it.
 - **Buttons**: one primary action per area in `--accent`; the rest are outlined. Danger actions say so in
   `--bad` and ask before they act.
 - **Icons**: one set, drawn on a 24px grid with round ends, in `_macros.html` (`icon()`). They sit beside a

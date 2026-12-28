@@ -885,8 +885,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   search box narrow it, and so does *Needs somebody*: the reports whose figure is a problem and that list something
   serious. The worker works the lines out after each collection. A sentence that draws on another report
   leaves that part out for anybody who can't open it, and people signing in for a client see what each report is
-  about instead. The "Change report" menu above each
-  report and the overview's Reports card list the same reports. Every table can be
+  about instead. The menu that opens from each
+  report's name and the overview's Reports card list the same reports. Every table can be
   filtered by the values in it (or by age, for dates), sorted, and have columns
   hidden; headers stay visible while scrolling, a table wider than the page says
   how many more columns it has and moves to them, and the view can be saved by
@@ -987,21 +987,21 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   names its own view isn't touched, and *Settings → Report defaults* lists them,
   opens each one across every client and removes them.
 - **Favourite reports**: *Favourite* on a detail report puts it in your
-  favourites, which list first in the "Change report" menu and have their own place in the
+  favourites, which list first in the menu a report's name opens and have their own place in the
   menu on the Reports tab, for every client you open that report on, in the order you starred them (up
   to 30). They're your own, not shared with the team; press it again to take
   the star off.
 - **Recently viewed** (staff): the last five reports you opened, on any computer.
   The jump box (`/`) lists them while it's empty, with the client each was for:
   `/` then Enter goes back to the one before. They're also near the top of the
-  Reports page and the "Change report" menu, and in the menu on a client's Reports tab, where they
+  Reports page and the menu a report's name opens, and in the menu on a client's Reports tab, where they
   open on that client. A report leaves the list when you can no longer open it,
   or its client. Only the report and the client are kept, not when you looked,
   and nobody else sees your list.
 - **Looked up recently** (staff): the people and devices whose pages you opened, on *Helpdesk*, on any computer. It keeps
   their ID and client, not when you looked, and shows today's name. One leaves the list when you can no longer open it
   or it's gone from the client's latest data. Nobody else sees your list, and *Clear* empties it and *Recently viewed*.
-- **Reports with nothing to show** for a client are in one closed line at the end of its "Change report" menu, Reports
+- **Reports with nothing to show** for a client are in one closed line at the end of the menu a report's name opens, the Reports
   tab and Reports page. The line says how many there are and why: the client has no licence for them, or none of what
   they list, such as administrative units or Cloud PCs. They still open from a search, a link, a favourite or a saved
   view. One that gets something to show goes back to its place, marked *New* for two weeks. A report that couldn't be
@@ -2238,8 +2238,8 @@ naming any of them. It's in none of the starting designs, so a client only gets 
 
 A custom report belongs to the MSP and works for every client: a block with nothing to show for a client
 (no accepted risks, no commentary yet) is left out of that client's report. Each client's **Reports →
-Custom reports** lists every one as a page and a PDF; the client's Reports tab, the "Change report" menu
-above a client's reports and the Reports page list them too (two with the same name each say when they were made), and a report plan or a client's email schedule
+Custom reports** lists every one as a page and a PDF; the client's Reports tab, the menu that opens from
+a report's name and the Reports page list them too (two with the same name each say when they were made), and a report plan or a client's email schedule
 can send one (as a PDF) alongside or instead of the monthly review: *Send on a schedule* beside a custom
 report on a client's Custom reports page starts a schedule with it ticked, and that page says which of the
 client's emails already send each one. Text blocks and the cover's title

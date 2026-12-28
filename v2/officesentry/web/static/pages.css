@@ -157,7 +157,7 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
   .has-lead .table-scroll:not(.snug) td.short { max-width: none; white-space: nowrap; }
   .one-table:not(.shows-notes) .has-lead tbody tr:has(+ tr.row-note):not(:last-child) > td { border-bottom: 1px solid var(--border); padding-bottom: calc((var(--row-h) - 1.45em) / 2); }
 }
-.table-card.has-lead > .card-head > .toolbar-actions { flex: none; margin-left: auto; }
+.table-card.has-lead > .card-head > .toolbar-actions { flex: 0 1 auto; margin-left: auto; }
 /* The strip has the room: Copy and CSV are their icons, named when pointed at and to a screen reader. */
 .table-card.has-lead .toolbar-actions > .btn:is([data-copy-rows], [href*=".csv"]) { padding-inline: var(--space-2); }
 .table-card.has-lead .toolbar-actions > .btn:is([data-copy-rows], [href*=".csv"]) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -437,6 +437,7 @@ main .tiles:not(.keep) .foot { grid-column: 1 / -1; }
 .scope { padding: 0; border: 0; background: none; }
 
 /* Rows are as tall as each person chose, here too. */
+@media (min-width: 641px) { .table-card.has-lead > .card-head > .toolbar-actions { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; } }
 @media (min-width: 641px) {
   .table-scroll td.w-l { max-width: 44em; }
   main :is(.card, .table-card) tbody td { padding-block: calc((var(--row-h) - 1.45em) / 2); line-height: 1.45; }
@@ -484,7 +485,7 @@ main .tiles:not(.keep) .foot { grid-column: 1 / -1; }
   :is(.subtabs, .jump-counts, .tab-pages) > * { flex: none; }
   .subtabs a, .jump-counts a { min-height: 40px; }
   .tab-pages:not(.places) a { padding-block: var(--space-2-5); }
-  .across-bar :is(.subtabs, .jump-counts) { margin-inline: 0; padding-inline: 0; }
+  :is(.across-bar, .card, .callout) :is(.subtabs, .jump-counts) { max-width: 100%; margin-inline: 0; padding-inline: 0; }
   .has-lead table.stack-sm td:not(:first-child) > .sub { display: inline; margin-left: var(--space-1); }
   /* A row that can be ticked: the box at its left, and the name after it leads. */
   .has-lead table.stack-sm.ticks tbody tr:not(.row-note):not(.group-head):not(.inspect-slot):not(.status-row) { padding-left: calc(var(--space-4) + 30px); }
