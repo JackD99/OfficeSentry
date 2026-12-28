@@ -522,7 +522,7 @@ def test_a_standard_that_leaves_the_check_out_is_a_hint(client, db, team):
     tenant_groups.set_members(db, gid, [bravo])
     standards.save(db, None, "Bronze", {"spf_record"}, [gid], "sam")
     login(client, "ann")
-    assert "Not in the standard at 1 client" in client.get(INDEX).text
+    assert "not in the standard at 1 client" in client.get(INDEX).text
     page = client.get(f"{INDEX}/stale_users?pick=beyond").text
     ticked = re.findall(r'name="clients" value="(\d+)"[^>]* checked', page)
     assert ticked == [str(bravo)] and set(states(db).values()) == {NEEDS}

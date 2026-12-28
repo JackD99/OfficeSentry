@@ -671,7 +671,7 @@ def test_the_front_pages_figures_are_on_the_demos_own_pages(demo):
 
     listed = words("/")
     for client in saved["clients"]:
-        counts = f" {' '.join(str(n) for n in client['open'])} "
+        counts = " {} {} high {} medium {} low ".format(*client["open"])  # a phone reads each figure's name
         rows = [listed[m.start() :][:400] for m in re.finditer(re.escape(client["name"]), listed)]
         assert any(counts in r and client["secure_score"] in r and client["mfa"] in r for r in rows), client["name"]
     client = next(c for c in saved["clients"] if c["name"] == saved["client"])

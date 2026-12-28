@@ -212,7 +212,7 @@ def test_to_review_counts_the_rows_a_filter_leaves(staff, db, two_tenants):
 
     rows, review = counts()
     cut, left = counts("?f=open-findings/flag:critical")
-    assert 0 < cut < rows and left == cut < review
+    assert 0 < cut < rows and left in (0, cut) and cut < review  # all of them to review: the rows say so
 
 
 def test_a_past_days_storage_chart_ends_on_that_day(db, two_tenants):

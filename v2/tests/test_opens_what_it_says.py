@@ -44,9 +44,9 @@ def test_a_figure_above_a_list_shows_the_ones_it_counts(client, db, alpha, kind)
     assert len(re.findall(r'href="[^"]*\?only=', page)) == len(some)  # a figure of none has nothing to open
     for h in some:
         only = client.get(f"{path}?only={views.slug(h.label)}").get_data(as_text=True)
-        assert only.count("<tr data-name=") == h.value and f"Show all {len(listed)}" in only, h.label
+        assert only.count("<tr data-name=") == h.value and f'All <span class="n">{len(listed)}</span>' in only, h.label
     odd = client.get(f"{path}?only=nonsense").get_data(as_text=True)
-    assert odd.count("<tr data-name=") == len(listed) and "Only these are shown" not in odd
+    assert odd.count("<tr data-name=") == len(listed) and re.search(r'aria-current="true"[^>]*>All ', odd)
 
 
 def test_a_change_opens_that_row_of_its_report(client, db, two_tenants, monkeypatch):

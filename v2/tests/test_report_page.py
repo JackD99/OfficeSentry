@@ -80,8 +80,8 @@ def test_the_monthly_review_link_names_its_client(client, alpha):
 
 
 @pytest.mark.parametrize("layout", ["compare", "previous"])
-def test_every_page_with_several_formats_has_one_download_menu_on_a_phone(client, db, two_tenants, layout):
-    """The joined control's small targets become one menu that says what each format holds; one format stays a link."""
+def test_every_page_with_several_formats_has_one_download_menu(client, db, two_tenants, layout):
+    """One menu at every width, which says what each format holds."""
     alpha, _ = two_tenants
     seed_tenant(db, alpha)
     make_user(db, "admin")
@@ -90,8 +90,7 @@ def test_every_page_with_several_formats_has_one_download_menu_on_a_phone(client
     for url in ("/findings", "/changes", "/evidence/insurance", "/timeline", "/data/mfa"):
         page = client.get(f"/tenants/{alpha}{url}").text
         wide, menu = page.count("downloads-wide"), page.count("menu downloads-menu")
-        # A report has the menu at every width: its other actions are beside it.
-        assert (wide, menu) == (0 if url == "/data/mfa" else 1, 1), (url, wide, menu)
+        assert (wide, menu) == (0, 1), (url, wide, menu)
         items = page.split("menu downloads-menu")[1].split("</details>")[0]
         assert items.count("<a ") == items.count("<strong>") > 1, url
 

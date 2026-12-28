@@ -53,7 +53,7 @@ def _page(client, q, **params):
 
 def _links(page):
     """Where the page's results go."""
-    return re.findall(r'<a class="title" href="([^"]+)"', page)
+    return re.findall(r'<a class="(?:title|strong row-open)" href="([^"]+)"', page)
 
 
 def _suggested(page):

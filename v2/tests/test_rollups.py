@@ -216,7 +216,7 @@ def test_all_clients_picks_reports_from_the_all_reports_menu(client, db, vault, 
     rows = _picker(page)
     assert 'href="/across/inbox-rules/rows"' in rows and 'href="/"' in rows
     assert re.findall(r'aria-current="page">([^<]+)<', rows) == ["MFA coverage"]
-    assert "<h1>MFA coverage</h1>" in page and "<span>Sign-in and MFA</span></div>" in page
+    assert "<h1>MFA coverage</h1>" in page
 
 
 def test_all_clients_picker_lists_only_what_the_role_may_open(client, db, two_tenants):

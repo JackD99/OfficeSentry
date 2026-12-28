@@ -341,11 +341,6 @@ def test_designs_leave_out_what_the_viewer_cant_open(client, db, alpha, two_tena
     assert "Bravo Inc" not in page
 
 
-def _tile(body: str, label: str) -> str:
-    m = re.search(re.escape(label) + r".*?<div class=\"value[^\"]*\">\s*(?:<span>)?([^<]*)", body, re.S)
-    return m.group(1).strip() if m else ""
-
-
 def test_home_pages_count_only_what_the_person_sees(client, db, two_tenants):
     alpha, bravo = two_tenants
     seed_tenant(db, bravo)
@@ -357,7 +352,7 @@ def test_home_pages_count_only_what_the_person_sees(client, db, two_tenants):
         [roles.Override("reports.security", bravo, False), roles.Override("projects.view", bravo, False)],
     )
     login(client, "sl")
-    assert _tile(client.get("/").data.decode(), "Critical and high findings") == "0"
+    assert re.search(r'>Critical or high <span class="n">0<', client.get("/").data.decode())
     accounts = client.get("/clients").data.decode()
     assert "Bravo Inc" in accounts and f"/tenants/{bravo}/projects" not in accounts
     # First line holds no security findings: Today doesn't count them, nor show a figure of 0 for them.

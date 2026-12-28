@@ -68,7 +68,7 @@ def _card(page: str) -> str:
 
 
 def _table(page: str) -> str:
-    return page.split('class="card flush"')[1].split("</section>")[0]
+    return page.split('<section class="card flush')[1].split("</section>")[0]
 
 
 def _cells(client, path) -> list[tuple]:
