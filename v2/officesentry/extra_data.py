@@ -121,9 +121,10 @@ ITEMS = (
     Item(
         "admin_records",
         "Admin changes",
-        "Changes to your SharePoint sites, lists and labels, your mailboxes and distribution lists, and your email "
-        "protection and Exchange settings: what was changed, when and by whom. Only from now on, and kept as long as "
-        "the rest of the audit log.",
+        "Changes to your SharePoint sites and lists, the labels on your files and sites, your mailboxes and "
+        "distribution lists, and your email protection and Exchange settings: what was changed, when and by whom, and "
+        "the people, files and senders it was about, including people outside your organisation. Only from now on, and "
+        "kept as long as the rest of the audit log.",
         built=True,
         with_addon=True,
         logs=("adminrecords",),
@@ -218,7 +219,7 @@ def since(conn, tenant_id: int, key: str) -> str | None:
     ).fetchall()
     first = rows[0]["told_at"]
     for row in rows[1:]:
-        if row["stopped_at"] != first or key not in _items(row):
+        if row["stopped_at"] != first or row["forget_at"] or key not in _items(row):
             break
         first = row["told_at"]
     return first

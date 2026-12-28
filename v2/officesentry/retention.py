@@ -804,7 +804,8 @@ EFFECTS = {
     "history_signin_days": "Activity history can't list or download single sign-ins from before then.",
     "history_daily_months": "Activity history has no sign-in totals from before then.",
     "history_audit_years": "Admin changes from before then can't be looked up. Microsoft only keeps 30 days itself.",
-    "history_activity_months": "Files and mailbox access from before then can't be looked up.",
+    "history_activity_months": "Files, mailbox access and what admins changed in SharePoint and Exchange from before "
+    "then can't be looked up.",
     "findings_days": "Reviews can't show what was fixed before then, and a problem that comes back shows as new.",
     "run_log_days": "Older collections no longer show their progress lines. Warnings and errors stay.",
     "audit_days": "Who did what in Office Sentry before then can't be looked up.",

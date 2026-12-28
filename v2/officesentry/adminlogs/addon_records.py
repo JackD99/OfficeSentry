@@ -364,9 +364,10 @@ def _sampled(e: Entry) -> Entry:
 
 
 def _address(value) -> str:
-    """Where a site or a file is, without what follows a question mark: a sharing link's is as good as a key."""
+    """Where a site or a file is, without what follows a question mark, and nothing of a sharing link
+    (``/:w:/s/site/E…``): either can be as good as a key."""
     text = re.split(r"[?#]", value.strip())[0] if isinstance(value, str) else ""
-    return "" if re.search(r"[\x00-\x1f]", text) else text[:ADDRESS_MOST]
+    return "" if re.search(r"[\x00-\x1f]|/:[a-z]:/", text, re.IGNORECASE) else text[:ADDRESS_MOST]
 
 
 def _last(value: str) -> str:
@@ -401,7 +402,10 @@ def _of_exchange(record: dict, op: Op, command: str) -> tuple[str, list[str], tu
     p = operations.params(record)
     target = _last(operations._text(record.get("ObjectId")) or p.get("identity") or p.get("name") or "")
     about = [_last(p[k]) for k in _ABOUT if operations._set(p.get(k, ""))]
-    if op.part == ALLOWED and p.get("listtype", "").lower() == "sender":
+    if p.get("listtype", "").lower() != "sender":
+        if command.endswith("-tenantallowblocklistitems"):
+            target = ""  # it can be the link or the file that was allowed or blocked
+    elif op.part == ALLOWED:
         about += [e for e in re.split(r"[;,\s]+", p.get("entries", "")) if _SENDER.fullmatch(e)]
     left = _NOT_SETTINGS | set(_ABOUT) | _REPORTED.get(command, frozenset())
     names = [

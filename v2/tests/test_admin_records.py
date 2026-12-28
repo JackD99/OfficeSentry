@@ -93,6 +93,15 @@ def test_which_values_are_kept_of_a_setting_on_the_list(value, kept):
     assert change.new == (value if kept is None else kept) and change.kept is (kept != "")
 
 
+def test_no_part_of_a_link_is_kept():
+    link = "https://bad.example/r/abcdef?k=1"
+    blocked = ar.entry(ex(1, "New-TenantAllowBlockListItems", link, ListType="Url", Entries=link))
+    assert blocked.targets == () and [c.name for c in blocked.changes] == ["ListType", "Entries"]
+    shared = "https://x.sharepoint.com/:w:/s/site/Eabcdef"
+    labelled = _sp(1, AT, "FileSensitivityLabelApplied", ADMIN, ObjectId=shared)
+    assert ar.entry(labelled).target == labelled["SiteUrl"]
+
+
 def test_only_what_comes_after_the_client_was_told(db, two_tenants, client):
     tell(db, client, days=2)
     before, after = AT - timedelta(days=3), AT - timedelta(days=1)
@@ -113,6 +122,8 @@ def test_a_longer_list_ticked_since_does_not_start_it_again(db, client):
         (client, first["items"], later),
     )
     assert extra_data.since(db, client, ar.ITEM) == first["told_at"]
+    db.execute("UPDATE extra_data_told SET forget_at = ? WHERE id = ?", (later, first["id"]))
+    assert extra_data.since(db, client, ar.ITEM) == later  # what was kept before was to be deleted
     db.execute("UPDATE extra_data_told SET stopped_at = ? WHERE id = ?", (first["told_at"], first["id"]))
     assert extra_data.since(db, client, ar.ITEM) == later  # it was off in between
 
