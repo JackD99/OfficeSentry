@@ -633,6 +633,12 @@ def _start(conn, client: feed.FeedClient, tenant, row, subscriptions: dict[str, 
             tenant["id"],
             ", ".join(feed.CONTENT_TYPES) + " (sent by Office Sentry once the client's approval was confirmed)",
         )
+        row = row_for(conn, tenant["id"])
+        stopped = row is not None and bool(row["stopped_at"])
+        if stopped:  # switched off while it was being started, so the stop may have gone before the last start
+            _queue_stop(conn, tenant, row, ACTOR, delete=False)
+    if stopped:
+        return Outcome(False, "Reading the audit log was switched off for this client.")
     if tenant["enabled"] and not tenant["archived_at"] and enabled(conn):
         store.enqueue_run(conn, tenant["id"], COLLECTOR, requested_by=ACTOR)
     return Outcome(True, "The feed is on. Microsoft can take up to 12 hours to make the first records available.")

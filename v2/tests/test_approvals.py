@@ -120,6 +120,34 @@ def test_a_feed_microsoft_turned_off_is_not_started_by_opening_the_link_again(db
     assert addon.state(addon.row_for(db, alpha)).key == "off"
 
 
+def test_switched_off_while_its_feed_is_being_started_it_is_stopped_again(db, vault, two_tenants, monkeypatch):
+    alpha = two_tenants[0]
+    addon_on(db, vault)
+    db.execute("UPDATE tenants SET consented_at = '2026-01-01T00:00:00Z'")
+    addon.client_approved(db, store.get_tenant(db, alpha))
+
+    class Feed:
+        asked = 0
+
+        def subscriptions(self):
+            return {}
+
+        def start(self, content_type):
+            self.asked += 1
+            if self.asked == len(CONTENT_TYPES):  # the stop is over before Microsoft hears the last start
+                addon.switch_off(db, store.get_tenant(db, alpha), "priya")
+                db.execute("UPDATE tasks SET status = 'succeeded' WHERE kind = 'audit_stop'")
+            return "enabled"
+
+    monkeypatch.setattr(addon, "client_for", lambda *args, **kwargs: feed)
+    feed = Feed()
+    assert not addon.confirm(db, vault, store.get_tenant(db, alpha)).ok
+    assert addon.left_off(addon.row_for(db, alpha))
+    (left,) = db.execute("SELECT payload FROM tasks WHERE kind = 'audit_stop' AND status = 'queued'").fetchall()
+    assert json.loads(left["payload"])["stop"] == list(CONTENT_TYPES)
+    assert not db.execute("SELECT 1 FROM runs WHERE tenant_id = ?", (alpha,)).fetchone()
+
+
 # -- One sign-in ----------------------------------------------------------------------------------------------------
 
 

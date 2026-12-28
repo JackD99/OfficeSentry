@@ -430,8 +430,7 @@ def _whose(e: Entry, people: dict[str, str]) -> str:
 @source(
     "exchange-admin-log",
     "Changes to mailboxes and Exchange",
-    "Mailboxes, lists, email protection and Exchange settings that were changed, and who did it, from the audit log "
-    "log.",
+    "Mailboxes, lists, email protection and Exchange settings that were changed, and who did it, from the audit log.",
     ("audit_activity", "users"),
     needs=("reports.files", "reports.email", "reports.tenant"),
     shown=_addon_shown,
