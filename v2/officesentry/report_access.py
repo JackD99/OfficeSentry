@@ -121,6 +121,17 @@ def sent_report_capabilities(conn, key: str) -> set[str]:
     return needs
 
 
+def issued_file_capabilities(conn, kind: str) -> set[str]:
+    """What opening a file sent earlier needs on its client. As ``sent_report_capabilities``, but a design's file has
+    in it what the design showed when it went: each report it has ever shown counts, and for a
+    design deleted before that was kept, every report one could show."""
+    if (design_id := designs.id_of(kind)) is None:
+        return sent_report_capabilities(conn, kind)
+    shown = designs.ever_shown(conn, design_id)
+    reports = data_reports.REPORTS if shown is None else shown
+    return {"reports.security"}.union(*(_file_capabilities(k) for k in reports))
+
+
 def _file_capabilities(report: str) -> set[str]:
     if report in findings_report.TITLES:
         return {"reports.security"}

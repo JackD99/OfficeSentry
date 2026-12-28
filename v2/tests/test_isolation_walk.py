@@ -133,6 +133,7 @@ OTHER_ARGS = {
     "scheme",
     "topic",  # a question forms ask; standard answers are only for whoever sees every client
     "design_id",
+    "version_id",  # an earlier version of a custom report, only ever with design_id
     "role_id",
     "ticket_id",
     "work_id",  # what somebody asked a ticketing service, shown to that person alone (test_outside_services.py)

@@ -5,6 +5,7 @@
 {% import "reports/_components.html" as ui with context %}
 {% import "reports/_widgets.html" as widgets with context %}
 {% set compact_cover = cover_style == 'compact' %}
+{% set wide = landscape %}
 
 {% block doc_title %}{{ title }}{% endblock %}
 {% block client %}{{ tenant.name }}{% endblock %}
@@ -32,7 +33,7 @@
 {% set notes_on = preview and not client_copy %}
 {% if notes_on and not compact_cover %}<div class="block-note page-break-note">The cover is a page of its own in the PDF</div>{% endif %}
 {% if notes_on and not rows %}
-<div class="block-note">This report has no blocks yet. Drag one in from the list on the left.</div>
+<div class="block-note">This report has no blocks yet. Add one from the list of blocks.</div>
 {% endif %}
 {% if left_out %}<p class="muted">{{ left_out }}</p>{% endif %}
 {% for row in rows %}

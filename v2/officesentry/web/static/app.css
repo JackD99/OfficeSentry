@@ -1603,159 +1603,15 @@ dd.sg-row { margin-bottom: 0; }
   .page-head .actions .home-switch { order: -1; }
 }
 
-/* -- Report design editor (designer.js, design_editor.html): blocks on the left, the layout in the middle,
-   the preview on the right. Everything here reuses the tokens; the preview is a report page in an iframe. */
-.designer { display: flex; flex-direction: column; gap: var(--space-3); }
-.designer-bar { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-2-5) var(--space-3-5); box-shadow: var(--shadow); }
-.designer-name { flex: 1 1 240px; max-width: 420px; margin: 0; }
-.designer-name input { margin: 0; font-weight: 600; font-size: var(--fs-lg); }
-.designer-tenant { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
-.designer-tenant select { margin: 0; width: auto; max-width: 260px; font-size: var(--fs-sm); padding: 5px 9px; }
-.designer-save { flex: 1 1 200px; min-width: 0; display: flex; align-items: center; gap: var(--space-2); }
-.designer-status { font-size: var(--fs-sm); color: var(--ok); min-width: 0; } /* some are a sentence: they wrap */
-.designer-status.pending { color: var(--muted); }
-.designer-status.failed { color: var(--bad); }
-.designer-body { position: relative; display: grid; grid-template-columns: 250px minmax(300px, clamp(380px, 28%, 520px)) minmax(0, 1fr); gap: var(--space-3); align-items: start; }
-.designer-pane-title { font-weight: 600; font-size: var(--fs-sm); color: var(--text-2); margin-bottom: var(--space-2); display: flex; gap: var(--space-2); align-items: baseline; flex-wrap: wrap; }
-.designer-pane-title .spacer { flex: 1; }
-.designer-pane-title a { font-weight: 500; display: inline-flex; align-items: center; gap: var(--space-1); }
-.designer-pane-title a .icon { width: 13px; height: 13px; }
-.designer-history { display: inline-flex; gap: 2px; }
 /* A button that is only an icon (Undo, move, width, duplicate, remove): its name is its title and aria-label. */
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 4px; min-width: 28px; min-height: 28px; line-height: 1; }
 .icon-btn .icon, .icon-btn svg { width: 16px; height: 16px; }
 .icon-btn[aria-pressed=true] { color: var(--accent); }
-.palette-search { position: relative; display: block; margin: 0 0 var(--space-1); }
-.palette-search .icon { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; color: var(--muted); pointer-events: none; }
-.palette-search input[type=search] { margin: 0; padding: 6px 9px 6px 30px; font-size: var(--fs-sm); }
-.palette-group[hidden], .palette-item[hidden] { display: none; }
-.designer-layout { position: relative; } /* the drop marker is placed in it */
-.designer-palette, .designer-layout { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3) var(--space-3-5); box-shadow: var(--shadow); }
-.designer-palette { position: sticky; top: var(--space-3); max-height: calc(100vh - var(--space-6)); overflow-y: auto; }
-.designer-palette > .hint { font-size: var(--fs-xs); color: var(--muted); margin: 0 0 var(--space-2); }
-.palette-group-title { font-size: var(--fs-2xs); color: var(--muted); font-weight: 600; margin: var(--space-3) 0 var(--space-1); }
-.palette-item { display: flex; align-items: center; gap: var(--space-1-5); padding: 6px 6px 6px 4px; border: 1px solid transparent; border-radius: var(--radius-sm); cursor: grab; }
-.palette-item:hover { background: var(--surface-2); border-color: var(--border); }
-.palette-item:active { cursor: grabbing; }
-.palette-grip { color: var(--decor); display: inline-flex; }
-.palette-grip .icon { width: 14px; height: 14px; }
-.palette-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.palette-title { font-size: var(--fs-sm); font-weight: 500; }
-.palette-desc { font-size: var(--fs-xs); color: var(--muted); display: none; }
-.palette-item:hover .palette-desc, .palette-item:focus-within .palette-desc { display: block; }
-.palette-add { flex: none; padding: 2px 8px; font-size: var(--fs-xs); }
-.layout-list { list-style: none; padding: 0; margin: 0; container-type: inline-size; }
-.layout-card { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); margin-bottom: var(--space-2); transition: border-color .12s, box-shadow .12s; }
-.layout-card.half { margin-left: var(--space-4); border-left: 3px solid var(--decor); }
-.layout-card.selected { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.layout-card.moved { border-color: var(--accent); } /* just moved: marked until the next change, without opening it */
-.layout-card.dragging { opacity: .4; }
-.layout-head { display: flex; align-items: center; gap: var(--space-1); padding: 4px 6px 4px 4px; }
-.layout-grip { color: var(--decor); cursor: grab; display: inline-flex; padding: 4px 2px; }
-.layout-grip:active { cursor: grabbing; }
-.layout-open, button.layout-head { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; background: none; border: 0; padding: 6px 4px; color: var(--text); font: inherit; white-space: normal; cursor: pointer; border-radius: var(--radius-sm); }
-button.layout-head { padding: 8px 10px; width: 100%; }
-.layout-open:hover, button.layout-head:hover { background: var(--surface-2); }
-.layout-title { font-weight: 600; font-size: var(--fs-sm); max-width: 100%; overflow-wrap: break-word; }
-/* What a block is set to, in full: it tells two blocks of one kind apart. */
-.layout-sub { font-size: var(--fs-xs); color: var(--muted); max-width: 100%; overflow-wrap: break-word; }
-.layout-width { font-size: var(--fs-xs); color: var(--accent); }
-.layout-actions { display: flex; gap: 0; flex: none; }
-.layout-actions .icon-btn { min-width: 26px; min-height: 26px; padding: 3px; color: var(--muted); }
-.layout-actions .icon-btn:hover:not(:disabled) { color: var(--text); }
-.layout-actions .icon-btn[aria-pressed=true] { color: var(--accent); }
-.layout-settings { border-top: 1px solid var(--border); padding: var(--space-2-5) var(--space-3) var(--space-1); background: var(--surface-2); border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
-.layout-settings label, .layout-settings fieldset { font-size: var(--fs-sm); margin-bottom: var(--space-2-5); }
-.layout-settings fieldset.multi { border: 0; padding: 0; margin: 0 0 var(--space-2-5); }
-.layout-settings fieldset.multi legend { font-weight: 500; margin-bottom: var(--space-1); padding: 0; }
-.layout-settings fieldset.multi label.check { display: block; margin: 2px 0; font-weight: 400; }
-.layout-settings input:not([type=checkbox]), .layout-settings select, .layout-settings textarea { padding: 6px 9px; font-size: var(--fs-sm); }
-.layout-settings .hint { font-size: var(--fs-xs); }
-.layout-settings .seg-field { border: 0; padding: 0; margin: 0 0 var(--space-2-5); min-width: 0; }
-.layout-settings .seg-field legend { font-size: var(--fs-sm); font-weight: 500; padding: 0; margin-bottom: var(--space-1); }
-.layout-settings .seg { flex-wrap: wrap; }
-.layout-settings .seg-field .hint { display: block; margin-top: var(--space-1); }
-.layout-settings label.check { flex-wrap: wrap; row-gap: 2px; }
-.layout-settings label.check .hint { flex-basis: 100%; padding-left: 22px; font-weight: 400; }
-/* A narrow layout: a block's buttons go under its name rather than squeezing it. */
-@container (max-width: 300px) {
-  .layout-head { flex-wrap: wrap; }
-  .layout-open { flex-basis: calc(100% - 32px); }
-  .layout-actions { flex-basis: 100%; justify-content: flex-end; }
-}
-/* Where a dragged block will go: a line with end caps over the gap, and the place in words. It lies on top of the
-   cards and moves none of them (designer.js, "Drag and drop"). */
-.layout-marker { position: absolute; left: var(--space-3-5); right: var(--space-3-5); height: 0; border-top: 2px solid var(--accent); margin-top: -1px; pointer-events: none; z-index: 2; }
-.layout-marker::before, .layout-marker::after { content: ""; position: absolute; top: -5px; width: 2px; height: 8px; background: var(--accent); }
-.layout-marker::before { left: 0; }
-.layout-marker::after { right: 0; }
-.layout-marker.stays { border-top-color: transparent; }
-.layout-marker.stays::before, .layout-marker.stays::after { content: none; }
-.layout-marker-text { position: absolute; right: var(--space-2); top: -12px; max-width: calc(100% - var(--space-4)); display: flex; padding: 2px 8px; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-text); font-size: var(--fs-xs); font-weight: 500; }
-.layout-marker-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.layout-marker-place { flex: none; white-space: pre; }
-.layout-empty { font-size: var(--fs-sm); color: var(--muted); border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); padding: var(--space-4); text-align: center; }
-.cover-card { margin-bottom: var(--space-3); background: var(--surface-2); }
-.designer-preview { min-width: 0; position: sticky; top: var(--space-3); }
 /* A report preview (app.js [data-paper]): the page at print width, shrunk to fit; white like the PDF. */
 .paper { position: relative; overflow: hidden; height: calc(100vh - 140px); min-height: 520px; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow); }
 .paper iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
 .paper.fitted iframe { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
 .paper iframe.loading { visibility: hidden; }
-.designer-foot, .layout-add-end, .layout-empty .on-phone { display: none; }
-@media (max-width: 1180px) {
-  /* The layout (with its blocks) or the preview, and a bar at the foot of the window to switch. The one that's
-     away keeps its size, so the report in it stays scrolled to the same place. */
-  .designer-body { grid-template-columns: 230px minmax(0, 1fr); }
-  .designer-preview { grid-column: 1 / -1; position: static; width: 100%; max-width: 762px; margin: 0 auto; } /* the printed page's width */
-  .designer-preview .paper { height: calc(100vh - 290px); min-height: 380px; }
-  .designer-tenant { margin-left: auto; }
-  .designer[data-view=layout] .designer-preview { position: absolute; top: 0; left: 0; right: 0; height: 0; overflow: hidden; visibility: hidden; }
-  .designer[data-view=preview] :is(.designer-palette, .designer-layout) { display: none; }
-  .designer-foot { display: flex; align-items: center; gap: var(--space-2) var(--space-3); flex-wrap: wrap; position: sticky; bottom: 0; z-index: 5; padding: var(--space-2) var(--space-3); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); }
-  .designer-views { display: inline-flex; padding: 3px; gap: var(--space-0-5); border-radius: var(--radius-sm); background: var(--sunken); }
-  .designer-views button { margin: 0; padding: 6px 14px; border: 0; background: none; color: var(--muted); font-weight: 500; }
-  .designer-views button[aria-pressed=true] { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--border-strong); }
-  .layout-card { scroll-margin: 72px 0 104px; } /* clear of the menu above and the bar below */
-}
-@media (max-width: 760px) {
-  .designer-body { grid-template-columns: minmax(0, 1fr); }
-  .designer-body > .designer-palette, .designer[data-view=layout] .designer-bar :is(.designer-tenant, #open-pdf), .layout-empty .on-wide { display: none; }
-  .layout-empty .on-phone { display: inline; }
-  .designer-tenant { flex: 1 1 100%; }
-  .designer-tenant select { flex: 1; min-width: 0; max-width: none; }
-  .designer-save { flex-basis: 140px; }
-  .layout-grip { display: none; }
-  .layout-open { padding-left: var(--space-2); }
-  .layout-actions .icon-btn, .designer-history .icon-btn { min-width: 36px; min-height: 36px; }
-  .layout-add { display: flex; margin: 0 0 var(--space-1); }
-  .layout-add + .layout-card { margin-bottom: var(--space-1); }
-  .layout-add-btn { flex: 1; display: flex; align-items: center; gap: var(--space-2); min-height: 28px; margin: 0; padding: 0; border: 0; background: none; color: var(--accent); }
-  .layout-add-btn::before, .layout-add-btn::after { content: ""; flex: 1; border-top: 1px dashed var(--border-strong); }
-  .layout-add-btn .icon { width: 16px; height: 16px; }
-  .layout-add-end { display: flex; align-items: center; justify-content: center; gap: var(--space-1-5); width: 100%; margin: var(--space-2) 0 0; min-height: 42px; }
-  .layout-add-end .icon { width: 16px; height: 16px; }
-  @container (max-width: 420px) {
-    .layout-head { flex-wrap: wrap; }
-    .layout-open, .layout-actions { flex-basis: 100%; }
-    .layout-actions { justify-content: flex-end; }
-  }
-}
-/* The blocks as a list to pick from (phones): the whole window, the search always in reach. */
-.block-chooser { width: 100%; max-width: 100%; height: 100%; max-height: 100%; margin: 0; padding: 0; border: 0; background: var(--surface); color: var(--text); }
-.block-chooser[open] { display: flex; flex-direction: column; }
-.block-chooser::backdrop { background: var(--scrim); }
-.chooser-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); }
-.chooser-head > div { min-width: 0; overflow-wrap: anywhere; }
-.chooser-head h2 { margin: 0; font-size: var(--fs-lg); outline: 0; }
-.block-chooser .designer-palette { position: static; flex: 1; min-height: 0; max-height: none; border: 0; border-radius: 0; box-shadow: none; padding: 0 var(--space-4) var(--space-6); }
-.block-chooser :is(.designer-pane-title, .designer-palette > .hint:first-of-type, .palette-grip) { display: none; }
-.block-chooser .palette-search { position: sticky; top: 0; z-index: 1; margin: 0; padding: var(--space-3) 0 var(--space-2); background: var(--surface); }
-.block-chooser .palette-search .icon { top: calc(50% + 2px); }
-.block-chooser .palette-item { min-height: 48px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; cursor: pointer; }
-.block-chooser .palette-desc { display: block; }
-/* A client's custom reports (tenant_designs.html): stacked on a phone, a report's buttons wrap in its card. */
-@media (max-width: 640px) { .designs-table .row-actions { flex-wrap: wrap; justify-content: flex-end; } }
 
 /* -- Onboarding many clients (web/onboarding.py): tracker, import, send page ---------------- */
 .toolbar-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }

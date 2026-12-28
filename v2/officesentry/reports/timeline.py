@@ -350,8 +350,8 @@ def _admin_entries(conn, tenant_id: int, since: datetime, now: datetime) -> list
 def _file_opens(conn, kind: str, opens: Callable[[str], bool]) -> bool:
     """Whether someone who opens ``opens(<report key>)`` may see an issued file of this kind: a detail report or
     a saved view needs its report and those it draws on, and each other report it has a column from; the reviews,
-    evidence and Findings need findings, and a design those and the same for each detail report it shows (as
-    ``web/email._needs`` decides for the Report history page)."""
+    evidence and Findings need findings, and a design those and the same for each detail report it has shown (as
+    ``report_access.issued_file_capabilities`` decides for the Report history page)."""
 
     def whole(key: str) -> bool:
         return opens(key) and data_reports.whole(key, opens)
@@ -360,9 +360,15 @@ def _file_opens(conn, kind: str, opens: Callable[[str], bool]) -> bool:
         return all(opens(FINDINGS) if r in findings_report.TITLES else whole(r) for r in reports)
     if not opens(FINDINGS):
         return False
-    if (design_id := designs.id_of(kind)) is not None and (row := designs.get(conn, design_id)) is not None:
-        return all(whole(k) for k in designs.detail_reports(row))
-    return True
+    if (design_id := designs.id_of(kind)) is None:
+        return True
+    if (shown := designs.ever_shown(conn, design_id)) is not None:
+        return all(whole(k) for k in shown)
+    areas: dict[tuple, bool] = {}  # nothing says what it showed: somebody who opens something in every area
+    for k in data_reports.REPORTS:
+        area = tuple(sorted(report_access.report_capabilities(k)))
+        areas[area] = areas.get(area, False) or opens(k)
+    return all(areas.values())
 
 
 def _report_entries(conn, tenant_id: int, opens: Callable[[str], bool]) -> list[Happening]:

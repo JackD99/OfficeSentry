@@ -16,6 +16,16 @@
 {% if item.heading %}<h2>{{ item.heading }}</h2>{% endif %}
 {%- endmacro %}
 
+{#- Marks what a person can leave out (designs.Part), for the editor's preview alone: designer.js puts a cross on it. -#}
+{% macro part(kind, name='', of=none) -%}
+{%- if preview and not for_client() %} data-part="{{ part_key(kind, of, name) if of is not none else (part_key(kind, name) if name else part_key(kind)) }}"{% endif -%}
+{%- endmacro %}
+
+{#- The heading cells of a block's own table: (column, class) pairs, less the columns left out. -#}
+{% macro heads(item, columns) -%}
+{% for name, cls in columns if name == columns[0][0] or item.shows('col', name) %}<th{% if cls %} class="{{ cls }}"{% endif %}{% if not loop.first %}{{ part('col', name) }}{% endif %}>{{ name }}</th>{% endfor %}
+{%- endmacro %}
+
 {% macro w_verdict(item) -%}
 {{ ui.verdict(item.data.verdict) }}
 {{ ui.out_of_date(item.data.stale) }}
@@ -46,14 +56,32 @@
       {%- set delta_text = ('↑ ' if k.delta > 0 else '↓ ') ~ amount ~ ' <span class="vs">since ' ~ d.since ~ '</span>' -%}
     {%- elif k.unchanged -%}{% set delta_text = 'No change since ' ~ d.since %}
     {%- else -%}{% set delta_text = '' %}{%- endif -%}
-    {{ ui.kpi(k.label, value, delta_text, trend, k.shown_note, k.value if k.unit == '%' else none) }}
+    {{ ui.kpi(k.label, value, delta_text if item.shows('change', k.key), trend, k.shown_note if item.shows('note', k.key), k.value if k.unit == '%' and item.shows('bar', k.key) else none,
+              marks={'figure': part('figure', k.key), 'change': part('change', k.key), 'bar': part('bar', k.key), 'note': part('note', k.key)}) }}
   {% endfor %}
 </div>
 {%- endmacro %}
 
+{% macro w_report_figures(item) -%}
+{{ head(item) }}
+{% set d = item.data %}
+<div class="kpis cols-{{ d.columns }}">
+  {% for f in d.figures %}{% set t = f.tile %}
+  <div class="kpi{% if t.tone %} tone-{{ t.tone }}{% endif %}"{{ part('figure', f.ref) }}>
+    <div class="label">{{ t.label }}</div>
+    <div class="value{% if t.value is string and t.value|length > 9 %} wordy{% endif %}"><span>{{ t.value }}</span></div>
+    {% if t.foot and item.shows('note', f.ref) %}<div class="note"{{ part('note', f.ref) }}>{{ t.foot }}</div>{% endif %}
+    {% if item.shows('source', f.ref) %}<div class="note muted"{{ part('source', f.ref) }}>{{ f.report }}</div>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% if d.missing and preview and not for_client() %}<div class="block-note">Not shown for this client. {{ d.missing|join('. ') }}.</div>{% endif %}
+{%- endmacro %}
+
 {% macro w_breakdown(item) -%}
 {{ head(item) }}
-{% if item.data.bars %}{{ ui.breakdown(item.data.title, item.data.bars, item.data.note) }}{% else %}<p class="all-clear">{{ item.data.title }}.{% if item.data.note %} {{ item.data.note }}.{% endif %}</p>{% endif %}
+{% set note = item.data.note if item.shows('note') %}
+{% if item.data.bars %}{{ ui.breakdown(item.data.title, item.data.bars, note, part('note')) }}{% else %}<p class="all-clear">{{ item.data.title }}.{% if note %} <span{{ part('note') }}>{{ note }}.</span>{% endif %}</p>{% endif %}
 {%- endmacro %}
 
 {% macro w_peers(item) -%}
@@ -61,12 +89,12 @@
 {% set b, currency = item.data.benchmark, item.data.currency %}
 <p class="section-intro">{{ b.sentence }}</p>
 <div class="table-wrap"><table class="licences">
-  <thead><tr><th>Figure</th><th class="num">You</th><th class="num">Usual range</th><th class="num">Median</th><th>Standing</th></tr></thead>
+  <thead><tr><th>Figure</th><th class="num">You</th>{% if item.shows('col', 'Usual range') %}<th class="num"{{ part('col', 'Usual range') }}>Usual range</th>{% endif %}{% if item.shows('col', 'Median') %}<th class="num"{{ part('col', 'Median') }}>Median</th>{% endif %}{% if item.shows('col', 'Standing') %}<th{{ part('col', 'Standing') }}>Standing</th>{% endif %}</tr></thead>
   <tbody>
-  {% for f in b.figures %}
-  <tr><td>{{ f.measure.label }}</td><td class="num">{{ peer_value(f, f.value, currency) }}</td>
-    <td class="num">{{ peer_range(f, currency) }}</td><td class="num">{% if f.compared %}{{ peer_value(f, f.median, currency) }}{% else %}–{% endif %}</td>
-    <td>{{ peer_standing(f) }}</td></tr>
+  {% for f in item.data.figures %}
+  <tr{{ part('row', f.measure.label) }}><td>{{ f.measure.label }}</td><td class="num">{{ peer_value(f, f.value, currency) }}</td>
+    {% if item.shows('col', 'Usual range') %}<td class="num">{{ peer_range(f, currency) }}</td>{% endif %}{% if item.shows('col', 'Median') %}<td class="num">{% if f.compared %}{{ peer_value(f, f.median, currency) }}{% else %}–{% endif %}</td>{% endif %}
+    {% if item.shows('col', 'Standing') %}<td>{{ peer_standing(f) }}</td>{% endif %}</tr>
   {% endfor %}
   </tbody>
 </table></div>
@@ -92,29 +120,29 @@
 <div class="tidy">
   {% for r in d.results %}
   <div class="tidy-item" id="{{ item.anchor }}-{{ r.key }}">
-    <div class="check-head">{{ ui.sev(r.severity) }}<h3>{{ r.summary|trim('.') }}</h3><span class="category">{{ r.category }}</span></div>
+    <div class="check-head">{{ ui.sev(r.severity) }}<h3>{{ r.summary|trim('.') }}</h3>{% if item.shows('category') %}<span class="category"{{ part('category') }}>{{ r.category }}</span>{% endif %}</div>
     {% set named = r.findings|rejectattr('subject', 'in', WHOLE_ORG)|list %}
     {% if named and d.rows %}<p class="tidy-found"><span class="muted">Affects {% for f in named[:d.rows] %}{{ f.subject|breakable }}{% if f.new %}<span class="new">New</span>{% endif %}{{ ', ' if not loop.last }}{% endfor %}{% if named|length > d.rows %} and {{ named|length - d.rows }} more{% endif %}.</span></p>
     {% elif named %}<p class="tidy-found"><span class="muted">Affects {{ named|length|plural('account or item', 'accounts or items') }}.</span></p>
     {% elif r.findings %}<p class="tidy-found"><span class="muted">Applies to the whole organisation.</span>{% if r.findings|selectattr('new')|list %}<span class="new">New</span>{% endif %}</p>{% endif %}
     {{ ui.look_first(r) }}
-    <p class="tidy-rec">{{ r.recommendation }}</p>
+    {% if item.shows('todo') %}<p class="tidy-rec"{{ part('todo') }}>{{ r.recommendation }}</p>{% endif %}
   </div>
   {% endfor %}
 </div>
 {% else %}
 {% for r in d.results %}
 <div class="check s-{{ r.severity }}" id="{{ item.anchor }}-{{ r.key }}">
-  <div class="check-head">{{ ui.sev(r.severity) }}<h3>{{ r.summary|trim('.') }}</h3><span class="category">{{ r.category }}</span></div>
+  <div class="check-head">{{ ui.sev(r.severity) }}<h3>{{ r.summary|trim('.') }}</h3>{% if item.shows('category') %}<span class="category"{{ part('category') }}>{{ r.category }}</span>{% endif %}</div>
   {{ ui.look_first(r) }}
-  <p class="recommendation"><strong>What to do:</strong> {{ r.recommendation }}</p>
+  {% if item.shows('todo') %}<p class="recommendation"{{ part('todo') }}><strong>What to do:</strong> {{ r.recommendation }}</p>{% endif %}
   {% set ns = d.notes.get(r.key, []) %}
   {% if ns %}<ul class="tl-notes">{% for n in ns %}<li>{% if n.subject %}<span class="who">{{ n.subject|subject_label }}:</span> {% endif %}{{ n.body }}</li>{% endfor %}</ul>{% endif %}
   {% if r.findings and d.rows %}
   <div class="table-wrap"><table class="findings">
-    <thead><tr><th>Account or item</th><th>Detail</th><th>Severity</th></tr></thead>
+    <thead><tr>{{ heads(item, [('Account or item', ''), ('Detail', ''), ('Severity', '')]) }}</tr></thead>
     <tbody>
-    {% for f in r.findings[:d.rows] %}<tr><td>{{ f.subject|subject_label|breakable }}{% if f.new %}<span class="new">New</span>{% endif %}</td><td>{{ f.detail }}</td><td>{{ ui.sev(f.severity) }}</td></tr>{% endfor %}
+    {% for f in r.findings[:d.rows] %}<tr><td>{{ f.subject|subject_label|breakable }}{% if f.new %}<span class="new">New</span>{% endif %}</td>{% if item.shows('col', 'Detail') %}<td>{{ f.detail }}</td>{% endif %}{% if item.shows('col', 'Severity') %}<td>{{ ui.sev(f.severity) }}</td>{% endif %}</tr>{% endfor %}
     {% if r.findings|length > d.rows %}<tr><td colspan="3" class="more">…and {{ r.findings|length - d.rows }} more.</td></tr>{% endif %}
     </tbody>
   </table></div>
@@ -133,11 +161,11 @@
 {{ head(item) }}
 <p class="section-intro">Exceptions that have been reviewed and agreed. They come back into the report when the acceptance ends.</p>
 <div class="table-wrap"><table class="findings">
-  <thead><tr><th>Check</th><th>Account or item</th><th>Accepted by</th><th>Reason</th></tr></thead>
+  <thead><tr>{{ heads(item, [('Check', ''), ('Account or item', ''), ('Accepted by', ''), ('Reason', '')]) }}</tr></thead>
   <tbody>
-  {% for r, f, life in item.data.accepted %}<tr><td>{{ r.problem }}</td><td>{{ f.subject }}</td>
-    <td>{{ brand.sender_first }}{% if life.accepted_until %}<div class="muted small">until {{ life.accepted_until[:10]|day }}</div>{% endif %}</td>
-    <td>{{ life.accepted_note }}</td></tr>{% endfor %}
+  {% for r, f, life in item.data.accepted %}<tr><td>{{ r.problem }}</td>{% if item.shows('col', 'Account or item') %}<td>{{ f.subject }}</td>{% endif %}
+    {% if item.shows('col', 'Accepted by') %}<td>{{ brand.sender_first }}{% if life.accepted_until %}<div class="muted small">until {{ life.accepted_until[:10]|day }}</div>{% endif %}</td>{% endif %}
+    {% if item.shows('col', 'Reason') %}<td>{{ life.accepted_note }}</td>{% endif %}</tr>{% endfor %}
   </tbody>
 </table></div>
 {%- endmacro %}
@@ -184,14 +212,13 @@
 {{ ui.waste(d.waste, d.licences, d.currency) }}
 {% endif %}
 <div class="table-wrap"><table class="licences">
-  <thead><tr><th>Licence</th><th class="num">Purchased</th><th class="num">Assigned</th><th class="num">Unassigned</th>
-    <th class="num">Disabled users</th><th class="num">Inactive users</th><th class="num">Waste / month</th></tr></thead>
+  <thead><tr>{{ heads(item, [('Licence', ''), ('Purchased', 'num'), ('Assigned', 'num'), ('Unassigned', 'num'), ('Disabled users', 'num'), ('Inactive users', 'num'), ('Waste / month', 'num')]) }}</tr></thead>
   <tbody>
   {% for ln in d.paid %}
-  <tr><td>{{ ln.name }}</td><td class="num">{{ ln.purchased }}</td><td class="num">{{ ln.assigned }}</td>
-    <td class="num">{{ ln.unassigned }}</td><td class="num">{{ ln.on_disabled_users if d.users_known else 'n/a' }}</td>
-    <td class="num">{{ ln.on_stale_users if d.stale_available else 'n/a' }}</td>
-    <td class="num">{% if ln.monthly_waste %}<span class="highlight">{{ money(ln.monthly_waste) }}</span>{% elif ln.monthly_waste is not none %}{{ money(0) }}{% elif ln.wasted_units %}{{ ln.wasted_units }} unpriced{% else %}–{% endif %}</td></tr>
+  <tr><td>{{ ln.name }}</td>{% if item.shows('col', 'Purchased') %}<td class="num">{{ ln.purchased }}</td>{% endif %}{% if item.shows('col', 'Assigned') %}<td class="num">{{ ln.assigned }}</td>{% endif %}
+    {% if item.shows('col', 'Unassigned') %}<td class="num">{{ ln.unassigned }}</td>{% endif %}{% if item.shows('col', 'Disabled users') %}<td class="num">{{ ln.on_disabled_users if d.users_known else 'n/a' }}</td>{% endif %}
+    {% if item.shows('col', 'Inactive users') %}<td class="num">{{ ln.on_stale_users if d.stale_available else 'n/a' }}</td>{% endif %}
+    {% if item.shows('col', 'Waste / month') %}<td class="num">{% if ln.monthly_waste %}<span class="highlight">{{ money(ln.monthly_waste) }}</span>{% elif ln.monthly_waste is not none %}{{ money(0) }}{% elif ln.wasted_units %}{{ ln.wasted_units }} unpriced{% else %}–{% endif %}</td>{% endif %}</tr>
   {% endfor %}
   </tbody>
 </table></div>
@@ -209,16 +236,20 @@
   {% elif client_notes is defined and client_notes %}<div class="callout warn">{{ d.report.notice }}</div>{% endif %}
 {% endif %}
 {% if d.figures and d.tiles %}
-{% call ui.figures(d.tiles|length) %}{% for t in d.tiles %}{{ ui.figure(t.label, t.value, t.foot, t.tone) }}{% endfor %}{% endcall %}
+{% call ui.figures(d.tiles|length) %}{% for t in d.tiles %}{{ ui.figure(t.label, t.value, t.foot, t.tone, mark=part('tile', t.label)) }}{% endfor %}{% endcall %}
 {% endif %}
 {% for s in d.sections %}
 <div class="doc-section">
-  {% if d.sections|length > 1 or s.section.title != d.report.title %}<h3>{{ s.section.title }} <span class="count">{{ s.section.rows|length }}</span></h3>{% endif %}
+  {% set counted = item.shows('count', s.section.title) %}
+  {% if d.sections|length > 1 or s.section.title != d.report.title %}<h3{{ part('table', s.section.title) }}>{{ s.section.title }}{% if counted %} <span class="count"{{ part('count', s.section.title) }}>{{ s.total }}{% if s.of %} of {{ s.of }}{% endif %}</span>{% endif %}</h3>{% endif %}
+  {% if s.of %}<p class="section-intro">Only the rows that need attention.</p>{% endif %}
   {% if s.section.intro %}<p class="section-intro">{{ s.section.intro }}</p>{% endif %}
+  {% if s.figure %}<div class="chart-wrap keep">{{ s.figure|safe }}</div>{% endif %}
   {% if s.rows %}
-  {{ ui.data_table(namespace(title=s.section.title, columns=s.columns, rows=s.rows, flags=s.flags, flag_name=s.section.flag_name)) }}
-  {% if s.more %}<p class="muted small">…and {{ s.more }} more rows in the full report.</p>{% endif %}
-  {% else %}<p class="empty-note">{{ s.section.empty }}</p>{% endif %}
+  {% set marks = [''] %}{% for c in s.columns[1:] %}{% set _ = marks.append(part('col', c, s.section.title)) %}{% endfor %}
+  {{ ui.data_table(namespace(title=s.section.title, columns=s.columns, rows=s.rows, flags=s.flags, flag_name=s.section.flag_name), marks=marks, flag_mark=part('flag', s.section.title)) }}
+  {% if s.more %}<p class="muted small">{% if counted %}…and {{ s.more|plural('more row') }} in the full report.{% else %}…and more rows in the full report.{% endif %}</p>{% endif %}
+  {% else %}<p class="empty-note">{{ 'No row needs attention.' if s.of else s.section.empty }}</p>{% endif %}
 </div>
 {% endfor %}
 {%- endmacro %}
@@ -227,12 +258,12 @@
 {{ head(item) }}
 <p class="section-intro">The questions cyber insurers usually ask, answered from the Microsoft 365 data. "Not known" means the data can't show it.</p>
 <table class="answers-table">
-  <thead><tr><th>Question</th><th>Answer</th><th>Why</th></tr></thead>
+  <thead><tr><th>Question</th><th>Answer</th>{% if item.shows('col', 'Why') %}<th{{ part('col', 'Why') }}>Why</th>{% endif %}</tr></thead>
   <tbody>
   {% for a in item.data.answers %}
   <tr><td class="q">{{ a.question }}</td>
     <td><span class="answer answer-{{ a.answer|lower|replace(' ', '-') }}">{{ a.answer }}</span></td>
-    <td class="why">{{ a.why }}</td></tr>
+    {% if item.shows('col', 'Why') %}<td class="why">{{ a.why }}</td>{% endif %}</tr>
   {% endfor %}
   </tbody>
 </table>
@@ -242,21 +273,22 @@
 {% macro w_quarter_trend(item) -%}
 {{ head(item) }}
 {% set q = item.data.quarter %}
-<p class="section-intro">{% if q.score_from is not none and q.score_to is not none %}Secure Score {% if q.score_to > q.score_from %}rose from {{ '%g'|format(q.score_from) }}% to {{ '%g'|format(q.score_to) }}%{% elif q.score_to < q.score_from %}fell from {{ '%g'|format(q.score_from) }}% to {{ '%g'|format(q.score_to) }}%{% else %}stayed at {{ '%g'|format(q.score_to) }}%{% endif %} over the quarter. {% endif %}Found counts new findings and ones that came back; fixed counts findings resolved in the month.</p>
-{% if item.data.chart %}
-<div class="chart-card keep month-chart">
+{% set score, found, fixed = item.shows('col', 'Secure Score'), item.shows('col', 'Found'), item.shows('col', 'Fixed') %}
+<p class="section-intro">{% if score and q.score_from is not none and q.score_to is not none %}Secure Score {% if q.score_to > q.score_from %}rose from {{ '%g'|format(q.score_from) }}% to {{ '%g'|format(q.score_to) }}%{% elif q.score_to < q.score_from %}fell from {{ '%g'|format(q.score_from) }}% to {{ '%g'|format(q.score_to) }}%{% else %}stayed at {{ '%g'|format(q.score_to) }}%{% endif %} over the quarter. {% endif %}{% if found %}Found counts new findings and ones that came back{{ '; fixed' if fixed else '.' }}{% elif fixed %}Fixed{% endif %}{% if fixed %} counts findings resolved in the month.{% endif %}</p>
+{% if item.data.chart and item.shows('chart') %}
+<div class="chart-card keep month-chart"{{ part('chart') }}>
   <div class="chart-head"><span class="chart-title">Findings found and fixed each month</span>
     <span class="legend"><span class="k-found">Found</span><span class="k-fixed">Fixed</span></span></div>
   {{ item.data.chart|safe }}
 </div>
 {% endif %}
 <div class="table-wrap"><table class="quarter">
-  <thead><tr><th>Month</th><th class="num">Secure Score</th><th class="num">Found</th><th class="num">Fixed</th></tr></thead>
+  <thead><tr>{{ heads(item, [('Month', ''), ('Secure Score', 'num'), ('Found', 'num'), ('Fixed', 'num')]) }}</tr></thead>
   <tbody>
   {% for m in q.months %}<tr><td>{{ m.month.strftime('%B %Y') }}</td>
-    <td class="num">{% if m.score is not none %}{{ '%g'|format(m.score) }}%{% else %}<span class="muted">–</span>{% endif %}</td>
-    <td class="num">{% if m.found is not none %}{{ m.found }}{% else %}<span class="muted">–</span>{% endif %}</td>
-    <td class="num">{% if m.fixed is not none %}{{ m.fixed }}{% else %}<span class="muted">–</span>{% endif %}</td></tr>{% endfor %}
+    {% if score %}<td class="num">{% if m.score is not none %}{{ '%g'|format(m.score) }}%{% else %}<span class="muted">–</span>{% endif %}</td>{% endif %}
+    {% if found %}<td class="num">{% if m.found is not none %}{{ m.found }}{% else %}<span class="muted">–</span>{% endif %}</td>{% endif %}
+    {% if fixed %}<td class="num">{% if m.fixed is not none %}{{ m.fixed }}{% else %}<span class="muted">–</span>{% endif %}</td>{% endif %}</tr>{% endfor %}
   </tbody>
 </table></div>
 {%- endmacro %}
@@ -277,9 +309,9 @@
 {% if d.projects %}
 <ol class="actions projects">
   {% for r in d.projects %}<li>
-    <div class="act-title">{{ r.project.title }} <span class="proj-status st-{{ r.status }}">{{ r.status_label }}</span></div>
-    <p class="act-why">{{ r.project.pitch }}</p>
-    <div class="act-meta"><span>{{ r.reasons|length|plural('finding') }}{% if r.size %} · {{ r.size }}{% endif %}</span></div>
+    <div class="act-title">{{ r.project.title }} {% if item.shows('status') %}<span class="proj-status st-{{ r.status }}"{{ part('status') }}>{{ r.status_label }}</span>{% endif %}</div>
+    {% if item.shows('pitch') %}<p class="act-why"{{ part('pitch') }}>{{ r.project.pitch }}</p>{% endif %}
+    {% if item.shows('size') %}<div class="act-meta"><span{{ part('size') }}>{{ r.reasons|length|plural('finding') }}{% if r.size %} · {{ r.size }}{% endif %}</span></div>{% endif %}
   </li>{% endfor %}
 </ol>
 {% endif %}
@@ -293,23 +325,25 @@
 {{ head(item) }}
 {% set d = item.data %}{% set q = d.quarter %}
 {% macro money(v) %}{{ v|money(d.currency, 2) }}{% endmacro %}
-{% call ui.figures(3 if d.waste else 2) %}
-  {{ ui.figure('Licences a month', money(q.monthly_spend)) }}
-  {{ ui.figure('Licences a year', money(q.monthly_spend * 12)) }}
-  {% if d.waste %}{{ ui.figure('Wasted a month', money(q.monthly_waste), 'unassigned or on disabled or inactive accounts', 'warn' if q.monthly_waste else none) }}{% endif %}
-{% endcall %}
+{% if d.tiles %}{% call ui.figures(d.tiles|length) %}
+  {% if 'Licences a month' in d.tiles %}{{ ui.figure('Licences a month', money(q.monthly_spend), mark=part('tile', 'Licences a month')) }}{% endif %}
+  {% if 'Licences a year' in d.tiles %}{{ ui.figure('Licences a year', money(q.monthly_spend * 12), mark=part('tile', 'Licences a year')) }}{% endif %}
+  {% if 'Wasted a month' in d.tiles %}{{ ui.figure('Wasted a month', money(q.monthly_waste), 'unassigned or on disabled or inactive accounts', 'warn' if q.monthly_waste else none, mark=part('tile', 'Wasted a month')) }}{% endif %}
+{% endcall %}{% endif %}
+{% set bought, held, each, cost = item.shows('col', 'Purchased'), item.shows('col', 'Assigned'), item.shows('col', 'Each / month'), item.shows('col', 'Cost / month') %}
+{% set waste = d.waste and item.shows('col', 'Waste / month') %}
 <div class="table-wrap"><table class="licences">
-  <thead><tr><th>Licence</th><th class="num">Purchased</th><th class="num">Assigned</th><th class="num">Each / month</th><th class="num">Cost / month</th>{% if d.waste %}<th class="num">Waste / month</th>{% endif %}</tr></thead>
+  <thead><tr>{{ heads(item, [('Licence', ''), ('Purchased', 'num'), ('Assigned', 'num'), ('Each / month', 'num'), ('Cost / month', 'num')] + ([('Waste / month', 'num')] if d.waste else [])) }}</tr></thead>
   <tbody>
   {% for ln in d.lines %}
-  <tr><td>{{ ln.name }}</td><td class="num">{{ ln.purchased }}</td><td class="num">{{ ln.assigned }}</td>
-    <td class="num">{% if ln.monthly_price is not none %}{{ money(ln.monthly_price) }}{% else %}not priced{% endif %}</td>
-    <td class="num">{% if ln.monthly_cost is not none %}{{ money(ln.monthly_cost) }}{% else %}–{% endif %}</td>
-    {% if d.waste %}<td class="num">{% if ln.monthly_waste %}<span class="highlight">{{ money(ln.monthly_waste) }}</span>{% elif ln.monthly_waste is not none %}{{ money(0) }}{% else %}–{% endif %}</td>{% endif %}</tr>
+  <tr><td>{{ ln.name }}</td>{% if bought %}<td class="num">{{ ln.purchased }}</td>{% endif %}{% if held %}<td class="num">{{ ln.assigned }}</td>{% endif %}
+    {% if each %}<td class="num">{% if ln.monthly_price is not none %}{{ money(ln.monthly_price) }}{% else %}not priced{% endif %}</td>{% endif %}
+    {% if cost %}<td class="num">{% if ln.monthly_cost is not none %}{{ money(ln.monthly_cost) }}{% else %}–{% endif %}</td>{% endif %}
+    {% if waste %}<td class="num">{% if ln.monthly_waste %}<span class="highlight">{{ money(ln.monthly_waste) }}</span>{% elif ln.monthly_waste is not none %}{{ money(0) }}{% else %}–{% endif %}</td>{% endif %}</tr>
   {% endfor %}
   </tbody>
-  <tfoot><tr><td>Total</td><td class="num">{{ d.lines|sum(attribute='purchased') }}</td><td class="num">{{ d.lines|sum(attribute='assigned') }}</td><td></td>
-    <td class="num">{{ money(q.monthly_spend) }}</td>{% if d.waste %}<td class="num">{{ money(q.monthly_waste) }}</td>{% endif %}</tr></tfoot>
+  {% if bought or held or cost or waste %}<tfoot><tr><td>Total</td>{% if bought %}<td class="num">{{ d.lines|sum(attribute='purchased') }}</td>{% endif %}{% if held %}<td class="num">{{ d.lines|sum(attribute='assigned') }}</td>{% endif %}{% if each %}<td></td>{% endif %}
+    {% if cost %}<td class="num">{{ money(q.monthly_spend) }}</td>{% endif %}{% if waste %}<td class="num">{{ money(q.monthly_waste) }}</td>{% endif %}</tr></tfoot>{% endif %}
 </table></div>
 {% if q.unpriced %}<p class="muted small">{{ q.unpriced|plural('licence has', 'licences have') }} no price entered, so the totals leave {{ 'it' if q.unpriced == 1 else 'them' }} out.</p>{% endif %}
 {%- endmacro %}
@@ -317,11 +351,11 @@
 {% macro w_upcoming(item) -%}
 {{ head(item) }}
 <div class="table-wrap"><table class="upcoming">
-  <thead><tr><th>When</th><th>What</th><th>Detail</th></tr></thead>
+  <thead><tr><th>When</th><th>What</th>{% if item.shows('col', 'Detail') %}<th{{ part('col', 'Detail') }}>Detail</th>{% endif %}</tr></thead>
   <tbody>
   {#- Items that need attention now lead and say so; their date (a lapsed renewal, a forecast) goes under it. -#}
   {% for i in item.data.rows %}<tr><td class="nowrap">{% if i.window == 'Act now' %}Now{% if i.due %}<div class="muted small">{{ i.due|day }}</div>{% endif %}{% elif i.due %}{{ i.due|day }}<div class="muted small">{{ i.when }}</div>{% else %}{{ i.window }}{% endif %}</td>
-    <td><strong>{{ i.title }}</strong><div class="muted small">{{ i.type }}</div></td><td>{{ i.detail }}</td></tr>{% endfor %}
+    <td><strong>{{ i.title }}</strong><div class="muted small">{{ i.type }}</div></td>{% if item.shows('col', 'Detail') %}<td>{{ i.detail }}</td>{% endif %}</tr>{% endfor %}
   </tbody>
 </table></div>
 {% if item.data.more %}<p class="muted small">…and {{ item.data.more }} more in the next 90 days.</p>{% endif %}
@@ -334,7 +368,8 @@
 
 {% macro w_text(item) -%}
 {{ head(item) }}
-<div class="summary-text own-words">{% for p in item.data.paragraphs %}<p>{{ p }}</p>{% endfor %}</div>
+{% macro words(line) %}{% for w, bold in line %}{% if bold %}<strong>{{ w }}</strong>{% else %}{{ w }}{% endif %}{% endfor %}{% endmacro %}
+<div class="summary-text own-words">{% for p in item.data.body %}{% if p.list %}<ul>{% for line in p.lines %}<li>{{ words(line) }}</li>{% endfor %}</ul>{% else %}<p>{{ words(p.lines[0]) }}</p>{% endif %}{% endfor %}</div>
 {%- endmacro %}
 
 {% macro w_contact(item) -%}
@@ -361,7 +396,7 @@
 {%- endmacro %}
 
 {% set DRAW = {
-  'verdict': w_verdict, 'summary_text': w_summary_text, 'commentary': w_commentary, 'kpis': w_kpis,
+  'verdict': w_verdict, 'summary_text': w_summary_text, 'commentary': w_commentary, 'kpis': w_kpis, 'report_figures': w_report_figures,
   'breakdown': w_breakdown, 'peers': w_peers, 'secure_score': w_secure_score, 'actions': w_actions, 'findings': w_findings,
   'passing': w_passing, 'accepted': w_accepted, 'unavailable': w_unavailable, 'changes': w_changes,
   'licences': w_licences, 'data_table': w_data_table, 'doc_topic': w_data_table, 'evidence': w_evidence, 'heading': w_heading,
@@ -372,7 +407,7 @@
 
 {#- One block: its section, or in the preview a note on why it's empty or broken. -#}
 {% macro draw(item, preview=false) -%}
-{% set anchor %}{% if item.anchor %} id="{{ item.anchor }}"{% endif %}{% endset %}
+{% set anchor %}{% if item.anchor %} id="{{ item.anchor }}"{% endif %}{% if preview and item.parts and not for_client() %} data-parts="{{ item.for_editor }}"{% endif %}{% endset %}
 {% if item.left_out %}
   {% if not for_client() %}<section class="block block-empty"{{ anchor }}><div class="block-note"><strong>{{ item.widget.title }}</strong>{% if item.heading and item.heading != item.widget.title %} ({{ item.heading }}){% endif %} is left out of {{ tenant.name|possessive }} copy this month, in the month-end review.</div></section>{% endif %}
 {% elif item.error %}
@@ -382,7 +417,7 @@
 {% elif item.block.kind == 'page_break' %}
   {% if preview %}<div class="block-note page-break-note"{{ anchor }}>Page break</div>{% endif %}{{ w_page_break(item) }}
 {% else %}
-<section class="block block-{{ item.block.kind }}{% if item.block.width == 'half' %} half{% endif %}{% if item.block.kind in ('verdict', 'kpis', 'breakdown', 'secure_score', 'passing', 'contact', 'text', 'heading') %} keep{% endif %}"{% if item.anchor %} id="{{ item.anchor }}"{% endif %}>
+<section class="block block-{{ item.block.kind }}{% if item.block.width == 'half' %} half{% endif %}{% if item.block.kind in ('verdict', 'kpis', 'report_figures', 'breakdown', 'secure_score', 'passing', 'contact', 'text', 'heading') %} keep{% endif %}"{{ anchor }}>
   {{ DRAW[item.block.kind](item) }}
 </section>
 {% endif %}

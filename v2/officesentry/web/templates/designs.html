@@ -1,33 +1,77 @@
+{#- The MSP's custom reports (web/designs.py): one list, narrowed by folder, with what was removed lately beside it. -#}
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf, page_link with context %}
+{% from "_design_sketch.html" import sketch %}
 {% block title %}Custom reports · Office Sentry{% endblock %}
-{% block content %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='designer.css') }}">{% endblock %}
 {% set admin = can('designs.manage') and can('settings.manage') %}
+{% block content %}
 <div class="crumbs"><a href="{{ url_for('reports.overview') }}">Reports</a><span>/</span><span>Custom reports</span></div>
-<div class="page-head">
-  <div><h1>Custom reports</h1>
-    <div class="sub">Your own client reports, built from blocks: drag in the pieces, set each one up, see it on a real client. One custom report works for every client, and a report plan or a client's email schedule can send it.</div></div>
+<div class="list-bar">
+  <h1>Custom reports</h1>
+  <div class="toolbar-actions">
+    <a class="btn sm primary" href="{{ url_for('designs.new') }}">{{ icon('plus') }} New custom report</a>
+  </div>
 </div>
-
-<div class="grid-main">
-<div>
-<section class="card flush">
-  <div class="card-head toolbar"><h2>Your custom reports</h2></div>
-  {% if designs %}
-  <table class="stack-sm">
-    <thead><tr><th>Report</th><th class="num">Blocks</th><th>Sent by</th><th>Changed</th><th><span class="sr-only">Actions</span></th></tr></thead>
+{% set find = designs|length > 5 and not in_removed %}
+<section class="card flush table-card custom-list has-lead">
+  {% if folders or removed or find %}
+  <div class="card-head toolbar">
+    <h2 class="sr-only">{{ 'Removed' if in_removed else chosen or 'All custom reports' }}</h2>
+    {% if folders or removed %}
+    <nav class="strip" aria-label="Which custom reports to show">
+      <a class="pick-one" href="{{ url_for('designs.index') }}"{% if not chosen and not in_removed %} aria-current="true"{% endif %}>All <span class="n">{{ total }}</span></a>
+      {% for name, n in folders.items() %}<a class="pick-one" href="{{ url_for('designs.index', folder=name) }}"{% if name == chosen and not in_removed %} aria-current="true"{% endif %}>{{ name }} <span class="n">{{ n }}</span></a>
+      {% endfor %}
+      {% if removed %}<a class="pick-one" href="{{ url_for('designs.index', removed=1) }}"{% if in_removed %} aria-current="true"{% endif %}>Removed <span class="n">{{ removed }}</span></a>{% endif %}
+    </nav>
+    {% endif %}
+    {% if find %}<div class="toolbar-actions"><input class="search sm" type="search" data-filter="custom-reports" placeholder="Find a custom report" aria-label="Find a custom report"></div>{% endif %}
+  </div>
+  {% endif %}
+  {% if in_removed and designs %}
+  <table class="stack-sm" id="custom-reports">
+    <thead><tr><th class="sketch-col"><span class="sr-only">Its first page</span></th><th>Report</th><th>Removed</th><th>Deleted for good</th><th><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>
     {% for d in designs %}
     <tr>
-      <td><a class="strong" href="{{ url_for('designs.edit', design_id=d.id) }}">{{ d.name }}</a>
-        {% if d.description %}<span class="sub">{{ d.description }}</span>{% endif %}</td>
-      <td data-label="Blocks" class="num">{{ counts[d.id] }}</td>
+      <td class="sketch-col">{{ sketch(sketches[d.id]) }}</td>
+      <td><strong>{{ d.name }}</strong>{% if d.description %}<span class="sub">{{ d.description }}</span>{% endif %}</td>
+      <td data-label="Removed" class="small muted">{{ d.removed_at|ago }}{% if d.removed_by %} by {{ d.removed_by }}{% endif %}</td>
+      <td data-label="Deleted for good" class="small muted">{{ gone_on[d.id]|day }}</td>
+      <td class="num">{% if admin %}<div class="row-actions">
+        <form method="post" action="{{ url_for('designs.put_back', design_id=d.id) }}" class="inline">{{ csrf() }}<button class="sm">{{ icon('undo') }} Put back</button></form>
+        <form method="post" action="{{ url_for('designs.delete_for_good', design_id=d.id) }}" class="inline" data-confirm="Delete “{{ d.name }}” for good? It goes with all its versions, and can't be put back.">{{ csrf() }}<button class="sm ghost danger">Delete now</button></form>
+      </div>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% elif in_removed %}
+  <div class="empty"><h3>Nothing here</h3><p>A custom report you remove waits here for {{ removed_days }} days, in case somebody wants it back.</p></div>
+  {% elif designs %}
+  <table class="stack-sm" id="custom-reports">
+    <thead><tr><th class="sketch-col"><span class="sr-only">Its first page</span></th><th>Report</th>{% if folders and not chosen %}<th>Folder</th>{% endif %}<th>Sent by</th><th>Changed</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+    {% for d in designs %}{% set blocks = docs[d.id].blocks|length %}
+    <tr data-name="{{ d.name|lower }} {{ d.description|lower }} {{ d.folder|lower }}">
+      <td class="sketch-col">{{ sketch(sketches[d.id]) }}</td>
+      <td><a class="strong" href="{{ url_for('designs.edit', design_id=d.id) }}">{{ d.name }}</a>{% if apart.get(d.id) %} <span class="muted small">{{ apart[d.id] }}</span>{% endif %}
+        <span class="sub">{{ d.description or blocks|plural('block') }}</span></td>
+      {% if folders and not chosen %}<td data-label="Folder">{% if d.folder %}<a href="{{ url_for('designs.index', folder=d.folder) }}">{{ d.folder }}</a>{% else %}<span class="faint">–</span>{% endif %}</td>{% endif %}
       <td data-label="Sent by">{% if used.get(d.id) %}{{ page_link(url_for('reporting.plans'), used[d.id]|plural('plan or schedule', 'plans and schedules')) }}{% else %}<span class="faint">Nothing yet</span>{% endif %}</td>
-      <td data-label="Changed" class="nowrap small muted">{{ (d.updated_at or d.created_at)|ago }}</td>
+      <td data-label="Changed" class="small muted">{{ (d.updated_at or d.created_at)|ago }}{% if d.updated_by or d.created_by %} by {{ d.updated_by or d.created_by }}{% endif %}</td>
       <td class="num"><div class="row-actions">
         {% if tenants %}<a class="btn sm ghost" href="{{ url_for('designs.tenant_design', tenant_id=tenants[0].id, design_id=d.id) }}" title="Open it on {{ tenants[0].name }}">View</a>{% endif %}
-        <form method="post" action="{{ url_for('designs.duplicate', design_id=d.id) }}" class="inline">{{ csrf() }}<button class="sm ghost">Duplicate</button></form>
-        {% if admin %}<form method="post" action="{{ url_for('designs.delete', design_id=d.id) }}" class="inline" data-confirm="Remove this custom report? Plans and schedules that send it will stop.">{{ csrf() }}<button class="sm ghost danger">Remove</button></form>{% endif %}
+        <details class="menu row-menu">
+          <summary class="btn sm ghost" title="More">{{ icon('more') }}<span class="sr-only">More for {{ d.name }}</span></summary>
+          <div class="menu-panel">
+            <button type="button" data-details="{{ url_for('designs.rename', design_id=d.id) }}" data-name="{{ d.name }}" data-description="{{ d.description }}" data-folder="{{ d.folder }}">{{ icon('edit') }} Rename or move</button>
+            <form method="post" action="{{ url_for('designs.duplicate', design_id=d.id) }}">{{ csrf() }}<button>{{ icon('copy') }} Duplicate</button></form>
+            <a href="{{ url_for('designs.versions', design_id=d.id) }}">{{ icon('clock') }} Versions</a>
+            {% if admin %}<form method="post" action="{{ url_for('designs.delete', design_id=d.id) }}" data-confirm="Remove “{{ d.name }}”? {% if used.get(d.id) %}{{ used[d.id]|plural('plan or schedule', 'plans and schedules') }} will stop sending it. {% endif %}You can put it back from Removed for {{ removed_days }} days.">{{ csrf() }}<input type="hidden" name="from" value="{{ chosen }}"><button class="danger">{{ icon('close') }} Remove</button></form>{% endif %}
+          </div>
+        </details>
       </div></td>
     </tr>
     {% endfor %}
@@ -35,37 +79,25 @@
   </table>
   {% else %}
   <div class="empty"><h3>No custom reports yet</h3>
-    <p>Build a client report from blocks once and it works for every client. Start from one of the templates on the right, or from a blank page, then drag in the blocks you want.</p></div>
+    <p>Build a client report from blocks once and it works for every client, as a page and a PDF. A report plan or a client's email schedule can send it.</p>
+    <a class="btn primary" href="{{ url_for('designs.new') }}">{{ icon('plus') }} New custom report</a></div>
   {% endif %}
 </section>
-</div>
+{% if designs and not in_removed %}<p class="footnote">Each one works for every client, and is on the client's Reports tab. To send one, tick it in {{ page_link(url_for('reporting.plans'), 'a report plan') }} or a client's email schedule.</p>{% endif %}
 
-<div>
-<section class="card">
-  <h2>New custom report</h2>
-  <form method="post" action="{{ url_for('designs.create') }}">
-    {{ csrf() }}
-    <label>Name <input name="name" maxlength="100" placeholder="Quarterly review">
-      <span class="hint">Shown on the cover unless the report sets its own title.</span></label>
-    <fieldset class="choices">
-      <legend class="label-sm">Start from</legend>
-      {% for key, (label, description, _doc) in starters.items() %}
-      <label class="choice"><input type="radio" name="starter" value="{{ key }}"{% if key == 'executive' %} checked{% endif %}>
-        <span class="grow"><span class="choice-title">{{ label|ours }}</span><span class="hint">{{ description|ours }}</span></span></label>
-      {% endfor %}
-    </fieldset>
-    <div class="form-actions"><button class="primary">{{ icon('plus') }} Create and open</button></div>
+<dialog class="confirm-dialog" id="details-dialog" aria-labelledby="details-title">
+  <form method="post">
+    {{ csrf() }}<input type="hidden" name="from" value="{{ chosen }}">
+    <h2 id="details-title">Rename or move</h2>
+    <label>Name <input type="text" name="name" maxlength="100" required></label>
+    <label>Description <input type="text" name="description" maxlength="200"></label>
+    <label>Folder <input type="text" name="folder" maxlength="40" list="folder-names" placeholder="None"><span class="hint">Pick one, or type a new name to make it.</span></label>
+    <datalist id="folder-names">{% for name in folders %}<option value="{{ name }}">{% endfor %}</datalist>
+    <div class="confirm-actions"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div>
   </form>
-</section>
-<section class="card">
-  <h2>How it works</h2>
-  <ul class="small muted">
-    <li>Every block draws on data the portal already has: the monthly review, the checks, the detail reports, licences and this month's commentary.</li>
-    <li>A block with nothing to show for a client is left out of their report, so one custom report fits every client.</li>
-    <li>Each client's Reports tab lists every custom report on that client's data, as a page and a PDF.</li>
-    <li>To send one, tick it in {{ page_link(url_for('reporting.plans'), 'a report plan') }} or a client's email schedule, or choose <em>Send on a schedule</em> beside it on the client's Custom reports page. It goes as a PDF.</li>
-  </ul>
-</section>
-</div>
-</div>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+<script src="{{ url_for('static', filename='designs.js') }}" nonce="{{ csp_nonce }}"></script>
 {% endblock %}

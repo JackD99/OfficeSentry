@@ -2233,6 +2233,23 @@ On a tablet or a half-width window the layout and the preview take turns, with a
 to switch between them. A phone opens on the layout: press **+** between two blocks, or *Add block* at the end,
 to pick a block for that place from a searchable list.
 
+<!-- since 2.30.0 -->
+**Hide any figure.** Point at a figure in the preview and press *Hide*: the change under a number, its bar, a column of
+a table, a whole tile, a row count. Or tick what to show under the block's **Show or hide**, which is how it's done on a
+phone. Undo brings it back. Hiding only leaves something out: the figures that stay are the same as everywhere else.
+
+**Pick what a table shows.** A table from a detail report takes the tables you tick, all its rows or only the flagged
+ones, sorted by any column, with or without its chart and headline figures. With only the flagged rows, the count says so
+("3 of 12"). *Figures from any report* puts headline numbers from different reports side by side. **Page** turns the
+whole report landscape for wide tables. Your own text can have lists (start a line with `- `) and bold (`**like this**`).
+
+**Folders, versions and Removed.** Sort reports into folders from the *…* beside each one. **Versions** keeps how a
+report was: half an hour of one person's changes is one version, the last 40 are kept, and one you name (such as "Sent in
+June") stays until the report is deleted. Look at any of them on a client and go back to it; the one you leave is kept
+too. A report you remove waits in **Removed** for 30 days, where *Put back* restores it with its versions; tick it again in any plan that sent it. If two people
+edit the same report, the second is told before anything is replaced.
+<!-- /since -->
+
 The *Compared with other clients* block sets the client beside the usual range of your other clients, without
 naming any of them. It's in none of the starting designs, so a client only gets it when you add it.
 

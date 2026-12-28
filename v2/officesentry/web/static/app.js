@@ -326,21 +326,25 @@
  * figures to a row, half-width blocks side by side) rather than as a phone would, then shrunk to fit the box.
  * The box's height stays put; the page scrolls inside it. */
 (function () {
-  var PAGE = 760;
+  var PAGE = 760, LANDSCAPE = 1080;
   var boxes = document.querySelectorAll('[data-paper]');
   if (!boxes.length) return;
   function fit(box) {
     var frame = box.querySelector('iframe');
     if (!frame || !box.clientWidth) return;
-    var scale = Math.min(1, box.clientWidth / PAGE);
-    frame.style.width = PAGE + 'px';
+    var page = PAGE;
+    try { if (frame.contentDocument.querySelector('article.wide:not(.document)')) page = LANDSCAPE; } catch (e) { /* not drawn yet */ }
+    var scale = Math.min(1, box.clientWidth / page);
+    frame.style.width = page + 'px';
     frame.style.height = Math.ceil(box.clientHeight / scale) + 'px';
     frame.style.transform = 'scale(' + scale + ')';
+    frame.style.left = Math.max(0, Math.floor((box.clientWidth - page * scale) / 2)) + 'px';
     box.classList.toggle('shrunk', scale < 1);
   }
   boxes.forEach(function (box) {
     box.classList.add('fitted');
     fit(box);
+    box.addEventListener('load', function () { fit(box); }, true);  // a page of the other shape
     if (window.ResizeObserver) new ResizeObserver(function () { fit(box); }).observe(box);
     else window.addEventListener('resize', function () { fit(box); });
   });
