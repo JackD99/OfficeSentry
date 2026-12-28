@@ -56,7 +56,7 @@ from ..reports.rows import ByKey
 from ..severity import SEVERITY_RANK
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from . import as_of, expected_changes, follow, graphs, lending, row_details, saved_views, shared_faults, story
+from . import as_of, expected_changes, follow, graphs, lending, report_strip, row_details, saved_views, shared_faults, story
 from . import evidence as evidence_pages
 from . import finding as finding_pages
 from .access import (
@@ -565,6 +565,7 @@ def data_report(tenant_id: int, key: str):
         story.tell(t, row["row"], day.as_of)
     if alone := row_details.fragment(row):
         return alone
+    links = views.headline_links(report, path)
     return render_template(
         "data_report.html",
         **(row | {"tenant": t}),
@@ -576,7 +577,8 @@ def data_report(tenant_id: int, key: str):
         view_query=view.query(),
         download_query=view.query() or off,
         team_default=chosen,
-        links=views.headline_links(report, path),
+        links=links,
+        strip_of=report_strip.build(report, shown, links, view),
         answer=views.answer_links(report, path),
         graph=graph,
         saved=saved,

@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='app-previous.css' if look.design == 'previous' else 'app.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='shared.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='menu.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='pages.css') }}">
   {% if not brand.is_default %}<link rel="stylesheet" href="{{ url_for('branding.brand_css', v=brand.version) }}">{% endif %}
   {% if current_user and current_user.role != 'client' %}<link rel="stylesheet" href="{{ url_for('static', filename='layouts.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='graphs.css') }}">
@@ -153,7 +154,8 @@
 <div class="app">
   <header class="topbar{{ ' has-client' if open_client and menu_staff }}">
     {{ menu_brand_mark() }}
-    {% if open_client and menu_staff %}<a class="bar-client" href="{{ url_for('tenants.tenant', tenant_id=open_client.id) }}">{{ open_client.name }}</a>{% endif %}
+    {% if open_client and menu_staff %}<a class="bar-client" href="{{ url_for('tenants.tenant', tenant_id=open_client.id) }}"><span>{{ open_client.name }}</span>{{ icon('chevron', 'turns') }}</a>
+    {%- if can('reports.security', open_client.id) %}{% set letter = client_grade(open_client.id) %}{% if letter %}<a class="grade sm bar-grade {{ letter|lower }}" href="{{ url_for('grade.page', tenant_id=open_client.id) }}"><span class="sr-only">Grade </span>{{ letter }}</a>{% endif %}{% endif %}{% endif %}
     <nav class="nav bar-nav" aria-label="Main">
       {% for e in MENU_MAIN %}{{ menu_nav_link(e) }}
       {% endfor %}
@@ -173,6 +175,7 @@
       </div>
     </nav>
     {{ menu_account_list() }}
+    {% if menu_staff %}<div class="bar-find">{{ menu_find(form=false) }}</div>{% endif %}
     <details class="mobile-bar">
       <summary><span class="when-shut">{{ icon('menu') }} Menu</span><span class="when-open">{{ icon('close') }} Close</span></summary>
       <div class="phone-panel">

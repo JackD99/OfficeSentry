@@ -187,13 +187,12 @@
   });
 })();
 
-/* Tenant pages, from 641px wide where the window is tall enough: the header's tab bar stays pinned to the top of the window as the page
- * scrolls, with the tenant's name in it (.tenant-head[data-pin], app.css). Pure CSS position: sticky with
- * a negative top, so nothing changes height and the page never jumps; this only measures. The Reports tab's
- * picker scrolls to the open report. window.officeSentryHead runs again after a view loads in place. */
+/* Tenant pages, from 641px wide where the window is tall enough: the header stays pinned to the top of the window as
+ * the page scrolls, with whose page it is (.tenant-head[data-pin], pages.css). Pure CSS position: sticky, so nothing
+ * changes height and the page never jumps; this only measures. The Reports tab's picker scrolls to the open report.
+ * window.officeSentryHead runs again after a view loads in place. */
 (function () {
   var wide = window.matchMedia ? window.matchMedia('(min-width: 641px) and (min-height: 600px)') : { matches: true };
-  var GAP = 10;  // px of the header kept above the tabs while pinned
   var head = null, top = 0;
   // The menu's bar across the top stays in view too, so the tabs pin just under it instead of over it. Compact on a
   // laptop has its menu down the side and no bar.
@@ -209,9 +208,8 @@
       return;
     }
     head.classList.add('pinned');
-    var tabs = head.querySelector('.tabs');
-    var keep = bar() + tabs.offsetHeight + GAP;
-    top = keep - head.offsetHeight;
+    top = bar();
+    var keep = top + head.offsetHeight;
     head.style.setProperty('--head-top', top + 'px');
     root.style.setProperty('--pin-h', keep + 'px');
     check();

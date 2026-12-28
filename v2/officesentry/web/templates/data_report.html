@@ -33,10 +33,38 @@
 </div>
 {% endif %}
 {% endmacro %}
+{#- What couldn't be read is said above the rows, in one line; several of them open from it. -#}
 {% macro not_checked(report) %}
-{% if report.notes %}
-<div class="callout report-notes">{{ icon('alert') }}<div><strong>Not checked</strong>
-  {% for note in report.notes %}<p class="m0">{{ note }}</p>{% endfor %}</div></div>
+{% if report.notes|length == 1 %}
+<p class="unchecked">{{ icon('alert') }}<span><strong>Not checked.</strong> {{ report.notes[0] }}</span></p>
+{% elif report.notes %}
+<details class="unchecked" id="unchecked{{ '-' ~ report.key if report.key }}" data-kept>
+  <summary>{{ icon('alert') }}<span><strong>Not checked:</strong> {{ report.notes|length }} things this report couldn't read</span>{{ icon('chevron', 'chev') }}</summary>
+  <ul>{% for note in report.notes %}<li>{{ note }}</li>{% endfor %}</ul>
+</details>
+{% endif %}
+{% endmacro %}
+{#- The figures that don't count rows, on one line above them. Its small line opens as a graph. -#}
+{% macro facts(part, graphs='') %}
+{% set mine = strip_of.facts|selectattr('part', 'equalto', part)|list %}
+{% if mine or graphs %}
+<ul class="facts">
+  {% for f in mine %}<li{% if f.item.foot %} title="{{ f.item.foot }}"{% endif %}>{% if f.item.tone in ('bad', 'warn') %}<span class="dot {{ f.item.tone }}"></span>{% endif %}
+    {%- if f.href %}<a href="{{ f.href }}" data-view>{{ f.item.label }}</a>{% else %}<span>{{ f.item.label }}</span>{% endif %} <strong>{{ f.item.value }}</strong>{{ listed_by(f.item, f.href) }}{% if f.item.trend %}{{ small_line(f.item, graph) }}{% endif %}</li>
+  {% endfor %}
+  {% if graphs %}<li>{{ graphs }}</li>{% endif %}
+</ul>
+{% endif %}
+{% endmacro %}
+{#- Every choice, over the rows of the table it's on (web/report_strip.py): links, so each has an address. -#}
+{% macro strip_over(slug) %}
+{% set choices = strip_of.choices(slug) %}
+{% if choices|length > 1 %}
+<nav class="strip" aria-label="What to show">
+  {% for c in choices %}<a class="pick-one{{ ' ' ~ c.tone if c.tone }}{{ ' none' if c.n == '0' }}" href="{{ c.href }}"{% if c.loads %} data-view{% endif %} data-focus="show:{{ c.label }}"{% if c.about %} title="{{ c.about }}"{% endif %}{% if c.on %} aria-current="true"{% endif %}>{{ c.label }} <span class="n">{{ c.n }}</span></a>
+  {% endfor %}
+</nav>
+{% else %}<p class="strip only" aria-hidden="true">{{ choices[0].label }} <span class="count-badge">{{ choices[0].n }}</span></p>
 {% endif %}
 {% endmacro %}
 {% macro over_time(report) %}
@@ -48,18 +76,25 @@
 {% endif %}
 {% endmacro %}
 {% macro table_card(tv, key, number) %}
+{% set lead = strip_over(tv.slug)|trim %}
 {% if not tv.total %}
+{% if lead %}
+<section class="card flush table-card has-lead" id="t-{{ tv.slug }}">
+  <div class="card-head toolbar">{{ lead }}<h2 class="sr-only">{{ tv.section.title }} <span class="count-badge">0</span></h2></div>
+  <p class="no-rows">{{ tv.section.empty }}</p>
+</section>
+{% else %}
 <section class="card flush empty-section" id="t-{{ tv.slug }}">
   <h2{% if tv.section.intro %} title="{{ tv.section.intro }}"{% endif %}>{{ tv.section.title }} <span class="count-badge">0</span></h2>
   <p>{{ tv.section.empty }}</p>
 </section>
+{% endif %}
 {% else %}
-{% if tv.folded %}<details class="folded" id="fold-{{ tv.slug }}"><summary><h2>{{ tv.section.title }} <span class="count-badge">{{ tv.total }}</span></h2>{{ icon('chevron', 'chev') }}</summary>{% endif %}
 {% set csv = url_for('across.data_report_csv', tenant_id=tenant.id, key=key, section=number, **stays) ~ ('&' ~ download_query if download_query) %}
-{% if expects and tv.rows and tv.slug == 'changes-to-review' %}{% call(change) report_table(tv, csv, action='Expected?') %}{% if change in expects %}<a class="btn sm row-open" href="{{ expects[change] }}" data-row>We expected this</a>{% endif %}{% endcall %}
+{% if expects and tv.rows and tv.slug == 'changes-to-review' %}{% call(change) report_table(tv, csv, action='Expected?', lead=lead) %}{% if change in expects %}<a class="btn sm row-open" href="{{ expects[change] }}" data-row>We expected this</a>{% endif %}{% endcall %}
 {% elif ai_choices and tv.slug == 'ai-tools' %}
 {#- Marking a tool as allowed is a note in Office Sentry (reports.allow_ai_tool): nothing changes at Microsoft. -#}
-{% call(name) report_table(tv, csv, action='Allow') %}
+{% call(name) report_table(tv, csv, action='Allow', lead=lead) %}
 {%- if name in ai_choices %}{% set op, said = ai_choices[name] %}
 <form method="post" action="{{ url_for('reports.allow_ai_tool', tenant_id=tenant.id) }}{{ ('?' ~ view_query) if view_query }}" class="inline">{{ csrf() }}<input type="hidden" name="tool" value="{{ name }}"><input type="hidden" name="op" value="{{ op }}">
 {%- if op == 'allow' %}<button class="sm" title="Mark it as allowed for {{ tenant.name }}. Nothing changes at Microsoft">Allow<span class="sr-only"> {{ name }}</span></button>
@@ -67,70 +102,88 @@
 {%- if op == 'undo' and said %}<span class="sub">By {{ said.by }}, {{ said.at|day }}</span>{% endif %}
 {%- endif %}
 {% endcall %}
-{% else %}{{ report_table(tv, csv, **({'compare': key == 'mfa' and tv.section.columns and tv.section.columns[0] in ('Account', 'Guest')} if look.design != 'previous' else {})) }}
+{% else %}{{ report_table(tv, csv, lead=lead, **({'compare': key == 'mfa' and tv.section.columns and tv.section.columns[0] in ('Account', 'Guest')} if look.design != 'previous' else {})) }}
 {% endif %}
-{% if tv.folded %}</details>{% endif %}
 {% endif %}
 {% endmacro %}
-{#- One report's tables, with its chart: before them when change over time is its question, else after the first with
-    rows. Each table's CSV is asked for by the report it's from, and its number there. -#}
-{% macro its_tables(report, part) %}
-{% if report.chart_first %}{{ over_time(report) }}{% endif %}
-{% set drawn = namespace(chart=report.chart_first or not report.chart) %}
-{% for tv in tables if tv.section.part == part %}
-{{ table_card(tv, report.key, loop.index) }}
-{% if tv.total and not drawn.chart %}{% set drawn.chart = true %}{{ over_time(report) }}{% endif %}
+{#- The tables of the report and of each report shown on its page (DataReport.joined): one shows at a time (strip.js),
+    and all of them without script or on paper. A joined report's own words are over its tables. -#}
+{% macro its_tables() %}
+{% set parts = {} %}{% for p in report.joined %}{% set _ = parts.update({p.key: p}) %}{% endfor %}
+{% set named = [] %}
+<div class="table-set">
+{% for t in strip_of.tables %}{% set part = parts.get(t.tv.section.part) %}
+<div class="table-panel{{ ' is-behind' if t.tv.slug != strip_of.first }}" data-table="{{ t.tv.slug }}"{% if part and part.key not in named %} id="part-{{ part.key }}"{% endif %}>
+  {% if part %}<div class="part-head"><p class="m0"><strong>{{ part.heading }}.</strong> {{ part.description|ours }}</p>
+    {% if part.notice %}<p class="unchecked">{{ icon('alert') }}<span>{{ part.notice }}</span></p>{% endif %}</div>
+    {{ facts(part.key) }}{{ not_checked(part) }}{% endif %}
+  {{ table_card(t.tv, part.key if part else report.key, t.number) }}
+  {% if part and part.key not in named %}{{ over_time(part) }}{% endif %}
+  {% if part and part.footnote %}<p class="footnote">{{ part.footnote }}</p>{% endif %}
+  {% if part %}{% set _ = named.append(part.key) %}{% endif %}
+</div>
 {% endfor %}
-{% if not drawn.chart %}{{ over_time(report) }}{% endif %}
+</div>
+{#- A joined report with no table of its own still says what it has to say. -#}
+{% for part in report.joined if part.key not in named %}
+<section class="report-part" id="part-{{ part.key }}" aria-labelledby="part-{{ part.key }}-name">
+  <h2 id="part-{{ part.key }}-name">{{ part.heading }}</h2>
+  {% if part.unavailable %}<p class="unchecked">{{ icon('info') }}<span><strong>Not available.</strong> {{ part.unavailable }}</span></p>
+  {% else %}{% if part.notice %}<p class="unchecked">{{ icon('alert') }}<span>{{ part.notice }}</span></p>{% endif %}{{ facts(part.key) }}{{ not_checked(part) }}{{ over_time(part) }}{% endif %}
+</section>
+{% endfor %}
 {% endmacro %}
 {% block title %}{{ report.title }} · {{ tenant.name }}{% endblock %}
 {% block content %}
 {{ tenant_header(tenant, 'data', slim=true) }}
 <div class="report-layout">
-{{ report_picker(tenant, report.key, day.on.isoformat() if day.on else None, carry=(report.key ~ '?' ~ view_query) if view_query else none) }}
 <div class="report-main" id="report" tabindex="-1">
 {% if row_asked and not report.unavailable %}{% include "row_details.html" %}{% endif %}
-{#- The report's name, the date of its data and its description, then what can be done with it. -#}
-<div class="report-top">
-  <div class="report-name">
-    <h1>{{ report.title }}</h1>
-    {% set read = report.sources|map(attribute=1)|select|sort %}
-    {% if day.on or read or refresh %}<div class="report-scope"><span>{% if day.on %}As it was on {{ day.label }}{% else %}{{ last_read(read) }}{% endif %}</span>{{ refresh_now(refresh, tenant.id, report.key, [strip.query|urlencode if strip else '', view_query]|select|join('&')) }}{% if report.logs_events %}<span>Times are when it happened, in UTC</span>{% endif %}</div>{% endif %}
-    {% if answer %}{{ said(answer) }}{% else %}<p class="muted small m0">{{ report.description|ours }}</p>{% endif %}
-  </div>
-  <div class="report-side">
-  {% if day.earliest %}
-  {#- Any day the data reaches back to: the report as the tenant was at the end of it. Filters stay. -#}
-  <form class="date-pick" method="get" action="{{ request.path }}">
-    {% for k, v in request.args.items(multi=True) if k not in ('on', 'row') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-    <label><span><span class="long">Show as it was on</span><span class="short">Date</span></span> <input type="date" name="on" value="{{ (day.on or day.today).isoformat() }}" min="{{ day.earliest.isoformat() }}" max="{{ day.today.isoformat() }}" required></label>
-    <button class="sm">Show</button>
-  </form>
-  {% endif %}
-  {% if not report.unavailable %}
+{#- The report's name, which opens the menu of every report, and what can be done with it: one line. Then what it says,
+    and when it was read. -#}
+<div class="report-bar">
+  {{ report_picker(tenant, report.key, day.on.isoformat() if day.on else None, carry=(report.key ~ '?' ~ view_query) if view_query else none, title=report.title) }}
+  {% if not report.unavailable or day.earliest %}
   {% set compare_href = url_for('across.rollup', key=report.key) if can('clients.compare') and not one_company() else '' %}
   {% set review_href = url_for('reports.tenant_report', tenant_id=tenant.id) %}{% if not can_open(review_href) %}{% set review_href = '' %}{% endif %}
   <div class="toolbar-actions">
-    <span class="on-wide">{{ star(report.key) }}</span>
-    {% if compare_href %}<a class="btn sm on-wide" href="{{ compare_href }}" title="Compare this report across every client">{{ icon('tenants') }} All clients</a>{% endif %}
-    {{ saved_views(saved, view_query, report.key, on_view, tenant, base=base, team=team_default if current_user.role != 'client' else none,
-       make_check=url_for('own_checks.new', tenant=tenant.id, report=report.key, q=view_query) if view_query and not day.on and not strip and can_make_check(report.key) else '') }}
-    <details class="menu more-actions">
-      <summary class="btn sm">More{{ icon('chevron', 'chev') }}</summary>
+    {% if not report.unavailable %}
+    {% set shown = [stays|urlencode, download_query, 'parts=all' if report.joined else '']|select|join('&') %}{% set q = ('?' ~ shown) if shown else '' %}
+    {#- Following somebody shows their rows alone, which an email can't: it would send everybody's. -#}
+    {% if not strip and can_open('one_off.compose', tenant_id=tenant.id, key=report.key) %}<a class="btn sm" href="{{ url_for('one_off.compose', tenant_id=tenant.id, key=report.key) }}{{ '?' ~ ([day.query|urlencode, download_query]|select|join('&')) if day.query or download_query }}" title="Send {{ 'the rows and columns shown' if view_query else 'this report' }} once, to {{ 'your contacts' if one_company() else 'the client' }} or your team">{{ icon('mail') }} <span class="word">Email<span class="sr-only"> this</span></span></a>{% endif %}
+    {{ downloads([('PDF', url_for('reports.data_report_pdf', tenant_id=tenant.id, key=report.key) ~ q, 'The rows and columns shown' if view_query else 'The whole report'),
+                      ('XLSX', url_for('reports.data_report_xlsx', tenant_id=tenant.id, key=report.key) ~ q, 'The rows and columns shown, one sheet per table' if view_query else 'Every table, one sheet each')], label='Download this view' if view_query else 'Download', menu=true) }}
+    {% endif %}
+    <details class="menu more-actions" id="report-more">
+      <summary class="btn sm" title="More for this report">{{ icon('more') }}<span class="sr-only">More for this report</span></summary>
       <div class="menu-panel">
+        {% if not report.unavailable %}
         {{ star(report.key) }}
         {% if compare_href %}<a href="{{ compare_href }}">{{ icon('tenants') }} Compare all clients</a>{% endif %}
         {% if review_href %}<a href="{{ review_href }}">{{ icon('doc') }} <span>Monthly review<span class="sr-only"> for {{ tenant.name }}</span></span></a>{% endif %}
+        {% endif %}
+        {% if day.earliest %}
+        {#- Any day the data reaches back to: the report as the tenant was at the end of it. Filters stay. -#}
+        <form class="date-pick menu-group" method="get" action="{{ request.path }}">
+          {% for k, v in request.args.items(multi=True) if k not in ('on', 'row') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+          <label for="as-it-was">Show as it was on</label>
+          <input id="as-it-was" type="date" name="on" value="{{ (day.on or day.today).isoformat() }}" min="{{ day.earliest.isoformat() }}" max="{{ day.today.isoformat() }}" required>
+          <button class="sm">Show</button>
+        </form>
+        {% endif %}
+        {% if not report.unavailable %}
+        {{ saved_views(saved, view_query, report.key, on_view, tenant, base=base, team=team_default if current_user.role != 'client' else none, inside=true,
+           make_check=url_for('own_checks.new', tenant=tenant.id, report=report.key, q=view_query) if view_query and not day.on and not strip and can_make_check(report.key) else '') }}
+        {% endif %}
       </div>
     </details>
-    {% set shown = [stays|urlencode, download_query, 'parts=all' if report.joined else '']|select|join('&') %}{% set q = ('?' ~ shown) if shown else '' %}
-    {#- Following somebody shows their rows alone, which an email can't: it would send everybody's. -#}
-    {% if not strip and can_open('one_off.compose', tenant_id=tenant.id, key=report.key) %}<a class="btn sm" href="{{ url_for('one_off.compose', tenant_id=tenant.id, key=report.key) }}{{ '?' ~ ([day.query|urlencode, download_query]|select|join('&')) if day.query or download_query }}" title="Send {{ 'the rows and columns shown' if view_query else 'this report' }} once, to {{ 'your contacts' if one_company() else 'the client' }} or your team">{{ icon('mail') }} Email this</a>{% endif %}
-    {{ downloads([('PDF', url_for('reports.data_report_pdf', tenant_id=tenant.id, key=report.key) ~ q, 'The rows and columns shown, as a PDF' if view_query else 'The whole report as a PDF'),
-                      ('XLSX', url_for('reports.data_report_xlsx', tenant_id=tenant.id, key=report.key) ~ q, 'The rows and columns shown, one sheet per table' if view_query else 'Every table, one sheet each')], label='Download this view' if view_query else 'Download') }}
   </div>
   {% endif %}
-  </div>
+</div>
+<div class="report-says">
+  {% if answer %}{{ said(answer) }}{% else %}<p class="muted small m0">{{ report.description|ours }}</p>{% endif %}
+  {% set read = report.sources|map(attribute=1)|select|sort %}
+  {% if day.on or read or refresh %}<div class="report-scope"><span>{% if day.on %}As it was on {{ day.label }}{% else %}{{ last_read(read) }}{% endif %}</span>{{ refresh_now(refresh, tenant.id, report.key, [strip.query|urlencode if strip else '', view_query]|select|join('&')) }}{% if report.logs_events %}<span>Times are when it happened, in UTC</span>{% endif %}</div>{% endif %}
 </div>
 {% if strip %}{% from "_follow.html" import follow_strip with context %}{{ follow_strip(strip, day.query, view_query) }}{% endif %}
 {{ view_line(on_view, view_query, report.key, tenant.name, tenant, base=base) }}
@@ -165,11 +218,21 @@
 {% if strip and not strip.rows %}
 <div class="card empty"><h2>Nothing here names {{ strip.who }}</h2><p>That's what this report held when it was last read, not an all-clear.</p></div>
 {% endif %}
-{{ headline(report, links) }}
-{{ offer(graph) }}
-{% if graph.opened and '.' not in graph.opened.name %}{{ panel(graph.opened, graph.others) }}{% elif graph.days %}{{ day_panel(graph.days, graph.others) }}{% endif %}
+{{ facts('', offer(graph)|trim) }}
+{% if graph.opened %}{{ panel(graph.opened, graph.others) }}{% elif graph.days %}{{ day_panel(graph.days, graph.others) }}{% endif %}
 {% if price_note %}<p class="price-note muted small">{{ price_note }}{% if can('settings.manage') %} <a href="{{ url_for('reports.prices') }}">Licence prices</a>{% endif %}</p>{% endif %}
 {{ not_checked(report) }}
+{% if report.chart_first %}{{ over_time(report) }}{% endif %}
+{{ its_tables() }}
+{% if not report.chart_first %}{{ over_time(report) }}{% endif %}
+{#- What each figure counts, and how it has changed: all of them, for whoever asks. -#}
+{% if report.tiles or report.highlights or report.joined|selectattr('tiles')|list or report.joined|selectattr('highlights')|list %}
+<details class="all-figures" id="all-figures" data-kept>
+  <summary>What each figure counts{{ icon('chevron', 'chev') }}</summary>
+  {{ headline(report, links) }}
+  {% for part in report.joined if not part.unavailable and (part.tiles or part.highlights) %}<h3>{{ part.heading }}</h3>{{ headline(part, links[part.key]) }}{% endfor %}
+</details>
+{% endif %}
 {#- For the team: what the report library has on the same data, with this client's numbers. -#}
 {% set more = specific_beside(tenant.id, report) if current_user.role != 'client' and not day.on and not strip else none %}
 {% if more %}
@@ -178,34 +241,7 @@
   <div class="opts">{% for c in more[0] %}<a class="opt" href="{{ c.href }}" title="{{ c.title|ours }}">{{ c.name }}<span class="n">{{ '{:,}'.format(c.n) }}</span></a>{% endfor %}<a class="more" href="{{ more[2] }}">All {{ more[1] }}</a></div>
 </nav>
 {% endif %}
-{% set own = tables|selectattr('section.part', 'equalto', '')|list %}
-{% if own|length > 1 or report.joined %}
-<div class="jump">
-  {% for tv in own %}<a href="#t-{{ tv.slug }}">{{ tv.section.title }} <span class="faint">{{ tv.rows|length }}</span></a>{% endfor %}
-  {% for part in report.joined %}<a href="#part-{{ part.key }}">{{ part.heading }}</a>{% endfor %}
-</div>
-{% endif %}
-{{ its_tables(report, '') }}
 {% if report.footnote and report.joined %}<p class="footnote">{{ report.footnote }}</p>{% endif %}
-{% for part in report.joined %}
-{#- A report with its own figures and notes that belongs on this page. An old link to it lands here. -#}
-<section class="report-part" id="part-{{ part.key }}" aria-labelledby="part-{{ part.key }}-name">
-  <div class="part-head">
-    <h2 id="part-{{ part.key }}-name">{{ part.heading }}</h2>
-    <p class="muted small m0">{{ part.description|ours }}</p>
-  </div>
-  {% if part.unavailable %}
-  <div class="callout">{{ icon('info') }}<div><strong>Not available</strong><p class="m0">{{ part.unavailable }}</p></div></div>
-  {% else %}
-  {% if part.notice %}<div class="callout warn">{{ icon('alert') }}<div>{{ part.notice }}</div></div>{% endif %}
-  {{ headline(part, links[part.key]) }}
-  {% if graph.opened and graph.opened.name.startswith(part.key ~ '.') %}{{ panel(graph.opened, graph.others) }}{% endif %}
-  {{ not_checked(part) }}
-  {{ its_tables(part, part.key) }}
-  {% if part.footnote %}<p class="footnote">{{ part.footnote }}</p>{% endif %}
-  {% endif %}
-</section>
-{% endfor %}
 {% endif %}
 
 {% if report.footnote and not report.unavailable and not report.joined %}<p class="footnote">{{ report.footnote }}</p>{% endif %}
@@ -214,8 +250,21 @@
 </div>
 </div>
 {% endblock %}
+{% block head %}<script nonce="{{ csp_nonce }}">
+  /* Before the page draws: one table at a time, and the chart and the rows' notes as this person last left them (strip.js).
+     A client's own people start with both. */
+  (function (root) {
+    root.classList.add('one-table');
+    ['chart', 'notes'].forEach(function (what) {
+      var kept = null;
+      try { kept = localStorage.getItem('report-' + what); } catch (e) { /* as it starts */ }
+      if ((kept || '{{ 'on' if current_user.role == 'client' else 'off' }}') === 'on') root.classList.add('shows-' + what);
+    });
+  })(document.documentElement);
+</script>{% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
 <script src="{{ url_for('static', filename='wide.js') }}" nonce="{{ csp_nonce }}"></script>
 <script src="{{ url_for('static', filename='graphs.js') }}" nonce="{{ csp_nonce }}"></script>
+<script src="{{ url_for('static', filename='strip.js') }}" nonce="{{ csp_nonce }}"></script>
 {% endblock %}
