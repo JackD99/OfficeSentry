@@ -72,6 +72,44 @@ class DefenderAppError(Exception):
 # -- The app ---------------------------------------------------------------------------------------------------
 
 
+def off_main_key(connection_id: int) -> str:
+    """The setting that holds the client ID of the app they were taken off, for a main app connection. It's named by the
+    connection because a support package has the names of settings in it, and leaves client IDs out."""
+    return f"defender_off_main.{connection_id}"
+
+
+def on_main(conn, connection) -> bool:
+    """Whether the main app in the MSP's own tenant seems to ask for this app's permissions: a client has granted them
+    to it, which it couldn't have unless the app asked, and nobody has had Office Sentry take them off since. What a
+    client granted stays granted there, which does no harm: they only read, and the main app doesn't use them."""
+    client_id = (connection["client_id"] or "").lower()
+    if not client_id or shared_with_main(conn, client_id):
+        return False
+    done = conn.execute("SELECT value FROM settings WHERE key = ?", (off_main_key(connection["id"]),)).fetchone()
+    if done and done["value"] == client_id:
+        return False
+    for t in conn.execute("SELECT id FROM tenants WHERE connection_id = ?", (connection["id"],)):
+        run = store.latest_run(conn, t["id"], "connection")
+        for result in store.run_objects(conn, run["id"], "connection") if run else []:
+            if (result.get("client_id") or "").lower() == client_id and PERMISSIONS.keys() & {
+                *(result.get("other") or [])
+            }:
+                return True
+    return False
+
+
+def shared_with_main(conn, client_id: str) -> bool:
+    """Whether one app registration was set up as both, which isn't allowed any more: then it needs the permissions."""
+    return any((c["client_id"] or "").lower() == client_id.lower() for c in connections(conn))
+
+
+def taken_off_main(conn, connection) -> None:
+    conn.execute(
+        "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
+        (off_main_key(connection["id"]), connection["client_id"].lower()),
+    )
+
+
 def connections(conn) -> list:
     return store.list_connections(conn, kind=store.DEFENDER)
 

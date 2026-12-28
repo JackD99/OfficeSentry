@@ -528,7 +528,7 @@ def _app_checks(result: dict | None, name: str, defender=None) -> list[Check]:
         checks.append(Check("permissions", "Permissions", "ok", f"All {asked} granted."))
     extra = extra_permissions(result)
     if misplaced := [p for p in extra if p in defender_app.PERMISSIONS]:
-        checks.append(_defenders(misplaced, result, app, name, defender))
+        checks.append(_defenders(result, defender))
     if extra := [p for p in extra if p not in misplaced]:
         checks.append(
             Check(
@@ -596,33 +596,24 @@ def _app_checks(result: dict | None, name: str, defender=None) -> list[Check]:
     return checks
 
 
-def _defenders(found: list[str], result: dict, app: str, name: str, defender) -> Check:
-    """Defender for Endpoint's permissions on the main app, which is where somebody adding them by hand looks first."""
-    named = ", ".join(defender_app.PERMISSIONS[p] for p in found)
-    own = f"“{defender_app.NAME}”"
+def _defenders(result: dict, defender) -> Check:
+    """Defender for Endpoint's permissions on the main app, which is where somebody adding them by hand looks first.
+    They only read and nothing uses them there, so there's nothing to do in the client's tenant. Taking them off the
+    MSP's own app is offered on App connection (``defender_app.on_main``)."""
     if defender is not None and defender["client_id"] == result.get("client_id"):
-        first = (
-            "Here the main app is set up as the Defender app too, so give Defender an app of its own first: in your "
-            f"own tenant, make a new app registration called {own} with these permissions and the certificate from "
-            "the Defender app's card on App connection, and save its client ID on that card. Then"
+        return Check(
+            "defender_permissions",
+            "Defender needs an app of its own",
+            "warn",
+            "The main app is set up as the Defender app too, so a client that never had Defender can't approve it.",
+            f"In your own tenant, make a new app registration called “{defender_app.NAME}” with Defender's permissions "
+            "and the certificate from the Defender app's card on App connection, and save its client ID on that card.",
         )
-    elif defender is not None:
-        first = f"“{defender['name']}” is set up here, so the main app can lose them."
-    else:
-        first = (
-            "That app isn't set up here yet. If you want the Software weaknesses report, set it up first under "
-            "Settings → Defender for Endpoint. Then"
-        )
-    remove = "remove them" if first.endswith("Then") else "Remove them"
     return Check(
         "defender_permissions",
-        "Defender's permissions are on the wrong app",
-        "warn",
-        f"The main app has {plural(len(found), 'permission')} for Defender for Endpoint ({named}). It never uses them: "
-        f"they belong only on the separate app {own}.",
-        f"{first} {remove} from the main app's API permissions in your own tenant, and in {name}: Microsoft Entra "
-        f"admin centre → Enterprise applications → {app} → Permissions, revoke them. Then press Check connection now.",
-        "check",
+        "Defender for Endpoint",
+        "info",
+        "The main app can read this too, though it doesn't use it. It can't change anything, so you can leave it.",
     )
 
 
@@ -650,7 +641,7 @@ def counts(health: Health) -> dict:
         "consent": bool(health.tenant["consented_at"]),
         "missing": permission_batch.missing_original(r) if r.get("permissions_checked") else None,
         "waiting": permission_batch.waiting(r),
-        "extra_permissions": extra_permissions(r),
+        "extra_permissions": [p for p in extra_permissions(r) if p not in defender_app.PERMISSIONS],
         "global_reader": r.get("global_reader") if r.get("roles_checked") else None,
         "extra_roles": extra_roles(r),
         "failing": health.failing,

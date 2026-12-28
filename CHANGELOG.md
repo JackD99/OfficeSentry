@@ -50,6 +50,9 @@ Yes, migration 133, applied on start as usual after a copy of the database is ma
 - New audit log apps are called "Office Sentry audit log". One you already have keeps its name, and clients don't approve it again.
 - The consent email and pack list everything the client will be asked to approve, and the names that are kept.
 - After restoring a backup, a client that was switched off stays off.
+- **Defender's permissions on the main app are no longer a warning at each client.** They only read, and a client has nothing to do.
+  *Settings → App connection* offers to take them off the app in your own tenant with one sign-in, because a client that has never
+  had Defender for Endpoint can't approve the app while it asks for them. Updating the app for a new release takes them off too.
 
 ## [2.30.0] - 2026-12-28
 

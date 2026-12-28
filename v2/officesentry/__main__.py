@@ -205,10 +205,13 @@ def cmd_update_app(args, cfg):
         print(f"Sign in as an admin of YOUR (the MSP's) {cloud.label} tenant who can change app registrations.")
         try:
             token = device_code_token(args.tenant, print, cloud.key)
-            added = update_app(conn, token, connection, "cli", "update-app command")
+            updated = update_app(conn, token, connection, "cli", "update-app command")
         except SignInError as exc:
             sys.exit(str(exc))
+    added = updated.added
     print(f"{connection['name']}: added {added} permission{'s' if added != 1 else ''}; it now asks for every one.")
+    if updated.removed:
+        print("Defender for Endpoint's permissions were taken off it: they belong only on the Defender app.")
     print("Next: send each client the approval link from Onboarding in the portal.")
 
 

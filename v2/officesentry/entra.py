@@ -365,14 +365,47 @@ class Updated:
     object_id: str
     display_name: str
     added: int  # permissions the app didn't ask for before
+    # How many of the Defender app's own it no longer asks for. None: they're still there, or that wasn't looked at.
+    removed: int | None = None
+
+
+def without_defenders(current: list[dict], roles: set[str]) -> tuple[list[dict], int]:
+    """An app's ``requiredResourceAccess`` without the Defender app's permissions, whose IDs are ``roles``, and how many
+    that took off. Any other permission on Defender's API stays: somebody added it for a reason of their own."""
+    kept, removed = [], 0
+    for r in current:
+        access = list(r.get("resourceAccess") or [])
+        if (r.get("resourceAppId") or "").lower() == DEFENDER_APP_ID:
+            left = [a for a in access if not (a.get("type") == "Role" and a.get("id") in roles)]
+            removed += len(access) - len(left)
+            if access and not left:
+                continue
+            access = left
+        kept.append({**r, "resourceAccess": access})
+    return kept, removed
+
+
+def _take_defenders_off(http, headers: dict, base: str, current: list[dict]) -> tuple[list[dict], int | None]:
+    if not any((r.get("resourceAppId") or "").lower() == DEFENDER_APP_ID for r in current):
+        return current, 0
+    try:
+        (wanted,) = _defender_access(http, headers, base)
+    except ValueError:  # Defender's API isn't in the signed-in tenant, so nothing says which permission is which
+        return current, None
+    return without_defenders(current, {a["id"] for a in wanted["resourceAccess"]})
 
 
 def update_app_permissions(
-    token: str, client_id: str, session: requests.Session | None = None, cloud: str | None = None
+    token: str,
+    client_id: str,
+    session: requests.Session | None = None,
+    cloud: str | None = None,
+    drop_defender: bool = False,
 ) -> Updated:
     """Add every permission Office Sentry asks for to its existing app registration in the MSP's own tenant,
-    keeping what the app already asks for. Only the MSP's app changes: each client then approves the new
-    permissions with its consent link."""
+    keeping what the app already asks for. With ``drop_defender``, the Defender app's four permissions are taken off
+    it: Microsoft refuses the whole approval of a client that never had Defender while the main app asks for them.
+    Only the MSP's app changes: each client then approves the new permissions with its consent link."""
     http = session or requests.Session()
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
     base = f"{clouds.get(cloud).graph}/v1.0"
@@ -387,13 +420,16 @@ def update_app_permissions(
     if not apps:
         raise AppNotFound(client_id)
     app = apps[0]
-    merged, added = merged_resource_access(app.get("requiredResourceAccess") or [], _wanted_access(http, headers, base))
-    if added:
+    asks, removed = app.get("requiredResourceAccess") or [], None
+    if drop_defender:
+        asks, removed = _take_defenders_off(http, headers, base, asks)
+    merged, added = merged_resource_access(asks, _wanted_access(http, headers, base))
+    if added or removed:
         resp = http.patch(
             f"{base}/applications/{app['id']}", headers=headers, json={"requiredResourceAccess": merged}, timeout=60
         )
         resp.raise_for_status()
-    return Updated(app["id"], app.get("displayName") or "", added)
+    return Updated(app["id"], app.get("displayName") or "", added, removed)
 
 
 class AppNotFound(Exception):

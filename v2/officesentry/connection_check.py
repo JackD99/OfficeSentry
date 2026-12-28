@@ -77,7 +77,8 @@ KNOWN = {
         "This tenant has never had one of the Microsoft services the app asks to read, so Microsoft refused the "
         "whole approval.",
         "The code Microsoft shows after this one names the service. If it's WindowsDefenderATP, the client doesn't "
-        "have Defender for Endpoint: only send the Defender approval link to clients that do. If it's Exchange or "
+        "have Defender for Endpoint: only send the Defender approval link to clients that do. If this was the main "
+        "app's link, take Defender's permissions off your app under Settings, App connection. If it's Exchange or "
         "SharePoint, a licence that includes it adds the service, and the client can approve after that.",
     ),
     "7000112": (
