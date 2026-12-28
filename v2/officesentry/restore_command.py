@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from . import backup_copies, backups, carry_over, cloud_log, events, own_app, store
+from .auditlog import older
 from .db import transaction
 from .restoring import KEEP_SAFETY
 from .schedule import iso
@@ -68,6 +69,7 @@ def keep(conn, cfg, before: Before) -> carry_over.Longer:
     here = _keys(conn)
     with transaction(conn):
         own_app.start_again(conn)
+        older.start_again(conn)
         backup_copies.store_setting(conn, own_app.RESTORED, iso(datetime.now(UTC)))
         if before.log_copied and _has_storage(conn):
             cloud_log.switch(conn, True)

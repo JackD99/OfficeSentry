@@ -187,6 +187,18 @@ it.
 A client can have its own period, on its **Settings → Defaults and overrides** page. The request email and the pack give the
 client's own, so send the pack again if you change it afterwards.
 
+<!-- since 2.29.0 -->
+**Records from before 2.27.** The first night after the update to 2.29, records the add-on stored before 2.27 are brought in
+line with what it stores now. No event is deleted, and who did what and when stay as they were. The activity log says how
+many before it starts, and again when it's done.
+
+- **It can't be undone.** Backups made before that night keep the older records until they expire. So do alerts already
+  raised, for up to 30 days.
+- After restoring a backup, it looks again by itself: the next night after the restore command, or once you've finished
+  looking over a restore made on the Backups page.
+- Each month's file needs about twice its own size free. If there isn't room, it tries again the next day.
+
+<!-- /since -->
 ## 5. Switching it off
 
 **For one client:** **Settings → Audit log add-on → Switch off** on the client. Nothing more is collected. What was collected
