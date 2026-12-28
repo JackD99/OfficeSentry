@@ -32,7 +32,6 @@ import demo_renewals
 import demo_score
 import demo_seats
 import demo_settings
-import demo_told
 import demo_year_plan
 import responses
 from demo_sectors import SECTORS
@@ -509,8 +508,6 @@ def add_client(db, connection_id: int, client: Client) -> int:
             if not age:  # the collection before the last, so tonight's carries them on
                 today = World(client, 0)
                 dd.click_history(db, tid, today.now, today.clicks, min(89, client.since))
-                if client.tier == "Managed+":  # the rest show what a page says until somebody ticks it
-                    demo_told.tell(db, tid, "sam.lead")
             collect(db, tid, client, age, until, waiting=client.name == NO_EXCHANGE)
     # Only the last night's runs keep what they logged and asked for, which is most of what nobody would open.
     older = "run_id IN (SELECT id FROM runs WHERE tenant_id = ? AND finished_at < ?)"
