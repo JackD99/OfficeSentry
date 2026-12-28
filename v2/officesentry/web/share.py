@@ -18,12 +18,12 @@ from __future__ import annotations
 
 from flask import Blueprint, Response, abort, current_app, flash, g, redirect, render_template, request, url_for
 
-from .. import client_portal, company_words, reach, roles, share_links
+from .. import client_portal, client_settings, company_words, reach, roles, share_links
 from ..db import audit_counted
 from ..issued import IssuedFile
 from ..reports import branding, export, scheme_export, schemes, tables
 from ..reports.docx_writer import MIMETYPE as DOCX
-from . import bearer
+from . import bearer, client_overrides
 from .access import can_see_tenant, needs, tenant_or_404
 from .confirm import confirm_first
 from .current import app_config
@@ -40,9 +40,11 @@ FORMATS = {"pdf": "PDF", "docx": "Word", "xlsx": "XLSX", "csv": "CSV", "txt": "T
 # -- Making and revoking them (staff) -----------------------------------------------------------------------
 
 
-def _available() -> bool:
-    """Whether links can be made here at all: never on the public demo."""
-    return not g.get("public_demo") and share_links.enabled(g.db)
+def _available(tenant_id: int | None = None) -> bool:
+    """Whether links can be made here at all (for this client): never on the public demo."""
+    if g.get("public_demo"):
+        return False
+    return share_links.enabled(g.db) if tenant_id is None else share_links.allowed(g.db, tenant_id)
 
 
 def _files(r: schemes.SchemeResult) -> dict[str, IssuedFile]:
@@ -106,7 +108,13 @@ def _still_allowed(link: share_links.Link) -> bool:
 def _listed(links) -> list[dict]:
     """Links for a list, with ``stopped`` for one that looks active but whose maker lost access."""
     return [
-        {"link": link, "state": link.state(), "stopped": link.active and not _still_allowed(link)} for link in links
+        {
+            "link": link,
+            "state": link.state(),
+            "stopped": link.active and not _still_allowed(link),
+            "left_out": link.active and share_links.left_out(g.db, link.tenant_id),
+        }
+        for link in links
     ]
 
 
@@ -142,7 +150,7 @@ def _sent_again(tenant_id: int, scheme: str, name: str) -> bool:
 def manage(tenant_id: int, scheme: str):
     t = tenant_or_404(tenant_id)
     found = scheme_or_404(scheme)
-    if not _available():
+    if not _available(t["id"]):
         abort(404)
     return _staff_page(t, found)
 
@@ -153,7 +161,7 @@ def manage(tenant_id: int, scheme: str):
 def create(tenant_id: int, scheme: str):
     t = tenant_or_404(tenant_id)
     found = scheme_or_404(scheme)
-    if not _available():
+    if not _available(t["id"]):
         abort(404)
     if t["archived_at"]:
         flash(f"{t['name']} is archived. Restore it before sharing its evidence.", "error")
@@ -195,7 +203,7 @@ def revoke(tenant_id: int, link_id: int):
     if request.form.get("from") == "settings":
         return redirect(url_for(".settings"))
     # Revoking still works while links are switched off, but the Share page doesn't open then.
-    if not _available() or link.scheme not in schemes.SCHEMES:
+    if not _available(t["id"]) or link.scheme not in schemes.SCHEMES:
         return redirect(url_for("reports.evidence_pack", tenant_id=t["id"]))
     return redirect(url_for(".manage", tenant_id=t["id"], scheme=link.scheme))
 
@@ -215,6 +223,7 @@ def settings():
         links=_listed(share_links.everyone(g.db)),
         clients=clients,
         max_days=share_links.MAX_DAYS,
+        differing=client_overrides.differing(client_settings.SHARE_KEY),
     )
 
 
@@ -248,7 +257,7 @@ def _open(raw: str, what: str) -> share_links.Link:
         abort(404)
     ip = bearer.address()
     link = share_links.find(g.db, raw)
-    if link is None or not _still_allowed(link):
+    if link is None or share_links.left_out(g.db, link.tenant_id) or not _still_allowed(link):
         # Only a link that doesn't work is refused: behind a proxy the portal isn't told about, every auditor has
         # the same address, and one person's old link mustn't shut the others out.
         if (wait := share_links.refused_for(g.db, ip)) is not None:

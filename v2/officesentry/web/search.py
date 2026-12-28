@@ -395,7 +395,7 @@ class Lookup:
         self.conn, self.tenants = conn, list(tenants)
         self.tokens = tuple(dict.fromkeys(typed.tokens_of(q)))
         self.ask = Ask(" ".join(typed.fold(q).split()), typed.phone_digits(q))
-        self._numbers = bool(self.ask.phone) and phone_numbers.show_full(conn)
+        self._numbers = phone_numbers.in_full(conn, [t["id"] for t in self.tenants]) if self.ask.phone else set()
         self._allowed = allowed
         self._by_caps: dict[tuple, frozenset[str]] = {}
         self._entries: dict[int, list[Match]] = {}
@@ -409,11 +409,12 @@ class Lookup:
     def kinds(self, tenant_id: int) -> frozenset[str]:
         allowed = self.allowed(tenant_id)
         caps = tuple(c for c in CAPABILITIES if allowed is None or allowed(c))
-        if caps not in self._by_caps:
-            self._by_caps[caps] = frozenset(
-                k.key for k in search_index.KINDS if _shown(k, caps.__contains__) and (not k.phone or self._numbers)
+        numbers = tenant_id in self._numbers
+        if (caps, numbers) not in self._by_caps:
+            self._by_caps[caps, numbers] = frozenset(
+                k.key for k in search_index.KINDS if _shown(k, caps.__contains__) and (not k.phone or numbers)
             )
-        return self._by_caps[caps]
+        return self._by_caps[caps, numbers]
 
     def tokens_at(self, tenant_id: int) -> tuple[str, ...]:
         """The words to find in the tenant's things: those that don't name the tenant, or all of them when every one

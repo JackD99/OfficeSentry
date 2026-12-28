@@ -86,6 +86,7 @@ from .. import (
     ai_tools,
     azure,
     client_portal,
+    client_settings,
     day_pictures,
     emergency,
     expected_changes,
@@ -193,6 +194,11 @@ def _emergency_accounts(conn, tenant_id: int) -> list:
 def _allowed_ai_tools(conn, tenant_id: int) -> list:
     """Which AI tools an engineer allowed the client, and what each could reach then (``ai_tools.py``)."""
     return [[name, said.at] for name, said in ai_tools.allowed(conn, tenant_id).items()]
+
+
+def _own_settings(conn, tenant_id: int) -> list:
+    """The client's own values for what reports read from the settings."""
+    return sorted(client_settings.own(conn, tenant_id, client_settings.REPORT_KEYS).items())
 
 
 SEATS = "seats:"  # and the month
@@ -333,6 +339,7 @@ class Rows:
     def fingerprint(self, tenant, since: datetime | None = None) -> str:
         parts = [*self.shared, tenant["capabilities"], tenant["cloud"], self._fact(tenant, _last_run)]
         parts.append(licences.own_margin(tenant))
+        parts.append(self._fact(tenant, _own_settings))
         parts.append(self._fact(tenant, day_pictures.stamp))
         parts.append(self._fact(tenant, extra_data.stamp))
         if since is not None:

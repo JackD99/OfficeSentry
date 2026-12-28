@@ -362,7 +362,7 @@ def phone_number_places(snap: TenantSnapshot, now: datetime, report: DataReport)
         return
     if status.get("cut") is True:
         report.notice = "Microsoft's list of numbers was cut short, so some are missing."
-    people, full, held = People(snap), phones.show_full(snap.conn), phones.numbers(snap)
+    people, full, held = People(snap), phones.show_full(snap.conn, snap.tenant["id"]), phones.numbers(snap)
     places: dict[tuple[str, str], list] = defaultdict(list)
     owned: dict[str, list] = defaultdict(list)
     for n in held:

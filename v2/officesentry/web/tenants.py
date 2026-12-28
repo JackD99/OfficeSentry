@@ -676,7 +676,7 @@ def run(run_id: int):
         withheld = "You need access to the reports made from this to see it."
     sample = store.run_objects(g.db, run_id, kind=kind, limit=200) if kind and not withheld else []
     if kind == "phone_number":
-        full = phone_numbers.show_full(g.db)
+        full = phone_numbers.show_full(g.db, t["id"])
         sample = [{**row, "number": phone_numbers.shown(row.get("number"), full)} for row in sample]
     columns = sorted({k for row in sample for k in row if not k.startswith("_")})[:12]
     pruned = not kinds and r["object_count"] > 0 and r["status"] not in ("queued", "running")

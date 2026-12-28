@@ -94,9 +94,18 @@ class Day:
         if not addon.enabled(conn):
             return []
         s = alerts.settings(conn)
-        if s["alerts.audit_when"] != "day" or not alerts.wanted(conn, s):
-            return []
-        own = client_settings.every(conn, ("alerts.audit",))
+        own = client_settings.every(conn, client_settings.ALERT_KEYS)
+        goes: dict[str, bool] = {}  # whether an alert has somewhere to go, which a client's own email choice can change
+
+        def by_day(tenant_id: int) -> bool:
+            mine = {**s, **own.get(tenant_id, {})}
+            if mine["alerts.audit_when"] != "day" or not alerts.audit_kinds(mine) & watch.URGENT:
+                return False
+            email = mine["alerts.email"]
+            if email not in goes:
+                goes[email] = alerts.wanted(conn, mine)
+            return goes[email]
+
         return [
             r["tenant_id"]
             for r in conn.execute(
@@ -105,7 +114,7 @@ class Day:
                 " AND (f.next_read_at IS NULL OR f.next_read_at <= ?) ORDER BY f.next_read_at, f.tenant_id",
                 (ledger.iso(now),),
             )
-            if alerts.audit_kinds({**s, **own.get(r["tenant_id"], {})}) & watch.URGENT
+            if by_day(r["tenant_id"])
         ]
 
     @staticmethod

@@ -117,7 +117,7 @@
   <p class="footnote">A file about several clients counts as 10. Once someone answers, that browser isn't asked again for an hour. Raising a limit is alerted.</p>
   <div class="form-actions"><button>Save limits</button></div>
 </form>
-{{ differing_list(differing, 'alerts') }}
+{{ differing_list(differing, 'alerts', 'alerts.min_severity') }}
 <section class="card flush">
   <div class="card-head"><h2>Recent alerts</h2></div>
   {% if recent %}

@@ -325,7 +325,12 @@ TABS: tuple[Tab, ...] = (
     Tab(
         "client_overrides.page",
         "Defaults and overrides",
-        "settings for this client only exceptions retention alerts margin contact",
+        "settings for this client only exceptions retention alerts margin contact tickets laptop phone numbers",
+    ),
+    Tab(
+        "standard_answers.client",
+        "Standard answers",
+        "insurance supplier form questions questionnaire backups answers for this client only",
     ),
     Tab("projects.tenant", "Projects", "quick fixes recommended proposal"),
     Tab("renewals.client", "Renewals to prepare", "renew subscriptions licences quantity how many cost term approve"),

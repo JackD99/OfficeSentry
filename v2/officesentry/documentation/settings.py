@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 import secrets
 
-from .. import outside_services
+from .. import client_settings, outside_services
 from ..crypto import Vault
 from ..db import utcnow
 from . import content, tools
@@ -50,11 +50,14 @@ for tool, revoke in (
     )
 
 
-def load(conn) -> dict:
-    """The settings, and which key is saved for them ("key"): another word each time one is saved, "" without one."""
+def load(conn, tenant_id: int | None = None) -> dict:
+    """The settings (with one client's own parts over them), and which key is saved for them ("key"): another word each
+    time one is saved, "" without one."""
     keys = tuple(DEFAULTS)
     rows = conn.execute(f"SELECT key, value FROM settings WHERE key IN ({','.join('?' * len(keys))})", keys)
     s = {**DEFAULTS, **{r["key"]: r["value"] for r in rows}}
+    if tenant_id is not None:
+        s |= client_settings.own(conn, tenant_id, (client_settings.PARTS_KEY,))
     sql = "SELECT change FROM service_keys WHERE service = ? AND name = ? AND address = ?"
     row = conn.execute(sql, (s["documentation.tool"], API_KEY, address(s))).fetchone()
     return s | {"key": row["change"] if row else ""}

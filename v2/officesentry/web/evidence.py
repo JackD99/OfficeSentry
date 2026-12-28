@@ -146,7 +146,7 @@ def scheme_page(tenant_id: int, scheme: str):
         copy_all=copy_all,
         answers=evidence_answers.ANSWERS,
         staff=can("findings.manage", t["id"]),
-        sharing=share_links.enabled(g.db)
+        sharing=share_links.allowed(g.db, t["id"])
         and not g.public_demo
         and can_open("share.manage", tenant_id=t["id"], scheme=scheme),
         max_note=evidence_answers.MAX_NOTE,

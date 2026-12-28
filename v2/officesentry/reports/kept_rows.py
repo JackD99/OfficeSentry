@@ -128,7 +128,8 @@ def shared(conn) -> list:
 def choices(conn, tenant) -> list:
     """What somebody chose for one client that its reports read."""
     azure = conn.execute("SELECT on_at, confirmed_at, off_at FROM azure_access WHERE tenant_id = ?", (tenant["id"],))
-    own = client_settings.own(conn, tenant["id"], client_settings.RETENTION_KEYS)
+    keys = (*client_settings.RETENTION_KEYS, *client_settings.REPORT_KEYS)
+    own = client_settings.own(conn, tenant["id"], keys)
     tools = conn.execute(
         "SELECT tool, allowed_at FROM allowed_ai_tools WHERE tenant_id = ? ORDER BY tool", (tenant["id"],)
     )

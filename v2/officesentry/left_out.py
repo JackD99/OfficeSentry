@@ -126,8 +126,11 @@ def everything(conn, tenants=None, across: bool = True) -> Everything:
             contacts = delivery.recipients(conn, "alert", a["id"])
             asks = [delivery.alert_needs(t) for t in active.values()]
             missed += _by_client(conn, contacts, asks, "New findings · every client", About(alert_id=a["id"]), accounts)
-    if across and alert_email.ready(conn, alerts.settings(conn)):
-        asks = [alert_email.needs(t) for t in active.values()]
+    if across and (
+        asks := [
+            alert_email.needs(t) for t in active.values() if alert_email.ready(conn, alerts.settings(conn, t["id"]))
+        ]
+    ):
         missed += _by_client(conn, delivery.team_contacts(conn), asks, "Changes by email", About(), accounts)
     by_address: dict[tuple[str, str], Address] = {}
     for m in missed:

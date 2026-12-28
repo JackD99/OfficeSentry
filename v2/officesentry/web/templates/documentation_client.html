@@ -89,7 +89,7 @@
   {% endfor %}
   <h3>On every record</h3>
   <dl class="kv">{% for f in fields if not f.rich %}<dt>{{ f.name }}</dt><dd>{{ record.values[f.key] }}</dd>{% endfor %}</dl>
-  {% if left_out %}<p class="footnote">Left out for every client: {{ left_out|join(', ') }}. Change that under <a href="{{ url_for('documentation.settings', _anchor='sends') }}">Settings, Hudu and IT Glue</a>.</p>{% endif %}
+  {% if left_out %}<p class="footnote">Left out{{ '' if own_parts else ' for every client' }}: {{ left_out|join(', ') }}. Change that {% if can_open('client_overrides.page', tenant_id=tenant.id) %}<a href="{{ url_for('client_overrides.page', tenant_id=tenant.id, _anchor='documentation-parts') }}">for {{ tenant.name }} only</a>, or {% endif %}under <a href="{{ url_for('documentation.settings', _anchor='sends') }}">Settings, Hudu and IT Glue</a>.</p>{% endif %}
 </section>
 
 {% if on or (row and row.record_id) %}

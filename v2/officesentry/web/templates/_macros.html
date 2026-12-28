@@ -131,7 +131,7 @@
 {% set TAB_OF = {
   'data': 'reports', 'evidence': 'reports', 'review': 'reports', 'history': 'reports', 'designs': 'reports',
   'schedules': 'emails', 'projects': 'findings', 'standard': 'findings', 'own_checks': 'findings', 'grade': 'overview', 'seats': 'overview', 'renewals': 'overview', 'year_plan': 'overview', 'collection': 'settings', 'manage': 'settings',
-  'client_sign_in': 'settings', 'audit_addon': 'settings', 'defender_app': 'settings', 'azure': 'settings', 'extra_data': 'settings', 'documentation': 'settings', 'client_portal': 'settings', 'overrides': 'settings', 'client_home': 'overview',
+  'client_sign_in': 'settings', 'audit_addon': 'settings', 'defender_app': 'settings', 'azure': 'settings', 'extra_data': 'settings', 'documentation': 'settings', 'client_portal': 'settings', 'overrides': 'settings', 'answers': 'settings', 'client_home': 'overview',
   'activity': 'changes', 'timeline': 'changes', 'mailboxes': 'users', 'group_pages': 'users', 'site_pages': 'users',
 } %}
 
@@ -230,6 +230,7 @@
   {% if can('users.manage') and can_open('client_access.page', tenant_id=tenant.id) %}{% set _ = pages.append(('client_sign_in', 'Client sign-in', url_for('client_access.page', tenant_id=tenant.id))) %}{% endif %}
   {% if can('reports.security', tid) %}{% set _ = pages.append(('client_portal', 'Client portal', url_for('client_portal.client', tenant_id=tenant.id))) %}{% endif %}
   {% if can_open('client_overrides.page', tenant_id=tid) %}{% set _ = pages.append(('overrides', 'Defaults and overrides', url_for('client_overrides.page', tenant_id=tenant.id))) %}{% endif %}
+  {% if can_open('standard_answers.client', tenant_id=tid) %}{% set _ = pages.append(('answers', 'Standard answers', url_for('standard_answers.client', tenant_id=tenant.id))) %}{% endif %}
   {#- Azure's page too, once it's been switched on; until then it's only a link. -#}
   {% if can('clients.manage', tid) %}{% set azure = azure_state(tenant.id) %}{% set azure_page = ('azure', 'Azure', url_for('azure.client', tenant_id=tenant.id)) %}{% set _ = pages.append(azure_page if tenant.archived_at or azure.key == 'off' else azure_page + (azure,)) %}{% endif %}
   {#- Its extra detail, audit log and Defender: one page, with a page behind it for each of the last two. -#}

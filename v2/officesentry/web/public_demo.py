@@ -77,6 +77,7 @@ SETTINGS_PAGES = frozenset(
         "seats.settings",
         "settings.index",
         "sso.settings_page",
+        "standard_answers.client",
         "standard_answers.index",
         "standards.edit",
         "standards.index",

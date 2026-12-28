@@ -309,6 +309,9 @@ def onto_new_server(conn, by: str, why: str) -> None:
         # Which of the security alerts were sent goes by the activity log, and that's the copy's here.
         _take_settings(conn, tuple(k for k in SERVERS_OWN if k != "portal_alerts."))
         conn.execute("DELETE FROM main.settings WHERE key = ?", (phone_numbers.FULL_KEY,))
+        if _columns(conn, "client_settings"):
+            shown = "DELETE FROM main.client_settings WHERE key = ? AND value = '1'"
+            conn.execute(shown, (phone_numbers.FULL_KEY,))
         _watch(conn, asked)
         conn.execute("DELETE FROM main.held_run_alerts")  # the old server may have told of them since
         _store(conn, own_app.RESTORED, utcnow())  # so each client's sign-ins are read as far back as there are any
@@ -648,6 +651,27 @@ def _settings(conn, asked: Asked) -> None:
     shown = "SELECT 1 FROM {}.settings WHERE key = ? AND value = '1'"
     if not all(conn.execute(shown.format(db), (phone_numbers.FULL_KEY,)).fetchone() for db in ("main", "today")):
         conn.execute("DELETE FROM main.settings WHERE key = ?", (phone_numbers.FULL_KEY,))
+    if _columns(conn, "client_settings"):
+        _hidden_numbers(conn)
+
+
+def _hidden_numbers(conn) -> None:
+    """A client whose phone numbers are part-hidden today has them part-hidden in the copy."""
+    key = phone_numbers.FULL_KEY
+    conn.execute(
+        "DELETE FROM main.client_settings WHERE key = :key AND value = '1' AND COALESCE("
+        "(SELECT value FROM today.client_settings t"
+        " WHERE t.key = :key AND t.tenant_id = main.client_settings.tenant_id),"
+        " (SELECT value FROM today.settings WHERE key = :key), '0') <> '1'",
+        {"key": key},
+    )
+    conn.execute(
+        "INSERT INTO main.client_settings (tenant_id, key, value, updated_by, updated_at)"
+        " SELECT tenant_id, key, value, updated_by, updated_at FROM today.client_settings"
+        " WHERE key = ? AND value = '0' AND tenant_id IN (SELECT id FROM main.tenants)"
+        " ON CONFLICT (tenant_id, key) DO UPDATE SET value = excluded.value",
+        (key,),
+    )
 
 
 def _documentation(conn) -> None:
@@ -799,7 +823,8 @@ def _assistants(conn, asked: Asked) -> None:
 
 
 def _domain_lookups(conn) -> None:
-    """A name a registry was asked about can't be taken back, so a restore never starts lookups that are off today."""
+    """A name a registry was asked about can't be taken back, so a restore never starts lookups that are off today. Nor
+    does it open links for auditors to a client that's left out of them today."""
     on = "SELECT 1 FROM {}.settings WHERE key = ? AND value = '1'"
     if not all(conn.execute(on.format(db), (domain_lookups.SETTING,)).fetchone() for db in ("main", "today")):
         conn.execute("DELETE FROM main.settings WHERE key = ?", (domain_lookups.SETTING,))
@@ -807,9 +832,9 @@ def _domain_lookups(conn) -> None:
         conn.execute(
             "INSERT INTO main.client_settings (tenant_id, key, value, updated_by, updated_at)"
             " SELECT tenant_id, key, value, updated_by, updated_at FROM today.client_settings"
-            " WHERE key = ? AND value = ? AND tenant_id IN (SELECT id FROM main.tenants)"
+            " WHERE key IN (?, ?) AND value = ? AND tenant_id IN (SELECT id FROM main.tenants)"
             " ON CONFLICT (tenant_id, key) DO NOTHING",
-            (client_settings.LOOKUP_KEY, domain_lookups.OUT),
+            (client_settings.LOOKUP_KEY, client_settings.SHARE_KEY, domain_lookups.OUT),
         )
 
 

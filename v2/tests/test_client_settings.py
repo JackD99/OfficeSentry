@@ -30,7 +30,7 @@ from officesentry.reports import branding
 from tests import test_autotask as at
 from tests import test_state_history as history
 from tests.conftest import confirmed, login, make_user
-from tests.test_alerts import HOOK, add_finding, configure, posted, public_dns  # noqa: F401
+from tests.test_alerts import HOOK, add_finding, add_run, configure, posted, public_dns  # noqa: F401
 from tests.test_retention import FORM, finding, iso, issued, kinds_of, run_with
 from tests.test_roles import role_user
 
@@ -683,7 +683,7 @@ FOR_ALL_CLIENTS = {
     ("desks.py", "connected"),
     ("halopsa.py", "check"),
     ("key_checklist.py", "_the_rest"),  # whether there is a webhook or an Autotask API user to replace
-    ("left_out.py", "everything"),  # whether changes are emailed at all, which no client has its own answer to
+    ("phone_numbers.py", "in_full"),  # reads every client's own beside it
     ("portal_alerts.py", "look"),  # alerts about Office Sentry itself
     ("portal_alerts.py", "warn_first"),
     ("recovery.py", "also_replace"),
@@ -698,14 +698,16 @@ FOR_ALL_CLIENTS = {
     ("web/alerts.py", "*"),
     ("web/client_overrides.py", "*"),  # shows both
     ("web/data_retention.py", "*"),
+    ("web/reports.py", "prices"),  # the all-clients page
     ("web/settings_pages.py", "_connected"),  # whether the install has the desk at all
     ("web/ticketing.py", "*"),
 }
 
 
 def _default_loads() -> set[tuple[str, str]]:
-    """Every call of ``alerts.settings``, a ticketing desk's ``settings`` or ``retention.load`` that names no client."""
+    """Every call of ``alerts.settings``, a ticketing desk's ``settings`` and the like that names no client."""
     needs = {("alerts", "settings"): 2, ("retention", "load"): 3}
+    needs |= {("laptops", "price"): 2, ("laptops", "replace_years"): 2, ("phone_numbers", "show_full"): 2}
     needs |= {(desk, "settings"): 2 for desk in ("autotask", "desk", "d", "self", "DESK")}
     found = set()
     for path in PACKAGE.rglob("*.py"):
@@ -747,3 +749,144 @@ def test_only_the_sign_in_page_shows_the_contact_for_all_clients():
         if re.search(r"\bbrand\.(has_)?support", p.read_text(encoding="utf-8"))
     }
     assert using == {"login.html"}
+
+
+# -- What 2.32 added -------------------------------------------------------------------------------------
+
+
+def give(admin, tenant, key, **form):
+    resp = admin.post(page_of(tenant), data={"key": key, "action": "save"} | form)
+    assert resp.status_code == 302, text_of(resp)
+
+
+def test_every_setting_a_client_may_have_is_on_a_page(app):
+    """A key somebody can only set by hand in the database is no use to anyone."""
+    from officesentry.web import client_overrides as page
+
+    grouped = {k for group in page.GROUPS.values() for k in group.keys}
+    elsewhere = {*client_settings.SEAT_KEYS, client_settings.STANDARD_KEY}  # each on a page of the client's own
+    assert client_settings.KEYS == (page.SAVED_HERE - {page.MARGIN, *page.GROUPS}) | grouped | elsewhere
+    from officesentry.desks import DESKS
+
+    for desk in DESKS:
+        choices = set(desk.client_choices)
+        assert choices <= set(desk.client_keys), "add the field to client_settings.TICKET_KEYS"
+        assert set(desk.client_keys) <= set(desk.defaults)
+
+
+def test_each_new_choice_saves_reaches_only_its_client_and_goes_back(admin, db, two_tenants):
+    from officesentry import laptops, phone_numbers
+
+    alpha, bravo = two_tenants
+    cases = (
+        ("alerts.on_failures", "0", lambda t: alerts.settings(db, t)["alerts.on_failures"], "0", "1"),
+        ("alerts.on_recovery", "1", lambda t: alerts.settings(db, t)["alerts.on_recovery"], "1", "0"),
+        ("alerts.on_reports", "1", lambda t: alerts.settings(db, t)["alerts.on_reports"], "1", "0"),
+        ("alerts.email", "1", lambda t: alerts.settings(db, t)["alerts.email"], "1", "0"),
+        ("laptops.price", "899", lambda t: laptops.price(db, t), 899.0, None),
+        ("laptops.replace_years", "3", lambda t: laptops.replace_years(db, t), 3, laptops.DEFAULT_YEARS),
+        ("phone_numbers.full", "1", lambda t: phone_numbers.show_full(db, t), True, False),
+    )
+    for key, value, read, own, default in cases:
+        assert own != default, key
+        give(admin, alpha, key, value=value)
+        assert (read(alpha), read(bravo)) == (own, default), key
+        assert "This client only" in text_of(admin.get(page_of(alpha))), key
+        admin.post(page_of(alpha), data={"key": key, "action": "clear"})
+        assert read(alpha) == default, key
+    assert phone_numbers.in_full(db, two_tenants) == set()
+
+
+@pytest.mark.parametrize(
+    "key, value",
+    [
+        ("alerts.email", "yes"),
+        ("laptops.replace_years", "99"),
+        ("phone_numbers.full", ""),
+        ("autotask.queue", "8"),
+        ("standard.in_review", "on"),
+        ("seats.people", "1"),
+    ],
+)
+def test_a_choice_that_isnt_offered_is_refused(admin, db, two_tenants, key, value):
+    alpha, _ = two_tenants
+    assert admin.post(page_of(alpha), data={"key": key, "action": "save", "value": value}).status_code == 400
+    assert not client_settings.own(db, alpha, client_settings.KEYS)
+
+
+@responses.activate
+def test_a_client_with_failures_off_is_never_told_of(db, vault, cfg, two_tenants):
+    configure(db, vault, fmt="generic")
+    responses.post(HOOK, status=202)
+    client_settings.save(db, two_tenants[0], "alerts.on_failures", "0", "admin")
+    alerting = alerts.Alerting(cfg.base_url, vault)
+    for tenant in two_tenants:
+        add_run(db, tenant, "failed", error="Timed out")
+        run = db.execute("SELECT * FROM runs WHERE tenant_id = ? ORDER BY id DESC", (tenant,)).fetchone()
+        alerts._tell_of_run(db, alerting, run, True, False)
+    assert [posted(responses)["title"].split(":")[0]] == ["Bravo Ltd"] and len(responses.calls) == 1
+
+
+@responses.activate
+def test_a_clients_tickets_have_its_own_fields_and_the_rest_from_the_default(admin, db, vault, cfg, two_tenants):
+    alpha, bravo = two_tenants
+    at.connect(db, vault, **{"autotask.min_severity": "low", "autotask.unmapped": "own"})
+    s = at.autotask.settings(db)
+    found = at.autotask.DESK.choices(s)
+    queue = next(str(v) for v, _, _ in found["queueID"] if str(v) != s["autotask.queue"])
+    priority = next(str(v) for v, _, _ in found["priority"] if str(v) != s["autotask.priority_high"])
+    give(admin, alpha, "autotask.fields", **{"autotask.queue": queue})
+    give(admin, alpha, "autotask.priorities", **{"autotask.priority_high": priority})
+    give(admin, alpha, "autotask.due_hours", value="4")
+    give(admin, alpha, "autotask.text", value="link")
+    own = client_settings.own(db, alpha, client_settings.TICKET_KEYS)
+    assert own == {  # the fields left on "Same as all clients" still follow it
+        "autotask.queue": queue,
+        "autotask.priority_high": priority,
+        "autotask.due_hours": "4",
+        "autotask.text": "link",
+    }
+    at.accepts_tickets()
+    for tenant in two_tenants:
+        ids = [add_finding(db, tenant, severity="high", object_id="x")]
+        alerting = alerts.Alerting(cfg.base_url, vault)
+        alerts.after_sync(db, alerting, store.get_tenant(db, tenant), {"opened": ids})
+    sent = {t["tenant_id"]: json.loads(t["payload"]) for t in at.tickets(db)}
+    assert sent[alpha]["queueID"] == int(queue) and sent[bravo].get("queueID") != int(queue)
+    assert sent[alpha]["priority"] == int(priority) != sent[bravo]["priority"]
+    assert "dueDateTime" in sent[alpha] and "dueDateTime" not in sent[bravo]
+    assert "The details are there" in sent[alpha]["description"] not in sent[bravo]["description"]
+
+    # Every ticket for it would be refused once Autotask drops that queue, so it follows the default again.
+    found["queueID"] = [c for c in found["queueID"] if str(c[0]) != queue]
+    at.autotask.save_settings(db, {"autotask.choices": json.dumps(found)})
+    assert at.autotask.settings(db, alpha)["autotask.queue"] == s["autotask.queue"]
+    # Another account's IDs are something else's.
+    at.autotask.DESK.forget_account(db)
+    assert set(client_settings.own(db, alpha, client_settings.TICKET_KEYS)) == {"autotask.due_hours", "autotask.text"}
+
+
+def test_a_client_without_tickets_still_leaves_office_sentrys_own(db, vault, two_tenants):
+    alpha, _ = two_tenants
+    at.connect(db, vault)
+    client_settings.save(db, alpha, "autotask.events", "", "admin")
+    s = at.autotask.settings(db, alpha)
+    assert at.autotask.DESK.chosen_events(s) == {"system"}
+
+
+def test_the_box_on_a_settings_page_opens_that_setting_for_the_client(admin, db, two_tenants):
+    alpha, _ = two_tenants
+    page = admin.get("/admin/alerts").get_data(as_text=True)
+    assert 'action="/admin/one-client"' in page and "Alpha Ltd" in page
+    go = lambda what, t=alpha: admin.get(f"/admin/one-client?tenant={t}&what={what}")  # noqa: E731
+    assert go("alerts.min_severity").location.endswith(f"/tenants/{alpha}/overrides#alerts-min-severity")
+    assert go("answers").location.endswith(f"/tenants/{alpha}/answers")
+    assert go("client_portal").location.endswith(f"/tenants/{alpha}/client-portal")
+    assert go("//evil.example").status_code == 400 and go("answers", 9999).status_code == 404
+
+
+def test_the_box_opens_no_client_somebody_doesnt_see(client, db, two_tenants):
+    alpha, bravo = two_tenants
+    role_user(db, "tess", "first_line", tenants=[alpha])
+    login(client, "tess")
+    assert client.get(f"/admin/one-client?tenant={bravo}&what=answers").status_code in (403, 404)

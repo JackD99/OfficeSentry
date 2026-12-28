@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from . import client_settings
 from .snapshot import TenantSnapshot
 
 COLLECTOR = "phone_numbers"
@@ -33,9 +34,20 @@ _TWO = frozenset(
 )
 
 
-def show_full(conn) -> bool:
+def show_full(conn, tenant_id: int | None = None) -> bool:
+    """Whether numbers show in full: for this client, or (without one) for every client without a choice of its own."""
+    if tenant_id is not None:
+        own = client_settings.own(conn, tenant_id, (FULL_KEY,)).get(FULL_KEY)
+        if own is not None:
+            return own == "1"
     row = conn.execute("SELECT value FROM settings WHERE key = ?", (FULL_KEY,)).fetchone()
     return row is not None and row[0] == "1"
+
+
+def in_full(conn, tenant_ids) -> set[int]:
+    """Those of these clients whose numbers show in full."""
+    everyone, own = show_full(conn), client_settings.every(conn, (FULL_KEY,))
+    return {t for t in tenant_ids if (own[t][FULL_KEY] == "1" if t in own else everyone)}
 
 
 def save_full(conn, on: bool) -> None:

@@ -63,7 +63,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         out.unavailable = why
         return
     cut = status.get("cut") is True
-    full = phones.show_full(snap.conn)
+    full = phones.show_full(snap.conn, snap.tenant["id"])
     held = phones.numbers(snap)
 
     unused = Section(

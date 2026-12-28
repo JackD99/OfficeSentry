@@ -506,7 +506,9 @@ def numbers(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "phone_numbers",
             (
                 (n, list(row))
-                for n, *row in overnight.number_changes(looked, holder, phone_numbers.show_full(snap.conn))
+                for n, *row in overnight.number_changes(
+                    looked, holder, phone_numbers.show_full(snap.conn, snap.tenant["id"])
+                )
             ),
         )
     )

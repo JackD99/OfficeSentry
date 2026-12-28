@@ -154,7 +154,7 @@ def phone_number_calls(snap: TenantSnapshot, now: datetime, report: DataReport) 
     if why := _no_numbers(snap, phones.status(snap)):
         report.unavailable = why
         return
-    used, full = calls.by_month(snap, calls.NUMBER), phones.show_full(snap.conn)
+    used, full = calls.by_month(snap, calls.NUMBER), phones.show_full(snap.conn, snap.tenant["id"])
     table = Section(
         "Calls on each phone number",
         ["Number", "Calls", "Used for", "Used by", "Provided by", "City", "State"],

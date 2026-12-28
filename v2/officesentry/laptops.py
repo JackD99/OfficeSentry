@@ -12,7 +12,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
-from . import devices
+from . import client_settings, devices
 from .snapshot import TenantSnapshot
 from .values import as_text
 
@@ -50,19 +50,23 @@ def parse_years(value) -> int | None:
     return years if YEARS_MIN <= years <= YEARS_MAX else None
 
 
-def _setting(conn, key: str) -> str | None:
+def _setting(conn, key: str, tenant_id: int | None = None) -> str | None:
+    if tenant_id is not None:
+        own = client_settings.own(conn, tenant_id, (key,)).get(key)
+        if own is not None and (parse_price if key == PRICE_KEY else parse_years)(own) is not None:
+            return own
     row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
     return row[0] if row else None
 
 
-def price(conn) -> float | None:
-    """What the MSP budgets for a new laptop, in its currency; None until it sets one."""
-    return parse_price(_setting(conn, PRICE_KEY))
+def price(conn, tenant_id: int | None = None) -> float | None:
+    """What the MSP budgets for a new laptop (for this client), in its currency; None until it sets one."""
+    return parse_price(_setting(conn, PRICE_KEY, tenant_id))
 
 
-def replace_years(conn) -> int:
-    """How many years after it was enrolled a laptop is due to be replaced."""
-    return parse_years(_setting(conn, YEARS_KEY)) or DEFAULT_YEARS
+def replace_years(conn, tenant_id: int | None = None) -> int:
+    """How many years after it was enrolled a laptop (of this client's) is due to be replaced."""
+    return parse_years(_setting(conn, YEARS_KEY, tenant_id)) or DEFAULT_YEARS
 
 
 # -- What was collected --------------------------------------------------------------------------------

@@ -1,0 +1,36 @@
+{#- What one client's forms say where a standard answer can be written (web/standard_answers.client). -#}
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, tenant_header with context %}
+{% from "_evidence.html" import answer_check, answer_form with context %}
+{% block title %}Standard answers · {{ tenant.name }}{% endblock %}
+{% block content %}
+{{ tenant_header(tenant, 'answers', title='Standard answers') }}
+<p class="sub lead">{% if own %}<strong>{{ tenant.name }} has {{ own|plural('answer') }} of its own.</strong> Everything else follows your standard answers.{% else %}<strong>{{ tenant.name }} has no answers of its own.</strong> Its forms use your standard answers, where one is chosen for it.{% endif %}{% if managing %} <a href="{{ url_for('standard_answers.index') }}">Standard answers for all clients</a>{% endif %}</p>
+{% for state, title, about, rows in groups %}
+<section class="card flush answers" id="answers-{{ state }}">
+  <div class="card-head"><h2>{{ title }}</h2><span class="pill">{{ rows|length }}</span></div>
+  <p class="intro">{{ about }}</p>
+  {% for a in rows %}
+  <div class="answer-row qa" id="answer-{{ a.key }}">
+    {% if state == 'none' or state == 'waits' %}<span class="pill accent answer">Your input</span>
+    {% elif a.topic.kind == 'text' %}<span class="pill ok answer">Answered</span>
+    {% else %}<span class="pill {{ {'Yes': 'ok', 'Partly': 'warn', 'No': 'bad'}.get(a.answer, '') }} answer">{{ a.answer }}</span>{% endif %}
+    <div class="answer-main">
+      <div class="q">{{ a.question }}</div>
+      {% if a.override %}
+      <p class="small m0">{{ a.override.note|truncate(280) }}</p>
+      <p class="small muted m0">{{ a.override.who('Written for this client', named=true) }}.</p>
+      {% elif state == 'data' %}<p class="small muted m0">{{ a.why }}</p>{% endif %}
+      {{ answer_check(a, tenant, {'from': 'answers'}, managing) }}
+      <div class="answer-actions">
+        {{ answer_form(a, tenant, {'from': 'answers'}, answers, max_note) }}
+        {% if a.standard and not a.own %}
+        <form method="post" action="{{ url_for('standard_answers.use', tenant_id=tenant.id, topic=a.key) }}">{{ csrf() }}<button class="sm ghost" name="use" value="{{ '0' if a.standard.used else '1' }}">{{ "Don't use the standard answer here" if a.standard.used else 'Use your standard answer' }}</button></form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</section>
+{% endfor %}
+{% endblock %}

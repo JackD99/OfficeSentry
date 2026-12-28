@@ -90,6 +90,17 @@ def with_own(conn, key: str) -> set[int]:
     return {r["tenant_id"] for r in rows}
 
 
+def own_counts(conn, keys: Collection[str]) -> dict[int, int]:
+    """How many of these questions each client has an answer of its own to, for those with any."""
+    marks = ",".join("?" * len(keys))
+    rows = conn.execute(
+        f"SELECT tenant_id, COUNT(*) AS n FROM evidence_answer_overrides WHERE question_key IN ({marks})"
+        " GROUP BY tenant_id",
+        tuple(keys),
+    )
+    return {r["tenant_id"]: r["n"] for r in rows}
+
+
 def page_version(conn, key: str) -> str:
     """What the page to edit an answer was drawn from: its words and its clients."""
     found = every(conn).get(key)
@@ -147,6 +158,20 @@ def save(
             audit(conn, username, "standard_answer_used", tenant_id, key)
         for tenant_id in sorted(used - after):
             audit(conn, username, "standard_answer_not_used", tenant_id, key)
+
+
+def use(conn, key: str, tenant_id: int, used: bool, username: str) -> bool:
+    """Use the standard answer for one client, or stop. Returns whether anything changed."""
+    with transaction(conn):
+        if key not in every(conn) or used == (tenant_id in clients(conn, key)):
+            return False
+        conn.execute(
+            "INSERT INTO standard_answer_clients (question_key, tenant_id, used) VALUES (?, ?, ?)"
+            " ON CONFLICT (question_key, tenant_id) DO UPDATE SET used = excluded.used",
+            (key, tenant_id, int(used)),
+        )
+        audit(conn, username, "standard_answer_used" if used else "standard_answer_not_used", tenant_id, key)
+    return True
 
 
 def confirm(conn, key: str, username: str, seen: str) -> None:

@@ -74,7 +74,7 @@ def _page(typed=None, errors: dict[str, str] | None = None, focus: str = ""):
         unsaved=typed is not None,
         date_style=formatting.current().style,
         counts=retention.dry_run(g.db, retention.plan(g.db, cfg, policy), cfg.timezone),
-        differing=client_overrides.differing(*client_settings.RETENTION_KEYS),
+        differing=client_overrides.differing(*client_settings.RETENTION_KEYS, client_settings.PHONE_KEY),
         limits=retention.LIMITS,
         describe=retention.describe,
         audit_floor=retention.AUDIT_FLOOR_DAYS,

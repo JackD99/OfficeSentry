@@ -2,6 +2,7 @@
 {% from "_macros.html" import csrf with context %}
 {% from "_share_links.html" import share_list with context %}
 {% from "_scope.html" import scope_here with context %}
+{% from "_overrides.html" import differing as differing_list with context %}
 {% block title %}Auditor links · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head"><div><h2 class="page-title">Auditor links</h2>
@@ -20,4 +21,5 @@
   <div class="card-head"><h2>Every client's links</h2></div>
   {% if links %}{{ share_list(links, clients) }}{% else %}<p class="muted">No links yet. Open a client's evidence pack and choose Share with an auditor.</p>{% endif %}
 </section>
+{{ differing_list(differing, 'choice', 'share_links') }}
 {% endblock %}
