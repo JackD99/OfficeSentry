@@ -563,13 +563,52 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
     {
-        "version": "2.28.0",
-        "title": "Over 1,600 answers",  # the band's heading
+        "version": "2.29.0",
+        "title": "Tell them first, then see more",  # the band's heading
         # a sentence under it
+        "summary": "119 more reports that say more about a client, each one off until you tick that you've told them. No "
+        "new permissions to approve.",
+        "chip": "Extra data, once clients know",  # a few words for the link at the top of the page
+        "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
+            {
+                "icon": "shield",
+                "title": "Off until you've told them",
+                "text": "Every client starts with it off. There's a message ready to send, and switching it off again can "
+                "delete what was kept.",
+                "href": "/docs/what-it-reads/",
+                "link": "What clients read",
+            },
+            {
+                "icon": "search",
+                "title": "The apps on each computer",
+                "text": "Which company computers have an app, which are behind, and which are missing what the others have. "
+                "Never a personal device.",
+                "href": "/docs/report-library/",
+                "link": "The report library",
+            },
+            {
+                "icon": "review",
+                "title": "Who changed what",
+                "text": "A year of changes in Intune and Windows 365, and in Exchange and SharePoint with the audit log "
+                "add-on.",
+                "href": "/docs/report-library/",
+                "link": "The report library",
+            },
+        ],
+        "also": [  # smaller changes, a few words each
+            "What was behind each alert",
+            "Files named like passwords",
+            "Everything on the email block list",
+            "Work apps on phones",
+        ],
+    },
+    {
+        "version": "2.28.0",
+        "title": "Over 1,600 answers",
         "summary": "Over 300 more reports in the library, about email, devices, files, Teams, alerts and what changed "
         "overnight. No new permissions to approve.",
-        "chip": "Over 1,600 reports",  # a few words for the link at the top of the page
-        "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
+        "chip": "Over 1,600 reports",
+        "items": [
             {
                 "icon": "search",
                 "title": "What changed overnight",
@@ -594,7 +633,7 @@ WHATS_NEW = [
                 "link": "What it reads",
             },
         ],
-        "also": [  # smaller changes, a few words each
+        "also": [
             "Who Microsoft writes to",
             "Secure Score beside similar companies",
             "Phone numbers with no emergency address",

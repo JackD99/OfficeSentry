@@ -147,15 +147,12 @@ Office Sentry is built so that it can't change anything in your tenant.
   allowed one with its note, dates and who changed it, and only counts the
   blocked ones.
 
-  <!-- since 2.29.0 -->
   From 2.29, if [you've been told](#extra-data-once-youve-been-told), four of these reports say more. The blocked
   entries are kept too, without their notes. So are the names of your own people that an anti-phishing policy
   protects from impersonation. Two more commands are run: `Get-SpoofIntelligenceInsight` returns who has sent email
   with a faked address, how much of it and whether it was let in, and `Get-User`, asked only for priority accounts,
   returns who they are. Office Sentry keeps the sign-in name and account ID, and nothing else about them. People from outside are
   only counted, and only the latest nightly reading is kept.
-
-  <!-- /since -->
 
   Nine commands ask Microsoft Purview, Microsoft's data protection service, for
   the *Data protection* and *Ready for Copilot* reports. `Get-DlpCompliancePolicy`
@@ -516,7 +513,6 @@ Azure's own **Reader** role yourself, for every subscription or just one.
 To take it away, open *Access control (IAM)*, then *Role assignments*, where
 you gave the role, select the Office Sentry app and choose *Remove*.
 
-<!-- since 2.29.0 -->
 ## Extra data, once you've been told
 
 Some reports can say more than the rest of this page describes. None of it needs a new approval from you, so your MSP
@@ -570,7 +566,6 @@ If you've been told, Office Sentry also keeps:
 
 It still opens no email, file or chat for any of this, and changes nothing.
 
-<!-- /since -->
 ## Where the information is kept
 
 Office Sentry runs on hosting your MSP chooses, so some of the details below

@@ -9,6 +9,70 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
+## [2.29.0] - 2026-12-28
+
+**More about each client, once you've told them.** 119 new reports, bringing the library to over 1,700. They keep more than
+clients were told when they approved Office Sentry, so each client's are off until you tick that you've told them. No client has
+to approve anything again.
+
+### Action required
+
+- **To use the new reports,** tell each client, then tick that you have: on the client's Settings tab, **Extra data**, or for many
+  clients at once in **Settings**, **Extra data**. Both have a message ready to send. Until then nothing more is read or kept.
+- **If you use the audit log add-on,** the first night after the update changes records it stored before 2.27. **That can't be
+  undone.** See *Changed*.
+
+### New Microsoft permissions
+
+None. Office Sentry reads more with the permissions clients have already given, and only for clients who have been told.
+[What Office Sentry reads](v2/docs/what-office-sentry-reads.md#extra-data-once-youve-been-told) lists what is kept, for how long,
+and what never is.
+
+### Database upgrade
+
+Yes, applied on start as usual, after a copy of the database is made. 2.28.0 refuses the upgraded database, so going back means
+restoring that copy. Migration 130 adds a table for who said a client had been told, and when. It takes a moment, whatever the
+size of the database.
+
+### Added
+
+- **Extra data, once a client has been told.** Off for every client until you tick it. Switching it off can also delete what was
+  kept, from every collection and every log. A client switched off since a backup was made stays off when you restore it.
+- **All the new reports are for your own team.** They're in the report library, a client login can't open them, and they're never
+  emailed. They fill in after the next nightly collection.
+- **Apps on each company computer.** Which computers have an app, which have an older version than the others, and which are
+  missing what the others have. Remote access tools, file sharing, AI tools, games, VPNs, old Java and more. Also each one's memory
+  and Windows edition. Only computers Intune marks as the company's are read, never a phone, a personal device or one whose owner
+  isn't known. At least 50 are read each night, so a large client takes up to a week the first time.
+- **Work apps on phones.** Who uses Outlook, Teams and others under a protection policy, whose phone is jailbroken or hasn't
+  checked in for 90 days, who still has them after leaving, and who reads work mail with nothing protecting it.
+- **Changes in Intune, other apps and Cloud PCs.** Who wiped, locked or retired a device, and whether somebody did it to many at
+  once. Who changed a compliance rule, an app, a script or an Intune role. Which starters got an account in the client's other
+  apps, which leavers lost theirs, and why some failed. Who rebuilt a Cloud PC. Changes are kept for a year, and the first reading
+  goes back as far as Microsoft has them, up to a year.
+- **Changes in Exchange and SharePoint**, with the audit log add-on. Who deleted a site, changed what members can share, made a
+  mailbox shared, took off a hold, set somebody else's automatic reply, allowed a sender, changed a spam policy or added an
+  Exchange admin. They start from the day you tick that the client has been told, and are kept as long as the rest of the add-on's
+  records.
+- **What was behind Defender's alerts.** The harmful files, links, addresses and apps, what Defender did about each, which are
+  behind several alerts and which nobody has dealt with. A file is kept by its hash and a link by its domain: never file names,
+  whole links or emails.
+- **Who last changed the files on each site**, and which sites rest on people who have left.
+- **Files named like passwords or keys**, anywhere in SharePoint, by the name alone. It never opens a file. Also the largest
+  programs, mail archives, backups and databases, and files whose paths are too long. Each list has a limit, and the page says when
+  there are more.
+- **Email.** Everything on the block list, who is protected from impersonation and whether that works, who sends with the client's
+  own address or somebody else's, and who is marked as a priority account.
+
+### Changed
+
+- **Records the audit log add-on stored before 2.27 are brought in line with what it stores now**, once, the first night after the
+  update. No event is deleted, and who did what and when stay as they were. **This can't be undone.** Backups made before that night
+  keep the older records until they expire, and so do alerts from the last 30 days. The activity log says how many records there are
+  before it starts, and again when it's done.
+- *AI tools and agents* names only devices the company owns. Personal devices, and any whose owner Intune doesn't know, are counted
+  and never named.
+
 ## [2.28.0] - 2026-12-28
 
 **Over 1,600 reports in the library.** 338 new ones cover email, devices, files, Teams, phones, alerts and licences, and what
@@ -4931,6 +4995,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
+[2.29.0]: https://github.com/JackD99/OfficeSentry/compare/v2.28.0...v2.29.0
 [2.28.0]: https://github.com/JackD99/OfficeSentry/compare/v2.27.0...v2.28.0
 [2.27.0]: https://github.com/JackD99/OfficeSentry/compare/v2.26.0...v2.27.0
 [2.26.0]: https://github.com/JackD99/OfficeSentry/compare/v2.25.0...v2.26.0

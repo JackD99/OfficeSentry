@@ -53,7 +53,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   forms people type, such as CA sessions, PIM or EXO, and takes a whole question:
   "who hasn't used their licence" finds *Licence waste*. When no report has every
   word, it shows the closest ones and says so.
-- **Report library** (`/library`, staff, `g l`): over 1,600 specific reports, each one question asked of rows
+- **Report library** (`/library`, staff, `g l`): over 1,700 specific reports, each one question asked of rows
   Office Sentry already has ([how it works](docs/report-library.md)). An entry is a named set of filters on a detail
   report's table, or on a *source*: a table built only for the library (`reports/specific/*_tables.py`). It has the
   permissions of what its rows come from, and a source can be kept to staff, to one client at a time or out of emails.
@@ -1970,13 +1970,22 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
 - *Who Microsoft writes to, in the report library*: the technical, security
   and privacy contacts Microsoft has for the client, which of them have left,
   and which were never filled in. No extra permission.
-<!-- since 2.29.0 -->
 - *What was behind the alerts, in the report library*: the files (by hash),
   links (by domain), addresses and apps Microsoft Defender calls harmful, what
   it did about each, and which are behind several alerts. Only for staff, and
   only for a client who has been told, on the client's *Extra data* page. No
   extra permission.
-<!-- /since -->
+- *Extra data, once a client has been told*: some reports keep more than
+  clients were told when they approved Office Sentry, so they're off for each
+  client until somebody ticks that they've been told, on the client's
+  Settings tab or for many at once in Settings. Besides what's behind the
+  alerts: the apps on each company computer and work apps on phones, who last
+  changed the files on each site and files named like passwords, the email
+  block list and who is protected from impersonation, a year of changes in
+  Intune, Windows 365 and the accounts Entra creates in other apps, and, with
+  the audit log add-on, changes in Exchange and SharePoint. Staff only and
+  never emailed. Switching it off can delete what was kept. No extra
+  permission.
 - *Windows 365 Cloud PCs*: every Cloud PC with its user, plan, state, when
   it was last used and what its licence costs at your prices; and the ones
   nobody uses, with no sign-in for 30 days or an account that's blocked or

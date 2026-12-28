@@ -1,6 +1,6 @@
 # The report library
 
-**Reports** has the pages you'd send to a client. The **Report library** has the detail behind them: over 1,600
+**Reports** has the pages you'd send to a client. The **Report library** has the detail behind them: over 1,700
 specific reports, each the answer to one question. "Who can search everybody's mail?" "Which leavers still have a
 licence?" "Which apps stop working this month?"
 
@@ -48,7 +48,6 @@ buttons that would send them aren't there.
 The library follows the access you've already given people. Somebody who can't open email reports doesn't see email
 reports here, in a list, a count or a search, and nobody sees a client they haven't been given.
 
-<!-- since 2.29.0 -->
 ## Reports that wait until the client has been told
 
 A few reports keep more than the client was told when they approved Office Sentry. They stay empty until somebody ticks
@@ -73,14 +72,12 @@ as long as the rest of what the add-on reads.
 
 Switch it off for a client and nothing more is kept. **Also delete what was kept** is ticked for you.
 
-<!-- /since -->
 ## Where the rows come from
 
 The library asks for no new permissions. Its reports use what Office Sentry collects each night, some of it read only for
 the library: see [what Office Sentry reads](what-office-sentry-reads.md). The numbers are counted after each collection, so a
 report that a new version adds may stay empty until the next one.
 
-<!-- since 2.29.0 -->
 A few reports stay empty until you've ticked that the client has been told, under **Extra data** on their *Settings* tab.
 Two of them are about devices:
 
@@ -90,4 +87,3 @@ Two of them are about devices:
   time.
 - **Work apps on phones**: who uses Outlook, Teams and other apps under an app protection policy, and who reads work mail
   without one. Never the phone's name or its other apps.
-<!-- /since -->

@@ -7,14 +7,20 @@ Ideas and questions are welcome in
 
 What has already shipped is in the [changelog](CHANGELOG.md).
 
-## Now: 2.28
+## Now: 2.29
 
-2.28 is the current release. It adds to the report library, still with no new permissions:
+2.29 is the current release. It answers more about each client once you've told them, still with no new permissions:
+
+- **Extra data**, off for each client until you tick that they've been told, with a message ready to send.
+- **119 more reports**: the apps on each company computer, who changed what in Intune, Exchange and SharePoint, and what was
+  behind each security alert.
+
+2.28, just before it, adds to the report library:
 
 - **Over 1,600 reports**, with new ones about email, devices, files, Teams, alerts and licences.
 - **What changed overnight** in mailboxes, forwarding, inbox rules, sharing and more, and who makes the changes.
 
-2.27, just before it, makes installing quicker and answers far more questions:
+2.27 makes installing quicker and answers far more questions:
 
 - **The report library**: specific reports, each the answer to one question, for one client or all of them.
 - **Install with one command**, or from one form in Azure.

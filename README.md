@@ -183,6 +183,13 @@ people without MFA with their last sign-in.
 | **AI tools** | which AI tools people have connected or installed, what each can reach, who approved it |
 | **Alerts and awareness** | Microsoft Defender's incidents and alerts, service health, the message centre, Secure Score, phishing simulations and training |
 
+New in 2.29:
+
+- **Extra data, once a client has been told.** Some reports can say more than clients were told when they approved Office Sentry.
+  They're off for each client until you tick that you've told them, and switching off can delete what was kept.
+- **Which apps are on each company computer**, which are out of date or missing, and who has work apps on their phone.
+- **Who changed what in Intune, Windows 365, Exchange and SharePoint**, and what was behind each security alert.
+
 New in 2.28:
 
 - **Over 1,600 reports in the library**, with new ones about email, devices, files, Teams, phones, alerts and licences.

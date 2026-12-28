@@ -132,7 +132,6 @@ About 70 kinds of record out of the thousand or so Microsoft logs for SharePoint
 Files opened or edited, and mail read by its owner, are left out. OneDrive sync downloads and uploads are counted per person
 and day rather than kept one by one.
 
-<!-- since 2.29.0 -->
 **Once you've ticked that a client has been told**, under **Extra data** on its Settings tab, about 230 more kinds are kept:
 changes to sites, lists and labels, mailboxes and distribution lists, email protection, connectors and admin roles in
 Exchange.
@@ -145,7 +144,6 @@ Exchange.
 - Microsoft's own changes come in thousands, so 20 of a kind are kept a day.
 - They're kept as long as the rest, and deleted with it.
 
-<!-- /since -->
 
 ### Alerts through the day
 
@@ -187,7 +185,6 @@ it.
 A client can have its own period, on its **Settings → Defaults and overrides** page. The request email and the pack give the
 client's own, so send the pack again if you change it afterwards.
 
-<!-- since 2.29.0 -->
 **Records from before 2.27.** The first night after the update to 2.29, records the add-on stored before 2.27 are brought in
 line with what it stores now. No event is deleted, and who did what and when stay as they were. The activity log says how
 many before it starts, and again when it's done.
@@ -198,7 +195,6 @@ many before it starts, and again when it's done.
   looking over a restore made on the Backups page.
 - Each month's file needs about twice its own size free. If there isn't room, it tries again the next day.
 
-<!-- /since -->
 ## 5. Switching it off
 
 **For one client:** **Settings → Audit log add-on → Switch off** on the client. Nothing more is collected. What was collected
