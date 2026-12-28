@@ -17,14 +17,17 @@ Microsoft app, and one link takes a client through what's left to approve.
 
 ### Action required
 
-- **See what's now kept.** Every report is on for every client from the first night after updating. *Settings → What's collected*
-  lists what that adds, and switches it off for one client or several. A client you had switched off stays off. Tell clients who
-  approved Office Sentry before 2.31: there's a message for it on that page.
-- **Sign in to Microsoft once**, under *Settings → What's collected*, if it asks you to. It creates the audit log and Defender apps
-  you don't have yet. Then send each client the one link on their *What's collected* page. Until they approve, everything they have
-  today carries on.
-- **Check your disk before asking every client to approve the audit log.** Allow 1 GB a year for every 1,000 accounts. The rest of
-  what's new takes very little.
+- **Know what's now read and kept.** From the first night after updating, Office Sentry keeps more for every client, including those who approved it before 2.31, with the permissions they've already approved:
+  - email: the block list, who is protected from impersonation, who sends with a faked address, and priority accounts;
+  - security: what was behind each harmful alert;
+  - devices: the apps on each company computer, and work apps on phones;
+  - files: who last changed the files on each site, files named like passwords or keys, and the largest files and longest paths;
+  - admin changes: who changed what in Intune, Windows 365 and the accounts Entra creates in other systems, going back up to a year the first time. For clients whose audit log is read, changes in SharePoint and Exchange too.
+
+  [What Office Sentry reads](v2/docs/what-office-sentry-reads.md#the-extra-detail) has the full list, how long each is kept and what's never kept, in words for your clients.
+- **To switch it off for a client**, open the client's *Settings* tab, *What's collected*, and press *Switch off*. *Also delete what was kept* is ticked for you. For several clients at once, use *Settings → What's collected*. A client you had switched off before updating stays off.
+- **Sign in to Microsoft once**, under *Settings → What's collected*, if it asks you to. It creates the audit log and Defender apps you don't have yet. Then send each client the one link on their *What's collected* page. Until they approve, everything they have today carries on.
+- **Check your disk before asking every client to approve the audit log.** Allow 1 GB a year for every 1,000 accounts. The rest of what's new takes very little.
 
 ### New Microsoft permissions
 
@@ -32,24 +35,18 @@ None. Nobody has to approve the main app again.
 
 ### Database upgrade
 
-Yes, migration 133, applied on start as usual after a copy of the database is made. 2.30.0 refuses the upgraded database, so going
-back means restoring that copy. It takes a moment. It starts reading the audit log for any client who had approved it and was still
-waiting for somebody to switch it on. It leaves alone any client you switched off.
+Yes, migration 133, applied on start as usual after a copy of the database is made. 2.30.0 refuses the upgraded database, so going back means restoring that copy. It takes a moment. It starts reading the audit log for any client who had approved it and was still waiting for somebody to switch it on. It leaves alone any client you switched off.
 
 ### Added
 
-- **One page for what's collected**, for all clients in *Settings* and for each on its *Settings* tab: the main reports, the extra
-  detail, the audit log and Defender for Endpoint, with how each stands.
+- **One page for what's collected**, for all clients in *Settings* and for each on its *Settings* tab: the main reports, the extra detail, the audit log and Defender for Endpoint, with how each stands.
 - **One link for a client to approve everything.** After each approval, *Continue* takes them to the next.
 - **One sign-in creates every Microsoft app** Office Sentry uses to read clients.
 
 ### Changed
 
-- **The 119 reports that waited for you to tick that a client had been told are on for every client.** They show the names behind
-  the figures, such as the apps on each computer and who changed what in Intune. To switch them off for a client, and delete what
-  was kept, use *What's collected*.
-- **The audit log and Defender for Endpoint are no longer add-ons.** Each new client is asked for them along with everything else,
-  Defender only if they have a licence for it. Reading starts once they've approved, with nothing to switch on.
+- **The 119 reports that waited for you to tick that a client had been told are on for every client.** They show the names behind the figures, such as the apps on each computer and who changed what in Intune. To switch them off for a client, and delete what was kept, use *What's collected*.
+- **The audit log and Defender for Endpoint are no longer add-ons.** Each new client is asked for them along with everything else, Defender only if they have a licence for it. Reading starts once they've approved, with nothing to switch on.
 - New audit log apps are called "Office Sentry audit log". One you already have keeps its name, and clients don't approve it again.
 - The consent email and pack list everything the client will be asked to approve, and the names that are kept.
 - After restoring a backup, a client that was switched off stays off.

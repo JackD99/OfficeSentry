@@ -186,8 +186,8 @@ people without MFA with their last sign-in.
 
 New in 2.31:
 
-- **One product instead of add-ons.** Nothing waits to be switched on, and you can switch the extra detail off for any client. The
-  audit log and Defender for Endpoint start once the client has approved them.
+- **One product instead of add-ons.** Nothing waits to be switched on. More is kept for every client from the first night, and you
+  can switch it off for any of them. The audit log and Defender for Endpoint start once the client has approved them.
 - **What's collected**, one page that shows how each client stands.
 - **One sign-in sets up every Microsoft app**, and one link takes a client through everything they have to approve.
 
