@@ -61,7 +61,7 @@
   </ul>
   {% if peers %}
   <details class="beside-others" id="compare">
-    <summary>{{ icon('chevron', 'chev') }}<span>{{ peers.sentence }}</span></summary>
+    <summary>{{ icon('chevron', 'chev') }}<span><b>Compared with your other clients:</b> {{ peers.sentence }}</span></summary>
     {{ peers_table(peers, report.currency, 'This client', 'your other clients') }}
   </details>
   {% endif %}
@@ -105,6 +105,8 @@
     {% elif not report.first_report %}
     <p class="muted">No configuration changes spotted. Change tracking needs two collections at least 30 days apart.</p>
     {% endif %}
+    {#- What was fixed since they joined: the same words as on the Grade page and the review. -#}
+    {% if progress %}<p class="muted">{{ progress.text(tenant.name) }}</p>{% endif %}
     </div>
   </section>
   {% endif %}

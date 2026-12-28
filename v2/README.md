@@ -61,12 +61,13 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   Counts are made after each collection. "None" is only said when everything the entry reads was read.
   `reports/specific/entry.py` says how to write one, and `tests/test_library_rows.py` fails for one that has never
   found anything.
-- **Clients** (`/`): every client you look after, worst first, in a comparison
-  of the monthly review's figures. Select a client to inspect its findings,
-  collection health and review PDF beside the list, or under the client on a
-  smaller screen. *Full comparison* restores every column. *Download* covers
-  every client you look after; *Review PDF* is that one client. *Client tools*
-  holds the office board, connection health, prospect check and adding a client.
+- **Clients** (`/`): a row for every client you look after, with every figure of the
+  monthly review in it, the ones that need somebody first. The counts above the
+  list narrow it: critical or high findings, a Secure Score that fell, MFA under
+  75%, and data that isn't up to date. A figure opens the rows it counts, *Columns*
+  hides what you don't read, and each row has its review as a PDF. *Download*
+  covers every client in the list. "…" holds the office board, connection health,
+  prospect check and adding a client.
   Its *Change report* menu swaps the table to any other report for every client
   (`/across/<report>`): the insurance evidence pack and every detail report
   (its headline figures as the columns), limited to the clients you can see.
@@ -276,13 +277,15 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   at the top of each, with how many are waiting: *My work 28*, *Renewals to prepare 5*. There's no number while the
   figures are being worked out. You only see the pages your role opens. First line's first place is *Helpdesk*. Every
   address is the one it had.
-- **Home pages** (staff): **Today** (`/today`, for technicians) opens with one
-  sentence saying what needs someone, and which clients' data it knows about.
-  Below it are up to six parts, each with its count: *Needs review* (critical
+- **Home pages** (staff): **Today** (`/today`, for technicians) is one list
+  with a line for each thing: how serious it is, the client, what happened and
+  when. Press a line to deal with it, *Seen* to clear it, or "…" to hand it on or
+  snooze it. Its parts each have a count: *Needs review* (critical
   and high findings first seen or back), what's coming up to *Act now* on or for
   *This week* (nearly full mailboxes are one line, however many clients),
   *Waiting for data* (collections that failed or are out of date, and access not
-  granted yet), and, folded, what was *Fixed* and *Snoozed*.
+  granted yet), and, folded, what was *Fixed* and *Snoozed*. Under the list is
+  which clients' data it knows about.
   Anyone who can annotate a client's findings hands any line to a colleague who
   sees it on that client, or snoozes it until tomorrow morning or for a week:
   snoozed lines leave the list and the counts until the snooze ends, and a hand-off
@@ -306,14 +309,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   opened. It covers every client they're granted, whichever client group they picked elsewhere, and nothing on it opens
   that their role doesn't. Everyone else can open it from the search box by typing *helpdesk*, with *My work* a click
   away for anyone who can be handed work.
-- **New to you**: a line on Today is marked *New* until you open it, press *Mark
-  as seen* or *Mark all as seen*, or it has been there for 30 days. Opening the
-  page doesn't use anything up, so you can leave and come back. What you've seen
+- **New to you**: a line on Today is new until you open it, press *Seen* or
+  *Mark all as seen*, or it has been there for 30 days. Opening the page doesn't use anything up, so you can leave and come back. What you've seen
   is yours alone: it changes nothing for your colleagues and never changes the
   finding. A line you've seen is new again if the finding is fixed and comes back.
 - **Handed to you**: the lines handed to you sit together at the top of Today,
-  above the ledger, with who handed each one on, and still count in the opening
-  sentence. Critical and high findings handed to you stay there, however old,
+  above the rest, with who handed each one on. Critical and high findings handed to you stay there, however old,
   until they're fixed, accepted as a risk or handed on. A client's Findings tab has a *Handed to me* view of the open
   findings handed to you there, which keeps the sheet, filters and downloads,
   and every finding row tells staff who holds it. Client accounts never see who
@@ -1091,7 +1092,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   and download a client-facing proposal PDF without the notes or estimates.
   Accepted risks don't count, and a project drops off once its findings are
   fixed.
-- **Seats to bill** (`/seats`, and on each client's Overview), for people who
+- **Seats to bill** (`/seats`, and on each client's Reports tab), for people who
   charge by the person or computer: how many each client has, beside the
   number agreed with them, who was added and who has gone since last month, and
   what it comes to. Each client's page names everyone who counts and everyone
@@ -1185,12 +1186,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   you typed it.
 - **Appearance** (each person's My account page): light, dark or the same as the device, and for staff a colour
   for the menu and buttons (Harbour by default, or Ink, bottle green, navy, claret, graphite or plum) and
-  a layout. Compact puts the menu on the left and fits more rows. Modern puts it across the top, and opens a
-  client's details beside the list as you compare. Both have the same pages in the same order, and both use one
-  *Menu* on a phone. Save to use your layout across devices. Client reports,
+  a layout. Compact puts the menu on the left, with smaller text and shorter rows. Modern puts it across the top, with
+  more room. Both show the same things in the same places, and both use one *Menu* on a phone.
+  *Row height* makes the rows of every list and table tighter or roomier in either. Save to use your layout across devices. Client reports,
   PDFs and emails keep the MSP's branding. In the public demo the same choices are on the My account page,
   and stay in the visitor's own browser.
-  A small preview shows the layout, light or dark and colour being chosen; nothing else changes until you save,
+  A small preview shows the layout, row height, light or dark and colour being chosen; nothing else changes until you save,
   and Cancel puts your choices back.
 - **Data retention** (*Settings → Data retention*, `/admin/retention`): every
   collection is kept as a snapshot, so reports can show history and changes.

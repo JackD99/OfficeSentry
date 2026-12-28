@@ -20,8 +20,8 @@ kept for what needs someone.
 
 ## Principles
 
-1. **Data first.** Tables and figures get the room; headings, notes and chrome are small. A laptop shows
-   the page's figures and the top of its table without scrolling.
+1. **The list first.** People open a page to pick something from it. What they pick from starts within about 300px of
+   the top on a laptop and shares the first screen on a phone; headings, notes and chrome give way to it.
 2. **One family, small steps.** Every portal page is set in one sans, every client report in another.
    Titles are a few pixels larger and heavier than the text around them, never a display face.
 3. **One canvas, one working surface.** The page is a quiet grey canvas with the table or form on a white
@@ -33,9 +33,24 @@ kept for what needs someone.
    never the only signal: a severity always carries its word, a check square its letter.
 5. **Plain labels.** Labels (column headings, figure names, menu groups) are short, sentence case and
    grey. No small capitals, no shouted capitals.
-6. **Say less.** A title and a one-line note are enough; longer help goes behind a link or in the docs.
+6. **Say it once.** Each fact is on a page once, and there's at most one sentence above a list. Longer help goes behind a
+   link or in the docs.
 7. **Readable everywhere.** Every text colour meets WCAG AA (4.5:1) on every surface it sits on, in both
    themes; no text is smaller than 12px.
+
+## Rules for a page
+
+- **A count is a filter.** A number above a list narrows the list to exactly those rows, or it isn't there. There is one
+  row of filters, not tiles and then filters.
+- **One line per row** on a laptop, two on a phone: the name, a sentence or its figures, then the number.
+- **Actions sit in one place, in one order**: at the right of the page's title line, Email, Download, then the rest under a
+  "…" button.
+- **On a client's pages** the name, grade and tabs are one line. On a phone the bar names the client and its grade, and
+  the tabs are one row that scrolls.
+- **A Microsoft outage is one line** that opens, on Today, Helpdesk and a client's overview only.
+- **Search is one press away** at every width.
+- **Both layouts show the same things in the same places.** They differ in where the menu is, the size of the text and
+  the height of a row. Never build a page twice.
 
 ## Colour
 
@@ -78,7 +93,9 @@ reports have their own type sizes and layout in `report.css`, which uses only `-
 
 Staff can pick a colour for their own screen on the My account page: Harbour (the default), Ink, bottle green, navy,
 claret, graphite or plum (`web/appearance.py`, `static/themes.css`). Staff choose Compact
-(menu at the side, more rows, tighter spacing) or Modern (menu at the top, a client's details as you compare) on the same Appearance card.
+(menu at the side, smaller text, shorter rows) or Modern (menu at the top, larger text, more room) on the same Appearance card,
+and how tall rows are: Tight, Standard (the layout's own) or Roomy. Every list and table takes its height from `--row-h`, so a
+new one follows the choice by itself. Phones ignore it and keep rows a thumb can hit.
 The saved layout follows the person across devices. Until they save, an existing browser choice still works.
 The public demo opens in Compact and uses a browser cookie for its layout, leaving the shared account alone.
 Its first page offers three short tours (`web/demo_tours.py`, `static/demo-tour.css`): a few words above each page, and a
@@ -139,8 +156,8 @@ Rules:
 - The page has 24px sides (16px on phones); cards are 16px top and bottom and 20px to the sides. Steps say how
   close things are: 4px between a label and its note, 8px in a group of controls, 16px between related rows,
   24px between sections (16px in Compact) and 32px for a change of subject.
-- Table rows: about 41px in Modern and 37px in Compact; a comparison's rows are about 48px in Modern, since
-  they are pressed as well as read. Rows grow for what's in them.
+- Rows of a list, the Clients page and a report are `--row-h`: 36px in Modern and 32px in Compact, less or more where the
+  person chose Tight or Roomy. Other tables are about 41px and 37px. Rows grow for what's in them.
 - Controls come in two heights: 32px for a page's own actions (buttons, fields, selects, the group picker)
   and 28px for toolbars above a table and `.sm` buttons. Controls side by side are the same height. On phones
   anything pressed is at least 44px tall.
@@ -197,12 +214,26 @@ Rules:
   - A change to who sees what, or one that deletes history, asks first (`confirm_change`): before and after, who it
     touches and a way back to the field. Colours and wording don't ask.
   - What can't be undone sits last, apart from the routine settings.
-- **The answer** (`.callout.lead-answer`): the sentence a page leads with (Today, Costs by client, Coming up) is at
-  `--fs-md` and 600, with one icon in the tone of the worst thing it counts and a line of detail under it in
-  `--muted`. It sits on the page itself, never boxed or tinted. The figures under it carry the numbers, so it doesn't repeat them in
-  colour. Tinted notices (`.callout`, `.warn`, `.bad`) are for things that stop
-  work, such as a worker that isn't running.
-- **Headline figures** (`.tiles`): a row on the page itself, split by thin lines, with no box: they are read,
+- **The answer** (`.callout.lead-answer`, `.page-says`): the one sentence above a list, where the list doesn't say it by
+  itself (Costs by client, Coming up, a client's overview, Today when nothing is new). `.lead-answer` is at `--fs-md` and
+  600, with one icon in the tone of the worst thing it counts and a line of detail under it in `--muted`. It sits on the
+  page itself, never boxed or tinted. Tinted notices (`.callout`, `.warn`, `.bad`) are for things that stop work, such as
+  a worker that isn't running.
+- **Rows to pick from** (`_list_row.html`): lists people pick from use `list_row`; one line on a laptop, name and figure
+  over a sentence on a phone; orange only where somebody has to act. `row_head` is the line above one: its title, its
+  count and one link.
+- **A client's Reports tab** (`report_index.html`) lists every report as a row with what it says about that client. The menu
+  of subjects beside it (a picker on a phone), *Needs somebody* and the search narrow the list in place. A row with nothing
+  to say shows what the report is about, in italics. The figure is orange only when it is itself the problem and the
+  report lists something serious. What repeats a report in the list (favourites, recently viewed) shows only when picked.
+- **A client's header** (`tenant_header`): name, grade and tabs on one line, which stays in view. The name opens the list
+  of clients, on the same page of each. When the data is from is under the name, and turns into a warning when it's old.
+- **A client's overview** (`tenant.html`): a sentence, then *To fix*, worst first, beside the figures and what changed.
+  A figure opens its report. The reports have their own tab.
+- **The Clients page** (`clients_list.html`): a row per client with every figure in it, sorted by what needs somebody. The
+  counts above it narrow it (`web/client_list.py`), and *Columns* hides what somebody doesn't read. A figure that opens
+  something opens exactly the rows it counts.
+- **Headline figures** (`.tiles`), for a page whose figures aren't in its list: a row on the page itself, split by thin lines, with no box: they are read,
   not worked in. The first lines up with the page's edge. Each has a label, the figure at `--fs-figure` and a
   short note or the change since last time. Put the figure that
   answers the page's question first; it is not set larger. Figures are in the text colour; one that needs
@@ -232,13 +263,15 @@ Rules:
   Each problem is said once, on the line of whatever says it best.
 - **A page about one mailbox, group or site** follows the same pattern and shares `object_page.html` with a device's. Its
   first sentence says what people ring about: how full it is, who owns it, who outside can open it.
-- **Lists of what happened** (Today's ledger): one line per thing, its time in a narrow column on the left,
-  shown once for a run of lines at the same time, so the column reads as a timeline rather than repeating.
+- **Today's list**: one card, a part for each reason to look (needs review, due, waiting for data), and one line per
+  thing: its severity, the client, what happened, when, *Seen* and "…" for handing it on or snoozing it. The sentence
+  is the link, over the whole line. What's known besides is cut short on the line and whole in its menu. My work and the
+  ledger email keep the time on the left.
 - **A page with nothing to show** leaves out its figures and filters, and says what to do in its empty
   state. Rows of zeros and a filter over nothing don't help anyone start.
 - **Tabs** (`.tabs`, and the settings tabs): the current tab is underlined in `--accent` and set at 600; a
-  count sits in a small grey pill. A second row (`.tab-pages`), and the links to a
-  report's tables (`.jump`), are plain links, the current one tinted.
+  count sits in a small grey pill. A second row (`.tab-pages`) is plain links, the current one tinted. Where a place's
+  pages are the page's heading (`.page-bar`, Today), they're drawn as tabs with the page's controls at their end.
 - **Severity**: one shape everywhere, a small tag in the level's soft colour holding a square key and its
   word (Critical, High, Medium, Low) in the level's text colour. Counts by severity (`.sev`) are squares in
   the same soft colour with a hairline edge, holding the number in the level's text colour, in a fixed order:
@@ -264,20 +297,18 @@ Rules:
 - **Icons**: one set, drawn on a 24px grid with round ends, in `_macros.html` (`icon()`). They sit beside a
   word, never alone without a label or a tooltip. A chevron opens something here, an arrow goes to another page,
   and `external` marks a link that leaves Office Sentry.
-- **A report's heading**: the report's name is the page's title, under a small line saying where it sits
-  (Clients / Sign-in and MFA). Below it, one line in `--text-2` says whose data it is, from which date and
-  how the rows are ordered; say "worst first" only where that is the order. *Change report* opens the menu
-  of reports, so the name is still on the page with the menu closed. A client's reports with nothing to show are one
-  closed line at the end of it (`.set-aside`); one that couldn't be read keeps its place, marked. On one client's report the client is a
-  line above the tabs with its switcher (`tenant_header(slim=true)`), so the page has one large title. The
-  date and the actions sit to the right of the name; on a phone they go under it, and what is used less often
-  (*Favourite*, the comparison, the monthly review) is behind *More*.
+- **A report** (`data_report.html`): its name is the page's title and opens the menu of reports. Beside it are its actions,
+  and under it one line says whose data it is and from when. Then one row (`web/report_strip.py`): a choice for each of its
+  tables with how many rows each has. One table shows at a time, under its own search, filters and columns. The graph and
+  the notes under rows are buttons there, off until somebody wants them and then kept that way in that browser. A client's
+  own people see both from the start. What each figure counts is at the foot. Without a script every table shows.
+  A client's reports with nothing to show are one closed line at the end of the menu (`.set-aside`); one that couldn't be
+  read keeps its place, marked.
 - **A table wider than its card** (`wide.js`): the first column stays put, and a line above the table says how
   many columns are out of sight and on which side, with a button each way, so nobody has to find the scrollbar
   under the last row. On a phone a row is a card: one with six or more fields shows four and *More details*.
   Empty fields are left out there. A search still finds what a card has folded away.
-- **Compare and inspect**: Clients, connection health, Today and every report across clients share one
-  arrangement. From 1280px a short comparison sits beside the selected item in the same card, split by a line,
+- **Compare and inspect**: connection health and every report across clients share one arrangement. From 1280px a short comparison sits beside the selected item in the same card, split by a line,
   and one item is always selected. Narrower than that, with a long list, or where the panel would leave the
   table too little room for its rows, nothing is open until someone picks a row; its details then open
   directly under it, and picking it again closes them. The selected row has an edge, the word *Selected*, a
@@ -287,7 +318,7 @@ Rules:
     rows behind each gap, then one primary button. A client without data gets the reason, when it was last
     collected and where to put it right, and no action that needs data.
   - A figure is shown once. A detail report's comparison has every column, sorts, and links to the rows, so
-    it has no second table; the Clients page keeps *Full comparison* for the columns the first one leaves out.
+    it has no second table.
   - One client has nothing to be compared with: its figures lead as headline figures, then what to do next.
   - *Download* is the whole comparison; *Review PDF* and *Open findings* belong to the named client.
 - **Tables that become cards** (`table.cards` in a `fit-` box): a comparison turns into a card per row when its
