@@ -52,6 +52,7 @@ from . import (
     tenant_keys,
     updates,
 )
+from .auditlog import older
 from .carry_over import BROKE_IN, LOST, UNDO
 from .db import audit, connect, migrate, transaction
 from .schedule import iso
@@ -282,6 +283,7 @@ def _asked(conn, why: str, by: str, facts: dict, bring_back=()) -> carry_over.As
 def _sign_off(copy, asked: carry_over.Asked, made_at: str, ident: str, where: str = "") -> None:
     with transaction(copy):
         backup_copies.store_setting(copy, DONE_KEY, ident)
+        older.start_again(copy)
         backup_copies.store_setting(copy, tenant_keys.WIPE_SETTING, "1")  # what's replaced is still in the log
         why = {BROKE_IN: ", because someone broke in", UNDO: ", undoing a restore"}.get(asked.why, "")
         reset = f". {reset_access.WITH_RESTORE}" if asked.resets else ""
