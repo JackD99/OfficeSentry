@@ -2304,6 +2304,15 @@ def delete_activity(conn, tenant_id: int) -> int:
     return _delete_store(base, "activity", key)
 
 
+def delete_log(conn, tenant_id: int, store: str) -> int:
+    """Delete a tenant's rows of one store and forget how far the log of that name was read. Returns the rows
+    deleted."""
+    with transaction(conn, immediate=True):
+        conn.execute("DELETE FROM event_cursors WHERE tenant_id = ? AND source = ?", (tenant_id, store))
+    where = _where(conn, tenant_id)
+    return _delete_store(where[0], store, where[1]) if where else 0
+
+
 def sweep(conn, keep=()) -> int:
     """Delete rows whose tenant key is no longer in ``event_tenants`` (a delete that stopped part-way), but not those
     of the keys in ``keep``: a restore left their clients out, and undoing it needs them

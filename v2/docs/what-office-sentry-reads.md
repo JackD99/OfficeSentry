@@ -506,6 +506,46 @@ Azure's own **Reader** role yourself, for every subscription or just one.
 To take it away, open *Access control (IAM)*, then *Role assignments*, where
 you gave the role, select the Office Sentry app and choose *Remove*.
 
+<!-- since 2.29.0 -->
+## Extra data, once you've been told
+
+Some reports can say more than the rest of this page describes. None of it needs a new approval from you, so your MSP
+has to tell you about it first. It's off for you until they tick, in Office Sentry, that they have. Their name and the
+time are kept with that tick, and they can switch it off again and delete what was kept if you'd rather they did.
+
+If you've been told, Office Sentry also keeps:
+
+- Everything on your email block list, who added it and when it ends. Never
+  the note beside it.
+- Which of your people are protected from being impersonated in email.
+  People outside are only counted.
+- Who sends email that looks like it's from you or a company you know, and
+  whether it was let in.
+- Which of your people are marked as priority accounts in Microsoft 365.
+- What was behind a security alert: the file's fingerprint, the link's
+  domain, the internet address or the app, where Microsoft calls it harmful.
+- Which apps are on each computer the company owns, with its memory and
+  Windows edition. Never personal devices or phones.
+- Which work apps people use on their phones, the kind of phone and when
+  each app last checked in. Never the phone's name or what's in the app.
+- Who last changed the files on each SharePoint site, and how many.
+- Files whose names look like passwords or keys: the name, where it is and
+  who last changed it.
+- The largest programs, archives, backups and databases, and files with very
+  long paths: the name, where it is and who last changed it.
+- Changes to your SharePoint sites, lists and labels, your mailboxes and
+  distribution lists, and your email protection and Exchange settings: what
+  was changed, when and by whom. Only if you approved the audit log add-on.
+- Changes made in Intune, which manages your devices: what was changed, when
+  and by whom. Kept for a year.
+- Accounts that Microsoft Entra created, changed or removed in your other
+  systems by itself. Kept for a year.
+- Changes made to your Windows 365 Cloud PCs: what was changed, when and by
+  whom. Kept for a year.
+
+It still opens no email, file or chat for any of this, and changes nothing.
+
+<!-- /since -->
 ## Where the information is kept
 
 Office Sentry runs on hosting your MSP chooses, so some of the details below

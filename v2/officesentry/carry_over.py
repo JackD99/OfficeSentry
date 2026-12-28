@@ -388,12 +388,15 @@ def _clients(conn, asked: Asked) -> None:
         "audit_feeds",
         "azure_access",
         "defender_approvals",
+        "extra_data_told",
         "event_cursors",
         "audit_alerts",
         "change_alerts",
         "held_run_alerts",
     ):
         _replace(conn, table, here)
+    # The copy can hold what was deleted since: it goes again (``extra_data_delete.py``).
+    conn.execute("UPDATE main.extra_data_told SET forgotten_at = NULL WHERE forget_at IS NOT NULL")
     columns = ", ".join(_columns(conn, "event_tenants"))
     conn.execute(
         f"INSERT INTO main.event_tenants ({columns}) SELECT {columns} FROM today.event_tenants WHERE {here}"

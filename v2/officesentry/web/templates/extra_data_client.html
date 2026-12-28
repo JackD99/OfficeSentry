@@ -1,0 +1,64 @@
+{#- What's kept for one client only once they've been told (web/extra_data.client): the list, the message, the tick. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, ts, csrf, tenant_header with context %}
+{% from "_scope.html" import scope with context %}
+{% from "_extra_data.html" import listed, message %}
+{% block title %}Extra data · {{ tenant.name }}{% endblock %}
+{% block content %}
+{{ tenant_header(tenant, 'extra_data', title='Extra data') }}
+{{ scope(tenant.name ~ ' only.', 'Switching it on or off changes nothing for your other clients.') }}
+
+{% if row %}
+<section class="card" id="kept">
+  <div class="card-head"><h2>Kept for {{ tenant.name }}</h2> <span class="pill ok">On</span></div>
+  <p>{{ row.told_by }} ticked that the client has been told, {{ ts(row.told_at) }}.</p>
+  {{ listed(kept) }}
+</section>
+{% endif %}
+
+{% if not items %}
+<div class="card empty"><h2>Nothing extra to keep</h2><p>This version of Office Sentry keeps nothing more than the client was told when they approved it.</p></div>
+{% endif %}
+{% if missing %}
+<section class="card" id="missing">
+  <div class="card-head"><h2>{% if row %}New since then{% else %}Not kept yet{% endif %}</h2>{% if not row %} <span class="pill">Off</span>{% endif %}</div>
+  <p>Some reports can say more than the client was told when they approved Office Sentry. There's nothing new to approve, but they should hear about it first. This is how they'll read it. {% if row %}None of this is kept until they have.{% else %}Nothing below is kept until they have.{% endif %}</p>
+  {{ listed(missing) }}
+</section>
+<ol class="setup-steps card send-steps">
+  <li class="current">
+    <div class="step-title">Tell the client</div>
+    <div class="step-body"><p class="m0">Send this message, or tell them in your own way.</p>
+      {{ message(subject, body) }}</div>
+  </li>
+  <li>
+    <div class="step-title">Say that they've been told</div>
+    <div class="step-body">
+      <form method="post" action="{{ url_for('extra_data.save', tenant_id=tenant.id) }}">{{ csrf() }}
+        {% for item in items %}<input type="hidden" name="item" value="{{ item.key }}">{% endfor %}
+        <label class="check"><input type="checkbox" name="told" value="1" required> This client has been told</label>
+        <p class="small muted">Your name and the time are kept with it. It starts with the next nightly collection.</p>
+        <button class="primary">Keep the extra data</button>
+      </form>
+    </div>
+  </li>
+</ol>
+{% endif %}
+
+{% if row %}
+<section class="card" id="off">
+  <h2>Switch off</h2>
+  <p class="m0">Nothing more is kept from now on. If you don't delete what was kept, earlier nights and the logs stay until their time is up, and a report opened for an earlier day still shows them. Backups, and files already downloaded, aren't changed.</p>
+  <form method="post" action="{{ url_for('extra_data.stop', tenant_id=tenant.id) }}" class="step-action" data-confirm="Stop keeping the extra data for {{ tenant.name }}?">{{ csrf() }}
+    <label class="check"><input type="checkbox" name="delete" value="1" checked> Also delete what was kept</label>
+    <button class="sm danger">Switch off</button>
+  </form>
+</section>
+{% elif last %}
+<section class="card" id="off">
+  <h2>Switched off</h2>
+  <p class="m0">By {{ last.stopped_by }}, {{ ts(last.stopped_at) }}. {% if deleting or (last.forget_at and not last.forgotten_at) %}What was kept is being deleted.{% elif held %}What was kept until then stays until its time is up.{% else %}What was kept until then has been deleted.{% endif %}</p>
+  {% if held %}<form method="post" action="{{ url_for('extra_data.stop', tenant_id=tenant.id) }}" class="step-action" data-confirm="Delete the extra data kept for {{ tenant.name }}? This can't be undone.">{{ csrf() }}<input type="hidden" name="delete" value="1"><button class="sm danger">Delete what was kept</button></form>{% endif %}
+</section>
+{% endif %}
+{% endblock %}
