@@ -1,18 +1,68 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, tenant_header with context %}
-{% from "_report_list.html" import report_directory, about_line with context %}
+{% from "_list_row.html" import list_row, row_head with context %}
 {% block title %}Reports · {{ tenant.name }}{% endblock %}
+{#- The Reports tab (web/client_reports.py): every report as a line with what it says about this client. The menu and the
+    search narrow the list in place (static/report-list.js). Without a script the menu's links go to each group. -#}
+{% macro group_rows(rows) -%}
+<ul class="row-list">{% for r in rows %}
+  {{ list_row(r.name, r.href, r.say|ours, r.figure, r.unit, r.needs, search=r.search, title=r.title|ours, tag=r.tag) }}{% endfor %}
+</ul>
+{%- endmacro %}
 {% block content %}
 {{ tenant_header(tenant, 'data') }}
-{#- The Reports tab: what to send or plan, then every report on one screen, with what to start on and the person's own beside it
-    (_report_list.report_directory). It's laid out as the report library's front page is. -#}
-<div class="library-bar">
-  <label class="library-search">{{ icon('search') }}<span class="sr-only">Find a report</span>
-    <input type="search" data-report-search="report-directory" placeholder="Find a report…" autocomplete="off"></label>
-  {% call about_line('report-directory') %}{{ count }} reports on {{ tenant.name|possessive }} data. {% if current_user.role != 'client' %}The <a href="{{ url_for('specific.index', tenant=tenant.id) }}">report library</a> has the detailed ones, one question each.{% endif %}{% endcall %}
+<div class="report-browse" data-report-list>
+  <div class="browse-menu">
+    <label class="library-search">{{ icon('search') }}<span class="sr-only">Find a report</span>
+      <input type="search" data-report-search="client-reports" placeholder="Find a report" autocomplete="off"></label>
+    <label class="browse-pick" hidden><span class="sr-only">Show</span>
+      <select data-pick>
+        <option value="">Everything ({{ page.total }})</option>
+        {% if page.needs %}<option value="needs">Needs somebody ({{ page.needs }})</option>{% endif %}
+        <optgroup label="Subjects">{% for s in page.groups %}<option value="{{ s.key }}">{{ s.title }} ({{ s.rows|length }})</option>{% endfor %}</optgroup>
+        {% if page.own %}<optgroup label="Yours">{% for s in page.own %}<option value="{{ s.key }}">{{ s.title }}</option>{% endfor %}</optgroup>{% endif %}
+      </select></label>
+    <nav aria-label="Subjects">
+      <ul>
+        <li><a href="#client-reports" data-show="" aria-current="true">Everything<span class="n">{{ page.total }}</span></a></li>
+        {% if page.needs %}<li hidden><a href="#needs" data-show="needs">Needs somebody<span class="n">{{ page.needs }}</span></a></li>{% endif %}
+      </ul>
+      <ul>
+        {% for s in page.groups %}<li><a href="#{{ s.key }}" data-show="{{ s.key }}">{{ icon(s.icon) }}{{ s.title }}<span class="n">{{ s.rows|length }}</span></a></li>
+        {% endfor %}
+      </ul>
+      {% if page.own or library %}
+      <ul>
+        {% for s in page.own %}<li><a href="#{{ s.key }}" data-show="{{ s.key }}">{{ icon(s.icon) }}{{ s.title }}</a></li>
+        {% endfor %}
+        {% if library %}<li><a href="{{ library }}">{{ icon('grid') }}Report library</a></li>{% endif %}
+      </ul>
+      {% endif %}
+    </nav>
+  </div>
+  <div class="browse-list">
+    {% if page.late %}<p class="muted small browse-late">Still working out what some of these say. They'll be here in a few minutes.</p>{% endif %}
+    <p class="muted no-match" hidden>No report matches that. Try a word like mailbox, admin or licence.</p>
+    <p class="muted" data-near hidden>No report matches every word. These are the closest.</p>
+    <div id="client-reports" tabindex="-1">
+      {% for s in page.groups %}
+      <section class="card flush report-group" id="{{ s.key }}" data-group="{{ s.key }}" aria-labelledby="{{ s.key }}-title">
+        {{ row_head(s.title, s.rows|length, s.icon, id=s.key ~ '-title') }}
+        {{ group_rows(s.rows) }}
+      </section>
+      {% endfor %}
+      {% for s in page.own %}
+      <section class="card flush report-group" id="{{ s.key }}" data-group="{{ s.key }}" data-search-only aria-labelledby="{{ s.key }}-title">
+        {% if s.key == 'custom' and can_open('designs.index') %}{% call row_head(s.title, none, s.icon, id=s.key ~ '-title') %}<a href="{{ url_for('designs.index') }}">New custom report</a>{% endcall %}
+        {% else %}{{ row_head(s.title, none, s.icon, id=s.key ~ '-title') }}{% endif %}
+        {% if s.rows %}{{ group_rows(s.rows) }}{% else %}<p class="muted browse-empty">Build a report from blocks, and it works for every client.</p>{% endif %}
+      </section>
+      {% endfor %}
+    </div>
+  </div>
 </div>
-{{ report_directory(tenant, worst) }}
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+<script src="{{ url_for('static', filename='report-list.js') }}" nonce="{{ csp_nonce }}"></script>
 {% endblock %}

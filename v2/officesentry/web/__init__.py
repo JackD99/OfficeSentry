@@ -449,13 +449,6 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     from .. import cert_lifecycle, clouds
     from ..reports import library, registry, rows, views
 
-    def _licence_gap(tenant, report: str):
-        try:
-            caps = store.tenant_capabilities(tenant)
-        except (KeyError, IndexError, TypeError, ValueError):  # a row without them, or not readable
-            caps = {}
-        return capabilities.gap(caps, report)
-
     # National clouds (clouds.py): the choices for tenant and app connection forms, and a label for any key;
     # every report under its area, for the Reports tab's picker (_macros.report_picker).
     app.jinja_env.globals.update(
@@ -531,7 +524,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         jobs_handed=my_work.jobs_handed,
         has_work=lambda: my_work.open_to(g.get("user")),
         # What a client's licences leave out of a report (capabilities.gap), for "Needs Intune" tags.
-        licence_gap=_licence_gap,
+        licence_gap=report_menu.licence_gap,
         # Whether an email's error says it may have arrived all the same (mailer.Unconfirmed).
         not_confirmed=mailer.not_confirmed,
         # Whether it's about a client's first report that isn't ready to go.

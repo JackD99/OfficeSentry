@@ -11,7 +11,7 @@ from officesentry import azure, delivery, findings, grades, store
 from officesentry import azure_facts as facts
 from officesentry import client_portal as portal
 from officesentry.checks import RULES, antivirus, evaluate
-from officesentry.reports import asks, behind, month_changes, registry
+from officesentry.reports import asks, month_changes, registry
 from officesentry.snapshot import TenantSnapshot
 from tests import azuredata as az
 from tests import purviewdata as pv
@@ -634,8 +634,8 @@ def test_deleting_what_was_read_from_azure_takes_its_findings(db, cloud):
 def test_each_leads_to_its_report_and_the_most_serious_are_graded():
     rules = {r.key: r for r in RULES}
     for key in KEYS:
-        report = behind.REPORT[key]
-        assert portal.CHECKS_BY_NAME[key] == report and SOURCES[key] in registry.DECLARED[report].collectors
+        report = portal.CHECKS_BY_NAME[key]
+        assert SOURCES[key] in registry.DECLARED[report].collectors
         assert (key in grades.UNGRADED) == (key in ("dlp_test_mode", "azure_server_backup"))
         assert rules[key].revised == "2.14" and rules[key].lapses
     assert set(KEYS) - set(asks.ASKS) == {"dlp_test_mode"}  # never high

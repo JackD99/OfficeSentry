@@ -97,11 +97,10 @@ def test_the_reports_page_and_a_clients_tab_count_the_same(client, db, two_tenan
     make_user(db, "admin")
     login(client, "admin")
     designs.create(db, "Board pack", "admin")
-    counts = [
-        re.search(r"(\d+) reports(?:,| on)", _html(client, f"{url}"))[1]
-        for url in (f"/reports?tenant={alpha}", f"/tenants/{alpha}/data")
-    ]
-    assert counts[0] == counts[1]
+    every = int(re.search(r"(\d+) reports,", _html(client, f"/reports?tenant={alpha}"))[1])
+    page = _html(client, f"/tenants/{alpha}/data")
+    planning = 4  # projects, renewals, the year plan and seats, which aren't reports
+    assert int(re.search(r'>Everything<span class="n">(\d+)<', page)[1]) == every + planning
 
 
 def test_favourites_open_from_the_reports_page(client, db, two_tenants):
@@ -120,7 +119,7 @@ def test_a_report_the_licences_dont_cover_is_marked_in_a_few_words(client, db, t
     seed_tenant(db, alpha)
     make_user(db, "admin")
     login(client, "admin")
-    page = _html(client, f"/tenants/{alpha}/data")
+    page = _html(client, f"/tenants/{alpha}")
     without = re.findall(r'<li data-name="[^"]*" class="without"><a [^>]*><span class="title">([^<]+)<', page)
     assert without
     about = page.split(f'<span class="title">{without[0]}<')[-1].split("</li>")[0]

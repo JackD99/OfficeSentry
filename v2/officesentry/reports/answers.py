@@ -508,16 +508,26 @@ def _decided(conn, tenant_id: int, checks: tuple[str, ...], now: datetime) -> di
     return {i: min(how, key=len) for i, how in found.items() if None not in how}
 
 
-def add(report: DataReport, conn, tenant, snap: TenantSnapshot, *, opens: Opens | None, today: bool = True) -> None:
+def add(
+    report: DataReport,
+    conn,
+    tenant,
+    snap: TenantSnapshot,
+    *,
+    opens: Opens | None,
+    today: bool = True,
+    compared: bool = True,
+) -> None:
     """Give a report its sentence, and mark its rows with who matters and what changed. ``snap`` is what it was built
     from. ``opens`` says which reports whoever is reading can open; without one, as for a copy that's sent, the
     sentence names nobody and says only what the report itself holds. ``today`` is False for a past day: what has been
-    decided is only known as it stands now."""
+    decided is only known as it stands now. Without ``compared`` the report isn't read as it was at the start of the
+    period, for a caller that only wants the first sentence."""
     if report.key not in ANSWERS or report.unavailable:
         return
     since = report.generated_at - timedelta(days=DAYS)
     try:
-        old, _why = month_changes.then(conn, tenant, report, since, snap)
+        old, _why = month_changes.then(conn, tenant, report, since, snap) if compared else (None, "")
         sources = REPORTS[report.key][2]
         whole = all((run := snap.runs.get(c)) and run["status"] == "succeeded" for c in sources)
         asked = Asked(

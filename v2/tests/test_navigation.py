@@ -183,13 +183,13 @@ def test_report_picker_lists_custom_reports_and_saved_views(client, db, seeded):
 
 
 def _directory(page: str) -> str:
-    return page.split('id="report-directory"')[1].split("</main>")[0]
+    return re.split('id="(?:report-directory|client-reports)"', page)[1].split("</main>")[0]
 
 
 def test_reports_tab_opens_on_the_catalogue(client, db, vault, seeded):
     """The Reports tab is the client's report catalogue: the summaries, the MSP's custom reports and the
-    person's saved views, then every detail report by group, with one search box; the overview's Reports card
-    is the same list. A key that isn't there shows it too."""
+    person's saved views, and every detail report by group, with one search box; the overview's Reports card
+    lists the same. A key that isn't there shows it too."""
     alpha = seeded
     auditdata.everywhere(db, vault)  # the add-on's report too
     azuredata.everywhere(db)  # and Azure's
@@ -208,14 +208,14 @@ def test_reports_tab_opens_on_the_catalogue(client, db, vault, seeded):
         first = hrefs.index(f"/tenants/{alpha}/report")
         assert hrefs[first + 1 : first + 3] == [f"/tenants/{alpha}/evidence", f"/tenants/{alpha}/projects"]
         assert {f"/tenants/{alpha}/data/{k}" for k in data_reports.REPORTS if registry.main_of(k) == k} <= set(hrefs)
-        assert f"/tenants/{alpha}/designs/{did}" in hrefs and f"/tenants/{alpha}/designs" in hrefs
+        assert f"/tenants/{alpha}/designs/{did}" in hrefs
         view = f"/tenants/{alpha}/data/mailboxes?f=forwarding%2Foutside-the-organisation%3AYes"
         assert any(h.startswith(view) for h in hrefs)
         assert "New custom report" in directory and 'href="/reporting/designs"' in directory
-        assert 'data-report-search="report-directory"' in page and ">Your views</h3>" in directory
+        assert re.search('data-report-search="(report-directory|client-reports)"', page)
+        assert re.search(r"Your views</h[23]>", directory)
     page = client.get(f"/tenants/{alpha}/data").get_data(as_text=True)
     assert _active(_tab_bar(page)) == ["Reports"] and '<nav class="report-menu"' not in page
-    assert re.search(r"\d+ reports on .*(?:'|&#39;)s data\.", page)
     # A client account gets its own areas, and neither custom reports nor anyone's views.
     make_user(db, "client", role="client", tenants=[alpha])
     client.post("/logout")

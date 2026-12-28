@@ -3,13 +3,9 @@ goes to and when, and approving, queueing and sending as separate steps."""
 
 from __future__ import annotations
 
-import re
-from datetime import UTC, datetime
 from html import unescape
 
 from officesentry import month_end, store
-from officesentry.checks import RULES
-from officesentry.reports import behind, data_reports
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.test_month_end import this_month
@@ -163,22 +159,3 @@ def test_reviews_are_for_staff_who_review(client, db, two_tenants):
     login(client, "client")
     page = _text(client.get(f"/tenants/{alpha}"))
     assert "/reporting/" not in page and "Review and annotate" not in page
-
-
-def test_the_reports_tab_starts_with_those_behind_the_worst_findings(client, db, two_tenants):
-    alpha, beta = two_tenants
-    seed_tenant(db, alpha)
-    assert set(behind.REPORT) <= {r.key for r in RULES} and set(behind.REPORT.values()) <= set(data_reports.REPORTS)
-    now = datetime.now(UTC)
-    worst = behind.worst(db, alpha, now, opens=lambda key: True)
-    assert worst and worst[0].severity == "critical" and len({w.key for w in worst}) == len(worst) <= 4
-    assert behind.worst(db, beta, now, opens=lambda key: True) == []
-    # Never one the person can't open, nor a check left out of the client's copy.
-    assert worst[0].key not in {w.key for w in behind.worst(db, alpha, now, opens=lambda key: key != worst[0].key)}
-    checks = {k for k, report in behind.REPORT.items() if report == worst[0].key}
-    assert worst[0].key not in {w.key for w in behind.worst(db, alpha, now, opens=lambda key: True, without=checks)}
-    make_user(db, "admin")
-    login(client, "admin")
-    page = _text(client.get(f"/tenants/{alpha}/data"))
-    listed = page[page.index("Start here") :].split("</section>")[0]
-    assert re.findall(rf"/tenants/{alpha}/data/([\w-]+)", listed) == [w.key for w in worst]

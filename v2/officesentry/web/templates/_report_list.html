@@ -1,7 +1,8 @@
-{#- Every report as short lists of names in columns (registry.SECTIONS): the Reports page (library.html), a client's
-    Reports tab and the Reports card on its overview. What each one shows is one quiet line above the list, about the
-    report the pointer or the keyboard is on (data-about, static/tables.js), or beside every name with *Show
-    descriptions*, which is how a touch screen gets it. A search shows it beside each name too. The styles are in static/shared.css, "Lists of reports". -#}
+{#- Every report as short lists of names in columns (registry.SECTIONS): the Reports page (library.html) and the
+    Reports card on a client's overview. A client's own Reports page is a list of lines (web/client_reports.py). What
+    each one shows is one quiet line above the list, about the report the pointer or the keyboard is on (data-about,
+    static/tables.js), or beside every name with *Show descriptions*, which is how a touch screen gets it. A search shows
+    it beside each name too. The styles are in static/shared.css, "Lists of reports". -#}
 {% from "_macros.html" import icon, csrf, picker_href, report_mark with context %}
 
 {#- One report. needs: what the client's licences lack for it, so it keeps its place on every client, marked. -#}
@@ -89,13 +90,11 @@
 </div>
 {%- endmacro %}
 
-{% macro report_directory(tenant, worst=none) -%}
+{% macro report_directory(tenant) -%}
 {#- Every report for one client: the summaries, the MSP's custom reports and the person's saved views, then every
     detail report by group; the same entries as report_picker. The overview's Reports card has them one under another.
-    The Reports tab (report_index.html) gives ``worst``, its reports to start with, and has the summaries first, then
-    every report with the rest beside it. Each item carries data-name for the search box (data-report-search="report-directory"), whose
+    Each item carries data-name for the search box (data-report-search="report-directory"), whose
     no-match line sits beside this. -#}
-{% set page = worst is not none %}
 {% set staff = current_user.role != 'client' and can('reports.security', tenant.id) %}
 {% set menu = report_menu(tenant.id) %}{% set areas = menu.areas %}
 {% set custom = custom_reports(tenant.id) if staff else [] %}
@@ -108,12 +107,12 @@
 <p class="muted small m0 no-match" hidden>No report matches that. Try a word like mailbox, admin or licence.</p>
 <p class="muted small m0" data-near hidden>No report matches every word. These are the closest.</p>
 {% macro every() %}
-  <div class="report-all{{ ' card' if page }}">
-  {% if not page %}{{ about_line('report-directory') }}{% endif %}
+  <div class="report-all">
+  {{ about_line('report-directory') }}
   <div class="report-columns">
     {% for area in areas[1:] %}{% set entries = [] %}{% for e in area.entries if e.kind == 'data' and can(entry_capability(e), tenant.id) %}{% set _ = entries.append(e) %}{% endfor %}{% if entries %}
     <section class="report-group">
-      <h3>{% if page %}{{ icon(section_icon(area.key)) if section_icon(area.key) }}{% endif %}{{ area.title }}</h3>
+      <h3>{{ area.title }}</h3>
       <ul>{% for e in entries %}{{ report_item(e, url_for('reports.data_report', tenant_id=tenant.id, key=e.key), tenant) }}{% endfor %}</ul>
     </section>
     {% endif %}{% endfor %}
@@ -123,10 +122,10 @@
 {% endmacro %}
 {% macro to_send() %}
   {% if featured or projects or seats %}
-  <div class="report-group report-links featured">{% if page %}<h2 class="sr-only">To send or plan</h2>{% endif %}
+  <div class="report-group report-links featured">
     {% for e in featured %}
     <a class="report-link{% if loop.first %} primary{% endif %}" href="{{ picker_href(tenant, e, none) }}" data-name="{{ e.search }}">
-      <span class="title">{{ e.title }} {{ icon('arrow') }}</span><span class="desc">{{ 'Cyber Essentials, and answers for insurance and supplier forms.' if page and e.kind == 'evidence' else e.description|ours }}</span></a>
+      <span class="title">{{ e.title }} {{ icon('arrow') }}</span><span class="desc">{{ e.description|ours }}</span></a>
     {% endfor %}
     {% if projects %}
     <a class="report-link" href="{{ url_for('projects.tenant', tenant_id=tenant.id) }}" data-name="recommended projects proposal quote work the findings call for">
@@ -146,24 +145,9 @@
 {% macro own() %}
   {% if staff or mine or favs or recents %}{{ own_reports(tenant, favs, recents, custom, mine, staff) }}{% endif %}
 {% endmacro %}
-{% if page %}
-<div id="report-directory" class="lib-front report-tab">
-  {{ to_send() }}
-  {{ every() }}
-  <div class="lib-side">
-    {% if worst %}
-    <section class="worth" id="worst"><h2>{{ icon('alert') }}Start here</h2>
-      <ul>{% for w, title in worst %}<li><a href="{{ url_for('reports.data_report', tenant_id=tenant.id, key=w.key) }}"><span>{{ title }}</span><span class="sevtext {{ w.severity }}">{{ w.severity|capitalize }}</span><span class="why">{{ w.why }}</span></a></li>{% endfor %}</ul>
-    </section>
-    {% endif %}
-    {{ own() }}
-  </div>
-</div>
-{% else %}
 <div id="report-directory">
   {{ to_send() }}
   {{ own() }}
   {{ every() }}
 </div>
-{% endif %}
 {%- endmacro %}

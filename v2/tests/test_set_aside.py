@@ -130,7 +130,7 @@ def test_the_menus_put_them_in_one_line_at_the_end(client, db, alpha, layout):
     make_user(db, "admin")
     db.execute("UPDATE users SET layout = ?", (layout,))
     login(client, "admin")
-    pages = [f"/tenants/{alpha}/data/mfa", f"/tenants/{alpha}/data", f"/reports?tenant={alpha}"]
+    pages = [f"/tenants/{alpha}/data/mfa", f"/tenants/{alpha}", f"/reports?tenant={alpha}"]
     for url in pages:  # nothing is put away until the worker has looked
         assert not _shelf(client.get(url).get_data(as_text=True))
     _judged(db, alpha, admin_units=EMPTY, access_reviews=LICENCE, quarantine=UNREAD, guests=SHOWS)
@@ -192,7 +192,7 @@ def test_a_client_learns_nothing_new(client, db, alpha):
     client_portal.save(db, client_portal.Choice(frozenset(), shown, frozenset()), "admin", tenant_id=alpha)
     login(client, "owner")
     _judged(db, alpha, admin_units=EMPTY, access_reviews=LICENCE, cloud_pcs=EMPTY, risky_users=SHOWS, teams=EMPTY)
-    urls = (f"/tenants/{alpha}/data/mfa", f"/tenants/{alpha}/data", "/reports")
+    urls = (f"/tenants/{alpha}/data/mfa", "/reports")
     before = {}
     for url in urls:
         page = client.get(url).get_data(as_text=True)
@@ -208,17 +208,3 @@ def test_a_client_learns_nothing_new(client, db, alpha):
     for url in urls:
         page = client.get(url).get_data(as_text=True)
         assert _shelf(page) == before[url] and "unread-tag" not in page, url
-
-
-def test_the_worst_findings_open_a_report_that_lists_them(db, alpha):
-    from officesentry.reports import behind
-
-    db.execute("DELETE FROM findings")
-    db.execute(
-        "INSERT INTO findings (tenant_id, rule_key, object_id, severity, subject, detail, first_seen, last_seen)"
-        " VALUES (?, 'supported_windows', 'pc', 'high', 'OLD-PC', 'Windows 10', ?, ?)",
-        (alpha, *[NOW.strftime(precomputed.ISO)] * 2),
-    )
-    found = lambda **kw: [w.key for w in behind.worst(db, alpha, NOW, opens=lambda key: True, **kw)]  # noqa: E731
-    assert found() == ["laptop-replacement"]
-    assert found(empty={"laptop-replacement"}) == ["devices"]  # no Intune, so the plan has nothing to show
