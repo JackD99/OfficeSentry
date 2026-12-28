@@ -380,6 +380,9 @@ def test_a_client_isnt_told_that_what_was_left_out_began_to_count(client, db, at
     home = unescape(_page(client, f"/tenants/{attacked}"))
     assert 'class="grade d"' in home and "This report leaves out some of what we found" in home
     assert "began to count more" not in home and "oftware" not in home
+    listed = unescape(_page(client, f"/tenants/{attacked}/findings"))
+    assert "<tr data-name=" in listed or 'class="flag-' in listed  # and over a list that has rows
+    assert summary.LEFT_OUT in listed
 
 
 def _copy_says(report, letter_from: dict, hidden: str):

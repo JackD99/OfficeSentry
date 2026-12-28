@@ -33,6 +33,8 @@
 {#- A figure that couldn't be counted says why. -#}
 {% set unread = report.tiles|selectattr('value', 'equalto', '–')|selectattr('foot')|map(attribute='foot')|unique|list %}
 {% if unread %}<p class="unchecked">{{ icon('alert') }}<span><strong>Not all counted:</strong> {{ unread|join('; ') }}.</span></p>{% endif %}
+{#- What this copy leaves out is said over the rows: the head of the list has the choices in its place. -#}
+{% if tables and tables[0].total and tables[0].section.intro and report.tiles|length > 1 %}<p class="unchecked">{{ icon('info') }}<span>{{ tables[0].section.intro }}</span></p>{% endif %}
 {% set lead %}{% if report.tiles|length > 1 %}{{ figure_choices(report.tiles, links.tiles, view_query) }}{% endif %}{% endset %}
 
 {% if needing and not resolved and not handed %}
