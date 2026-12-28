@@ -153,7 +153,7 @@ class SecureScore(Collector):
                         "implementationCost": p.get("implementationCost"),
                         "rank": p.get("rank"),
                         "deprecated": p.get("deprecated"),
-                        # Since 2.28.
+                        # Since 2.29.
                         "threats": [t for t in p["threats"] if text_or_none(t)]
                         if isinstance(p.get("threats"), list)
                         else [],

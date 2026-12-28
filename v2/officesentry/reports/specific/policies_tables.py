@@ -468,7 +468,7 @@ def _custom(r: Reading) -> Section | None:
             continue
         kept = p.get("custom")
         apple = {intune.IOS, intune.MACOS} & set(p["on"])
-        # Apple's come as one file, which isn't read. One stored before 2.28 has none kept.
+        # Apple's come as one file, which isn't read. One stored before 2.29 has none kept.
         rows = kept or [{"name": "One file, not read" if apple else NOT_READ if kept is None else "Nothing set"}]
         for n, one in enumerate(rows):
             table.add(

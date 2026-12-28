@@ -1,4 +1,4 @@
-"""Rows for the licence and usage entries read since 2.28: who supplied each subscription, services switched off
+"""Rows for the licence and usage entries read since 2.29: who supplied each subscription, services switched off
 inside a licence, and what people do in Teams, OneDrive, SharePoint and Viva Engage. ``licences_read.py`` has the
 entries.
 

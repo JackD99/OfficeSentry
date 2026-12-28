@@ -145,7 +145,7 @@ class DistributionLists(Collector):
         for i, g in enumerate(groups):
             row = {f: g.get(f) for f in GROUP_FIELDS}
             main = str(g.get("PrimarySmtpAddress") or "").lower()
-            # An empty list is kept, so one stored before 2.28 (which has none) can be told from one with no others.
+            # An empty list is kept, so one stored before 2.29 (which has none) can be told from one with no others.
             row["OtherAddresses"] = sorted(set(addresses(g.get("EmailAddresses"))) - {main})[:ADDRESSES_KEPT]
             owners = [o for o in (g.get("ManagedBy") or []) if isinstance(o, str)]
             row.update({"ManagedBy": owners[:OWNERS_KEPT], "ownerCount": len(owners), "membersRead": False})

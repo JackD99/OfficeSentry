@@ -419,7 +419,7 @@ def mock_usage(
 
 
 LIVE_STAND_INS = {
-    # Read since 2.28, so the recording doesn't have them. Its people are the codes Microsoft hides names with.
+    # Read since 2.29, so the recording doesn't have them. Its people are the codes Microsoft hides names with.
     "/beta/reports/getTeamsDeviceUsageUserDetail(period='D30')": {"value": [teams_device_user("A" * 32, 1, "Windows")]},
     "/beta/reports/getOneDriveActivityUserDetail(period='D30')": {"value": [files_user("A" * 32, 1, 5)]},
     "/beta/reports/getSharePointActivityUserDetail(period='D30')": {"value": [files_user("A" * 32, 1, 5, pages=1)]},

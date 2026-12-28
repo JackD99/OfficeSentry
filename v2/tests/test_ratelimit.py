@@ -311,7 +311,7 @@ def test_recorded_live_requests_are_catalogued():
             missing.add(endpoints.graph_key(entry["url"]))
         elif entry["api"] == "exchange" and endpoints.exchange(entry["cmdlet"]["CmdletName"]) is None:
             missing.add(entry["cmdlet"]["CmdletName"])
-    # The recording is from before 2.28, which asks for all of a mailbox's settings rather than this part of them.
+    # The recording is from before 2.29, which asks for all of a mailbox's settings rather than this part of them.
     assert missing == {"v1.0 /users/{id}/mailboxSettings/automaticRepliesSetting"}
 
 
