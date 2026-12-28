@@ -273,7 +273,7 @@
    On a phone, and wherever the page asks for it (menu), more than one is a Download menu, a line each, saying what it
    covers (shared.css). #}
 {% set DOWNLOAD_TIPS = {'PDF': 'This page as a PDF', 'XLSX': 'This page as a spreadsheet', 'CSV': 'This table as CSV'} %}
-{% macro downloads(links, label='Download', menu=false) -%}
+{% macro downloads(links, label='Download', menu=true) -%}
 {%- set shown = [] %}{% for link in links if link[1].startswith('#') or can_open(link[1]) %}{% set _ = shown.append(link) %}{% endfor %}
 {%- if shown and not (menu and shown|length > 1) %}
 <div class="downloads{{ ' downloads-wide' if shown|length > 1 }}" role="group" aria-label="{{ label }}">

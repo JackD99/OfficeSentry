@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, tenant_header, downloads with context %}
-{% from "_summary.html" import list_tiles, only_these with context %}
+{% from "_summary.html" import list_choices with context %}
 {% block title %}Users · {{ tenant.name }}{% endblock %}
 {% set PILL = {'ok': 'ok', 'warn': 'warn', 'bad': 'bad'} %}
 {% set sees_findings = can('reports.security', tenant.id) %}
@@ -10,18 +10,16 @@
 {% if not collected %}
 <div class="card empty"><h2>No users yet</h2><p>Accounts show here once Users has been collected.</p></div>
 {% else %}
-{{ list_tiles(tiles, only) }}
-
-<section class="card flush">
+<section class="card flush table-card has-lead">
   <div class="card-head toolbar">
-    <h2 id="list">{{ chosen.label if chosen else 'Every account' }} <span class="count-badge">{{ rows|length }}</span></h2>
+    <h2 class="sr-only" id="list">{{ chosen.label if chosen else 'Every account' }} <span>{{ rows|length }}</span></h2>
+    {{ list_choices(tiles, only, all_rows) }}
     <div class="toolbar-actions">
       <input class="search sm" type="search" data-filter="people" placeholder="Find a person…" aria-label="Find a person">
       {{ downloads([('PDF', url_for('people.everyone_pdf', tenant_id=tenant.id), 'Who needs attention, and a line for each person'),
                     ('XLSX', url_for('people.everyone_xlsx', tenant_id=tenant.id), 'Every account and every column')]) }}
     </div>
   </div>
-  {{ only_these(chosen, all_rows) }}
   <p class="intro">{% if sees_findings %}Accounts with open findings first.{% else %}Admins first.{% endif %}</p>
   <div class="table-scroll{{ ' tall' if rows|length > 12 }}" data-key="people">
   <table class="stack-sm sortable" id="people">

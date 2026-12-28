@@ -402,3 +402,42 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
 .row-head-end:has(.sevbar) { display: flex; align-items: center; gap: var(--space-3); }
 /* What is read out but not seen stays inside the row that scrolls. */
 .table-card :is(.toolbar-actions, .table-scroll, .btn) { position: relative; }
+
+/* -- Every other page, by the same rules ----------------------------------------------------------------------------- */
+/* Tabs of a place are its pages' heading, as on Today: the controls of the page that's open sit at their end. The tabs
+   float, and the page's own row fits beside them or drops under them where there isn't the room. */
+.tab-pages.places { float: left; gap: var(--space-4); margin: 0 var(--space-4) 0 0; }
+.page-bar .tab-pages.places { float: none; }
+.places a, .places a.active { display: flex; align-items: center; gap: var(--space-1-5); min-height: 44px; padding: 0; border-radius: 0; background: none; font-size: var(--fs-md); white-space: nowrap; }
+.places a.active { box-shadow: inset 0 -2px var(--accent); color: var(--text); }
+.places a:hover { background: none; color: var(--accent); }
+.places .n { background: var(--sunken); }
+.places ~ .page-head { min-height: 44px; margin-bottom: var(--space-3); border-bottom: 1px solid var(--border); }
+.places ~ .page-head > :first-child:not(.actions, .month-nav, .toolbar-actions) { position: absolute; width: 1px; height: 1px; min-width: 0; overflow: hidden; clip: rect(0 0 0 0); }
+.places ~ .page-head > :is(.actions, .month-nav, .toolbar-actions) { margin-left: auto; }
+.places ~ :not(.page-head) { clear: both; }
+
+/* Choices, wherever they are, look the same: which rows, which dates, which part. */
+.subtabs { display: flex; gap: var(--space-1-5); border: 0; border-radius: 0; background: none; overflow: visible; }
+.subtabs a, .jump-counts a { display: inline-flex; align-items: center; gap: var(--space-1-5); min-height: 32px; padding: 0 var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-pill); background: var(--surface); color: var(--text); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
+.subtabs a:first-child { border-left: 1px solid var(--border-strong); }
+.subtabs a:hover, .jump-counts a:hover { border-color: var(--accent); background: var(--surface); text-decoration: none; }
+.subtabs a.active, .jump-counts a.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.subtabs a :is(.n, .count), .jump-counts a strong { margin: 0; color: var(--text-2); font-size: inherit; font-weight: 600; }
+.subtabs a.active :is(.n, .count), .jump-counts a.active strong { color: inherit; }
+.pick-one.plain { border-color: transparent; padding-inline: var(--space-1); background: none; color: var(--text-2); }
+
+/* A page's figures are one line of labels and numbers, with what each means under it, not a panel each. */
+main .tiles:not(.keep) { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-8); margin: 0 0 var(--space-4); overflow: visible; }
+main .tiles:not(.keep) > :is(.tile, a.tile.link) { display: grid; grid-row: auto; grid-template-columns: auto auto; grid-template-rows: auto auto; align-items: baseline; justify-content: start; gap: 0 var(--space-2); margin: 0; padding: 0; border: 0; }
+main .tiles:not(.keep) .value { align-self: baseline; font-size: var(--fs-md); line-height: 1.4; }
+main .tiles:not(.keep) .foot { grid-column: 1 / -1; }
+
+/* Whom a setting reaches is a line of words. */
+.scope { padding: 0; border: 0; background: none; }
+
+/* Rows are as tall as each person chose, here too. */
+@media (min-width: 641px) {
+  .table-scroll td.w-l { max-width: 44em; }
+  main :is(.card, .table-card) tbody td { padding-block: calc((var(--row-h) - 1.45em) / 2); line-height: 1.45; }
+}

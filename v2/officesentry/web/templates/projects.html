@@ -61,7 +61,7 @@
     <tr data-name="{{ words((s, t, rec))|lower }}">
       <td class="name"><a class="strong" href="{{ url_for('projects.tenant', tenant_id=t.id) }}#project-{{ rec.project.key }}">{{ t.name }}</a></td>
       <td data-label="Project" class="name">{{ rec.project.title }}<span class="sub muted"><span class="sevtext {{ rec.severity }}">{{ rec.severity|capitalize }}</span> {{ rec.size or '' }}{% if rec.size and rec.effort %}, {% endif %}{{ rec.effort|lower }}</span></td>
-      <td data-label="Why" class="wrap small why">{% for r in rec.reasons[:3] %}{{ why(t, r) }}{% if not loop.last %}<br>{% endif %}{% endfor %}{% if rec.reasons|length > 3 %}<br><a href="{{ url_for('projects.tenant', tenant_id=t.id) }}#project-{{ rec.project.key }}">and {{ rec.reasons|length - 3 }} more</a>{% endif %}
+      <td data-label="Why" class="wrap small why">{% for r in rec.reasons[:3] %}{{ why(t, r) }}{% if not loop.last %}, {% endif %}{% endfor %}{% if rec.reasons|length > 3 %} <a href="{{ url_for('projects.tenant', tenant_id=t.id) }}#project-{{ rec.project.key }}">and {{ rec.reasons|length - 3 }} more</a>{% endif %}
         {% if rec.note %}<span class="sub muted">Note: {{ rec.note }}</span>{% endif %}</td>
       <td data-label="Status">{{ status_form(t, rec, statuses, back='all', project=project, note=False, rows=request.args.getlist('rows')) }}</td>
     </tr>

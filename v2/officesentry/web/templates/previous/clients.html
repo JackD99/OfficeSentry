@@ -49,14 +49,14 @@
 {% set order = '' if rollup.rows|length < 2 else ('Most gaps first' if rollup.key == 'evidence' else ('Most to review first' if rollup.with_attention else 'By name')) %}
 {% set overview = review and rollup.rows %}
 {% if overview %}{% include "_clients_header.html" %}
-{% else %}{{ clients_head(since.of if since else rollup.rows|length, 'Clients' if review else rollup.title, key, order) }}{% endif %}
+{% else %}{{ clients_head(since.of if since else rollup.rows|length, 'Clients' if review else rollup.title, key, order, main, 'tenants' if rollup.tenant_link == 'data' else '', rollup.description if not review else '') }}{% endif %}
 {% if outages is defined %}{{ outages_across(outages) }}{{ shared_across(shared, shared_links) }}{% endif %}{#- for someone who has no Today -#}
 {% if get_started %}{{ get_started_card(get_started) }}{% endif %}
 {{ still_working(rollup.pending) }}
 {% if review %}{% include "_grades_waiting.html" %}{% endif %}
 
 {% if not rollup.rows %}
-{% if not review %}{{ across_bar(key, main, 'tenants' if rollup.tenant_link == 'data' else '') }}{% endif %}
+{% if not review %}{{ across_bar(key, main, 'tenants' if rollup.tenant_link == 'data' else '', named=not review) }}{% endif %}
 {% if not get_started %}
 <div class="card empty">
   {% if review and can('settings.manage') %}
@@ -76,7 +76,7 @@
 {% else %}
 {% set sec = can('reports.security') %}
 {#- The report picked, then its figures and its table, as on Every row and Checks. -#}
-{% if not overview %}{{ across_bar(key, main, 'tenants' if rollup.tenant_link == 'data' else '') }}{% endif %}
+{% if not overview %}{{ across_bar(key, main, 'tenants' if rollup.tenant_link == 'data' else '', named=not review) }}{% endif %}
 {% if review %}
 {#- The answer first: how the clients stand, counted over the ones whose figures this person opens. -#}
 <div class="tiles" data-client-totals>
@@ -91,8 +91,6 @@
     <div class="value{{ ' has-spark' if summary.score_trend }}"><span>{{ '%g%%'|format(summary.avg_score|round(1)) if summary.avg_score is not none else '–' }}</span>{% if summary.score_trend %}{{ sparkline(summary.score_trend.values, label=summary.score_trend.label)|safe }}{% endif %}</div>
     <div class="foot">{% if summary.scored %}across {{ summary.scored|plural('client') }} with a score{% else %}no scores collected yet{% endif %}</div></div>{% endif %}
 </div>
-{% else %}
-{{ across_counts(rollup) }}
 {% endif %}
 {% include "_since.html" %}
 
@@ -101,8 +99,10 @@
 <div class="card flush">
   <div class="card-head toolbar compare-head">
     <div>
-      <h2>{{ rollup.title if review else 'Compare clients' }} <span class="count-badge">{{ rollup.rows|length }}</span></h2>
+      {% if review %}<h2>{{ rollup.title }} <span class="count-badge">{{ rollup.rows|length }}</span></h2>
       <p class="muted small m0">{{ rollup.description|ours }}</p>
+      {% else %}<h2 class="sr-only">Compare clients</h2>
+      {{ across_counts(rollup) }}{% endif %}
       {% if columns|selectattr('kind', 'equalto', 'sev')|first %}{{ sev_legend('Severity' if overview else 'Coloured counts') }}{% endif %}
     </div>
     <div class="toolbar-actions">
