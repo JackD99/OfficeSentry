@@ -85,6 +85,14 @@ def about_staff(alert: dict) -> bool:
     return source == UNSAID or SOURCES.get(source or "") in (DATA_LOSS, INSIDER_RISK)
 
 
+def names(alert: dict, field: str) -> list[str]:
+    """The accounts ("users") or "devices" an alert names, for anything that can be sent or that a client can open. None
+    for an insider risk alert: only Defender, and staff-only reports, say who that's about."""
+    if about_staff(alert) and SOURCES.get(alert.get("source") or "") != DATA_LOSS:
+        return []
+    return [n for n in alert.get(field) or [] if isinstance(n, str)]
+
+
 def alert_open(alert: dict) -> bool:
     """An alert nobody has resolved yet."""
     return alert.get("status") != "resolved"
