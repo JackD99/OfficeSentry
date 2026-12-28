@@ -1,6 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, ts, tenant_header, sev_split with context %}
-{% from "_report_list.html" import report_directory with context %}
+{% from "_macros.html" import icon, ts, tenant_header with context %}
 {% from "_tenant_health.html" import checklist, tools_card with context %}
 {% from "_grade.html" import badge %}
 {% from "_peers.html" import peers_table %}
@@ -9,6 +8,9 @@
 {% from "_outages.html" import outages_here with context %}
 {% from "_shared_faults.html" import shared_here with context %}
 {% from "_said.html" import said with context %}
+{% from "_list_row.html" import list_row, row_head with context %}
+{#- How many of the checks to fix are listed here; Findings has them all. -#}
+{% set FIX_SHOWN = 15 %}
 {% block title %}{{ tenant.name }} · Office Sentry{% endblock %}
 {% macro kpi_value(k) -%}
 {% if k.value is none and k.key == 'waste' and k.note %}{{ k.note }}{% elif k.value is none %}<span class="faint">–</span>{% elif k.unit == 'currency' %}{{ k.value|money(report.currency, 2) }}{% else %}{{ '%g'|format(k.value) }}{{ k.unit }}{% endif %}
@@ -17,7 +19,7 @@
 {% set open_total = report.open_count %}
 {% set collected = report.freshness|map(attribute='finished_at')|select|list %}
 {{ tenant_header(tenant, 'overview', counts={'findings': open_total}) }}
-{{ outages_here(outages, tenant) }}
+{{ outages_here(outages, tenant, brief=true) }}
 {{ shared_here(shared, shared_links) }}
 
 {% if cloud_problem %}
@@ -41,124 +43,85 @@
 {% set KPI_REPORT = {'secure_score.pct': ('secure-score', ''), 'mfa.registered_pct': ('mfa', ''),
                      'admins.privileged_principals': ('admins', ''), 'users.licensed': ('licences', ''),
                      'stale': ('inactive', ''), 'waste': ('licences', '#t-waste-by-subscription')} %}
-{#- The client in a sentence, and what was done about it: the same words as on the Grade page and its review. -#}
-{% if story %}<p class="intro-line">{{ story }}</p>{% endif %}
-{% if progress %}<p class="muted">{{ progress.text(tenant.name) }}</p>{% endif %}
-<div class="tiles">
-  {#- The grade leads (grades.py): the worst of five parts, explained on its own page. -#}
-  {% if grade_row %}
-  <a class="tile link" href="{{ url_for('grade.page', tenant_id=tenant.id) }}">
-    <div class="label">Grade{{ icon('arrow', 'go') }}</div>
-    <div class="value">{{ badge(grade_row.letter) }}</div>
-    <div class="foot">{% if grade_row.trend %}{{ grade_row.trend.text }}{% elif grade_row.reason %}{{ grade_row.reason|capitalize }}{% endif %}{% if grade_row.letter %}{{ ', from ' if grade_row.trend else 'From ' }}{{ grade_row.ran }} of {{ grade_row.total }} checks{% endif %}&nbsp;</div>
-  </a>
+{#- The client in a sentence: the same words as on the Grade page and its review. -#}
+{% if story %}<p class="page-says">{{ story }}</p>{% endif %}
+{% set findings_page = url_for('reports.tenant_findings', tenant_id=tenant.id) %}
+{% set secure = can('reports.security', tenant.id) %}
+<div class="overview{{ ' no-fix' if not secure }}">
+<section class="card flush figures" aria-labelledby="figures-name">
+  {{ row_head('Figures', id='figures-name') }}
+  <ul class="figure-list">
+    {% if grade_row %}<li class="for-grade"><a href="{{ url_for('grade.page', tenant_id=tenant.id) }}">Grade</a> <strong>{{ badge(grade_row.letter, 'xs') }}</strong>
+      <span class="change">{% if grade_row.trend %}{{ grade_row.trend.text }}{% elif grade_row.letter %}From {{ grade_row.ran }} of {{ grade_row.total }} checks{% endif %}</span></li>{% endif %}
+    {% for k in report.kpis %}{% set target = KPI_REPORT.get(k.key) %}{% if not target or can(report_capability(target[0]), tenant.id) %}
+    <li>{% if target %}<a href="{{ url_for('reports.data_report', tenant_id=tenant.id, key=target[0]) }}{{ target[1] }}">{{ k.label }}</a>{% else %}<span>{{ k.label }}</span>{% endif %} <strong>{{ kpi_value(k) }}</strong>
+      <span class="change">{% if k.delta %}<span class="delta {{ k.trend }}">{{ '%+g'|format(k.delta) }}{{ ' pts' if k.unit == '%' }}</span><span class="wide-words"> in 30 days</span>
+      {%- elif k.shown_note %}{{ k.shown_note }}{% elif k.unchanged %}No change{% elif k.value is none and not k.note %}Not collected yet{% endif %}</span></li>
+    {% endif %}{% endfor %}
+  </ul>
+  {% if peers %}
+  <details class="beside-others" id="compare">
+    <summary>{{ icon('chevron', 'chev') }}<span>{{ peers.sentence }}</span></summary>
+    {{ peers_table(peers, report.currency, 'This client', 'your other clients') }}
+  </details>
   {% endif %}
-  {% for k in report.kpis %}{% set target = KPI_REPORT.get(k.key) %}{% if not target or can(report_capability(target[0]), tenant.id) %}
-  <{{ 'a' if target else 'div' }} class="tile{{ ' link' if target }}"{% if target %} href="{{ url_for('reports.data_report', tenant_id=tenant.id, key=target[0]) }}{{ target[1] }}"{% endif %}>
-    <div class="label">{{ k.label }}{% if target %}{{ icon('arrow', 'go') }}{% endif %}</div>
-    {#- Its last 90 days beside the figure, as on the Clients page and the reports (three days of data at least). -#}
-    {% set spark = k.spark_label and k.value is not none %}
-    <div class="value{{ ' has-spark' if spark }}"><span>{{ kpi_value(k) }}</span>{% if spark %}{{ sparkline(k.spark, label=k.spark_label)|safe }}{% endif %}</div>
-    <div class="foot">
-      {% if k.delta %}<span class="delta {{ k.trend }}">{{ '%+g'|format(k.delta) }}{{ ' pts' if k.unit == '%' }}</span> in 30 days
-      {% elif k.shown_note %}{{ k.shown_note }}
-      {% elif k.unchanged %}No change in 30 days
-      {% elif k.value is none and not k.note %}Not collected yet
-      {% else %}&nbsp;{% endif %}
-    </div>
-  </{{ 'a' if target else 'div' }}>
-  {% endif %}{% endfor %}
-</div>
+</section>
 
-{% if peers %}
-<details class="card" id="compare">
-  <summary><b>Compared with your other clients:</b> {{ peers.sentence }}</summary>
-  {{ peers_table(peers, report.currency, 'This client', 'your other clients') }}
-</details>
+{% if secure %}
+<section class="card flush to-fix" aria-labelledby="to-fix-name">
+  {% set shown = attention[:FIX_SHOWN] %}
+  {% call row_head('To fix', attention|length if attention else none, id='to-fix-name') %}{% if attention %}<a href="{{ findings_page }}">All {{ open_total|plural('open finding') }}</a>{% endif %}{% endcall %}
+  {% if attention %}
+  <ul class="row-list marked short">
+    {% for r in shown %}{{ list_row(r.summary|trim('.'), findings_page ~ '#check-' ~ r.key, figure='{:,}'.format(r.findings|length), mark=r.severity, title=r.action ~ '.') }}
+    {% endfor %}
+  </ul>
+  {% if attention|length > shown|length %}<p class="after-rows"><a href="{{ findings_page }}">{{ (attention|length - shown|length)|plural('more check') }} on Findings</a></p>{% endif %}
+  {% if report.unchecked_count or report.checks_note %}<p class="after-rows muted small">{% if report.checks_note %}{{ report.checks_note }}, so there may be more to find. {% endif %}{% if report.unchecked_count %}{{ report.unchecked_count|plural('finding') }} {{ 'is' if report.unchecked_count == 1 else 'are' }} from checks that couldn't run on the latest data, so {{ 'it stays' if report.unchecked_count == 1 else 'they stay' }} open.{% endif %}</p>{% endif %}
+  {% elif report.passing and report.checks_note %}
+  <div class="empty compact"><h3>Nothing found yet</h3><p>{{ report.checks_note }}, so there may be more to find.</p></div>
+  {% elif report.passing %}
+  <div class="empty compact">{{ icon('check', 'big ok') }}<h3>Nothing needs attention</h3><p>All {{ report.passing|length }} checks that could run passed.</p></div>
+  {% else %}
+  <div class="empty compact"><h3>No results yet</h3><p>Checks run once data has been collected.</p></div>
+  {% endif %}
+</section>
 {% endif %}
 
-<div class="grid-2">
-  {% if can('reports.security', tenant.id) %}
-  <section class="card">
-    <div class="card-head">
-      <h2>Needs attention</h2>
-      {% if attention %}<a class="small" href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}">All {{ open_total|plural('open finding') }}</a>{% endif %}
-    </div>
-    {% if attention %}
-    <p class="muted small">{{ attention|length|plural('check') }} to act on, with {{ open_total|plural('open finding') }} (accounts or items) between them.{% if report.unchecked_count %} {{ report.unchecked_count }} of them {{ 'is' if report.unchecked_count == 1 else 'are' }} from checks that couldn't run on the latest data, so {{ 'it stays' if report.unchecked_count == 1 else 'they stay' }} open.{% endif %}</p>
-    {{ sev_split(report.known_counts) }}
-    {% if report.checks_note %}<p class="muted small">{{ report.checks_note }}, so there may be more to find.</p>{% endif %}
-    <ul class="list">
-      {% for r in attention[:6] %}
-      <li>
-        <span class="sevtext {{ r.severity }} sevcol">{{ r.severity|capitalize }}</span>
-        <div class="grow">
-          <a class="title" href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}#check-{{ r.key }}">{{ r.summary|trim('.') }}</a>
-          <div class="desc">{{ r.action }}.</div>
-        </div>
-        <span class="count-badge" title="Accounts or items affected">{{ r.findings|length }}</span>
-      </li>
-      {% endfor %}
-    </ul>
-    {% if attention|length > 6 %}<p class="footnote">…and {{ (attention|length - 6)|plural('more check') }} on <a href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}">Findings</a>.</p>{% endif %}
-    {% elif report.passing and report.checks_note %}
-    <div class="empty compact"><h3>Nothing found yet</h3><p>{{ report.checks_note }}, so there may be more to find.</p></div>
-    {% elif report.passing %}
-    <div class="empty compact">{{ icon('check', 'big ok') }}<h3>Nothing needs attention</h3><p>All {{ report.passing|length }} checks that could run passed.</p></div>
-    {% else %}
-    <div class="empty compact"><h3>No results yet</h3><p>Checks run once data has been collected.</p></div>
-    {% endif %}
-  </section>
-  {% endif %}
-
-  <div>
-  {#- The month's review: what has happened to it and what's next, so nobody asks whether it went. -#}
-  {% if review %}
-  <section class="card" id="review">
-    <div class="card-head"><h2>Review for {{ tenant.name }}</h2><span class="pill {{ STATE_PILLS[review.state] }}">{{ 'Not on a report plan' if not review.going and review.state == 'draft' else {'draft': 'Draft', 'in_review': 'In review', 'approved': 'Approved', 'sent': 'Sent'}[review.state] }}</span></div>
-    <p class="muted small m0">{{ period_name(review.period) }}.{% if review.going %}{% set to = review.going %} {% if to.nobody %}Nobody to email yet.{% else %}Goes to {{ to.to }}{% if not to.next and review.state != 'sent' %} when it's approved{% endif %}.{% endif %}{% if to.next %} The next one is due {{ next_run(to) }}.{% endif %}{% endif %}</p>
-    {% if review.going or review.state != 'draft' %}{{ review_steps(review.steps) }}{% endif %}
-    {% if review.earlier %}<p class="small m0">Before: {% for s in review.earlier %}{{ s.period_label }}, sent {{ s.issued_at|day }}{{ '; ' if not loop.last }}{% endfor %}.{% if can_open('email.report_history', tenant_id=tenant.id) %} <a href="{{ url_for('email.report_history', tenant_id=tenant.id) }}">Report history</a>{% endif %}</p>{% endif %}
-    <div class="form-actions"><a class="btn sm" href="{{ url_for('reporting.review', period=review.period, tenant_id=tenant.id) }}">Review and annotate</a></div>
-  </section>
-  {% endif %}
+<div class="beside">
   {% if can('reports.changes', tenant.id) %}
-  <section class="card">
-    <div class="card-head"><h2>Since {{ report.period_start|datefmt('%-d %B') }}</h2>
-      <a class="small" href="{{ url_for('across.tenant_changes', tenant_id=tenant.id, **{'from': report.period_start.date().isoformat()}) }}">Everything that changed</a></div>
-    {% set findings = can('reports.security', tenant.id) %}
+  <section class="card flush" aria-labelledby="since-name">
+    {% call row_head('Since ' ~ report.period_start|datefmt('%-d %B'), id='since-name') %}<a href="{{ url_for('across.tenant_changes', tenant_id=tenant.id, **{'from': report.period_start.date().isoformat()}) }}">Everything that changed</a>{% endcall %}
+    <div class="card-says">
     {% if report.never_read %}
-    <p class="muted small">Nothing has been collected for this client yet, so there is nothing to compare.</p>
+    <p>Nothing has been collected for this client yet, so there is nothing to compare.</p>
     {% elif report.first_report and not report.new_count and not report.resolved %}
-    <p class="muted small">Collection for this client started in this period, so its first findings are the starting point rather than new. New and fixed findings are tracked from here on.</p>
-    {% else %}
-    <div class="mini-stats">
-      {% if findings %}<div><span class="value">{{ report.new_count }}</span><span class="label">new findings</span></div>
-      <div><span class="value">{{ report.resolved|length }}</span><span class="label">fixed</span></div>{% endif %}
-      <div><span class="value">{{ key_changes|length }}</span><span class="label">key {{ 'change' if key_changes|length == 1 else 'changes' }}</span></div>
-    </div>
+    <p>Collection for this client started in this period, so its first findings are the starting point rather than new. New and fixed findings are tracked from here on.</p>
+    {% elif secure %}
+    <p><strong>{{ report.new_count }}</strong> new {{ 'finding' if report.new_count == 1 else 'findings' }}, <strong>{{ report.resolved|length }}</strong> fixed.</p>
     {% endif %}
     {% if key_changes %}
-    <ul class="list compact">
-      {% for line in said_lines %}<li><div class="grow">{{ said([line], tenant.id, {}) }}</div></li>
-      {% endfor %}
-    </ul>
+    <ul class="said-list">{% for line in said_lines %}<li>{{ said([line], tenant.id, {}) }}</li>{% endfor %}</ul>
     {% elif not report.first_report %}
-    <p class="muted small">No configuration changes spotted. Change tracking needs two collections at least 30 days apart.</p>
+    <p class="muted">No configuration changes spotted. Change tracking needs two collections at least 30 days apart.</p>
     {% endif %}
+    </div>
   </section>
   {% endif %}
-  </div>
+  {#- The month's review: what has happened to it and what's next, so nobody asks whether it went. -#}
+  {% if review %}
+  <section class="card flush" id="review" aria-labelledby="review-name">
+    {% call row_head(period_name(review.period) ~ ' review', id='review-name') %}<span class="pill {{ STATE_PILLS[review.state] }}">{{ 'Not on a report plan' if not review.going and review.state == 'draft' else {'draft': 'Draft', 'in_review': 'In review', 'approved': 'Approved', 'sent': 'Sent'}[review.state] }}</span>{% endcall %}
+    <div class="card-says">
+    {% if review.going %}{% set to = review.going %}<p>{% if to.nobody %}Nobody to email yet.{% else %}Goes to {{ to.to }}{% if not to.next and review.state != 'sent' %} when it's approved{% endif %}.{% endif %}{% if to.next %} The next one is due {{ next_run(to) }}.{% endif %}</p>{% endif %}
+    {% if review.going or review.state != 'draft' %}{{ review_steps(review.steps) }}{% endif %}
+    {% if review.earlier %}<p class="muted">Before: {% for s in review.earlier %}{{ s.period_label }}, sent {{ s.issued_at|day }}{{ '; ' if not loop.last }}{% endfor %}.{% if can_open('email.report_history', tenant_id=tenant.id) %} <a href="{{ url_for('email.report_history', tenant_id=tenant.id) }}">Report history</a>{% endif %}</p>{% endif %}
+    <p><a class="btn sm" href="{{ url_for('reporting.review', period=review.period, tenant_id=tenant.id) }}">Review and annotate</a></p>
+    </div>
+  </section>
+  {% endif %}
 </div>
-{% endif %}
-
-{#- Every report is empty until something has been collected, so they wait for that. -#}
-{% if collected %}
-<section class="card">
-  <div class="card-head"><h2>Reports</h2>
-    <input class="search sm" type="search" data-report-search="report-directory" placeholder="Find a report…" aria-label="Find a report"></div>
-  {{ report_directory(tenant) }}
-</section>
+</div>
 {% endif %}
 {% endblock %}
 {% block scripts %}
