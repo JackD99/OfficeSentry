@@ -11,7 +11,6 @@ from __future__ import annotations
 import zlib
 from datetime import UTC, datetime, timedelta
 
-from officesentry import extra_data
 from officesentry.intune_apps import PHONE_APPS
 from tests import autopilotdata, devicedata, graphdata, groupdata, intunedata, laptopdata, trustdata, weaknessdata
 from tests.computerappsdata import GB, computer, used
@@ -63,14 +62,6 @@ def _groups(swaps: dict) -> tuple[str, str, str]:
     ids = [g["id"] for g in _now(swaps, groupdata, "GROUPS")]
     filled = sorted((g for g in ids if members.get(g)), key=lambda g: -len(members[g]))
     return filled[0], filled[-1], next((g for g in ids if not members.get(g)), filled[-1])
-
-
-def told(db, tenant_id: int, at: str) -> None:
-    """The client was told about the extra data that's kept, on this day."""
-    extra_data.told(db, tenant_id, [i.key for i in extra_data.offered(db, tenant_id)], "demo")
-    for table, column in (("extra_data_told", "told_at"), ("audit_log", "ts")):
-        only = " AND action = 'extra_data_on'" if table == "audit_log" else ""
-        db.execute(f"UPDATE {table} SET {column} = ? WHERE tenant_id = ?{only}", (at, tenant_id))
 
 
 # -- What's on each computer and phone -------------------------------------------------------------

@@ -64,6 +64,7 @@ from scripts import (  # noqa: E402
     demo_renewals,
     demo_score,
     demo_seats,
+    demo_told,
     demo_year_plan,
 )
 from scripts.demo_laptops import laptops  # noqa: E402
@@ -3484,7 +3485,8 @@ def add_tenant(db, connection_id: int, t: dict, now: datetime, **seed) -> int:
     tid = store.create_tenant(db, t["name"], f"{tenant_name(t)}.onmicrosoft.com", connection_id)
     db.execute("UPDATE tenants SET consented_at = ? WHERE id = ?", (utcnow(), tid))
     had_reports(db, tid)
-    demo_details.told(db, tid, _iso(now - timedelta(days=36)))
+    if t["base"] != "fabrikam":  # who hasn't been told, so the reports say so there
+        demo_told.tell(db, tid, _iso(now - timedelta(days=36)))
     collect(db, tid, t, now, first=True, **seed)
     backdate(db, tid, 35)
     activity_history(db, tid, t, now)
