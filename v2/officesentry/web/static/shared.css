@@ -954,6 +954,7 @@ a.row-name:focus-visible::after { outline: 2px solid var(--accent); outline-offs
 .list-row:has(a.row-name):hover { background: var(--accent-soft); }
 .list-row:hover a.row-name { text-decoration: none; }
 .row-say { min-width: 0; color: var(--text-2); overflow-wrap: break-word; text-wrap: pretty; }
+.row-say.about { font-style: italic; }
 .row-say a, .row-figure a { position: relative; z-index: 1; }
 .row-figure { color: var(--muted); font-size: var(--fs-sm); text-align: right; white-space: nowrap; }
 .row-figure strong { color: var(--text); font-size: var(--fs-base); font-weight: 600; font-variant-numeric: tabular-nums; }

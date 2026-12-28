@@ -875,10 +875,13 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
 - **Detail reports** (`/tenants/<id>/data/<report>`, each also as PDF, XLSX and CSV),
   grouped as in the report menu ([Detail reports by
   group](#detail-reports-by-group), below). A client's Reports tab (`/tenants/<id>/data`)
-  opens on its report catalogue: what you'd take to a client meeting in a row of rectangles, then every detail
-  report by group on one screen, with a search box, and beside it what to start on, what you opened last (library
-  reports are marked), your custom reports and saved views; the "Change report" menu above each
-  report and the overview's Reports card list the same. Every table can be
+  lists every one with what it says about that client: its answer in a sentence and its main
+  figure, or *Not read* where there's nothing to go on. A menu of subjects beside the list (above it on a phone) and a
+  search box narrow it, and so does *Needs somebody*: the reports whose figure is a problem and that list something
+  serious. The worker works the lines out after each collection. A sentence that draws on another report
+  leaves that part out for anybody who can't open it, and people signing in for a client see what each report is
+  about instead. The "Change report" menu above each
+  report and the overview's Reports card list the same reports. Every table can be
   filtered by the values in it (or by age, for dates), sorted, and have columns
   hidden; headers stay visible while scrolling, a table wider than the page says
   how many more columns it has and moves to them, and the view can be saved by
@@ -979,14 +982,14 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   names its own view isn't touched, and *Settings → Report defaults* lists them,
   opens each one across every client and removes them.
 - **Favourite reports**: *Favourite* on a detail report puts it in your
-  favourites, which list first in the "Change report" menu and on the Reports tab
-  of every client you open that report on, in the order you starred them (up
+  favourites, which list first in the "Change report" menu and have their own place in the
+  menu on the Reports tab, for every client you open that report on, in the order you starred them (up
   to 30). They're your own, not shared with the team; press it again to take
   the star off.
 - **Recently viewed** (staff): the last five reports you opened, on any computer.
   The jump box (`/`) lists them while it's empty, with the client each was for:
   `/` then Enter goes back to the one before. They're also near the top of the
-  Reports page, the "Change report" menu and a client's Reports tab, where they
+  Reports page and the "Change report" menu, and in the menu on a client's Reports tab, where they
   open on that client. A report leaves the list when you can no longer open it,
   or its client. Only the report and the client are kept, not when you looked,
   and nobody else sees your list.
@@ -1006,8 +1009,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   above the table. Change a filter and it reads as changed, with *Update*, *Save
   as new* and *Back to saved*; *Rename* is there while it's as saved. Changing
   report keeps the filters the next one has and names those it doesn't.
-- **Start here**: beside the list on a client's Reports tab, the few reports behind
-  that client's worst findings, for the reports you can open.
 - **Long reports**: a table comes before its chart unless change over time is the
   question, a filtered table says which rows it has ("2 of 56 accounts") with a
   way back to all of them, and sorting puts rows without a value last either way.
@@ -1924,8 +1925,8 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   licence with the features inside it; and the reports and checks this
   client's licences leave out, so nobody hunts for data that can't exist.
   The client's report lists say so too: a report its licences leave out keeps
-  its place with a small lock on the Reports page, the Reports tab and in the
-  report menu, its description starts with what it needs (*Needs Entra ID P2*,
+  its place with a small lock on the Reports page and in the
+  report menu, and is under *Nothing to show* on the Reports tab; its description starts with what it needs (*Needs Entra ID P2*,
   say), and its page says the licence is missing, with a link here.
   Features come from the service plans inside the licences, the same reading
   the collectors go by (`officesentry/capabilities.py`; collectors declare

@@ -122,7 +122,8 @@ def _to_send(tenant, summaries: list[library.Entry]) -> list[Row]:
 
     for e in summaries:
         if e.kind == "review":
-            add(e.title, "reports.tenant_report", _review, "summary pdf client report", e.description)
+            about = e.description if staff else "Where your security and licences stand, and what to do next."
+            add(e.title, "reports.tenant_report", _review, "summary pdf client report", about)
         elif e.kind == "evidence":
             add(e.title, "reports.evidence_pack", _evidence, "cyber insurance essentials forms", e.description)
     if can("projects.view", tid):
@@ -182,7 +183,7 @@ def _year_plan(tenant) -> tuple[str, str, str]:
 
     plan = _plan(tenant)
     n = len(plan.entries)
-    return year_plan.lead(plan), str(n), "line" if n == 1 else "lines"
+    return year_plan.lead(plan), str(n) if n else "", ("line" if n == 1 else "lines") if n else ""
 
 
 def _seats(tenant) -> tuple[str, str, str]:
@@ -192,7 +193,7 @@ def _seats(tenant) -> tuple[str, str, str]:
         return "", "", ""
     people = next(iter(row.figures.values()))
     say = seat_tables.client_lead(row.figures)[0]
-    return say, "" if people.count is None else f"{people.count:,}", seats.noun(people.line, people.count or 0)
+    return (say, "", "") if people.count is None else (say, f"{people.count:,}", seats.noun(people.line, people.count))
 
 
 # -- The person's own -----------------------------------------------------------------------------------------------

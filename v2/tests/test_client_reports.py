@@ -39,13 +39,18 @@ def _page(client, tenant_id) -> str:
 
 
 def _rows(page: str) -> dict[str, dict]:
-    """The first row for each address: its sentence, its figure's words, and whether it needs somebody."""
+    """The first row for each address: its sentence ("" where it only says what it's about), its figure's words, and
+    whether it needs somebody."""
     out = {}
     row = re.compile(r'<li class="list-row([^>]*)>.*?<a class="row-name" href="([^"]+)"(.*?)</li>', re.S)
     for more, href, body in row.findall(page):
-        say, figure = re.search(r'class="row-say">(.*?)</span>\s*<span class="row-figure">(.*?)$', body, re.S).groups()
+        about, say, figure = re.search(
+            r'class="row-say( about)?">(.*?)</span>\s*<span class="row-figure">(.*?)$', body, re.S
+        ).groups()
         text = " ".join(unescape(re.sub(r"<[^>]+>", " ", figure)).split())
-        out.setdefault(href, {"say": unescape(say), "figure": text, "needs": " needs" in more.split('"')[0]})
+        out.setdefault(
+            href, {"say": "" if about else unescape(say), "figure": text, "needs": " needs" in more.split('"')[0]}
+        )
     return out
 
 

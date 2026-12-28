@@ -6,7 +6,7 @@
     search narrow the list in place (static/report-list.js). Without a script the menu's links go to each group. -#}
 {% macro group_rows(rows) -%}
 <ul class="row-list">{% for r in rows %}
-  {{ list_row(r.name, r.href, r.say|ours, r.figure, r.unit, r.needs, search=r.search, title=r.title|ours, tag=r.tag) }}{% endfor %}
+  {{ list_row(r.name, r.href, r.say|ours, r.figure, r.unit, r.needs, search=r.search, title=r.title|ours, tag=r.tag, about=r.title|ours) }}{% endfor %}
 </ul>
 {%- endmacro %}
 {% block content %}
