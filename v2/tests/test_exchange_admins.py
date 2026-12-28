@@ -3,6 +3,8 @@
 import copy
 from datetime import UTC, datetime
 
+import pytest
+
 from officesentry import store
 from officesentry.collectors import exchange_admins
 from officesentry.reports import data_reports, views
@@ -140,6 +142,18 @@ def test_a_role_put_inside_another_group_in_exchange_is_listed(db, two_tenants):
     collect(db, alpha, groups=groups, members=members)
     _, section, _ = admins(db, alpha)
     assert [(r[0], r[1], r[2]) for r in section.rows] == [("Global Reader", "Group", "Organization Management")]
+
+
+@pytest.mark.parametrize("role", sorted(exchange_admins.KEPT_BY_ENTRA))
+def test_so_is_one_that_exchange_names_after_its_role(db, two_tenants, role):
+    alpha, _ = two_tenants
+    groups = [
+        xd._role_group("rg-role", role, ["ann"], ["Security Reader"]),
+        xd._role_group("rg-org", "Organization Management", [role], ["Role Management"]),
+    ]
+    collect(db, alpha, groups=groups, members={"rg-org": [xd._role_member("", role, kind="RoleGroup")]})
+    _, section, _ = admins(db, alpha)
+    assert [(r[0], r[1], r[2]) for r in section.rows] == [(role, "Group", "Organization Management")]
 
 
 def test_two_groups_named_like_the_same_one_of_microsofts_are_both_read(db, two_tenants):

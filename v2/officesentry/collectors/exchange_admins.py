@@ -60,8 +60,8 @@ def _put_there_by_microsoft(member: dict, group: str, left_out: set[str]) -> boo
     name = member.get("Name")
     if member.get("RecipientTypeDetails") != ROLE_GROUP or name not in left_out:
         return False
-    like = FROM_ENTRA.match(name)
-    return like is None or PUT_INSIDE[like[1]] == group
+    like = FROM_ENTRA.match(name)  # none for KEPT_BY_ENTRA, which Microsoft puts inside no other
+    return like is not None and PUT_INSIDE[like[1]] == group
 
 
 def _member(m: dict) -> dict:
