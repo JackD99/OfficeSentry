@@ -398,6 +398,14 @@ only an empty one, and are tested with simulated data only:
 - **The registries domain lookups ask**: `python scripts/refresh_registries.py` (in `v2/`, with `PYTHONPATH=.`) takes the
   latest lists from IANA and the Public Suffix List, for a pull request to be looked over. Addresses only change with a
   release, never on a running server.
+- **A detailed report**: `reports/specific/entry.py` says how to write one, and `tests/test_library_rows.py` fails for one that has
+  never found anything. When you take one out, add it to `reports/specific/retired.py`, so old links, favourites and schedules
+  open the rows it had.
+- **Something an intruder would want to change**, such as an account, a key or where emails go: ask with
+  `web/confirm.confirm_first`. `tests/test_confirm_first.py` lists every form that doesn't ask, and why.
+- **A download**: `tests/test_download_limits.py` opens every route, so it's counted, or named there with a reason. **A secret that's
+  stored**: give it a step in `key_checklist.py` (`tests/test_key_checklist.py`).
+- **A sentence with "client" in it**: `company_words.json` has its version for one company, and the tests ask for it.
 - **A known problem**: when something stops for everyone, add it to `v2/docs/known-problems.md` on `main`, under the
   version it's in. That needs no release: the message in every portal links to that file on GitHub. Say what stopped in
   the words of the message, what still works, and *Being looked at* or the version that fixes it. Keep it after the fix.

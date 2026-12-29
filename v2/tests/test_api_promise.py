@@ -424,11 +424,11 @@ def test_every_tool_is_listed():
 
 def test_the_webhooks_example_in_the_guide():
     """The example has every field a new-findings alert carries, of the types it carries them in."""
-    guide = (Path(__file__).parents[1] / "DEPLOY.md").read_text(encoding="utf-8")
-    example = json.loads(re.search(r"### What a Generic JSON alert holds.*?```json\n(.*?)```", guide, re.S)[1])
+    guide = (Path(__file__).parents[1] / "docs" / "alerts.md").read_text(encoding="utf-8")
+    example = json.loads(re.search(r"## What a Generic JSON alert holds.*?```json\n(.*?)```", guide, re.S)[1])
     listed = Listed(PROMISE["webhook"][example["event"]])
     assert not listed.problems(example) + listed.unseen()
-    table = guide.partition("### What a Generic JSON alert holds")[2].partition("### Signed")[0]
+    table = guide.partition("## What a Generic JSON alert holds")[2].partition("## Signed")[0]
     assert all(f"`{event}`" in table for event in PROMISE["webhook"])
 
 

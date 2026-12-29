@@ -45,7 +45,7 @@ so whether or not there's a problem, and never says that everything passes. Tick
 full pack. An answer you write yourself is in every copy.
 
 Your team's copy always has what the data shows, so it can say *Fail* where the client's says *Your evidence*. A pack you
-download, or share with an [auditor link](auditor-links.md), is your team's copy. While a client's copy leaves something
+download, or share with an [auditor link](evidence.md#auditor-links), is your team's copy. While a client's copy leaves something
 out, its people don't see the files made for an auditor in *Report history*, older ones included. Your team still does, and
 you can send one.
 
@@ -82,7 +82,7 @@ their lists of people, mailboxes, groups and sites, and of the page for each one
 they agree with their home page and review. Your team's own pages still list it.
 
 When something your team found is kept from a client this way, or because nobody picked its report, their home page, review
-and Findings page say *Some of what we found isn't listed in this copy. We're keeping track of it, and can go through it with you.* They never say what it was, and
+and Findings page say *This copy doesn't list everything we found. Ask us, and we'll go through the rest with you.* They never say what it was, and
 never call things in good shape because of what they leave out. Before a month is approved, somebody decides about each
 critical or high problem the client won't see: put it in that month's review, or leave it out and say why. The reason is
 for your team only.
@@ -92,12 +92,12 @@ person's, mailbox's, group's or site's page, in detail reports and in evidence p
 
 Leaving a check out doesn't change *Questionnaire answers* in a custom report: those rest on every check, or they wouldn't be true.
 
-For an auditor or insurer who has no account, use an [auditor link](auditor-links.md) to one evidence pack instead.
+For an auditor or insurer who has no account, use an [auditor link](evidence.md#auditor-links) to one evidence pack instead.
 
 <!-- since 2.32.0 -->
 ## When a client sees a review
 
-It depends on the client's [report plan](../README.md):
+It depends on the client's [report plan](sending-reports.md#send-it-every-month):
 
 | The client's plan | What they see on their pages |
 |---|---|
