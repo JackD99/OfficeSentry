@@ -569,7 +569,7 @@ main .tiles:not(.keep) .foot { grid-column: 1 / -1; }
   .brief tr:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px var(--space-3); min-height: 56px; padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border); }
   .brief tr > td { display: block; padding: 0; border: 0; text-align: left; }
   .brief tr > :is(td:first-child, td:last-child) { padding: 0; }
-  .places ~ .page-head > .actions { flex-wrap: nowrap; }
+  .places ~ .page-head > .actions:has(.group-picker) { flex-wrap: nowrap; }
   .places ~ .page-head > .actions .group-picker { flex: 1 1 auto; min-width: 0; }
   .brief tr:has(> .tick) { grid-template-columns: auto minmax(0, 1fr) auto; }
   .brief tr > .tick { grid-area: 1 / 1 / 3 / 2; align-self: center; }
