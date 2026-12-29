@@ -76,6 +76,20 @@ def display(value) -> str:
     return text
 
 
+GUEST = re.compile(r"([\w.+'’-]+)_([\w-]+(?:\.[\w-]+)+)#EXT#@[\w-]+(?:\.[\w-]+)+", re.I)
+SIZE = re.compile(r"\b(\d{4,}|\d{1,3}(?:,\d{3})+)(\.\d+)? GB\b")
+
+
+def in_print(text: str) -> str:
+    """Words as a PDF says them: a guest by their own address ("ann@theirs.com" for ann_theirs.com#EXT#@ours.com),
+    and a thousand GB or more in TB."""
+    if "#" in text:
+        text = GUEST.sub(r"\1@\2", text)
+    if " GB" in text:
+        text = SIZE.sub(lambda m: f"{float(m[1].replace(',', '') + (m[2] or '')) / 1024:.2f} TB", text)
+    return text
+
+
 def breakable(text: str) -> Markup:
     """Escaped ``text`` with line-break opportunities inside long words, so an email address or URL
     wraps at its dots and slashes instead of widening its column (or splitting at any letter)."""

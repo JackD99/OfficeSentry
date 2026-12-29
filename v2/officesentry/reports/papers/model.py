@@ -52,6 +52,19 @@ def number(n: int) -> str:
     return WORDS[n] if 0 <= n < len(WORDS) else f"{n:,}"
 
 
+def in_words(n: int) -> str:
+    """ "forty-eight", for a number under a thousand that has to be read as a word."""
+    ones = [*(w.lower() for w in WORDS), *"ten eleven twelve thirteen fourteen fifteen sixteen".split()]
+    ones += "seventeen eighteen nineteen".split()
+    if n < 20:
+        return ones[n]
+    if n < 100:
+        tens = "twenty thirty forty fifty sixty seventy eighty ninety".split()[n // 10 - 2]
+        return f"{tens}-{ones[n % 10]}" if n % 10 else tens
+    rest = f" and {in_words(n % 100)}" if n % 100 else ""
+    return f"{ones[n // 100]} hundred{rest}"
+
+
 def counted(n: int, noun: str) -> str:
     """ "Three people", "1 account" and so on, starting a sentence."""
     return f"{number(n)} {plural(n, noun).split(' ', 1)[1]}"
@@ -193,6 +206,8 @@ class Owner:
     asking: str = "What we suggest"  # the heading over ``asks``
     asking_for: str = ""  # and a sentence under it
     feet: list[tuple[str, str]] = field(default_factory=list)  # the foot of the cover, when it isn't figures and asks
+    # Short lists of what was done and what's still owed: a heading, up to four lines, and what else there is.
+    lists: list[tuple[str, list[str], str]] = field(default_factory=list)
     typed: int = 0  # how many of ``text``, from the first, the MSP typed: their figures stay as they were typed
 
     @property

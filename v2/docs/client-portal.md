@@ -82,7 +82,7 @@ their lists of people, mailboxes, groups and sites, and of the page for each one
 they agree with their home page and review. Your team's own pages still list it.
 
 When something your team found is kept from a client this way, or because nobody picked its report, their home page, review
-and Findings page say *This report leaves out some of what we found. Ask us about it.* They never say what it was, and
+and Findings page say *Some of what we found isn't listed in this copy. We're keeping track of it, and can go through it with you.* They never say what it was, and
 never call things in good shape because of what they leave out. Before a month is approved, somebody decides about each
 critical or high problem the client won't see: put it in that month's review, or leave it out and say why. The reason is
 for your team only.

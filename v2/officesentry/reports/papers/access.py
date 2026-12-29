@@ -884,8 +884,10 @@ def _ca_owner(r: Read) -> Owner | None:
         return None
     total, none, spare = found
     missed, trial = none - spare, [x for x in _rows(r, POLICIES) if _on_trial(x)]
+    bare = r.count("Asked, but MFA not set up") or 0
     legacy = r.count("Legacy sign-in allowed") and sum(map(_old_way, _rows(r, COVERED)))
-    said = f"{total - none:,} of your {total:,} accounts are always asked for a second step when they sign in."
+    said = f"{total - none:,} of your {total:,} accounts are always asked for a second step when they sign in"
+    said += f", but {bare:,} of them {_either(bare, 'has', 'have')} not set one up." if bare else "."
     aside = f" {number(spare)} more {_either(spare, 'is', 'are')} kept for emergencies, and left out on purpose."
     if missed:
         story = Story(
@@ -895,6 +897,23 @@ def _ca_owner(r: Read) -> Owner | None:
             "Who your sign-in rules miss",
         )
         lead = said + (aside if spare else "")
+    elif bare:
+        story = Story(
+            "Asked for, not set up",
+            said,
+            lambda ink: drawn.crowd(ink, total, bare),
+            "Who hasn't set up the second step",
+        )
+        lead = aside.strip() if spare else ""
+    elif legacy:
+        story = Story(
+            "A way round your sign-in rules",
+            f"Your rules ask {total - none:,} of your {total:,} accounts for a second step. Old email programs can "
+            f"still get round them for {legacy:,}.",
+            lambda ink: drawn.crowd(ink, total, legacy),
+            "How a password alone still gets in",
+        )
+        lead = aside.strip() if spare else ""
     else:
         story = Story(
             f"Two-step sign-in covers {plural(total - none, 'account')}",
@@ -917,9 +936,22 @@ def _ca_owner(r: Read) -> Owner | None:
                 "Tell us if a scanner or an old system signs in with one of them.",
             )
         )
+    if bare:
+        until = _either(bare, "this person sets", "these people set")
+        text.append(
+            f"A rule only helps once somebody has a second step to use. Until {until} one up, whoever has the "
+            "password can get in, or set it up in their place."
+        )
+        asks.append(
+            Ask(
+                f"Help the last {_either(bare, 'person', f'{bare} people')} set it up",
+                "It takes about five minutes each. The report called MFA coverage has their names.",
+                "Tell people it's coming, and that it's really from us.",
+            )
+        )
     if legacy:
         text.append(
-            f"There's a way round them, though. {number(legacy)} {_either(legacy, 'account', 'accounts')} can still "
+            f"There's a way round the rules, too. {number(legacy)} {_either(legacy, 'account', 'accounts')} can still "
             "be used by old email programs, which never ask for a second step."
         )
         asks.append(
@@ -943,8 +975,14 @@ def _ca_owner(r: Read) -> Owner | None:
     if not asks:
         text.append("There's nothing for you to do. We'll tell you if an account slips outside the rules.")
     figures = [(f"{total - none:,} of {total:,}", "accounts always asked", "")]
+    if bare:
+        figures.append((f"{bare:,}", "asked, but not set up", ""))
     if r.count("Policies on") is not None:
-        figures.append((r.said("Policies on"), "rules switched on", ""))
+        broken = sum(ON_PAPER in str(x.get("State")) for x in _rows(r, POLICIES))
+        cant = f"{number(broken)} more can't work without another licence" if broken else ""
+        figures.append(
+            (r.said("Policies on"), "rules switched on and working" if broken else "rules switched on", cant)
+        )
     rows = [
         (_who(x["Account"]), "Kept for emergencies" if _emergency(x) else "Can use a password alone")
         for x in sorted((x for x in _rows(r, COVERED) if _uncovered(x)), key=_emergency)
@@ -1338,7 +1376,7 @@ def _signins_owner(r: Read) -> Owner | None:
             f"Sign-ins from {_either(len(places), 'a new country', f'{len(places)} new countries')}",
             f"{counted(n, 'person')} signed in last week from {plural(len(places), 'country', 'countries')} they "
             "hadn't signed in from before.",
-            lambda ink: drawn.pins(ink, len(places)),
+            lambda ink: drawn.globe(ink, len(places)),
             "Who signed in from somewhere new",
         )
         text.append(
@@ -1379,7 +1417,7 @@ def _signins_owner(r: Read) -> Owner | None:
         story = Story(
             "No unusual sign-ins found",
             f"{total:,} sign-ins last week, and nothing about them that didn't fit.",
-            lambda ink: drawn.pins(ink, 1),
+            lambda ink: drawn.globe(ink, 0),
             "Nothing stood out last week",
         )
     if doubted:
@@ -1408,8 +1446,9 @@ def _signins_owner(r: Read) -> Owner | None:
         asks.append(
             Ask(
                 "Ask for the second step more often",
-                f"{number(bare)} sign-ins last week needed only a password. The report on MFA coverage says which "
-                "accounts, and what it takes to close the gap.",
+                f"{number(bare)} sign-ins last week got in on a password alone. That happens when somebody hasn't set "
+                "up the second step yet, or when no rule covers the app they used. The report on MFA coverage says "
+                "who, and what it takes to close the gap.",
             )
         )
     if not asks:
@@ -1655,7 +1694,7 @@ def _legacy_owner(r: Read) -> Owner | None:
         figures,
         [],
         asks,
-        Table("Where it's still open", ("Mailbox", ""), rows) if rows else None,
+        Table("Where it's open, or was used", ("Mailbox", ""), rows) if rows else None,
     )
 
 

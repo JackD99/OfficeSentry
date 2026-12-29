@@ -39,9 +39,10 @@ SHORT = {"label": 30, "signer": 80, "signer_title": 80, "addressee": 80}
 SHORT |= {"legal_name": 120, "number": 40, "place": 60, "address": 200, "tax": 40}
 PICTURES = ("logo_on_colour", "signature", "client_logo")
 
+FIRST = " The most important points come first, with the detail behind them after that."
 LETTER = (
     "Please find enclosed the report we've prepared for {client}.\n\n"
-    "{about} The most important points come first, with the detail behind them after that. We read everything with "
+    "{about}" + FIRST + " We read everything with "
     "read-only access, so nothing in your systems was changed.\n\n"
     "If anything is unclear, or you'd like to talk it through, please get in touch. We're happy to help."
 )
@@ -131,10 +132,13 @@ class Stationery:
         words = {"client": client, "company": self.legal_name or company}
         return [(n.title, fill(self.text(n.key), words)) for n in NOTICES if self.has(n.key)]
 
-    def letter_paragraphs(self, client: str, company: str, report: str, about: str = "") -> list[str]:
-        """``about``: what this report covers, as a sentence (``papers.model.Paper.letter``)."""
+    def letter_paragraphs(
+        self, client: str, company: str, report: str, about: str = "", empty: bool = False
+    ) -> list[str]:
+        """``about``: what this report covers, as a sentence (``papers.model.Paper.letter``). ``empty`` when it has
+        nothing to show, so our own words don't promise its most important points."""
         words = {"client": client, "company": company, "report": report, "about": about or ABOUT}
-        text = fill(self.letter_text or LETTER, words)
+        text = fill(self.letter_text or (LETTER.replace(FIRST, "") if empty else LETTER), words)
         return [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
 
     @property

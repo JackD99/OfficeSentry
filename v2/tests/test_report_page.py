@@ -92,7 +92,8 @@ def test_every_page_with_several_formats_has_one_download_menu(client, db, two_t
         wide, menu = page.count("downloads-wide"), page.count("menu downloads-menu")
         assert (wide, menu) == (0, 1), (url, wide, menu)
         items = page.split("menu downloads-menu")[1].split("</details>")[0]
-        assert items.count("<a ") == items.count("<strong>") > 1, url
+        # A PDF's looks are buttons, since they go with the letter and the wording ticked above them.
+        assert items.count("<a ") + items.count('name="as"') == items.count("<strong>") > 1, url
 
 
 @pytest.mark.parametrize("layout", ["compare", "previous"])

@@ -3,24 +3,29 @@ added to each team, and teams nobody has used lately.
 
 Reads ``collectors/teams.py``. Channels, channel members and apps need permissions added in 2.2; while the
 client hasn't approved them the report says so (``permission_batch.waiting_text``) and shows what it has.
-A team is inactive when Microsoft's activity report shows nothing in it for ``INACTIVE_DAYS`` and it is
-older than that. Where Microsoft hides names in usage reports (its default), the activity report hides each
-team's ID too (all zeros), so its rows can't be matched to teams and inactive teams can't be told.
+A team is inactive when it's older than ``INACTIVE_DAYS`` and Microsoft says it was last used before then: a date in
+the Teams activity report, or its site's in the SharePoint one when Teams has none. A team whose site was used since
+isn't, and one Microsoft gives no date for at all is counted as not known. Where Microsoft hides names in usage
+reports (its default), the activity report hides each team's ID too (all zeros), so its rows can't be matched to teams
+and inactive teams can't be told.
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from collections.abc import Callable
+from datetime import date, datetime, timedelta
 
 from ..devices import parse_day
 from ..permission_batch import waiting_text
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from ..usage import CONCEALED_NOTICE
+from ..usage_sites import usage_sites
 from ..values import as_text
 from .data_reports import NOT_CHECKED, DataReport, Rows, Section, Tile
 from .registry import report
 from .sharepoint import NOT_KNOWN
+from .site_page import matches_group
 
 NOT_COLLECTED = "Teams haven't been collected yet. Refresh Teams on the client page."
 INACTIVE_DAYS = 90
@@ -44,6 +49,7 @@ MAY = {
     "Guests delete channels": ("guestSettings", "allowDeleteChannels"),
 }
 INACTIVE = "Inactive teams"
+UNKNOWN = "Not known"
 CHANNELS = "Private and shared channels"
 PEOPLE = "Guests and people from other organisations"
 APPS = "Apps in teams"
@@ -58,8 +64,21 @@ def _status(snap: TenantSnapshot) -> dict:
     return rows[0] if rows and isinstance(rows[0], dict) else {}
 
 
-def _inactive(team: dict, read_at: datetime, activity_read: bool) -> str | None:
-    """Why a team counted as inactive when Teams was read (its last activity, in words), or None."""
+def _site_used(snap: TenantSnapshot) -> Callable[[dict], date | None]:
+    """When a team's own site was last used: people can work in its files and never open Teams."""
+    sites = [s for s in usage_sites(snap) or [] if s.get("lastActivityDate")]
+
+    def last(team: dict) -> date | None:
+        mail = as_text(team.get("mail"))
+        found = next((s for s in sites if matches_group(s, mail)), None) if mail else None
+        return parse_day(found["lastActivityDate"]) if found else None
+
+    return last
+
+
+def _inactive(team: dict, read_at: datetime, activity_read: bool, site: date | None) -> str | None:
+    """Why a team counted as inactive when Teams was read (its last activity, in words), ``UNKNOWN`` when Microsoft
+    says nothing about when it was used, or None. ``site`` is when its site was last used."""
     if not activity_read or team.get("isArchived") is True:  # put away on purpose already
         return None
     created = parse_day(team.get("createdDateTime"))
@@ -67,9 +86,11 @@ def _inactive(team: dict, read_at: datetime, activity_read: bool) -> str | None:
     if created is None or created > cutoff:
         return None
     last = parse_day(team.get("lastActivity"))
-    if last is None:
-        return "No activity recorded"
-    return last.isoformat() if last <= cutoff else None
+    if (last and last > cutoff) or (site and site > cutoff):
+        return None
+    if last is None and site is None:
+        return UNKNOWN
+    return last.isoformat() if last else "None recorded"
 
 
 @report(
@@ -137,7 +158,7 @@ def teams_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     )
     inactive = Section(
         INACTIVE,
-        ["Team", "Last activity", "Privacy", "Channels", "Created"],
+        ["Team", "Last activity", "Site last used", "Privacy", "Channels", "Created"],
         empty=f"Every team older than {INACTIVE_DAYS} days was used in the last {INACTIVE_DAYS} days."
         if activity_read
         else "Microsoft hides team names in this tenant's usage reports, so its activity can't be matched to "
@@ -166,7 +187,8 @@ def teams_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         about=("Team", "App"),
     )
     n_private = n_shared = n_guests = n_external = n_custom = 0
-    stale = 0
+    stale = untold = 0
+    site_used = _site_used(snap)
     for team in sorted(teams, key=lambda t: as_text(t.get("displayName")).lower()):
         name = as_text(team.get("displayName")) or "Unnamed team"
         active = team.get("activeUsers")
@@ -222,11 +244,21 @@ def teams_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
                 [name, as_text(a.get("name")), as_text(a.get("source")) or "Unknown", as_text(a.get("version"))],
                 "medium" if custom else None,
             )
-        why = _inactive(team, snap.read_at("teams", now), activity_read)
+        used = site_used(team)
+        why = _inactive(team, snap.read_at("teams", now), activity_read, used)
+        if why == UNKNOWN:
+            why, untold = None, untold + 1
         stale += why is not None
         if why is not None:
             inactive.add(
-                [name, why, privacy, len(listed) if read else "", as_text(team.get("createdDateTime"))[:10]],
+                [
+                    name,
+                    why,
+                    used.isoformat() if used else UNKNOWN,
+                    privacy,
+                    len(listed) if read else "",
+                    as_text(team.get("createdDateTime"))[:10],
+                ],
                 "low",
             )
         every.add(
@@ -253,10 +285,15 @@ def teams_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     )
     inactive.intro = (
         f"{plural(stale, 'team')} older than {INACTIVE_DAYS} days with no activity in the last {INACTIVE_DAYS} "
-        f"days (Microsoft's Teams activity report runs a couple of days behind). Ask {verb(stale, 'its', 'their')} "
-        "owners whether they're still needed; archiving a team in the Teams admin centre keeps its content "
-        "read-only."
+        f"days, in Teams or its site (Microsoft's reports run a couple of days behind). Ask "
+        f"{verb(stale, 'its', 'their')} owners whether they're still needed; archiving a team in the Teams "
+        "admin centre keeps its content read-only."
     )
+    if untold:
+        out.notes.append(
+            f"Microsoft doesn't say when {plural(untold, 'team')} {verb(untold, 'was', 'were')} last used, so "
+            f"{verb(untold, 'it is', 'they are')} not counted as inactive."
+        )
     channels.intro = (
         "Private channels are only visible to their members. Shared channels can include people from other "
         "organisations, who never become guests here. A channel without an owner has nobody to manage its "

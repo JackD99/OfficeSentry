@@ -8,7 +8,7 @@ dates, policy names and archive sizes aren't read, so they aren't shown.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from ..collectors.exchange import SYSTEM_MAILBOX_TYPES
 from ..licences import last_sign_in
@@ -50,14 +50,16 @@ def _account(user: dict | None) -> str:
     return "Active" if user.get("accountEnabled") else "Sign-in blocked"
 
 
-def _leaver(box: dict, user: dict | None) -> str | None:
-    """Why this mailbox looks like someone who has left, or None."""
+def _leaver(box: dict, user: dict | None, now: datetime) -> str | None:
+    """Why this mailbox looks like someone who has left, or None. A shared one that's signed in to these days is in use,
+    by a scanner or a team."""
     if user is None:
         return None
     kind = box.get("RecipientTypeDetails")
     if kind == "UserMailbox" and not user.get("accountEnabled"):
         return "Sign-in blocked"
-    if kind == "SharedMailbox" and last_sign_in(user):
+    last = last_sign_in(user) if kind == "SharedMailbox" else None
+    if last and last < now - timedelta(days=30):
         return "Shared mailbox that was signed in to as a person (likely converted from a leaver)"
     return None
 
@@ -131,7 +133,7 @@ def holds(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             _type(m.get("RecipientTypeDetails")),
             _size(size.get("totalBytes")),
         )
-        why = _leaver(m, user)
+        why = _leaver(m, user, now)
         unheld = why and not hold and not policy
         if unheld:
             leavers.add([address, kind, why, archive, total], "medium")

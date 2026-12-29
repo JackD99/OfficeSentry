@@ -14,9 +14,10 @@ from dataclasses import dataclass, field, replace
 from markupsafe import Markup
 
 from ..checks.base import SEVERITY_RANK
+from ..countries import named as country
 from ..text import plural
 from . import unsure
-from .cells import display, parse_date
+from .cells import display, in_print, parse_date
 from .data_reports import DataReport, Many, Section
 from .owner import trying
 from .paper_links import SITE_PAGES, Links
@@ -31,6 +32,8 @@ SLIM = 3  # rows: a job this small has a thin heading, so the heading is never l
 COLUMNS = 9  # what fits across a landscape page
 NAMES = 6  # of a list in one cell
 SHADES = 5  # strengths of a colour behind a figure
+HEADED = {"Can": "Access", "All": "In all"}  # a column whose name says little over figures by themselves
+COUNTRY = ("Country", "Countries", "From", "Location", "Locations", "Usage location")
 PLACES = ("Location", "Library")  # "Marketing / Documents": a site, then a place in it
 LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
 SLOT = re.compile(r"\{([^}:>]+)(?::(name|folder)|>([^}]+))?\}")  # {File:name}, or {App>App ID}: the second's link
@@ -42,6 +45,9 @@ SAID = {k: said for k, said, _ in SEVERITIES}
 class Piece:
     text: str
     href: str = ""
+
+    def __post_init__(self):
+        object.__setattr__(self, "text", in_print(self.text))
 
 
 @dataclass
@@ -93,6 +99,10 @@ class Sheet:
     room: str = ""  # "small" is kept on one page
     whole: bool = True
     count: str = ""  # "7 accounts", for a card with no figure
+
+    @property
+    def printed(self) -> int:
+        return sum(len(g.rows) for g in self.groups)
 
 
 @dataclass
@@ -155,6 +165,11 @@ class Detailed:
         return out
 
     @property
+    def cards(self) -> list[Sheet]:
+        """The jobs, as cards on the first page. One job isn't: its own heading is just below, in the same words."""
+        return self.jobs if len(self.jobs) > 1 else []
+
+    @property
     def linked(self) -> bool:
         return any(p.href for s in self.pages for g in s.groups for r in g.rows for p in (*r.name, *sum(r.cells, [])))
 
@@ -178,9 +193,20 @@ def _half(said: str, which: str) -> str:
     return tail if which == "name" else head if slash else ""
 
 
+def _places(value) -> str:
+    """ "Ireland, United States" for "IE, US", or "" when they aren't all codes of countries."""
+    codes = [str(c).strip() for c in (value.parts if isinstance(value, Many) else str(value).split(","))]
+    names = [country(c).removeprefix("the ") if len(c) == 2 else "" for c in codes]
+    return ", ".join(names) if names and all(names) else ""
+
+
 def _cell(value, column: str, links: Links, half: str = "", kind: str = "") -> list[Piece]:
     if blank(value):
         return []
+    if column in COUNTRY and (said := _places(value)):
+        return [Piece(said)]
+    if column == "Place" and isinstance(value, str) and (said := _places(value.rpartition(", ")[2])):
+        return [Piece(", ".join(x for x in (value.rpartition(", ")[0], said) if x))]
     if isinstance(value, Many) and len(value.parts) > 1:
         shown = value.parts if len(value.parts) <= NAMES + 1 else value.parts[:NAMES]
         out = []
@@ -311,7 +337,7 @@ def sheet(key: str, section: Section, block: Block, links: Links, report: DataRe
     if not block.name and not block.columns and not block.every and len(wanted) <= 3:
         block = _plain_rows(block, wanted, [r for _, r in rows])
     if block.name:
-        made.figure_named, made.when_named = block.figure, block.when
+        made.figure_named, made.when_named = HEADED.get(block.figure, block.figure), block.when
     else:
         made.columns = wanted if block.every else wanted[:COLUMNS]
         made.widths = block.widths if len(block.widths) == len(made.columns) else ()
@@ -328,7 +354,8 @@ def sheet(key: str, section: Section, block: Block, links: Links, report: DataRe
     for (name, cell, mine), n in zip(groups, room, strict=True):
         if not n:
             continue
-        head = [Piece(name, links.cell(cell, block.group) if cell is not None else "")] if name else []
+        known = _places(name) if block.group in COUNTRY else ""
+        head = [Piece(known or name, links.cell(cell, block.group) if cell is not None else "")] if name else []
         opens = [Piece(words, links.beside(cell, kind)) for words, kind in block.opens if links.beside(cell, kind)]
         drawn = [_row(flag, row, block, made, links, largest) for flag, row in mine[:n]]
         said = [(c, display(mine[0][1][c])) for c in lifted if not blank(mine[0][1][c])]
@@ -340,7 +367,9 @@ def sheet(key: str, section: Section, block: Block, links: Links, report: DataRe
         made.groups[-1].more += left_out
     made.whole = not any(g.more for g in made.groups) and not section.cut and set(made.columns) >= set(block.columns)
     printed = sum(len(g.rows) for g in made.groups)
-    made.room = ("small slim" if printed <= SLIM else "small") if printed <= FEW else ""
+    # A few rows can still be long: kept together, they'd leave the page before them half empty.
+    letters = sum(len(p.text) for g in made.groups for r in g.rows for cell in r.cells for p in cell)
+    made.room = ("small slim" if printed <= SLIM else "small") if printed <= FEW and letters < 1200 else ""
     made.room += " facts" if block.facts else ""
     return made
 
@@ -383,13 +412,15 @@ def _row(flag: str, row: dict, block: Block, made: Sheet, links: Links, largest:
     for part in block.under:
         if said := _line(part, row, links):
             under += [*([Piece(" · ")] if under else []), *said]
+    if block.facts and under and str(row.get(block.name)) in COUNTRY and (said := _places(under[0].text)):
+        under = [Piece(said)]
     if block.facts and not under:
         under = [Piece(display(row[block.under[0]]) or "–")]
     name = _line(block.name, row, links) or [Piece("No name")]
     value = row.get(block.figure)
     share = (amount(value) or 0) / largest if largest else 0.0
     when = display(row.get(block.when)) if block.when else ""
-    return Row(flag, name, under, when, "" if blank(value) else display(value), share)
+    return Row(flag, name, under, when, "" if blank(value) else in_print(display(value)), share)
 
 
 def _worth(block: Block, report: DataReport) -> str:

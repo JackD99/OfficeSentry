@@ -103,14 +103,14 @@
     <p class="outside">{{ c.control.requirement }}</p>
     {% if c.evidence or c.gaps or c.figures %}
     <div class="control-cols{% if not ((c.evidence or c.figures) and c.gaps) %} single{% endif %}">
-      {% if c.evidence or c.figures %}<div><div class="col-title">What we found</div><ul class="evidence">{% for e in c.evidence %}<li>{{ e }}</li>{% endfor %}{% for label, value in c.figures %}<li>{{ label }}: {{ value }}</li>{% endfor %}</ul></div>{% endif %}
-      {% if c.gaps %}<div class="gaps"><div class="col-title">Gaps</div><ul>{% for gap in c.gaps %}<li{% if gap.startswith('  ') %} class="sub"{% endif %}>{{ gap.strip() }}</li>{% endfor %}</ul></div>{% endif %}
+      {% if c.evidence or c.figures %}<div><div class="col-title">What we found</div><ul class="evidence">{% for e in c.evidence %}<li>{{ e|in_print }}</li>{% endfor %}{% for label, value in c.figures %}<li>{{ label }}: {{ value }}</li>{% endfor %}</ul></div>{% endif %}
+      {% if c.gaps %}<div class="gaps"><div class="col-title">Gaps</div><ul>{% for gap in c.gaps %}<li{% if gap.startswith('  ') %} class="sub"{% endif %}>{{ gap.strip()|in_print }}</li>{% endfor %}</ul></div>{% endif %}
     </div>
     {% endif %}
     {% if c.fix and c.verdict in ('Fail', 'Partly') %}<p class="outside"><strong>Fix:</strong> {{ c.fix_detail or c.fix }}</p>{% endif %}
     {% if c.text and not r.scheme.unread and c.text != c.evidence|join(' ') %}<p class="paste-text"><strong>Text to paste:</strong> {{ c.text }}{% if c.set_by %} <span class="set-by">{{ c.answer.override.who('Set') }}.{% if c.answer.override.old %} {{ OLD_ANSWER }}{% endif %}</span>{% endif %}</p>{% endif %}
     {% if r.scheme.unread and c.reason %}<p class="outside">{{ c.reason }}</p>{% endif %}
-    {% for heading, who in c.people %}<p class="outside"><strong>{{ heading }}:</strong> {{ who.said }}{% if who.names %}<br>{{ who.names|join('; ') }}{% endif %}</p>{% endfor %}
+    {% for heading, who in c.people %}<p class="outside"><strong>{{ heading }}:</strong> {{ who.said }}{% if who.names %}<br>{{ who.names|map('in_print')|join('; ') }}{% endif %}</p>{% endfor %}
     <p class="outside">{{ "Worth knowing:" if r.scheme.unread else "What Microsoft 365 can't show:" }} {{ c.control.scope }}</p>
   </div>
   {% endfor %}

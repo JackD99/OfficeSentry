@@ -184,23 +184,27 @@ def bridges(ink: Ink, others: int) -> str:
     return _scene(out)
 
 
-def pins(ink: Ink, places: int) -> str:
-    """Pins in a map, up to twelve."""
-    out = _box(12, 122, 186, 164, ink.base, 3)
-    for d in (
-        "M20 176q22 -30 52 -22t38 4t12 34t-34 30t-22 34t-30 -22t-16 -58z",
-        "M118 142q30 -14 70 -8v62q-22 14 -40 -2t-30 -16t0 -36z",
-        "M126 222q24 -14 52 0t6 40t-50 6t-8 -46z",
-    ):
-        out += f'<path d="{d}" fill="{ink.mid}"/>'
+def globe(ink: Ink, places: int) -> str:
+    """A globe on its stand, with a pin for each new place, up to twelve."""
+    x, y, r = 105, 190, 74
+    out = _ground(284, ink.deep)
+    out += _box(x - 5, y + r + 2, 10, 16, ink.mid) + _box(x - 34, 276, 68, 8, ink.light, 3)
+    out += f'<path d="M{x + 30} {y - 82}a87 87 0 0 1 -30 169" fill="none" stroke="{ink.light}" stroke-width="5"/>'
+    out += f'<circle cx="{x}" cy="{y}" r="{r}" fill="{ink.base}"/>'
+    lines = "".join(f'<ellipse cx="{x}" cy="{y}" rx="{rx}" ry="{r}"/>' for rx in (24, 52))
+    for up in (-48, -25, 0, 25, 48):
+        half = (r * r - up * up) ** 0.5
+        lines += f'<path d="M{x - half:.1f} {y + up}h{2 * half:.1f}"/>'
+    lines += f'<path d="M{x} {y - r}v{2 * r}"/><circle cx="{x}" cy="{y}" r="{r}"/>'
+    out += f'<g fill="none" stroke="{ink.light}" stroke-width="1.200" transform="rotate(18 {x} {y})">{lines}</g>'
     spots = (
-        (62, 176), (154, 168), (150, 246), (92, 200), (40, 196), (178, 150), (60, 236), (132, 158), (176, 184),
-        (108, 170), (170, 262), (76, 160),
+        (78, 176), (138, 164), (112, 226), (64, 212), (146, 212), (104, 152), (90, 242), (124, 192), (52, 184),
+        (158, 186), (84, 202), (128, 246),
     )  # fmt: skip
-    for x, y in sorted(spots[: max(0, min(places, 12))], key=lambda p: p[1]):
+    for px, py in sorted(spots[: max(0, min(places, 12))], key=lambda p: p[1]):
         out += (
-            f'<path d="M{x} {y}c-2 -8 -9.500 -11 -9.500 -18a9.500 9.500 0 0 1 19 0c0 7 -7.500 10 -9.500 18z" '
-            f'fill="{BRIGHT}"/><circle cx="{x}" cy="{y - 18}" r="3.600" fill="{ink.deep}"/>'
+            f'<path d="M{px} {py}c-2.500 -10 -12 -14 -12 -23a12 12 0 0 1 24 0c0 9 -9.500 13 -12 23z" '
+            f'fill="{BRIGHT}"/><circle cx="{px}" cy="{py - 23}" r="4.600" fill="{ink.deep}"/>'
         )
     return _scene(out)
 

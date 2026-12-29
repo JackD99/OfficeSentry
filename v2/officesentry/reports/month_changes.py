@@ -61,8 +61,8 @@ FIGURES = (
     ("users.licensed", "Licensed users", "", None),
     ("licences.unassigned_paid", "Unassigned paid licences", "", "down"),
     (APPS, "Third-party apps", "", None),
-    ("mailboxes.forwarding", "Mailboxes forwarding mail", "", "down"),
-    ("ca.policies_enabled", "Conditional Access policies switched on", "", None),
+    ("mailboxes.forwarding", "Mailboxes that send on all their mail", "", "down"),
+    ("ca.policies_enabled", "Conditional Access policies switched on, licensed or not", "", None),
     ("devices.noncompliant", "Non-compliant devices", "", "down"),
     ("groups.ownerless", "Groups without an owner", "", "down"),
 )

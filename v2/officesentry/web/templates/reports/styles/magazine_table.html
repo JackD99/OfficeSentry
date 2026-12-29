@@ -16,10 +16,12 @@
 {% if report.following %}<p class="cut"><b>Only what's about {{ report.following }}.</b> {{ report.filtered|join(' ') }}</p>{% elif report.filtered %}<p class="cut"><b>Filtered view.</b> {{ report.filtered|join(' ') }} The headline figures cover everything.</p>{% endif %}
 {% block early %}{% endblock %}
 {% if owner.text %}{{ parts.article(owner.text, owner.typed) }}{% endif %}
-{% if owner.blocks %}<div class="withstack">{% if owner.pull %}<p class="pull">{{ owner.pull }}</p>{% else %}{{ parts.figures(owner.figures) }}{% endif %}{{ parts.stack(owner.blocks) }}</div>
+{% if owner.lists and owner.blocks %}<div class="across">{{ parts.figures(owner.figures) }}</div><div class="shares">{{ paper_strip(owner.strip) }}<p>{% for label, value, share, colour in owner.blocks %}<span><b>{{ value }}</b> {{ label }}</span>{% endfor %}</p></div>
+{% elif owner.blocks %}<div class="withstack">{% if owner.pull %}<p class="pull">{{ owner.pull }}</p>{% else %}{{ parts.figures(owner.figures) }}{% endif %}{{ parts.stack(owner.blocks) }}</div>
 {% else %}{% if owner.pull %}<p class="pull alone">{{ owner.pull }}</p>{% endif %}{% if owner.figures %}{{ parts.figures(owner.figures) }}{% endif %}{% endif %}
+{% if owner.lists %}{{ parts.lists(owner.lists) }}{% endif %}
 {% set here = owner.table and not owner.blocks %}{% if here %}{{ parts.table(owner.table) }}{% endif %}
-{% block notes %}{% for n in [report.notice] + report.notes if n %}<p class="cut">{{ n }}</p>{% endfor %}{% endblock %}
+{% block notes %}{% for n in [report.notice] + report.notes if n %}<p class="cut">{{ n|in_print }}</p>{% endfor %}{% endblock %}
 </section>
 {% if owner.asks or (owner.table and not here) %}<section class="page last">
 {% if owner.asks %}<h2>{{ owner.asking }}</h2>{% if owner.asking_for %}<p class="standfirst">{{ owner.asking_for }}</p>{% endif %}{{ parts.asks(owner.asks) }}{% endif %}

@@ -22,6 +22,7 @@ MICROSOFT = re.compile(
     r"|apps\.mil|sharepoint(-mil)?\.(com|us|cn))(/|$)",
     re.I,
 )
+SHAREPOINT = re.compile(r"https://(?![a-z0-9-]+-admin\.)[a-z0-9-]+\.sharepoint(-mil)?\.(com|us|cn)(/|$)", re.I)
 # Columns that say a name alone. It opens when only one thing at the client has it.
 SITES = ("Site", "Sites", "Which sites", "Where", "Location")
 OWNERS = ("Owner", "Owners", "Admins")
@@ -97,6 +98,11 @@ class Links:
         if column == "Policy":
             return self._once(("policy", said), lambda: self.client.policy_named(said))
         return self.person(said)
+
+    def for_owner(self, value, column: str = "") -> str:
+        """The same for a Summary: only a file or a site, since its reader can't open an admin centre."""
+        href = self.cell(value, column)
+        return href if SHAREPOINT.match(href) else ""
 
     def _index(self, kind: str, make) -> dict[str, str]:
         """What a name stands for, for the names only one thing has."""

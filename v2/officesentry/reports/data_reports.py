@@ -24,10 +24,12 @@ from .. import (
     dnscheck,
     expected_changes,
     hybrid,
+    mfa_people,
     our_name,
     outsiders,
 )
 from ..app_access import keys_text, sign_on_certificates
+from ..authmethods import mfa_set_up
 from ..checks.apps import app_risks, custom_consent_policies, user_consent_level
 from ..checks.groups import group_owner_problem, group_type, m365_groups
 from ..checks.sharing import SHARING_LEVELS
@@ -1454,6 +1456,20 @@ def _in_last_30_days(iso: str | None, now: datetime) -> bool:
 # -- Conditional Access coverage -------------------------------------------------------
 
 
+ASKED_NOT_SET_UP = "Asked, but MFA not set up"
+
+
+def _asked_not_set_up(snap: TenantSnapshot, asked: set[str]) -> int | None:
+    """Of the accounts a policy asks for MFA, the members who haven't set it up: those MFA coverage counts too. None
+    when nobody has read who has."""
+    registered = snap.objects("mfa_registration", "mfa_registration")
+    users = snap.objects("users", "user")
+    if registered is None or users is None:
+        return None
+    has = {r["_id"]: mfa_set_up(r) for r in registered}
+    return sum(mfa_people.counted(u) and u["_id"] in asked and has.get(u["_id"]) is False for u in users)
+
+
 @report(
     "conditional-access",
     "Conditional Access coverage",
@@ -1571,6 +1587,7 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
 
     admins = accounts.flags.count("high")
     legacy = sum(not (c.legacy_blocked or sd) for c in cov)
+    asked = _asked_not_set_up(snap, {c.id for c in cov if c.mfa or sd})
     report.tiles = [
         Tile(
             "Policies on",
@@ -1586,6 +1603,12 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
             + (f", including {plural(admins, 'admin')}" if admins else ""),
             ("bad" if admins else "warn") if accounts.flagged else "ok",
             Rows(accounts.title, flagged=True),
+        ),
+        Tile(
+            ASKED_NOT_SET_UP,
+            asked if asked is not None else "Not checked",
+            "Members a policy asks for MFA. Until they set it up, their password alone may get in",
+            None if asked is None else "warn" if asked else "ok",
         ),
         Tile(
             "Legacy sign-in allowed",

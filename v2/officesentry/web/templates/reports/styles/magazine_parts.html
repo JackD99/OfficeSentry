@@ -1,5 +1,5 @@
 {# The first letter is set apart: the PDF engine can't draw ::first-letter as a float. #}
-{% macro opening(text, typed=false) -%}<p class="first"{{ " data-verbatim" if typed }}><span class="drop">{{ text[0] }}</span>{{ text[1:] }}</p>{%- endmacro %}
+{% macro opening(text, typed=false) -%}<p class="first"{{ " data-verbatim" if typed }}>{% if text[0].isalpha() %}<span class="drop">{{ text[0] }}</span>{{ text[1:] }}{% else %}{{ text }}{% endif %}</p>{%- endmacro %}
 
 {% macro article(text, typed=0) -%}<div class="article{{ ' brief' if text|join|length < 420 }}">{{ opening(text[0], typed > 0) }}{% for p in text[1:] %}<p{{ " data-verbatim" if loop.index < typed }}>{{ p }}</p>{% endfor %}</div>{%- endmacro %}
 
@@ -8,9 +8,12 @@
 
 {# A short list (papers.model.Table), as many rows as there's room for. #}
 {% macro table(t, room=6) -%}{% set rows = t.shown(room) %}<div class="list"><h2 class="lesser">{{ t.title }}</h2><table class="rows"><thead><tr>{% for c in t.columns %}<th{% if not loop.first and rows|map(attribute=loop.index0)|select('amounts')|list|length == rows|length %} class="n"{% endif %}>{{ c }}</th>{% endfor %}</tr></thead><tbody>
-{% for row in rows %}{% set href = links.cell(row[0], t.columns[0]) %}<tr>{% for v in row %}<td class="{{ 'first' if loop.first }}{{ 'n' if not loop.first and rows|map(attribute=loop.index0)|select('amounts')|list|length == rows|length }}">{% if loop.first and href %}<a href="{{ href }}">{{ v|pdf_cell }}</a>{% else %}{{ v|pdf_cell }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table>{% if t.said(room) %}<p class="cut">{{ t.said(room) }}</p>{% endif %}</div>{%- endmacro %}
+{% for row in rows %}{% set href = links.for_owner(row[0], t.columns[0]) %}<tr>{% for v in row %}<td class="{{ 'first' if loop.first }}{{ 'n' if not loop.first and rows|map(attribute=loop.index0)|select('amounts')|list|length == rows|length }}">{% if loop.first and href %}<a href="{{ href }}">{{ v|pdf_cell }}</a>{% else %}{{ v|pdf_cell }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table>{% if t.said(room) %}<p class="cut">{{ t.said(room) }}</p>{% endif %}</div>{%- endmacro %}
 
 {% macro figures(list) -%}<div class="bigs">{% for value, label, foot in list %}<div><b{% if value|length > 14 %} class="longer"{% elif value|length > 6 %} class="long"{% endif %}>{{ value }}</b><h3>{{ label }}</h3>{% if foot %}<p>{{ foot }}</p>{% endif %}</div>{% endfor %}</div>{%- endmacro %}
+
+{# What was done, and what's still owed (papers.model.Owner.lists), beside each other. #}
+{% macro lists(all) -%}<div class="told n{{ all|length }}">{% for title, lines, more in all %}<div><h2 class="lesser">{{ title }}</h2><ul>{% for line in lines %}<li>{{ line }}</li>{% endfor %}</ul>{% if more %}<p class="cut">{{ more }}</p>{% endif %}</div>{% endfor %}</div>{%- endmacro %}
 
 {# Parts of a whole, each as tall as its share (papers.model.Owner.blocks). #}
 {% macro stack(blocks) -%}<div class="stack">{% for label, value, share, colour in blocks %}<div class="block c-{{ colour }}"><svg viewBox="0 0 54 {{ [share * 86, 12]|max|round(2) }}" aria-hidden="true"></svg><p><b>{{ value }}</b>{{ label }}</p></div>{% endfor %}<p class="scale">{{ 'Larger parts are drawn to scale.' if blocks|map(attribute=2)|min < 0.14 else 'Drawn to scale.' }}</p></div>{%- endmacro %}

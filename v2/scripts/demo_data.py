@@ -933,7 +933,7 @@ def exchange(t: dict, users: list[dict], first: bool, rng: random.Random) -> dic
                 "ExternalDirectoryObjectId": sid,
                 "Guid": guid,
                 "PrimarySmtpAddress": addr,
-                "SmtpClientAuthenticationDisabled": None if alias == "reception" else True,
+                "SmtpClientAuthenticationDisabled": None if alias in ("reception", "info") else True,
                 "PopEnabled": alias == "info",
                 "ImapEnabled": alias == "info",
                 "MAPIEnabled": True,
@@ -2306,7 +2306,10 @@ def sharepoint(
             owner=t["people"]["ann"],
         )
         # The helper makes the owner's address from the name it's given; give it this tenant's address instead.
-        row["ownerPrincipalName"] = f"{_local(t['people']['ann'])}@{t['base']}.{t['tld']}"
+        # The same people Site access says own them: Bob has left, and the head of a department runs its own site.
+        led = next((u["userPrincipalName"] for u in users if str(u.get("jobTitle", "")).startswith("Head of")), "")
+        left = slug in ("marketing", "old-projects")
+        row["ownerPrincipalName"] = _upn(t, "bob") if left else led if slug == "practice" and led else _upn(t, "ann")
         usage.append(row)
     # Shared files: the fixture's Finance library id and Ann's OneDrive (renamed), with this tenant's sharing.
     drives["site-fin"] = sharepoint_data.DRIVES["site-fin"]
@@ -2834,7 +2837,8 @@ def cloud_pcs(people: list[dict]) -> list[dict]:
 
 def shared_accounts(t: dict) -> list[dict]:
     """The directory account behind each shared and room mailbox, as Exchange creates them: no licence, sign-in
-    blocked, never signed in. Reception's was left enabled, the open shared mailbox the report flags."""
+    blocked, never signed in. Info's was left enabled, for a scanner that sends mail with it: the open shared mailbox
+    the report flags."""
     domain = f"{t['base']}.{t['tld']}"
     return [
         {
@@ -2843,7 +2847,7 @@ def shared_accounts(t: dict) -> list[dict]:
             "userPrincipalName": f"{alias}@{domain}",
             "mail": f"{alias}@{domain}",
             "userType": "Member",
-            "accountEnabled": alias == "reception",
+            "accountEnabled": alias == "info",
             "assignedLicenses": [],
             "licenseAssignmentStates": [],
             "usageLocation": "GB",
@@ -3233,6 +3237,13 @@ def activity_history(db, tenant_id: int, t: dict, now: datetime, days: int = 120
                         mfa=rng.random() < mfa_share,
                     )
                 )
+    # Nobody signs in after what the directory says was their last time.
+    until = {p.get("id") or p["_id"]: p.get("lastSuccessfulSignInDateTime") for p in people}
+    rows = [r for r in rows if not until[r["userId"]] or r["createdDateTime"] <= until[r["userId"]]]
+    # And nobody signs in to a shared mailbox or a room: they're opened from people's own accounts.
+    boxes = snap.objects("mailboxes", "mailbox") or []
+    shared = {b.get("ExternalDirectoryObjectId") for b in boxes if b.get("RecipientTypeDetails") != "UserMailbox"}
+    rows = [r for r in rows if r["userId"] not in shared]
     for n, row in enumerate(rows):
         row["id"] = f"demo-{tenant_id}-{n}"
     base, key = events.root(db), events.tenant_key(db, tenant_id, create=True)

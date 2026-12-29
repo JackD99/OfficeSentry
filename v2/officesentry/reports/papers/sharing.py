@@ -1394,7 +1394,7 @@ def _teams_answer(r: Read) -> Answer | None:
     ]
     return Answer(
         f"{quiet:,} of {teams:,} not used",
-        "No messages, meetings or calls in 90 days.",
+        "Nothing in Teams or its site for 90 days.",
         [b for b in bits if b.amount],
         ("Teams", QUIET, "Archived teams"),
     )
@@ -1413,7 +1413,8 @@ def _teams_owner(r: Read) -> Owner | None:
     asks = []
     if quiet:
         text.append(
-            f"{_start(quiet, 'of them has', 'of them have')} been quiet for three months or more. An old team isn't "
+            f"{_start(quiet, 'of them has', 'of them have')} been quiet for three months or more: "
+            "nobody has written, met or opened a file there. An old team isn't "
             "dangerous by itself, but its files stay open to everybody who was ever in it, and it clutters the list "
             "people pick from."
         )
@@ -1526,7 +1527,7 @@ TEAMS = Paper(
             colour="amber",
             noun="team",
             name="Team",
-            under=("Privacy", "channels {Channels}", "last used: {Last activity}"),
+            under=("Privacy", "channels {Channels}", "last used: {Last activity}", "site: {Site last used}"),
             when="Created",
             ungrouped=True,
         ),

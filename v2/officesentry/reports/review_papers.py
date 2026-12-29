@@ -9,10 +9,10 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
 
-from .. import coverage
+from .. import coverage, first_reports
 from ..checks.base import SEVERITY_RANK
 from ..formatting import date_text, money
-from ..text import plural, subject_label
+from ..text import listed, plural, subject_label
 from . import review_words, stories, summary
 from .detailed import Detailed, Grid, Group, Piece, Row, Shaded, Sheet, shade
 from .paper_links import Links
@@ -68,6 +68,46 @@ class Month:
 
     def failed(self, key: str) -> bool:
         return any(r.key == key for r in self.report.failing)
+
+    @property
+    def done(self) -> list[str]:
+        """What the MSP recommended and has finished, by title."""
+        return [a["title"] for a in (self.me or {}).get("actions") or [] if a["status"] == "done"] if self.did else []
+
+    @property
+    def did(self) -> bool:
+        return self.on("did")
+
+    @property
+    def fixed(self) -> list:
+        return self.report.fixed if self.did else []
+
+    @property
+    def promised(self):
+        """The client against its standard (``our_standard.InReview``), when its review is to say so."""
+        held_to = self.report.standard if self.on("standard") else None
+        return held_to if held_to and held_to.items else None
+
+    @property
+    def since_first(self):
+        """What has changed since the client's first report, in its second (``first_reports.progress``)."""
+        return first_reports.progress(self.report, (self.me or {}).get("actions") or []) if self.did else None
+
+    @property
+    def charts(self) -> list[tuple[str, tuple[str, str] | None, str, str]]:
+        """(title, legend, drawing, what it counts), each small enough for two to fit side by side."""
+        out, report = [], self.report
+        if self.on("month_chart") and (drawn := report.months_columns(height=120)):
+            known = [m for m in report.months if m.found is not None]
+            said = (
+                f"{sum(m.found for m in known):,} found and {sum(m.fixed for m in known):,} fixed since "
+                f"{known[0].month:%B %Y}. Those that came back count as found."
+            )
+            out.append(("Problems found and fixed each month", ("Found", "Fixed"), drawn, said))
+        if self.on("secure_score") and report.secure_score_chart:
+            said = "Microsoft's own mark for how safely things are set up. Higher is better."
+            out.append(("Microsoft Secure Score", None, report.secure_score_chart, said))
+        return out
 
     @property
     def commentary(self) -> list[str]:
@@ -140,8 +180,35 @@ def owner(report, me: dict | None, msp: str) -> Owner:
         asking=f"{many} {'thing' if len(asks) == 1 else 'things'} to decide" if asked else month.asked.heading,
         asking_for=month.asked.intro,
         feet=feet,
+        lists=[x for x in (_did(month), _owed(month)) if x],
         typed=len(month.commentary),
     )
+
+
+def _did(month: Month) -> tuple[str, list[str], str] | None:
+    """What was done this month, in up to four lines. A problem that has gone doesn't say who put it right, so without
+    work of the MSP's own the heading doesn't either."""
+    lines = [f"{title.rstrip('.')}." for title in month.done]
+    for g in month.fixed:
+        words = review_words.CHECKS.get(g.key)
+        left = f", {g.still_open:,} still to do" if g.still_open else ""
+        lines.append(f"{words.owner if words else g.title}: {len(g.subjects):,} put right{left}.")
+    if not lines:
+        return None
+    more = len(lines) - 4
+    title = "What we did this month" if month.done else "Put right this month"
+    return title, lines[:4], f"And {more:,} more, in the detailed report." if more > 0 else ""
+
+
+def _owed(month: Month) -> tuple[str, list[str], str] | None:
+    """What the MSP promised and hasn't finished."""
+    missing = month.promised.having("missing") if month.promised else []
+    if not missing:
+        return None
+    more = len(missing) - 4
+    words = [review_words.CHECKS.get(i.key) for i in missing[:4]]
+    lines = [f"{(w.owner if w else i.title).rstrip('.')}." for w, i in zip(words, missing, strict=False)]
+    return "Promised, and not right yet", lines, f"And {more:,} more, in the detailed report." if more > 0 else ""
 
 
 def _plainly(r) -> str:
@@ -168,6 +235,8 @@ def _so_far(month: Month, serious: list) -> list[str]:
     """What got better, what's left and what it costs, in that order: a paragraph each, for those there are."""
     report, out = month.report, []
     better = []
+    if first := month.since_first:
+        out.append(f"Since your first report, on {_day(first.since)}: {first.headline[0].lower()}{first.headline[1:]}")
     if month.on("did") and report.fixed:
         n = sum(len(g.subjects) for g in report.fixed)
         better.append(f"{plural(n, 'problem')} {'was' if n == 1 else 'were'} put right")
@@ -233,7 +302,8 @@ def detailed(report, me: dict | None, msp: str, links: Links) -> tuple[Detailed,
         if checks:
             made.jobs.append(_band(f"b{n}", checks, title, short, colour, most, links, month))
     made.grid = _areas(report, month) if shown else None
-    made.sheets = [s for s in (_changed(month, links), _licences(month), *_plain(month)) if s]
+    ours = (_work(month), _promises(month), _first(month), _planned(month))
+    made.sheets = [s for s in (*ours, _changed(month, links), _licences(month), *_plain(month)) if s]
     return made, month
 
 
@@ -254,6 +324,8 @@ def _band(key: str, checks: list, title: str, short: str, colour: str, most: int
         say = [f"{r.summary.rstrip('.')}." if more and r.summary != r.name else ""]
         if once:
             say.append(f"All of them: {once.rstrip('.')}.")
+        if asked := month.asked.marked.get(f"check-{r.key}") if month.on("next") else None:
+            say.append(f"{asked[0]}: {listed(list(asked[1]), 30)}.")
         if r.key in owners:
             say.append(f"Who has it: {owners[r.key]}.")
         opens = [Piece(words, href) for words, href in [links.check(r.key)] if href]
@@ -322,6 +394,90 @@ def _table(
     made.groups = [Group([], "", [], [Row("", cells=cells(r)) for r in rows])]
     made.room = "small" if len(rows) < 10 else ""
     return made
+
+
+def _listed(
+    key: str, title: str, short: str, how: str, groups: list[tuple[str, list[Row]]], colour: str = "blue"
+) -> Sheet | None:
+    """A short list under headings."""
+    groups = [(name, rows) for name, rows in groups if rows]
+    if not groups:
+        return None
+    total = sum(len(rows) for _, rows in groups)
+    made = Sheet(key, title, title, short, [Piece(how)] if how else [], total, colour, False)
+    made.groups = [
+        Group([Piece(name)] if name else [], f"{len(rows):,}" if name else "", [], rows) for name, rows in groups
+    ]
+    made.room = "small" if total < 10 else ""
+    return made
+
+
+def _work(month: Month) -> Sheet | None:
+    """What the MSP finished, and what a check no longer finds: it doesn't say who put that right."""
+    gone = []
+    for g in month.fixed:
+        few = f": {', '.join(subject_label(s) for s in g.subjects)}" if len(g.subjects) <= 3 else ""
+        left = f", {g.still_open:,} still open" if g.still_open else ""
+        gone.append(Row("", [Piece(g.title)], [Piece(f"{len(g.subjects):,} put right{left}{few}")]))
+    title = "What we did" if month.done else "What was put right"
+    ours = [Row("", [Piece(t)]) for t in month.done]
+    return _listed("did", title, "Done", "", [("Done", ours), (f"No longer found since {month.since}", gone)], "teal")
+
+
+def _promises(month: Month) -> Sheet | None:
+    held_to = month.promised
+    if not held_to:
+        return None
+    how = f"{held_to.standard} has {plural(held_to.total, 'check')} for you: {held_to.counted}."
+    if held_to.left_out:
+        verb = "is" if held_to.left_out == 1 else "are"
+        how += f" {plural(held_to.left_out, 'more check')} in it {verb} not listed here."
+    groups = []
+    for state, name in (("missing", "Still to do"), ("exception", "Agreed exceptions"), ("unread", "Couldn't be read")):
+        rows = []
+        for i in held_to.having(state):
+            until = f"To look at again on {_day(i.until)}" if i.until else ""
+            said = until if state == "exception" else i.summary
+            rows.append(Row("", [Piece(i.title)], [Piece(said)] if said else []))
+        groups.append((name, rows))
+    groups.append(("Met", [Row("", [Piece(i.title)]) for i in held_to.having("met")]))
+    return _listed("promised", "What we promised", "Promised", how, groups)
+
+
+def _first(month: Month) -> Sheet | None:
+    """What has changed since the client's first report, in its second."""
+    first = month.since_first
+    if not first:
+        return None
+    figures = []
+    for k in first.figures if month.on("kpis") else ():
+        figures.append(
+            Row("", [Piece(k.label)], [Piece(f"{month._said(k, k.previous)} then, {month._said(k, k.value)} now")])
+        )
+    steps = [Row("", [Piece(s.title)], [Piece(s.state)]) for s in first.steps] if month.on("next") else []
+    how = f"Compared with your first report, on {_day(first.since)}. {first.headline}"
+    lines = [Row("", [Piece(line)]) for line in first.lines]
+    title = "Since your starting point"
+    return _listed(
+        "since",
+        title,
+        "Since the start",
+        how,
+        [("What moved", lines), ("What we said to do first", steps), ("Figures", figures)],
+    )
+
+
+def _planned(month: Month) -> Sheet | None:
+    """The MSP's other recommendations, after those the review opens with."""
+    rest = month.asked.rest if month.on("next") else []
+    if not rest:
+        return None
+    rows = []
+    for d in rest:
+        said = [d.found, d.status_label, f"Target: {d.target}" if d.target else ""]
+        rows.append(Row("", [Piece(d.title)], [Piece(". ".join(x.rstrip(".") for x in said if x))]))
+    title = "What else we plan to do" if month.asked.heading == summary.FIRST_STEPS else "What else we recommend"
+    return _listed("next", title, "Next", "", [("", rows)])
 
 
 def _changed(month: Month, links: Links) -> Sheet | None:
@@ -404,6 +560,10 @@ def _plain(month: Month) -> list[Sheet]:
         made.groups = [Group([], "", [], [Row("", [Piece(r.title)]) for r in report.passing])]
         out.append(made)
     return out
+
+
+def _day(said: str) -> str:
+    return date_text(date.fromisoformat(said[:10]))
 
 
 def _until(life):

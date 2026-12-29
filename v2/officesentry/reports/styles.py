@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import branding, cover_pictures, detailed, owner, review_papers, stationery
+from . import branding, cover_pictures, detailed, owner, paper_names, review_papers, stationery
 from .paper_links import Links
 from .papers import PAPERS
 from .papers.model import COLOURS
@@ -54,6 +54,9 @@ def context(style: str, usual: str, given: dict, snap=None) -> dict:
     if template(style, usual) == usual:
         return {}
     report = given["report"]
+    if usual == TABLE and report.unavailable:
+        about = {"letter_about": owner.would_show(report), "letter_empty": True}
+        return about | _content(style, usual, given, snap)
     if usual == TABLE and report.key in PAPERS:
         return {"letter_about": PAPERS[report.key].letter} | _content(style, usual, given, snap)
     return {"letter_about": MONTH if usual == REVIEW else ""} | _content(style, usual, given, snap)
@@ -61,14 +64,15 @@ def context(style: str, usual: str, given: dict, snap=None) -> dict:
 
 def _content(style: str, usual: str, given: dict, snap) -> dict:
     report = given["report"]
+    people = given["people"]() if style in LOOKS and given.get("people") else {}
     if usual == REVIEW:
         month, msp = given.get("month_end"), given.get("msp", "")
         if style in LOOKS:
-            return {"owner": review_papers.owner(report, month, msp), "links": Links(snap)}
+            return {"owner": paper_names.say(review_papers.owner(report, month, msp), people), "links": Links(snap)}
         sheet, read = review_papers.detailed(report, month, msp, Links(snap))
         return {"sheet": sheet, "month": read}
     if style in LOOKS:
-        return {"owner": owner.of(report), "links": Links(snap)}
+        return {"owner": paper_names.say(owner.of(report), people), "links": Links(snap)}
     return {"sheet": detailed.of(report, Links(snap))}
 
 

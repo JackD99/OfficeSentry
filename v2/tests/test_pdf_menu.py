@@ -3,12 +3,14 @@
 import json
 import re
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 
-from officesentry import client_settings, delivery, month_end, store
-from officesentry.reports import export, stationery
+from officesentry import client_settings, delivery, month_end, standards, store
+from officesentry.reports import export, paper_names, review_papers, stationery
 from officesentry.reports import pdf_choice as pc
+from officesentry.times import ISO
 
 from .conftest import login, make_user
 from .seed import seed_tenant
@@ -212,3 +214,58 @@ def test_what_was_left_out_of_a_months_glance_stays_out(staff, db, alpha, style)
     db.commit()
     page = staff.get(url)
     assert page.status_code == 200 and not glance.search(page.text), glance.search(page.text)
+
+
+def test_a_month_says_what_was_done_and_what_is_still_owed(staff, db, alpha):
+    """In both, as the web page has them, and each leaves with its own part of the month."""
+    now = datetime.now(UTC).strftime(ISO)
+    group = db.execute("INSERT INTO tenant_groups (name, created_at) VALUES ('Gold clients', ?)", (now,)).lastrowid
+    db.execute("INSERT INTO tenant_group_members (group_id, tenant_id) VALUES (?, ?)", (group, alpha))
+    failing = [
+        r["rule_key"]
+        for r in db.execute(
+            "SELECT DISTINCT rule_key FROM findings WHERE tenant_id = ? AND resolved_at IS NULL LIMIT 6", (alpha,)
+        )
+    ]
+    assert len(failing) == 6
+    standards.save(db, None, "Gold care", set(failing), {group}, "admin", True)
+    for title, status in (("Turned on the audit log", "done"), ("Replace two laptops", "planned")):
+        db.execute(
+            "INSERT INTO report_actions (tenant_id, title, status, created_at, updated_at, done_at) VALUES"
+            " (?, ?, ?, ?, ?, ?)",
+            (alpha, title, status, now, now, now if status == "done" else None),
+        )
+    db.commit()
+    parts = {
+        "did": ("Turned on the audit log", "Turned on the audit log"),
+        "standard": ("Promised, and not right yet", "What we promised"),
+    }
+    said = {style: staff.get(f"/tenants/{alpha}/report.pdf?as={style}").text for style in ("summary", "detailed")}
+    for of_summary, of_detailed in parts.values():
+        assert of_summary in said["summary"] and of_detailed in said["detailed"]
+    owed = said["summary"].split(parts["standard"][0])[1].split("</ul>")[0]
+    assert 1 <= owed.count("<li>") <= 4
+    for part, (of_summary, of_detailed) in parts.items():
+        month_end.leave_out(db, alpha, month_end.current_period("UTC"), f"part:{part}", "admin")
+        db.commit()
+        assert of_summary not in staff.get(f"/tenants/{alpha}/report.pdf?as=summary").text
+        assert of_detailed not in staff.get(f"/tenants/{alpha}/report.pdf?as=detailed").text
+
+
+@pytest.mark.parametrize("part, title", [("month_chart", "Problems found and fixed"), ("secure_score", "Secure Score")])
+def test_a_months_charts_can_be_left_out(part, title):
+    known = SimpleNamespace(found=3, fixed=1, month=datetime(2026, 11, 1))
+    report = SimpleNamespace(months=[known, known], months_columns=lambda height: "<svg/>", secure_score_chart="<svg/>")
+    month = SimpleNamespace(report=report, off=[], on=lambda p: p not in month.off)
+    drawn = lambda: [t for t, *_ in review_papers.Month.charts.fget(month)]  # noqa: E731
+    assert any(title in t for t in drawn())
+    month.off = [part]
+    assert drawn() and not any(title in t for t in drawn())
+
+
+def test_a_summary_has_peoples_names_and_no_admin_pages(staff, db, alpha):
+    page = _drawn(staff, alpha, "?as=summary", "mfa")["page"]
+    people = paper_names.of(db, store.get_tenant(db, alpha))()
+    assert people
+    assert not [a for a in people if a in page.lower()]
+    assert not re.search(r'href="https://(?:entra|admin|intune|security)\.', page)

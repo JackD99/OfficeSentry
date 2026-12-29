@@ -8,6 +8,7 @@ from collections.abc import Callable
 from ...text import listed, plural
 from .. import cover_pictures_access as drawn
 from .. import cover_pictures_people as people_drawn
+from .. import one_thing
 from .model import Answer, Ask, Bit, Block, Owner, Paper, Read, Story, Table, counted, number
 
 SERIOUS = ("critical", "high")
@@ -67,18 +68,94 @@ def _changes_answer(r: Read) -> Answer | None:
     return Answer(f"{len(rows):,} new", "findings since the date it starts from.", bits, said) if rows else None
 
 
+MOVED = {
+    "secure_score.pct": "Secure Score",
+    "mfa.registered_pct": "the share of people with a second step for signing in",
+}
+
+
+def _month_said(m) -> str:
+    """One month of the timeline in sentences."""
+    t = m.tally
+    when = f"{m.start:%B}" if m.current else f"{m.start:%B %Y}"
+    out = []
+    if t.get("first"):
+        out.append(f"we looked for the first time, and found {plural(t['first'], 'thing')} to put right")
+    if t.get("new"):
+        out.append(f"{plural(t['new'], 'new problem')} came up")
+    if done := t.get("fixed"):
+        out.append(f"{plural(done, 'problem')} {'was' if done == 1 else 'were'} put right")
+    if back := t.get("back"):
+        out.append(f"{plural(back, 'problem')} came back")
+    said = []
+    if out:
+        said.append(f"In {when}, {listed(out, len(out))}.")
+    moved = [f"{MOVED[k]} went from {a:g}% to {b:g}%" for k, (a, b) in (t.get("figures") or {}).items() if k in MOVED]
+    if moved:
+        line = " and ".join(moved)
+        said.append(f"{line[0].upper()}{line[1:]}." if said else f"In {when}, {line}.")
+    if admin := t.get("admin"):
+        worth = t.get("worth") or 0
+        check = "" if not worth else ", and it's worth a look" if admin == 1 else f", and {worth} of them worth a look"
+        line = f"administrators made {plural(admin, 'change')}{check}"
+        said.append(f"{line[0].upper()}{line[1:]}." if said else f"In {when}, {line}.")
+    return " ".join(said)
+
+
 def _timeline_owner(r: Read) -> Owner | None:
     tl = r.facts["timeline"]
     figures = [(r.said(t.label), t.label, t.foot) for t in r.report.highlights]
     if tl.empty:
         return None
     score = next((m for m in tl.measures if m.delta), None)
-    headline = f"{tl.total:,} things happened" if tl.total != 1 else "One thing happened"
     if score:
         way = "up" if score.delta > 0 else "down"
         headline = f"{score.label} {way} {abs(score.delta):g}{' points' if score.unit else ''}"
-    text = [f"{m.label}: {', '.join(m.summary)}." for m in tl.months[:4] if m.summary]
-    return Owner(Story(headline, r.report.description, None, "Month by month"), "", text, figures)
+    else:
+        headline = f"{number(tl.total)} things happened" if tl.total != 1 else "One thing happened"
+    text = [said for m in tl.months[:4] if (said := _month_said(m))]
+    what = "Secure Score, Microsoft's own mark for how safely things are set up,"
+    for n, said in enumerate(text):  # said once, where it's first named
+        if "Secure Score" in said:
+            text[n] = said.replace("Secure Score", what, 1)
+            break
+    now = {m.key: m.latest for m in tl.measures if m.latest is not None}
+    worth = sum(m.tally.get("worth") or 0 for m in tl.months[:2])
+    asks = []
+    if serious := int(now.get("open_severe") or 0):
+        asks.append(
+            Ask(
+                f"Put the {plural(serious, 'serious problem')} right first",
+                "They're what somebody would use to get in, or what would cost you most. The Monthly review has them "
+                "in order.",
+            )
+        )
+    if worth:
+        asks.append(
+            Ask(
+                f"Look at {plural(worth, 'change')} an administrator made",
+                "They're of the kind that gives somebody more access, or loosens a rule. We'd check who made each, and "
+                "that it was meant.",
+                "Tell us if you asked anybody for a change we don't know about.",
+            )
+        )
+    if 0 < (share := now.get("mfa.registered_pct") or 0) < 100:
+        asks.append(
+            Ask(
+                "Get everybody a second step for signing in",
+                f"{share:g}% of people have one. For the rest, a stolen password is enough.",
+                "Tell people it's coming, and that it's really from us.",
+            )
+        )
+    if spare := int(now.get("licences.unassigned_paid") or 0):
+        asks.append(
+            Ask(
+                f"Use {plural(spare, 'spare licence')}, or stop paying for {'it' if spare == 1 else 'them'}",
+                "Nobody has been given one of these, and you pay for each every month.",
+                "Tell us whether anybody is about to start.",
+            )
+        )
+    return Owner(Story(headline, r.report.description, None, "Month by month"), "", text, figures, [], asks[:3])
 
 
 def _everyone_owner(r: Read) -> Owner | None:
@@ -105,24 +182,42 @@ def _everyone_owner(r: Read) -> Owner | None:
     )
 
 
+ABOUT = {  # what this is, for somebody who has never seen its page
+    "user": "This is what we can see about one person's account: how they sign in, what they can open, the computers "
+    "they use and what their licences cost.",
+    "mailbox": "This is what we can see about one mailbox: who can open it, where its mail goes and how full it is.",
+    "site": "This is what we can see about one place where your files are kept: who can open it, what's shared from it "
+    "and how much room it takes.",
+    "group": "This is what we can see about one group: who's in it, who looks after it and what it lets them open.",
+    "device": "This is what we can see about one computer: whether it's up to date, protected and still in use.",
+}
+
+
 def _one_owner(r: Read) -> Owner | None:
-    """One person, computer, mailbox, group or site: what needs doing about it."""
+    """One person, computer, mailbox, group or site: what's wrong, and what we'd do about each thing."""
     todo = r.rows("Needs attention")
-    figures = [(r.said(t.label), t.label, t.foot) for t in r.report.highlights if len(r.said(t.label)) <= 22][:4]
-    n = len(todo)
-    if not n:
-        empty = r.section("Needs attention").empty
-        return Owner(Story(r.report.title, empty, None, "What we looked at"), "", [], figures)
+    figures = [
+        (r.said(t.label).replace("anyone link", "open link"), t.label, t.foot)
+        for t in r.report.highlights
+        if t.label != "Needs attention" and len(r.said(t.label)) <= 22
+    ][:4]
+    about = ABOUT.get(r.report.key, "")
+    asks, short = one_thing.asks(todo)
+    if not asks:
+        empty = r.section("Needs attention").empty if not todo else "Nothing here needs you to do anything."
+        said = [about] if about else []
+        return Owner(Story(r.report.title, empty, None, "What we looked at"), "", said, figures)
     worst = sum(x["flag"] in SERIOUS for x in todo)
-    deck = f"{counted(n, 'thing')} {'needs' if n == 1 else 'need'} attention" + (
-        f", and {number(worst).lower()} {'is' if worst == 1 else 'are'} serious." if worst and n > 1 else "."
-    )
-    asks = [Ask(str(x["What"]).split(". ")[0].rstrip("."), ". ".join(str(x["What"]).split(". ")[1:])) for x in todo[:3]]
-    rest = [(str(x["What"]), str(x["Area"])) for x in todo[3:]]
-    table = Table("Also on the list", ("What", "Area"), rest, "{shown} of {all}.", 4) if rest else None
-    return Owner(
-        Story(r.report.title, deck, None, "How things stand"), "", [], figures, [], asks, table, "", "What we found"
-    )
+    text = [about] if about else []
+    if len(short) > 1:
+        rest = short[1:4]
+        text.append(f"{'Another thing' if len(short) == 2 else 'Other things'} we found: " + " ".join(rest))
+    if worst:
+        first = "What we suggest" if len(asks) == 1 else "The most serious is first in what we suggest, and"
+        text.append(f"{first} is worth doing this week.")
+    left = [(a.title, a.why.split(". ")[0].rstrip(".") + ".") for a in asks[3:] if a.why]
+    table = Table("Also worth doing", ("What", "Why"), left, "{shown} of {all}.", 6) if left else None
+    return Owner(Story(r.report.title, short[0], None, "How things stand"), "", text, figures, [], asks[:3], table)
 
 
 def _clients_answer(r: Read) -> Answer | None:
@@ -376,9 +471,9 @@ PAPERS = {
                         "Admin roles",
                         "Licences",
                     ),
-                    *("Licences / month", "Devices"),
+                    *("Licences / month", "Devices", "Devices with problems", "Open findings"),
                 ),
-                widths=(11, 16, 9, 6, 9, 8, 12, 17, 7, 5),
+                widths=(10, 14, 8, 6, 8, 8, 10, 15, 6, 5, 6, 4),
                 every=True,
                 ungrouped=True,
                 most=400,

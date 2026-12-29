@@ -20,7 +20,7 @@ from .known import Answer
 STARTING_POINT = "Starting point"  # the verdict of a client's first report
 PART_SHOWN = "Not the full picture"  # the verdict when what's left out of the copy is worse than what's in it
 # What a client's copy says when it leaves out something that was found, wherever its verdict is. Never what it was.
-LEFT_OUT = "This report leaves out some of what we found. Ask us about it."
+LEFT_OUT = "Some of what we found isn't listed in this copy. We're keeping track of it, and can go through it with you."
 NOT_CHECKED = "Not checked yet"  # the verdict when no check could run (the month-end queue flags it)
 
 

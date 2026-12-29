@@ -13,10 +13,10 @@
 <section class="first">
 {{ parts.notes([report.notice, day.note if day is defined and day.on else '']) }}
 {% if report.following %}<p class="note"><b>Only what's about {{ report.following }}.</b> {{ report.filtered|join(' ') }}</p>{% elif report.filtered %}<p class="note"><b>Filtered view.</b> {{ report.filtered|join(' ') }} The headline figures cover every row.</p>{% endif %}
-{% if report.answer or not sheet.grid %}<p class="lead">{{ report.summary }}</p>{% endif %}
+{% if report.answer or not sheet.grid %}<p class="lead">{{ report.summary|in_print }}</p>{% endif %}
 {% if sheet.answer %}<div class="two">{{ parts.answer(sheet.answer) }}{% if sheet.grid %}{{ parts.grid(sheet.grid) }}{% else %}{{ parts.figures(sheet.figures) }}{% endif %}</div>{% if sheet.grid %}{{ parts.figures(sheet.figures) }}{% endif %}
 {% else %}{{ parts.figures(sheet.figures) }}{% if sheet.grid %}{{ parts.grid(sheet.grid) }}{% endif %}{% endif %}
-{% if sheet.jobs %}{{ parts.cards(sheet.jobs) }}{% if sheet.before %}<p class="before">{{ parts.said(sheet.before, true) }}</p>{% endif %}{% endif %}
+{% if sheet.jobs %}{% if sheet.cards %}{{ parts.cards(sheet.cards) }}{% endif %}{% if sheet.before %}<p class="before">{{ parts.said(sheet.before, true) }}</p>{% endif %}{% endif %}
 {{ parts.notes(report.notes) }}
 {% if sheet.others %}<p class="contents"><b>{{ 'To look things up' if sheet.jobs else 'In this report' }}</b> {% for s in sheet.others %}<a href="#{{ s.key }}">{{ s.title }}</a> {{ '{:,}'.format(s.total) }}{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
 </section>

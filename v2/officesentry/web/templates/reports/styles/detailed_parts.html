@@ -12,7 +12,7 @@
 
 {# The main figure and what it's made of (papers.model.Answer). #}
 {% macro answer(a) -%}
-<div class="answer"><p class="big">{{ a.big }}</p>{% if a.say %}<p class="say">{{ a.say }}</p>{% endif %}
+<div class="answer"><p class="big">{{ a.big|in_print }}</p>{% if a.say %}<p class="say">{{ a.say|in_print }}</p>{% endif %}
 {% if a.bits|length > 1 %}{{ paper_strip(a.bits) }}<table class="legend">{% for b in a.bits %}<tr><td class="key"><i class="c-{{ b.colour }}"></i></td><td>{{ b.label }}</td><td class="n">{{ b.value }}</td></tr>{% endfor %}</table>{% endif %}</div>
 {%- endmacro %}
 
@@ -31,14 +31,14 @@
 <div class="start">{% if s.job %}<div class="band b-{{ s.colour }}"><h2{% if s.title|length < 30 %} class="line"{% endif %}>{{ s.title }}</h2><p>{{ said(s.how, true) }}</p>{% if s.worth %}<div class="worth">{{ s.worth }}</div>{% else %}<div class="worth">{{ '{:,}'.format(s.total) }}</div>{% endif %}</div>
 {% else %}<div class="title"><h2>{{ s.title }}</h2><span>{{ s.total|plural('row') }}</span></div>{% if s.how %}<p class="how">{{ said(s.how, true) }}</p>{% endif %}{% endif %}
 {% if s.same %}<p class="same">The same for all: {% for name, value in s.same %}{{ name }} {{ value|string|trim('.') }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
-{% if not s.columns and (s.figure_named or s.when_named) %}<p class="read">On the right: {{ [s.when_named, s.figure_named]|select|join(', then ')|lower|replace('utc', 'UTC') }}</p>{% endif %}</div>
+{% if not s.columns and (s.figure_named or s.when_named) %}<div class="heads{{ ' w' if s.when_named }}{{ ' f' if s.figure_named }}{{ ' b' if s.bars }}">{% for half in range(2 if s.printed > 1 else 1) %}<div class="i"><div></div><div class="what"></div>{% if s.when_named %}<div class="when">{{ s.when_named }}</div>{% endif %}{% if s.figure_named %}<div class="n">{{ s.figure_named }}</div>{% endif %}{% if s.bars %}<div></div>{% endif %}</div>{% endfor %}</div>{% endif %}</div>
 {% macro alike(list) %}{% for name, value in list %}{{ name }}: {{ value|breakable }}{{ '. ' if not loop.last }}{% endfor %}{% endmacro %}
 {% if s.columns %}<table class="wide">{% if s.widths %}<colgroup><col class="m">{% for w in s.widths %}<col class="w-{{ w }}">{% endfor %}</colgroup>{% endif %}<thead><tr><th class="m"></th>{% for c in s.columns %}<th{% if loop.index0 in s.numeric %} class="n"{% endif %}>{{ c }}</th>{% endfor %}</tr></thead>
 {% for g in s.groups %}<tbody>{% if g.name %}<tr class="gr"><td colspan="{{ s.columns|length + 1 }}"><b>{{ said(g.name) }}</b> {{ g.note }}{% for o in g.opens %} <a href="{{ o.href }}">{{ o.text }}</a>{% endfor %}{% if g.same %}<small>{{ alike(g.same) }}</small>{% endif %}</td></tr>{% endif %}
 {% for r in g.rows %}<tr><td class="m">{{ mark(r, s.job) }}</td>{% for c in r.cells %}<td class="{{ 'n' if loop.index0 in s.numeric }}{{ ' first' if loop.first }}">{{ said(c) or '–' }}</td>{% endfor %}</tr>{% endfor %}
 {% if g.more %}<tr><td class="m"></td><td colspan="{{ s.columns|length }}" class="more">{{ '{:,}'.format(g.more) }} more {{ 'not listed here' if no_sheet is defined and no_sheet else 'in the spreadsheet' }}</td></tr>{% endif %}</tbody>{% endfor %}</table>
 {% else %}<div class="cols{{ ' w' if s.when_named }}{{ ' f' if s.figure_named }}{{ ' b' if s.bars }}">
-{% for g in s.groups %}{% if g.name %}<div class="gr"{% if g.key %} id="{{ g.key }}"{% endif %}><div><b>{{ said(g.name) }}</b> {{ g.note }}</div>{% if g.opens %}<span>{% for o in g.opens %}<a href="{{ o.href }}">{{ o.text }}</a>{% endfor %}</span>{% endif %}</div>{% if g.do %}<p class="alike do"><b>{{ g.do }}</b>{% if g.why %} {{ g.why }}{% endif %}</p>{% endif %}{% if g.say %}<p class="alike">{{ g.say }}</p>{% endif %}{% if g.same %}<p class="alike">{{ alike(g.same) }}</p>{% endif %}{% endif %}
+{% for g in s.groups %}{% if g.name %}<div class="gr"{% if g.key %} id="{{ g.key }}"{% endif %}><div><b>{{ said(g.name) }}</b> {{ g.note }}</div>{% if g.opens %}<span>{% for o in g.opens %}<a href="{{ o.href }}">{{ o.text }}</a>{% endfor %}</span>{% endif %}</div>{% if g.do %}<p class="alike do"><b>{{ g.do }}</b>{% if g.why %} {{ g.why }}{% endif %}</p>{% endif %}{% if g.say %}<p class="alike">{{ g.say|in_print }}</p>{% endif %}{% if g.same %}<p class="alike">{{ alike(g.same) }}</p>{% endif %}{% endif %}
 {% for r in g.rows %}<div class="i"><div>{{ mark(r, s.job) }}</div><div class="what"><b>{{ said(r.name) }}</b>{% if r.under %}<small>{{ said(r.under) }}</small>{% endif %}</div>{% if s.when_named %}<div class="when">{{ r.when }}</div>{% endif %}{% if s.figure_named %}<div class="n">{{ r.figure }}</div>{% endif %}{% if s.bars %}<div>{{ paper_bar(r.share, s.colour) }}</div>{% endif %}</div>{% endfor %}
 {% if g.more and g.rows %}<p class="more">{{ '{:,}'.format(g.more) }} more {{ 'not listed here' if no_sheet is defined and no_sheet else 'in the spreadsheet' }}</p>{% endif %}{% endfor %}</div>
 {% endif %}

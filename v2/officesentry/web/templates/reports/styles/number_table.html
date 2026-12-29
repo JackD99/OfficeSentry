@@ -20,7 +20,8 @@
 {% if owner.blocks %}<section class="parts">{{ paper_strip(owner.strip) }}
 <div class="key">{% for label, value, share, colour in owner.blocks %}<p><i class="c-{{ colour }}"></i><b>{{ value }}</b> {{ label }}</p>{% endfor %}</div></section>
 {% elif owner.figures|length > 1 %}<section class="also">{% for value, label, foot in owner.figures[1:4] %}<div><b{% if value|length > 10 %} class="long"{% endif %}>{{ value }}</b><p>{{ label }}</p></div>{% endfor %}</section>{% endif %}
+{% if owner.lists %}<section class="also told">{% for title, lines, more in owner.lists %}<div><h3>{{ title }}</h3>{% for line in lines[:3] %}<p>{{ line }}</p>{% endfor %}</div>{% endfor %}</section>{% endif %}
 {% if owner.asks %}<section class="next"><h2>{{ owner.asking }}</h2><div class="n{{ owner.asks[:3]|length }}">{% for a in owner.asks[:3] %}<div><h3>{{ a.title }}</h3>{% if a.you %}<p><b>From you:</b> {{ a.you }}</p>{% elif a.why %}<p>{{ a.why }}</p>{% endif %}</div>{% endfor %}</div></section>{% endif %}
-{% block notes %}{% for n in [report.notice] + report.notes if n %}<p class="cut">{{ n }}</p>{% endfor %}{% endblock %}
+{% block notes %}{% for n in [report.notice] + report.notes if n %}<p class="cut">{{ n|in_print }}</p>{% endfor %}{% endblock %}
 {% endblock %}
 {% block sources %}<p>{% if report.footnote and not report.unavailable %}{{ report.footnote }} {% endif %}Read from Microsoft 365 with read-only access; nothing was changed. {{ ui.collected(report.sources) }}</p>{% endblock %}

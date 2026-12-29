@@ -455,7 +455,7 @@ def _shared_owner(r: Read) -> Owner | None:
     used = [x for x in rows if x["flag"] == "high"]
     if used:
         text.append(
-            f"{number(len(used))} {_are(len(used), 'was', 'were')} signed in to in the last 30 days, so somebody "
+            f"{number(len(used))} {_are(len(used), 'was', 'were')} signed in to in the last month, so somebody "
             "uses it that way. We'd find out who first, and give them access from their own account."
         )
     return Owner(

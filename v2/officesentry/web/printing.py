@@ -20,7 +20,7 @@ from pathlib import Path
 
 from flask import Response, g, render_template, request, url_for
 
-from ..reports import branding, export, pdf_choice, stationery
+from ..reports import branding, export, paper_names, pdf_choice, stationery
 from ..reports.data_reports import DataReport
 from ..reports.month_changes import SEV_RANK
 from ..snapshot import TenantSnapshot
@@ -73,6 +73,8 @@ def pdf_response(template: str, filename: str, **context) -> Response:
         own = stationery.load(g.db, client["id"] if client is not None else None)
         choice = pdf_choices.asked(own, covered=template in pdf_choice.COVERED, one_client=client is not None)
         given = {**context, "msp": branding.load(g.db).display_name}
+        if client is not None and "tenant_ref" in client.keys():  # noqa: SIM118
+            given["people"] = paper_names.of(g.db, client)
         snap = _snapshot(context.get("report"))
         usual = template
         template, more = pdf_choice.drawn(own, choice, template, given, snap)

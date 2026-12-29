@@ -85,6 +85,8 @@ class Month:
     entries: list[Happening] = field(default_factory=list)
     summary: list[str] = field(default_factory=list)  # "7 new findings", "Secure Score 38% → 47.5%"
     current: bool = False  # the month in progress
+    # What the summary counts: first, new, fixed, back, admin and worth, and "figures" as {metric key: (then, now)}
+    tally: dict = field(default_factory=dict)
 
     @property
     def key(self) -> str:
@@ -608,6 +610,19 @@ def _measures(conn, tenant_id: int, months: list[date], now: datetime, opens, fi
 # -- Months and summaries --------------------------------------------------------------------------
 
 
+def _tally(entries: list[Happening], metrics: dict[str, list[float]], opens) -> dict:
+    """What the month's summary counts, for whoever writes it in sentences (``papers/documents.py``)."""
+    out: dict = {"figures": {}}
+    if opens(FINDINGS):
+        for name, kind in (("first", "first"), ("new", "finding"), ("fixed", "fixed"), ("back", "reopened")):
+            out[name] = sum(e.count for e in entries if e.kind == kind)
+    for key, values in metrics.items():
+        if len(values) >= 2 and values[0] != values[-1] and opens(FIGURE_REPORTS[key]):
+            out["figures"][key] = (values[0], values[-1])
+    admin = [e for e in entries if e.kind == "admin"]
+    return out | {"admin": len(admin), "worth": sum(1 for e in admin if e.level)}
+
+
 def _summary(entries: list[Happening], metrics: dict[str, list[float]], opens) -> list[str]:
     """The month in one line of parts: findings found and fixed, Secure Score then and now, admin changes,
     reports sent, failed nights. From every entry of the month, whatever the page is filtered to."""
@@ -750,6 +765,7 @@ def build(
         month = Month(start, current=start == this_month)
         key = month.key
         month.summary = _summary(by_month.get(key, []), metrics.get(key, {}), opens)
+        month.tally = _tally(by_month.get(key, []), metrics.get(key, {}), opens)
         month.entries = shown_by_month.get(key, [])
         if month.entries or month.summary:
             months_out.append(month)

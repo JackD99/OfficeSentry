@@ -80,6 +80,7 @@ from .reports import (
     export,
     findings_report,
     monthly_review,
+    paper_names,
     pdf_choice,
     rollups,
     said_once,
@@ -825,6 +826,8 @@ def _pdf(app, conn, template: str, choice: Choice = AS_BEFORE, links: bool = Fal
     known = client is not None and "tenant_ref" in client.keys()  # noqa: SIM118 - a sqlite row
     own = stationery.load(conn, client["id"] if known else None)
     given = {**context, "msp": branding.load(conn).display_name}
+    if known:
+        given["people"] = paper_names.of(conn, client)
     snap = TenantSnapshot(conn, client) if links and known else None
     template, more = pdf_choice.drawn(own, choice, template, given, snap)
     context |= more

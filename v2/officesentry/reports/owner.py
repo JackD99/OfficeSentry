@@ -24,9 +24,9 @@ NOT_LICENSED = re.compile(
 
 
 def of(report: DataReport) -> Owner:
-    if report.unavailable:
-        return Owner(Story(report.title, _why_not(report.unavailable)), report.unavailable)
     paper = PAPERS.get(report.key, Paper())
+    if report.unavailable:
+        return _nothing(report, paper)
     whole = not report.filtered and not report.following
     made = trying(paper.owner, report) if paper.owner and whole else None
     return made or _plain(report, paper)
@@ -34,8 +34,26 @@ def of(report: DataReport) -> Owner:
 
 def _why_not(said: str) -> str:
     if isinstance(said, NoLicence) or NOT_LICENSED.search(said):
-        return "This isn't included in your Microsoft 365 licences."
-    return "This isn't switched on." if "isn't switched on" in said else "This couldn't be read this time."
+        return "It needs a Microsoft licence you don't have, at extra cost."
+    return "It isn't switched on." if "isn't switched on" in said else "It couldn't be read this time."
+
+
+def would_show(report: DataReport) -> str:
+    """What a report with nothing to show is for, as a sentence and why there's nothing: its covering letter's too."""
+    about = PAPERS.get(report.key, Paper()).letter
+    shows = about.replace("It shows ", "This report would show ", 1) if about.startswith("It shows ") else ""
+    return f"{shows} {_why_not(report.unavailable)}".strip()
+
+
+def _nothing(report: DataReport, paper: Paper) -> Owner:
+    why = _why_not(report.unavailable)
+    if "licence" in why:
+        then = "There's nothing wrong, and nothing you need to do. If you'd like to have it, ask us what it costs."
+    elif "switched on" in why:
+        then = "If you'd like to have it, ask us what switching it on involves."
+    else:
+        then = "There's nothing you need to do. We'll look into it, and send you the report again."
+    return Owner(Story(report.title, why.replace("It ", "This report ", 1)), would_show(report), [then])
 
 
 def trying(rule, report: DataReport):

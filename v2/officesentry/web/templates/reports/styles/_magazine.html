@@ -21,7 +21,7 @@
   <div class="mast"><div class="msp">{% if own.logo_on_colour %}<img src="{{ own.logo_on_colour }}" alt="{{ brand.display_name }}">{% elif brand.logo %}<span class="chip"><img src="{{ brand.logo }}" alt="{{ brand.display_name }}"></span>{% else %}{{ brand.display_name }}{% endif %}</div><p>{% if story.headline|trim != self.title()|striptags|trim %}{% block title %}{% endblock %}<br>{% endif %}{% block date_line %}{% endblock %}</p></div>
   <h1 class="{{ story.size }}">{{ story.headline }}</h1>
   <p class="deck">{{ story.deck }}</p>
-  <div class="feet"><p class="for">For {% block client %}{% endblock %}</p>{% if own.client_logo and not internal %}<span class="chip"><img src="{{ own.client_logo }}" alt=""></span>{% endif %}<div class="lines">{% block lines %}{% endblock %}</div></div>
+  <div class="feet"><p class="for">For {% if internal %}our own team{% else %}{% block client %}{% endblock %}{% endif %}</p>{% if own.client_logo and not internal %}<span class="chip"><img src="{{ own.client_logo }}" alt=""></span>{% endif %}<div class="lines">{% block lines %}{% endblock %}</div></div>
 </header>
 {% if own.letter and not internal %}{% include "reports/styles/_letter.html" %}{% endif %}
 <main>

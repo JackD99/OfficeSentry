@@ -3162,12 +3162,18 @@ OPEN, SERVICES, ACTION, MAJOR = "Open issues", "Status now", "Changes needing ac
 ADMIN = f"[Microsoft 365 admin centre]({LEARN}microsoft-365/enterprise/view-service-health)"
 
 
+def _troubled(r: Read) -> int:
+    """How many services Microsoft is fixing something in. One can have a problem and still be up."""
+    named = {str(x["Service"]) for x in r.rows(OPEN)}
+    return sum(bool(x["flag"]) or str(x["Service"]) in named for x in r.rows(SERVICES))
+
+
 def _health_answer(r: Read) -> Answer | None:
     incidents, advisories, services = r.count("Open service incidents"), r.count("Open advisories"), r.rows(SERVICES)
     if incidents is None or advisories is None:
         return None
     n = incidents + advisories
-    down = sum(bool(x["flag"]) for x in services)
+    down = _troubled(r)
     bits = (
         Bit("With a problem", str(down), down, "red"),
         Bit("Working", str(len(services) - down), len(services) - down, "blue"),
@@ -3199,7 +3205,7 @@ def _health_owner(r: Read) -> Owner | None:
     services, issues = r.rows(SERVICES), r.rows(OPEN)
     if incidents is None or advisories is None or not services:
         return None
-    n, down = incidents + advisories, sum(bool(x["flag"]) for x in services)
+    n, down = incidents + advisories, _troubled(r)
     text = [
         f"You use {counted(len(services), 'Microsoft service')}: email, Teams, files and so on. When one has "
         "trouble, it's Microsoft that has to fix it. Knowing early saves everybody hunting for a fault in the office."

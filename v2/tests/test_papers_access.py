@@ -145,9 +145,12 @@ def test_a_role_that_cant_be_switched_on_isnt_a_quiet_month(demo):  # noqa: F811
 def test_the_rules_say_who_they_miss(demo):  # noqa: F811
     report = demo.reports("conditional-access")[1]
     rows = Read(report).rows(access.COVERED)
-    assert (
-        _story("conditional-access", Read(report)) == "Two-step sign-in covers 56 accounts"
-    )  # only the emergency account is out
+    # Only the emergency account is out, but a rule helps nobody who has no second step to use.
+    assert _story("conditional-access", Read(report)) == "Asked for, not set up"
+    all_set = _with(report, {"Asked, but MFA not set up": 0, "Legacy sign-in allowed": 0})
+    assert _story("conditional-access", all_set) == "Two-step sign-in covers 56 accounts"
+    old_way = _with(report, {"Asked, but MFA not set up": 0})
+    assert _story("conditional-access", old_way) == "A way round your sign-in rules"
     for missed, headline in ((1, "Sign-in rules miss one account"), (4, "Sign-in rules miss 4 accounts")):
         people = [x for x in rows if not access._emergency(x)]
         some = [x | ({"MFA required by": "Nothing"} if n < missed else {}) for n, x in enumerate(people)]

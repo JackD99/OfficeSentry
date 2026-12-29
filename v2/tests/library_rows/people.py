@@ -20,5 +20,9 @@ ROWS = {
         [{"Persistent browser": "Never"}, {"Persistent browser": "Not set"}],
     ),
     "named-places-unused": ([{"Used by": "Not used"}], [{"Used by": "Require MFA, Block old sign-ins"}]),
+    "signins-addresses-in": (
+        [{"IP address": "203.0.113.66", "Failed sign-ins": 9, "Successful sign-ins from here": 1}],
+        [{"IP address": "203.0.113.67", "Failed sign-ins": 9, "Successful sign-ins from here": 0}],
+    ),
     "groups-new": ([{"Created": day(3)}], [{"Created": day(40)}]),
 }

@@ -9,7 +9,7 @@
   </div><div>
   <p class="letter-dear">Dear {{ own.addressee or letter_client }},</p>
   <p class="letter-about">{{ letter_title }}</p>
-  {% for p in own.letter_paragraphs(letter_client, brand.display_name, letter_title, letter_about|default("")) %}<p class="letter-text">{{ p }}</p>
+  {% for p in own.letter_paragraphs(letter_client, brand.display_name, letter_title, letter_about|default(""), letter_empty|default(false)) %}<p class="letter-text">{{ p }}</p>
   {% endfor %}
   <div class="letter-sign">
     <p>Yours sincerely,</p>
