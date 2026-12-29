@@ -48,7 +48,7 @@ def test_every_copy_of_the_month_opens_with_the_same_decisions(app, client, db, 
         "plain email": email.text,
     }
     for name, copy in copies.items():
-        at = copy.index("What needs a decision")
+        at = copy.index("Three things to decide" if "email" in name else "Three things to decide</h2>")
         for d in lead:
             assert (at := copy.index(d.title, at)) and d.request in copy[at:], name
     # Each point links to its evidence, which links back to it.
@@ -56,8 +56,8 @@ def test_every_copy_of_the_month_opens_with_the_same_decisions(app, client, db, 
         assert f'href="#{d.anchor}"' in review and f'id="{d.anchor}"' in review
         assert f'href="#decision-{n}"' in review and f'id="decision-{n}"' in review
         assert f"/tenants/{alpha}/report#{d.anchor}" in copies["home"] and f"/report#{d.anchor}" in copies["email"]
-    # What to decide comes before the figures and the detail, and staff's controls aren't in a client's copy.
-    assert review.index('id="decide"') < review.index('id="summary"') < review.index('id="appendix"')
+    # What was found and what to decide come before the detail, and staff's controls aren't in a client's copy.
+    assert review.index('id="summary"') < review.index('id="decide"') < review.index('id="appendix"')
     assert "Staff only" not in review and "Review and annotate" not in review
 
 
@@ -71,21 +71,21 @@ def test_what_waits_on_the_client_leads_and_the_rest_follows(client, db, two_ten
     login(client, "admin")
     # Nothing waits on them: the MSP's next steps lead, and it says so.
     page = _text(client.get(f"/tenants/{alpha}/report"))
-    decide = page[page.index('id="decide"') : page.index('id="summary"')]
-    assert "<h2>What we recommend next</h2>" in decide and "Nothing is waiting on a decision from you." in decide
-    assert "Move old projects" in decide and f'href="#check-{top.key}"' in decide
-    assert 'id="next"' not in page
+    decide = page[page.index('id="decide"') : page.index("</section>", page.index('id="decide"'))]
+    assert "<h2>What to fix first</h2>" in decide and f'href="#check-{top.key}"' in decide
+    assert page.index("What else we recommend</h2>") < page.index("Move old projects")
 
     _act(db, alpha, "Replace two laptops", "waiting", "Dell quoted for the pair.")
     page = _text(client.get(f"/tenants/{alpha}/report"))
-    decide = page[page.index('id="decide"') : page.index('id="summary"')]
-    assert "<h2>What needs a decision</h2>" in decide and "Replace two laptops" in decide
-    assert "Move old projects" not in decide and page.index('id="next"') < page.index("Move old projects")
+    decide = page[page.index('id="decide"') : page.index("</section>", page.index('id="decide"'))]
+    assert "Replace two laptops" not in decide  # what's serious stays first
+    ours = page[page.index("What needs a decision</h2>") :]
+    assert ours.index("Replace two laptops") < ours.index("Move old projects")
 
 
 def test_a_client_is_asked_for_nothing_until_the_month_is_approved(app, client, db, two_tenants):
-    """Where months wait for approval, nobody at the MSP has looked at what the checks found: the client reads what
-    needs attention, with its evidence, and is asked to decide only once the month is approved."""
+    """Where months wait for approval, nobody at the MSP has looked at what the checks found: the client is told its
+    review is on the way, and is asked to decide only once the month is approved."""
     alpha, _ = two_tenants
     seed_tenant(db, alpha)
     tenant = store.get_tenant(db, alpha)
@@ -95,24 +95,25 @@ def test_a_client_is_asked_for_nothing_until_the_month_is_approved(app, client, 
     login(client, "client")
     report = monthly_review.build(db, tenant)
     top = summary.decisions(report).lead[0]
-    found = next(r for r in report.failing if r.key == top.check).summary.rstrip(".")
 
-    def copies():
-        email = delivery.build_report_email(app, db, schedule, tenant, [], attach=False, period=this_month()).email
-        yield "home", _text(client.get("/"))
-        yield "review", _text(client.get(f"/tenants/{alpha}/report"))
-        yield "email", unescape(email.html)
-        yield "plain email", email.text
-
-    for name, copy in copies():
-        assert "What needs attention" in copy and found in copy, name
-        assert "needs a decision" not in copy and "What we need from you" not in copy, name
-        assert top.request not in copy and "the decision</a>" not in copy, name
-        assert name == "plain email" or f"/report#{top.anchor}" in copy or f'href="#{top.anchor}"' in copy, name
+    for address in ("/", f"/tenants/{alpha}/report"):
+        page = _text(client.get(address))
+        assert "Your first review is on its way" in page, address
+        assert top.title not in page and top.request not in page, address
+    waits = delivery.held(db, schedule, tenant, "UTC")
+    assert waits.why == "approval" and "hasn't been approved" in waits.text
 
     month_end.update_review(db, alpha, this_month(), "admin", state="approved")
-    for name, copy in copies():
-        assert "What needs a decision" in copy and top.title in copy and top.request in copy, name
+    assert delivery.held(db, schedule, tenant, "UTC") is None
+    email = delivery.build_report_email(app, db, schedule, tenant, [], attach=False, period=this_month()).email
+    copies = {
+        "home": _text(client.get("/")),
+        "review": _text(client.get(f"/tenants/{alpha}/report")),
+        "email": email.html,
+        "plain email": email.text,
+    }
+    for name, copy in copies.items():
+        assert top.title in unescape(copy) and top.request in unescape(copy), name
 
 
 def test_left_out_recommendations_are_left_out_of_every_copy(app, client, db, two_tenants):

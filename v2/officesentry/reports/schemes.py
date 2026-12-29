@@ -31,6 +31,7 @@ check, topic or question set that doesn't exist, so a mistake fails at import.
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -197,6 +198,7 @@ class Scheme:
     order: int = 100  # place within its group on the Evidence page (most asked for first), then as registered
     words: tuple[tuple[str, str], ...] = ()  # what this scheme calls a verdict, where it isn't the usual word
     noun: str = "control"
+    places: tuple[str, ...] = ()  # the countries it's for, by Microsoft's code; none for one used anywhere
     unread: tuple[NotRead, ...] = ()  # its settings Office Sentry can't read, for any client
 
     @property
@@ -267,6 +269,25 @@ def grouped() -> list[tuple[str, list[Scheme]]]:
         if found:
             out.append((title, found))
     return out
+
+
+UK = ("GB", "GG", "IM", "JE")
+
+
+def country_of(conn, tenant) -> str:
+    """The country the client is in, by Microsoft's code (GB): where its Microsoft 365 is registered, else where most
+    of its people's licences are used. "" when neither is known."""
+    snap = TenantSnapshot(conn, tenant)
+    orgs = snap.objects("tenant_profile", "organization") or [{}]
+    if code := orgs[0].get("countryLetterCode"):
+        return str(code).upper()
+    used = Counter(u["usageLocation"] for u in snap.objects("users", "user") or [] if u.get("usageLocation"))
+    return str(used.most_common(1)[0][0]).upper() if used else ""
+
+
+def elsewhere(scheme: Scheme, country: str) -> bool:
+    """Whether a scheme is for other countries than this one. Never when the client's isn't known."""
+    return bool(country and scheme.places and country not in scheme.places)
 
 
 # -- The data for one tenant ---------------------------------------------------------------
@@ -977,9 +998,10 @@ def figures_devices(ctx: Context) -> list[tuple[str, object]]:
     if managed is not None:
         computers = [d for d in managed if devices.is_computer(d)]
         out.append(("Computers managed by Intune", len(computers)))
-        encrypted = sum(1 for d in computers if d.get("isEncrypted"))
-        if computers:
-            out.append(("Of which encrypted", encrypted))
+        # As the check counts them (``device_encryption``): what people own themselves isn't the client's to encrypt.
+        if company := [d for d in computers if not devices.is_personal(d)]:
+            encrypted = sum(1 for d in company if d.get("isEncrypted"))
+            out.append(("Company computers encrypted", f"{encrypted:,} of {len(company):,}"))
     r = ctx.results.get("supported_windows")
     if r is not None and r.status == "fail":
         ended = {f.subject for f in r.findings if f.severity != "low"}

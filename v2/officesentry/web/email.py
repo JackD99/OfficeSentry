@@ -224,9 +224,9 @@ def _decorate(s) -> dict:
         group = tenant_groups.get(g.db, s["group_id"])
         what = " + ".join(d["titles"]) if d["views"] or d["ledger"] else company_words.said("Client digest")
         d["titles"] = [f"{what} · {group['name']}" if group else what + company_words.said(" · every client")]
-    d["held"] = None  # why the client's first report can't go yet
+    d["held"] = None  # why the client's report can't go yet
     if s["kind"] == "report" and not s["only_new"] and not d["client_off"]:
-        d["held"] = first_reports.held(g.db, store.get_tenant(g.db, s["tenant_id"]))
+        d["held"] = delivery.held(g.db, s, store.get_tenant(g.db, s["tenant_id"]), app_config().timezone)
     plan = month_end.get_plan(g.db, s["plan_id"]) if s["plan_id"] else None
     d["portal_only"] = plan is not None and plan["delivery"] == "portal"
     d["due_now"] = d["next"] is not None and d["next"] <= datetime.now(UTC)
@@ -1033,7 +1033,7 @@ def send_now(schedule_id: int):
         flash("Who it goes to has changed since you opened this. Check it again before you send it.", "error")
         return redirect(url_for("email.preview_schedule", schedule_id=s["id"]))
     if s["kind"] == "report" and not s["only_new"]:
-        if waits := first_reports.held(g.db, store.get_tenant(g.db, s["tenant_id"])):
+        if waits := delivery.held(g.db, s, store.get_tenant(g.db, s["tenant_id"]), app_config().timezone):
             flash(waits.text, "error")
             return _back(s["tenant_id"])
     error = delivery.send_schedule(current_app, g.db, app_vault(), s, trigger="manual", user=g.user["username"])

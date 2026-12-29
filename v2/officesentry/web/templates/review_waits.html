@@ -1,0 +1,10 @@
+{#- A client opened a review that hasn't been approved yet, or a file of one (client_review.waiting_page). -#}
+{% extends "base.html" %}
+{% block title %}Your review isn't ready yet · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ tenant.name }}</h1><div class="sub">Your monthly review</div></div></div>
+{% if file %}<p>Nothing was downloaded, because there's no review to download yet.</p>{% endif %}
+{% include "_review_waits.html" %}
+<p><a class="btn" href="{{ url_for('tenants.tenant', tenant_id=tenant.id) }}">Go to your home page</a></p>
+{% include "_client_contact.html" %}
+{% endblock %}

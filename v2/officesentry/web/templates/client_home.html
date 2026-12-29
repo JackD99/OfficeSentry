@@ -4,44 +4,47 @@
 {% block title %}Your reports · Office Sentry{% endblock %}
 {% set VERDICT_TONE = {'info': 'info', 'ok': 'ok', 'medium': 'warn', 'high': 'bad', 'critical': 'bad'} %}
 {% block content %}
-<div class="page-head"><div><h1>{{ row.tenant.name }}</h1>
-  <div class="sub">Read-only reports on your Microsoft 365 security and licences{% if brand.name %} from {{ brand.name }}{% endif %}, updated every night.</div></div></div>
 {% set t = row.tenant %}
+<div class="page-head"><div><h1>{{ t.name }}</h1>
+  <div class="sub">How safe your Microsoft 365 is, from {{ brand.display_name }}</div></div></div>
 <section class="client-tenant">
-  {% if row.graded %}
-  <div class="card toolbar client-grade">
-    {% if row.graded.letter %}
-    <span>Your grade&ensp;<span class="grade {{ row.graded.letter|lower }}">{{ row.graded.letter }}</span></span>
-    <span class="muted">{% if row.trend %}{{ row.trend.text }}. {% endif %}A is best, E is worst.{% if row.left_out %} It may not count everything we found.{% endif %}</span>
-    {% else %}<span>Your grade</span><span>{{ row.graded.reason or 'Not enough data yet' }}</span>{% endif %}
-    {#- What was done about it, also when the letter hasn't moved, and what isn't in it: as the review says them. -#}
-    {% for line in row.verdict.said %}<p class="m0">{{ line }}</p>{% endfor %}
-  </div>
-  {% endif %}
+{% if row.waiting %}
+{% set collecting, unread, earlier = row.collecting, row.unread, row.sends|length > 0 %}{% include "_review_waits.html" %}
+{% else %}
   {#- An admin can take a report area away from someone on a client: then its parts stay off this page. -#}
   {% set security = can('reports.security', t.id) %}
-
   {% if row.collecting %}<div class="callout warn" role="status">{{ icon('clock') }}<div>We're still reading your Microsoft 365 for the first time, so what's here isn't the full picture yet.</div></div>{% endif %}
-  {#- Where they stand, first: the verdict from the client's copy of this month's review, their MSP's note
-      once the month is approved, and the review itself. -#}
+  {#- Are we all right? Their grade and the verdict in one place, then what was done for them whether or not the
+      grade moved, and their MSP's note. All from the review they can open (client_review.shown). -#}
   {% if security and row.review %}{% set v = row.verdict %}
   <div class="callout verdict-callout client-latest {{ VERDICT_TONE.get(v.tone, 'warn') }}" role="status">
+    {% if row.graded and row.graded.letter %}<div class="client-letter"><span class="grade {{ row.graded.letter|lower }}">{{ row.graded.letter }}</span><small>Your grade</small></div>{% endif %}
     <div class="grow">
       <span class="pill {{ VERDICT_TONE.get(v.tone, 'warn') }}">{{ v.label }}</span>
       <p class="m0 headline">{{ v.headline }}</p>
       {% if v.detail %}<p class="m0 verdict-detail">{{ v.detail }}</p>{% endif %}
+      {% if row.mfa %}<p class="m0 small muted">{{ row.mfa }}</p>{% endif %}
       {% if v.left_out %}<p class="m0 verdict-detail">{{ v.left_out }}</p>{% endif %}
-      {% if row.commentary %}
-      <div class="client-note" data-verbatim><div class="note-from">From {{ brand.display_name }}</div>{% for p in row.commentary %}<p>{{ p }}</p>{% endfor %}</div>
-      {% endif %}
+      {% if row.graded %}<p class="m0 small muted">{% if row.graded.letter %}{% if row.trend %}{{ row.trend.text }}. {% endif %}A is best, E is worst.{% if row.left_out %} It may not count everything we found.{% endif %}{% else %}Your grade: {{ (row.graded.reason or 'not enough data yet')|lower }}.{% endif %}</p>{% endif %}
       <div class="actions">
         <a class="btn primary" href="{{ url_for('reports.tenant_report', tenant_id=t.id) }}">Open your monthly review</a>
-        {% if can('export', t.id) %}<a class="btn" href="{{ url_for('reports.tenant_report_pdf', tenant_id=t.id, as='summary') }}" title="{{ pdf_about.summary }}">Summary PDF</a>
-        <a class="btn" href="{{ url_for('reports.tenant_report_pdf', tenant_id=t.id, as='detailed') }}" title="{{ pdf_about.detailed }}">Detailed PDF</a>{% endif %}
+        {% if can('export', t.id) %}<a class="btn" href="{{ url_for('reports.tenant_report_pdf', tenant_id=t.id, as='summary') }}" title="{{ pdf_about.summary }}">Summary PDF</a>{% endif %}
       </div>
-      {% if row.data_as_of %}<p class="small muted m0">Based on data collected {{ ts(row.data_as_of) }}.</p>{% endif %}
+      <p class="small muted m0">{% if row.sees.waits and row.sees.period %}Your {{ period_name(row.sees.period) }} review{% if row.sees.approved_at %}, checked by {{ brand.display_name }} on {{ row.sees.approved_at[:10]|day }}{% endif %}. {% endif %}{% if row.data_as_of %}Based on what we read {{ ts(row.data_as_of) }}.{% endif %}</p>
     </div>
   </div>
+  {% if row.commentary %}
+  <section class="card client-note" data-verbatim><h2>From {{ brand.display_name }}</h2>{% for p in row.commentary %}<p>{{ p }}</p>{% endfor %}</section>
+  {% endif %}
+  {#- What the MSP has done, before what's still to do. -#}
+  {% if row.page.did or row.page.better or v.said %}
+  <section class="card client-did">
+    <h2>{{ row.page.did[0] if row.page.did else 'What has changed' }}</h2>
+    {% if row.page.did %}<ul class="done-list">{% for line in row.page.did[1] %}<li>{{ line }}</li>{% endfor %}</ul>
+    {% if row.page.did[2] %}<p class="small muted">{{ row.page.did[2]|replace('in the detailed report', 'in your review') }}</p>{% endif %}{% endif %}
+    {% for line in row.page.better + v.said %}<p class="small">{{ line }}</p>{% endfor %}
+  </section>
+  {% endif %}
   {% endif %}
 
 {% macro reply_status(r) %}
@@ -79,24 +82,28 @@
 {% endmacro %}
 {% if security %}
 {#- What the review opens with, in its words, then the rest. -#}
-{% set after = 'What we recommend next' if row.from_msp else ('Also worth fixing' if row.lead else 'What needs attention') %}
-{% for title, recs in [(row.asked.heading, row.lead), (after, row.recommendations)] %}
+{% set after = row.page.then_heading if row.from_msp and row.page else ('Also on the list' if row.lead else ('Accepted risks' if row.recommendations and row.recommendations|rejectattr('status', 'equalto', 'Accepted risk')|list|length == 0 else 'What needs attention')) %}
+{% for title, recs in [(row.page.paper.asking or row.asked.heading, row.lead), (after, row.recommendations)] %}
 {% if recs or (loop.first and row.asked.intro) or (loop.last and not row.lead and not row.asked.intro) %}
 <section class="card client-recs{{ ' client-asks' if loop.first }}">
   <h2>{{ title }}</h2>
   {% if loop.first and row.asked.intro %}<p class="m0">{{ row.asked.intro }}</p>{% endif %}
   {% if recs %}
+  {%- set folded = loop.last and row.lead and not row.from_msp %}
+  {% if folded %}<details class="client-more"><summary>{{ (recs|length + row.more_recommendations)|plural('more thing') }} we found, the most serious first</summary>{% endif %}
   <ol>
     {% for rec in recs %}
     <li id="{{ rec.item }}">
       <div class="rec-body wrap">
         <div class="rec-title">{{ rec.title }}</div>
-        {% if rec.action or rec.matters %}<div class="rec-action">{{ rec.action }}{{ ' ' if rec.action and rec.matters }}{{ rec.matters }}</div>{% endif %}
-        {% if rec.request %}<div class="rec-ask"><strong>What we need from you:</strong> {{ rec.request }}</div>{% endif %}
-        {% if rec.target or rec.checked or (rec.anchor and row.review) %}<div class="small muted rec-meta">
-          {%- if rec.target %}<span>Target {{ rec.target }}</span>{% endif %}
+        {% if rec.why %}<div class="rec-action">{{ rec.why }}</div>
+        {% elif rec.action or rec.matters %}<div class="rec-action">{{ rec.action }}{{ ' ' if rec.action and rec.matters }}{{ rec.matters }}</div>{% endif %}
+        {% if rec.terms %}<dl class="rec-terms">{% for name, said_ in rec.terms %}<div><dt>{{ name }}</dt><dd>{{ said_ }}</dd></div>{% endfor %}</dl>
+        {% elif rec.request %}<div class="rec-ask"><strong>What we need from you:</strong> {{ rec.request }}</div>{% endif %}
+        {% if (rec.target and not rec.terms) or rec.checked or (rec.anchor and row.review) %}<div class="small muted rec-meta">
+          {%- if rec.target and not rec.terms %}<span>Target {{ rec.target }}</span>{% endif %}
           {%- if rec.checked %}<span>Checked {{ rec.checked[:10]|day }}</span>{% endif %}
-          {%- if rec.anchor and row.review %}<a href="{{ url_for('reports.tenant_report', tenant_id=t.id) }}#{{ rec.anchor }}">See the evidence</a>{% endif -%}
+          {%- if rec.anchor and row.review %}<a href="{{ url_for('reports.tenant_report', tenant_id=t.id) }}#{{ rec.anchor }}">See what we found</a>{% endif -%}
         </div>{% endif %}
         {% if row.replies %}
           {% for r, now in rec.answers %}{{ said(r, now) }}{% endfor %}
@@ -108,7 +115,7 @@
           {% for q in rec.questions %}{{ reply_status(q) }}{% endfor %}
           {% if not g.preview_tenant %}
           <details>
-            <summary>{{ 'Ask a question' if rec.yes_no else 'Reply about this recommendation' }}</summary>
+            <summary>Ask a question{{ ', or say it\'s done' if not rec.done }}</summary>
             <p class="small muted">Your IT provider and others with access to this organisation can see your reply. This does not change Microsoft 365 or close a finding.</p>
             <form method="post" action="{{ url_for('client_portal.reply', tenant_id=t.id) }}">
               {{ csrf() }}<input type="hidden" name="item" value="{{ rec.item }}">
@@ -130,6 +137,7 @@
     </li>
     {% endfor %}
   </ol>
+  {% if folded %}</details>{% endif %}
   {% elif loop.last %}<p>No open recommendations to show.</p>{% endif %}
   {% if loop.first %}{% for note in row.asked.notes %}<p class="small muted">{{ note }}</p>{% endfor %}{% endif %}
   {% if loop.first %}{% for a in row.agreed %}<p class="small muted wrap">{{ 'You' if a.reply.user_id == current_user.id else a.reply.username }} said yes on {{ a.reply.created_at|day }}. {{ a.check }}: this passed when we checked on {{ a.checked|day }}.</p>{% endfor %}{% endif %}
@@ -144,13 +152,13 @@
   {#- Headline figures. -#}
   {% set ss = row.kpis['secure_score.pct'] %}{% set mfa = row.kpis['mfa.registered_pct'] %}
   <div class="tiles">
-    {% if can('reports.tenant', t.id) %}<div class="tile"><div class="label">Microsoft Secure Score</div><div class="value">{{ '%g%%'|format(ss.value) if ss.value is not none else '–' }}</div>
+    {% if can('reports.tenant', t.id) %}<div class="tile"><div class="label">Microsoft's security score</div><div class="value">{{ '%g%%'|format(ss.value) if ss.value is not none else '–' }}</div>
       <div class="foot">{% if ss.delta %}<span class="delta {{ ss.trend }}">{{ '%+g'|format(ss.delta) }} pts</span> in 30 days{% else %}&nbsp;{% endif %}</div></div>{% endif %}
-    {% if can('reports.identity', t.id) %}<div class="tile"><div class="label">Users with MFA</div><div class="value">{{ '%g%%'|format(mfa.value) if mfa.value is not none else '–' }}</div>
+    {% if can('reports.identity', t.id) %}<div class="tile"><div class="label">People with a second sign-in step</div><div class="value">{{ '%g%%'|format(mfa.value) if mfa.value is not none else '–' }}</div>
       <div class="foot">{% if mfa.delta %}<span class="delta {{ mfa.trend }}">{{ '%+g'|format(mfa.delta) }} pts</span> in 30 days{% else %}&nbsp;{% endif %}</div></div>{% endif %}
-    {% if security %}{% set urgent = row.counts.critical + row.counts.high %}<div class="tile"><div class="label">Checks needing attention</div><div class="value">{{ row.failing if row.failing or (row.checked and not row.left_out) else '–' }}</div>
-      <div class="foot">{% if not row.checked %}Not checked yet{% elif urgent %}<span class="bad-text">{{ urgent }} critical or high</span>{% elif row.partly %}Most checks couldn't run yet{% elif row.left_out %}Not everything is shown{% else %}none critical or high{% endif %}</div></div>
-    <div class="tile"><div class="label">Fixed in the last 30 days</div><div class="value">{{ row.resolved if row.checked or row.resolved else '–' }}</div><div class="foot">&nbsp;</div></div>{% endif %}
+    {% if security %}{% set some = row.checked and not row.left_out %}<div class="tile"><div class="label">Serious problems</div><div class="value">{{ row.serious if row.serious or some else '–' }}</div>
+      <div class="foot">{% if not row.checked %}Not checked yet{% elif row.partly %}Most checks couldn't run yet{% elif row.left_out %}Not everything is shown{% else %}and {{ (row.failing - row.serious)|plural('smaller thing') }}{% endif %}</div></div>
+    <div class="tile"><div class="label">Problems put right</div><div class="value">{{ row.resolved if row.checked or row.resolved else '–' }}</div><div class="foot">in 30 days</div></div>{% endif %}
   </div>
 
   {% if row.benchmark %}
@@ -161,12 +169,13 @@
   </section>
   {% endif %}
 
+{% endif %}
   <div class="report-links">
     {% for endpoint,label,description in [
-      ('reports.tenant_findings','Findings','Open and resolved findings.'),
-      ('reports.data_index','Detail reports','Explore the figures behind your review.'),
-      ('reports.evidence_pack','Evidence and certifications','Readiness checks and questionnaire answers.'),
-      ('across.tenant_changes','What changed','Changes over time.'),
+      ('reports.tenant_findings','Everything we found','Each account, device or setting, one by one.'),
+      ('reports.data_index','Detail reports','The lists and figures behind your review.'),
+      ('reports.evidence_pack','Evidence and certifications','How you stand against security schemes, and answers for insurers.'),
+      ('across.tenant_changes','What changed','What is new, gone or different in your Microsoft 365.'),
       ('people.people','People','Look up accounts in your organisation.'),
       ('email.tenant_emails','Emailed reports','When your reports are sent.'),
       ('email.report_history','Report history','Past reports as they were sent.')] if can_open(endpoint,tenant_id=t.id) %}
@@ -179,29 +188,14 @@
   <section class="card">
     <h2>Recently sent</h2>
     {% for s in row.sends %}
-    <p>{{ s.period_label or ('Shared with a link' if s.trigger == 'share' else 'Sent by hand') }} &middot; {{ s.titles|join(' + ') }}
-      {% if can('export', t.id) %}{% for f in s.files %}
-        <a href="{{ url_for('email.issued_report', tenant_id=t.id, report_id=f.id) }}">{{ f.title }} ({{ f.format }})</a>
-      {% endfor %}{% endif %}
+    <p>{{ s.period_label or ('Shared with a link' if s.trigger == 'share' else 'Sent by hand') }} &middot;
+      {% if can('export', t.id) %}{% for f in s.files %}<a href="{{ url_for('email.issued_report', tenant_id=t.id, report_id=f.id) }}">{{ f.title }} ({{ f.format }})</a>{{ ', ' if not loop.last }}{% endfor %}
+      {% else %}{{ s.titles|join(' + ') }}{% endif %}
     </p>
     {% endfor %}
   </section>
   {% endif %}
-  {% if row.stale_data %}<p class="footnote warn-text">Some of this data is more than a day old.</p>{% endif %}
+  {% if row.stale_data and not row.waiting %}<p class="footnote warn-text">Some of this was more than a day old when we checked it.</p>{% endif %}
 </section>
-{#- Who to contact: the MSP's support details from the Branding page. -#}
-{% if support.has_support or brand.contact %}
-<section class="card client-contact">
-  <h2>Questions about your reports?</h2>
-  {% if support.has_support %}
-  <dl>
-    <dt>Contact</dt><dd>{{ support.support_name or brand.display_name }}</dd>
-    {% if support.support_email %}<dt>Email</dt><dd><a href="mailto:{{ support.support_email }}">{{ support.support_email }}</a></dd>{% endif %}
-    {% if support.support_phone %}<dt>Phone</dt><dd><a href="tel:{{ support.support_phone|replace(' ', '') }}">{{ support.support_phone }}</a></dd>{% endif %}
-  </dl>
-  {% else %}
-  <p>{{ brand.display_name }} · {{ brand.contact }}</p>
-  {% endif %}
-</section>
-{% endif %}
+{% include "_client_contact.html" %}
 {% endblock %}

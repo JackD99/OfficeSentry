@@ -13,6 +13,7 @@ from .. import coverage
 from ..first_reports import FIRST
 from ..grade_rules import NOW
 from ..severity import PROBLEMS
+from ..text import lower_first
 from .asks import GO_AHEAD, ask_for
 from .branding import DEFAULT_NAME, money
 from .known import Answer
@@ -20,7 +21,7 @@ from .known import Answer
 STARTING_POINT = "Starting point"  # the verdict of a client's first report
 PART_SHOWN = "Not the full picture"  # the verdict when what's left out of the copy is worse than what's in it
 # What a client's copy says when it leaves out something that was found, wherever its verdict is. Never what it was.
-LEFT_OUT = "Some of what we found isn't listed in this copy. We're keeping track of it, and can go through it with you."
+LEFT_OUT = "This copy doesn't list everything we found. Ask us, and we'll go through the rest with you."
 NOT_CHECKED = "Not checked yet"  # the verdict when no check could run (the month-end queue flags it)
 
 
@@ -275,7 +276,8 @@ def monthly(report, framed: bool = True) -> ExecSummary:
         verdict.left_out = LEFT_OUT
 
     # The verdict names the most urgent item, so the summary under it doesn't repeat it.
-    if ran and (urgent := _most_urgent(report)):
+    urgent = _most_urgent(report) if ran else ""
+    if urgent:
         verdict.detail = f"Most urgent: {_sentence(urgent)}"
     if lettered and report.grade_shown:
         shown = {r.key for r in report.results}
@@ -283,6 +285,10 @@ def monthly(report, framed: bool = True) -> ExecSummary:
         less = report.withheld is not None
         if not report.as_approved:
             told = report.progress.text("you" if framed else name, shown, less) if report.progress else ""
+            # The most urgent item has just been named, so what holds the grade doesn't say it all again.
+            same = f": {lower_first(urgent)}" if urgent else ""
+            if same and same in told:
+                told = told.replace(same, ": the most urgent one above", 1)
             verdict.said = [text for text in (told, *report.graded.beside(shown, less)) if text]
 
     paragraphs = []
@@ -588,6 +594,34 @@ def _found(r, report, anchors: bool) -> Decision:
     asked = _asked(r, report, anchors)
     found = " ".join(t for t in (apart(r), _sentence(r.action)) if t)
     return replace(asked, title=r.summary.rstrip("."), found=found, request="", marked=None, yes_no=False)
+
+
+COST = "Ask us about the cost."  # nobody has entered a price for the work, and none is ever guessed
+
+
+def terms(d: Decision, msp: str) -> list[tuple[str, str]]:
+    """What goes beside a suggestion for the client: who does it, what they have to do, and what it costs. Only what's
+    been said: work nobody has planned has no date."""
+    us = "Your IT provider" if msp == DEFAULT_NAME else msp
+    target = f" Planned for {d.target}." if d.target else ""
+    if d.status == "waiting":
+        who = f"{us}, once you've decided.{target}"
+    elif d.status:
+        who = f"{us}. {'Under way now.' if d.status == 'in_progress' else ''}{target}".replace(".  ", ". ").strip()
+    else:
+        who = f"{us}, once you've answered." if d.request else f"{us}. We'll agree a date with you."
+    need = d.request or ("Your decision." if d.status == "waiting" else "Nothing for now.")
+    return [("Who does it", who), ("What we need from you", need), ("Cost", COST)]
+
+
+# What a client reads the first time MFA is mentioned, wherever somebody who doesn't work in IT reads the review.
+MFA = "MFA is a second step when signing in, such as a code on your phone."
+
+
+def explained(*texts: str | None) -> str:
+    """``MFA``, when any of what's about to be read says it without saying what it is."""
+    said = " ".join(t for t in texts if t)
+    return MFA if "MFA" in said and "second step" not in said and "second sign-in step" not in said else ""
 
 
 def _planned(a: dict, report, failing: dict, anchors: bool) -> Decision:

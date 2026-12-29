@@ -246,8 +246,8 @@ def test_email_previews_need_security_findings(client, db, alpha):
 
 
 def test_draft_commentary_stays_out_of_emails_while_reports_wait_for_approval(client, db, alpha, monkeypatch):
-    """A client on a send-on-approval plan gets the month's commentary once it's approved, also in the
-    review attached to any other scheduled email."""
+    """A client on a send-on-approval plan gets the month's review once it's approved, with its commentary, also in any
+    other scheduled email."""
     pages = []
     monkeypatch.setattr(delivery.export, "to_pdf", lambda html, base: pages.append(html) or html.encode())
     plan = month_end.save_plan(
@@ -273,7 +273,7 @@ def test_draft_commentary_stays_out_of_emails_while_reports_wait_for_approval(cl
     make_user(db, "admin")
     login(client, "admin")
     client.post(f"/schedules/{sid}/send", data={"from": "preview"})
-    assert pages and not any("Still being written." in p for p in pages)
+    assert not pages and not db.execute("SELECT 1 FROM email_deliveries WHERE status = 'sent'").fetchone()
     month_end.update_review(db, alpha, PERIOD, "admin", state="approved")
     pages.clear()
     db.execute("DELETE FROM email_deliveries")
@@ -373,8 +373,12 @@ def test_a_client_home_leaves_out_areas_taken_away(client, db, vault, alpha, two
     _deny(db, uid, "reports.security", alpha)  # which signs them out
     _switch(client, "it@alpha.example", how)
     page = client.get("/").data.decode()
-    assert 'class="card client-recs"' not in page and "Checks needing attention" not in page
-    assert f"/tenants/{alpha}/findings" not in page and "Users with MFA" in page and "Bravo Inc" not in page
+    assert 'class="card client-recs"' not in page and "Serious problems" not in page
+    assert (
+        f"/tenants/{alpha}/findings" not in page
+        and "People with a second sign-in step" in page
+        and "Bravo Inc" not in page
+    )
     assert client.get(f"/tenants/{bravo}/findings").status_code == 404
 
 

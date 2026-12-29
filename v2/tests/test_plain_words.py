@@ -1,12 +1,16 @@
 """What a PDF says in the owner's words: names for addresses, words for numbers, and what we'd do about each thing."""
 
+import ast
+import re
 import time
 from datetime import UTC, date, datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from officesentry.reports import detailed, one_thing, paper_names, teams
+from officesentry import checks
+from officesentry.reports import detailed, one_thing, paper_names, review_words, teams
 from officesentry.reports.cells import in_print
 from officesentry.reports.paper_links import Links
 from officesentry.reports.papers.documents import _month_said
@@ -189,3 +193,15 @@ def test_a_team_isnt_unused_while_its_site_is_used_or_nobody_knows():
     unknown = team | {"lastActivity": None}
     assert teams._inactive(unknown, read_at, True, None) == teams.UNKNOWN
     assert teams._inactive(unknown, read_at, True, long_ago) == "None recorded"
+
+
+def test_no_advice_a_client_reads_tells_them_to_accept_a_risk():
+    """Accepting a risk is a button for the team. What a check says to do is read by the client as well."""
+    said = [
+        n.value
+        for path in Path(checks.__file__).parent.glob("*.py")
+        for n in ast.walk(ast.parse(path.read_text()))
+        if isinstance(n, ast.Constant) and isinstance(n.value, str)
+    ]
+    said += [words for check in review_words.CHECKS.values() for words in check]
+    assert not [text for text in said if re.search(r"accept(ing)? (the|this|its) risk", text, re.I)]

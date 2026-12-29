@@ -154,7 +154,7 @@ def test_nobody_answers_for_the_client_or_before_the_month_is_approved(client, d
     _plan(db, [alpha])  # this month now waits for approval
     login(client, "priya")
     assert "Yes, go ahead" not in _page(client)
-    assert _say(client, alpha, "yes", version="x").status_code == 400
+    assert _say(client, alpha, "yes", version="x").status_code == 404  # there's nothing to answer yet
     assert not _open(db, alpha)
 
 

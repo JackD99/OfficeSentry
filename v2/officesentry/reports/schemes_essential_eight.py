@@ -143,5 +143,6 @@ ESSENTIAL_EIGHT = register(
             "Maturity Level One is met only when all eight strategies meet it. Higher levels add requirements (such "
             "as phishing-resistant MFA and 48-hour patching) this pack doesn't judge.",
         ),
+        places=("AU",),
     )
 )

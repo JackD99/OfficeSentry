@@ -13,6 +13,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from .. import (
     ai_tools,
     client_settings,
+    countries,
     delivery,
     findings,
     first_reports,
@@ -50,7 +51,6 @@ from ..reports import (
     unsure,
     views,
 )
-from ..reports.monthly_review import build, client_copy, seen_by
 from ..reports.rows import ByKey
 from ..severity import SEVERITY_RANK
 from ..snapshot import TenantSnapshot
@@ -59,6 +59,7 @@ from . import (
     as_of,
     client_overrides,
     client_reports,
+    client_review,
     expected_changes,
     follow,
     graphs,
@@ -91,7 +92,7 @@ from .current import app_config
 from .first_report import not_ready
 from .held import held_here
 from .printing import file_response, pdf_response
-from .reporting import left_out_checks, report_extras
+from .reporting import left_out_checks
 from .saved_views import page_url
 from .tenants import not_connected
 
@@ -244,24 +245,23 @@ def _library_href(entry: library.Entry, tenant_id: int | None) -> str:
 @needs("reports.security")
 def tenant_report(tenant_id: int):
     t = tenant_or_404(tenant_id)
-    extras = report_extras(t, page=True)
-    report = build(g.db, t)
-    held_back = month_end.checks_left_out(extras["month_end"]["held_back"]) if is_staff() else ()
+    review = client_review.shown(t, page=True)
+    if review is None:
+        return client_review.waiting_page(t)
+    held_back = month_end.checks_left_out(review.month["held_back"]) if is_staff() else ()
     return render_template(
         "reports/monthly_review.html",
-        report=seen_by(client_copy(report, extras["month_end"]), opens_on(t["id"])),
-        held_back=[r.problem for r in report.failing if r.key in held_back],
+        report=review.report,
+        top=client_review.top(t, review.report, review.month),
+        can_reply=not is_staff() and can_open("client_portal.reply", tenant=t["id"], tenant_id=t["id"]),
+        sees=review.sees if is_staff() else None,
+        held_back=[r.problem for r in review.whole.failing if r.key in held_back],
         waits=first_reports.held(g.db, t),
         staff=is_staff(),
         pdf=False,
         css_href=url_for("static", filename="report.css"),
-        **extras,
+        **review.extras,
     )
-
-
-def _client_copy(tenant, extras: dict):
-    """The monthly review as the client gets it this month: less what the month-end reviewer left out."""
-    return seen_by(client_copy(build(g.db, tenant), extras["month_end"]), opens_on(tenant["id"]))
 
 
 @bp.get("/tenants/<int:tenant_id>/report.pdf")
@@ -269,12 +269,11 @@ def _client_copy(tenant, extras: dict):
 def tenant_report_pdf(tenant_id: int):
     """The monthly review PDF, in the style asked for (``pdf_choices.py``)."""
     t = tenant_or_404(tenant_id)
+    if (review := client_review.shown(t, page=False)) is None:
+        return client_review.waiting_page(t, file=True)
     if (wait := not_ready(t)) is not None:
         return wait
-    extras = report_extras(t, page=False)
-    resp = pdf_response(
-        "reports/monthly_review.html", _filename(t, "pdf")[:-4], report=_client_copy(t, extras), **extras
-    )
+    resp = pdf_response("reports/monthly_review.html", _filename(t, "pdf")[:-4], report=review.report, **review.extras)
     audit(g.db, g.user["username"], "report_downloaded", t["id"], "pdf summary" if g.pdf_style == "summary" else "pdf")
     return resp
 
@@ -283,11 +282,13 @@ def tenant_report_pdf(tenant_id: int):
 @needs("reports.security", "export")
 def tenant_report_xlsx(tenant_id: int):
     t = tenant_or_404(tenant_id)
+    if (review := client_review.shown(t, page=False)) is None:
+        return client_review.waiting_page(t, file=True)
     if (wait := not_ready(t)) is not None:
         return wait
     audit(g.db, g.user["username"], "report_downloaded", t["id"], "xlsx")
     return file_response(
-        export.to_xlsx(_client_copy(t, report_extras(t, page=False)), brand=branding.load(g.db)),
+        export.to_xlsx(review.report, brand=branding.load(g.db)),
         _filename(t, "xlsx")[:-5],
         "xlsx",
     )
@@ -319,14 +320,21 @@ def evidence_pack(tenant_id: int):
     if not is_staff():  # a client account sees the schemes its client's portal shows
         results = [r for r in results if portal_of(t["id"]).shows_scheme(r.scheme.key)]
     by_key = {r.scheme.key: r for r in results}
+    # Schemes of other countries are behind a link, unless somebody picked which ones this client sees.
+    picked = not is_staff() and len(results) < len(schemes.SCHEMES)
+    country = "" if picked else schemes.country_of(g.db, t)
+    fits = lambda abroad: [  # noqa: E731
+        (title, rows)
+        for title, found in schemes.grouped()
+        if (rows := [by_key[s.key] for s in found if s.key in by_key and schemes.elsewhere(s, country) == abroad])
+    ]
     return render_template(
         "evidence_index.html",
         tenant=t,
-        groups=[
-            (title, [by_key[s.key] for s in found if s.key in by_key])
-            for title, found in schemes.grouped()
-            if any(s.key in by_key for s in found)
-        ],
+        groups=fits(False),
+        elsewhere=fits(True),
+        staff=is_staff(),
+        country=countries.named(country) or country,
         oldest_data=results[0].oldest_data if results else None,
         V=schemes,
     )

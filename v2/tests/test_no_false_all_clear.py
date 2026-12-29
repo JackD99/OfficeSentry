@@ -43,8 +43,7 @@ def alpha(db, two_tenants, monkeypatch):
         return report
 
     monkeypatch.setattr(monthly_review, "build", only_it)
-    for module in ("web.reports", "web.client_home"):
-        monkeypatch.setattr(f"officesentry.{module}.build", only_it)
+    monkeypatch.setattr("officesentry.web.client_review.build", only_it)
     seed_tenant(db, two_tenants[0])
     db.execute("DELETE FROM findings WHERE rule_key != ?", (KEY,))
     return two_tenants[0]

@@ -501,7 +501,27 @@ main .tiles:not(.keep) .foot { grid-column: 1 / -1; }
 .period-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); margin: 0 0 var(--space-3); }
 .period-bar > * { margin: 0; }
 
+/* The client's home page (client_home.html): are we all right, what was done, what's needed from them. */
+.client-tenant .report-links + .card { margin-top: var(--space-4); }
+.client-latest { align-items: flex-start; }
+.client-letter { flex: none; text-align: center; }
+.client-letter .grade { display: grid; place-items: center; width: 56px; height: 56px; font-size: 1.9rem; }
+.client-letter small { display: block; margin-top: var(--space-1); color: var(--text-2); }
+:is(.client-note, .client-did, .client-waits) { margin-bottom: var(--space-4); }
+:is(.client-note, .client-did, .client-waits) > :is(p, ul) { max-width: 75ch; }
+.done-list { margin: 0 0 var(--space-3); padding: 0; list-style: none; }
+.done-list li { position: relative; padding: var(--space-1) 0 var(--space-1) var(--space-6); }
+.done-list li::before { content: "\2713"; position: absolute; left: 0; color: var(--ok); font-weight: 700; }
+.rec-terms { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-3); margin: var(--space-2) 0 0; font-size: var(--fs-sm); }
+.rec-terms > div { display: contents; }
+.rec-terms dt { color: var(--muted); }
+.rec-terms dd { margin: 0; }
+.client-more > ol { margin-top: var(--space-2); }
+
 @media (max-width: 640px) {
+  .rec-terms { grid-template-columns: 1fr; gap: 0; }
+  .rec-terms dd { margin-bottom: var(--space-1-5); }
+  .client-latest .actions .btn { flex: 1 1 100%; }
   .tab-pages.places { float: none; margin: 0 calc(-1 * var(--space-4)) var(--space-3); padding-inline: var(--space-4); border-bottom: 1px solid var(--border); }
   .places ~ .page-head { min-height: 0; border: 0; }
   .places ~ .page-head > :is(.actions, .month-nav, .toolbar-actions) { width: 100%; margin: 0; }

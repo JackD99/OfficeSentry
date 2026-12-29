@@ -65,7 +65,6 @@ from .checks import PROBLEM_NAMES
 from .db import utcnow, while_locked
 from .findings import IS_FIXED, IS_NEWS
 from .formatting import current as display
-from .formatting import money
 from .mail_access import About, LeftOut, Needs
 from .mail_text import mail_detail, mail_name
 from .mailer import Email, MailError
@@ -79,9 +78,11 @@ from .reports import (
     designs,
     export,
     findings_report,
+    kept_review,
     monthly_review,
     paper_names,
     pdf_choice,
+    review_papers,
     rollups,
     said_once,
     scheme_export,
@@ -105,7 +106,6 @@ from .reports import (
     workbook,
 )
 from .reports.pdf_choice import Choice
-from .severity import PROBLEMS
 from .snapshot import TenantSnapshot
 from .text import day, listed, plural, subject_label
 from .times import ISO
@@ -870,13 +870,7 @@ def client_file(app, conn, schedule, tenant, n: int, now: datetime | None = None
     plan = attachment_plan(tenant, json.loads(schedule["reports"] or "[]"), xlsx, conn)
     chosen = tenant_views(conn, schedule["id"], tenant)
     period, sent_on = email_period(schedule, _cfg(app).timezone, now)
-    context = month_end.report_context(
-        conn,
-        tenant["id"],
-        f"{sent_on.year}-{sent_on.month:02d}",
-        staff=False,
-        approved_only=month_end.needs_approval(conn, tenant["id"]),
-    )
+    review, context = month_end.review_sent(conn, tenant, f"{sent_on.year}-{sent_on.month:02d}", period, now)
     if n < len(plan):
         key, name = plan[n]
         keys, views_ = [key], []
@@ -886,7 +880,6 @@ def client_file(app, conn, schedule, tenant, n: int, now: datetime | None = None
             return None
         view, name = every[n - len(plan)]
         keys, views_ = [], [view]
-    review = monthly_review.build(conn, tenant, now, period=period)
     gets = who_gets(conn, schedule)[0]
     files = _attachments(
         app,
@@ -969,7 +962,15 @@ def _attachments(
                 conn,
                 "reports/design.html",
                 pdf,
-                **designs.context(conn, tenant, row, now, brand=brand, month_end=me),
+                **designs.context(
+                    conn,
+                    tenant,
+                    row,
+                    now,
+                    brand=brand,
+                    month_end=me,
+                    approved=review if review is not None and kept_review.is_kept(review) else None,
+                ),
             )
         else:
             # The team's default view for the report, when it has one (reports/defaults.py).
@@ -1002,28 +1003,111 @@ class Built:
     graded: grades.Grade | None = None  # the client's grade in it
 
 
-def _asked_lines(asked: summary.Decisions) -> list[str]:
-    """What the client has to decide, in the plain text of the email: the same words as the review and its PDF."""
+def _suggested(items: list[review_papers.Suggestion]) -> list[str]:
     lines = []
-    if asked.lead or asked.intro:
-        lines += [f"{asked.heading}:"] + ([asked.intro] if asked.intro else [])
-    for n, d in enumerate(asked.lead, 1):
-        lines.append(f"  {n}. {d.title.rstrip('.')}.")
-        lines += [f"     {part}" for part in (d.found, d.matters) if part]
-        if d.request:
-            lines.append(f"     What we need from you: {d.request}")
-        if d.status_label:
-            lines.append(f"     {d.status_label}{f' (target: {d.target})' if d.target else ''}")
-    lines += [f"  {note}" for note in asked.notes]
-    after = asked.rest[:3] if asked.heading in (summary.ASKED, summary.FIRST_STEPS) else []
-    if after:
-        lines += ["", f"{summary.RECOMMENDED if asked.heading == summary.ASKED else summary.PLANNED}:"]
-        lines += [
-            f"  - {d.title.rstrip('.')}. {d.status_label}{f' (target: {d.target})' if d.target else ''}." for d in after
-        ]
-    if len(asked.rest) > len(after):
-        lines.append(f"  And {len(asked.rest) - len(after)} more in the full report.")
-    return [numerals.text(line) for line in lines] + ([""] if lines else [])
+    for n, s in enumerate(items, 1):
+        lines += [f"  {n}. {s.ask.title.rstrip('.')}.", *([f"     {s.ask.why}"] if s.ask.why else [])]
+        lines += [f"     {name}: {words}" for name, words in s.terms]
+    return lines
+
+
+def _page_lines(page: review_papers.Page) -> list[str]:
+    """What was done, what's suggested and what's needed from the client, in the plain text of the email: the same words
+    as the review and its PDF."""
+    # How much is open in all, so that the few things below don't read as all there is.
+    lines = [*page.found, ""] if page.found else []
+    asked = page.month.asked if page.month.on("next") else None
+    if asked and (page.first or asked.intro):
+        lines += [f"{page.paper.asking or asked.heading}:"] + ([asked.intro] if asked.intro else [])
+        lines += _suggested(page.first)
+        lines += [f"  {note}" for note in asked.notes] + [""]
+    if page.then:  # the MSP's own in full, since they can be waiting on the client, and the rest by title
+        titles = [f"  - {s.ask.title.rstrip('.')}." for s in page.then]
+        lines += [f"{page.then_heading}:", *(_suggested(page.then) if page.month.apart else titles), ""]
+    for part in (page.did, page.owed):
+        if part:
+            title, said, more = part
+            lines += (
+                [f"{title}:", *(f"  - {line}" for line in said)] + ([f"  {_in_review(more)}"] if more else []) + [""]
+            )
+    if changed := [*page.better, *page.month.es.verdict.said]:
+        lines += [*changed, ""]
+    return [numerals.text(line) for line in lines]
+
+
+def _in_review(text: str) -> str:
+    """``review_papers`` points at the detailed PDF, which an email may not carry."""
+    return text.replace("in the detailed report", "in your review")
+
+
+def _subject(schedule, tenant, label: str, page: review_papers.Page) -> str:
+    """The subject the MSP wrote, or for one that never changed ours, the one thing the reader has to know."""
+    from . import month_end  # imports this module
+
+    written = (_field(schedule, "subject", "") or "").strip()
+    if written and written != month_end.DEFAULT_SUBJECT:
+        return fill_placeholders(written, tenant["name"], label).strip()
+    n, verdict = page.month.deciding, page.month.es.verdict
+    if summary.starts(page.month.report):
+        what = "your security starting point"
+    elif n:
+        what = f"{plural(n, 'thing')} for you to decide"
+    elif page.first:
+        what = "what we suggest fixing first"
+    elif verdict.tone == "ok" and not verdict.left_out:
+        what = "nothing urgent this time"
+    else:
+        what = "your security review"
+    return f"{tenant['name']}: {what} · {label}"
+
+
+REVIEW_PARTS = ("review", monthly_review.SUMMARY_KEY)  # and every report design, which is drawn from the review
+
+
+def holds_review(schedule, views=()) -> bool:
+    """Whether a client's email has something of the monthly review in it: the review, its summary, a report design, or
+    nothing attached at all, when what it says is the review's."""
+    keys = json.loads(schedule["reports"] or "[]")
+    return any(key in REVIEW_PARTS or designs.id_of(key) is not None for key in keys) or not (keys or views)
+
+
+def _month_of(schedule, default_tz: str, now: datetime) -> str:
+    """The month whose review a schedule's latest send time is about."""
+    _, sent_on = email_period(schedule, default_tz, now)
+    return f"{sent_on.year}-{sent_on.month:02d}"
+
+
+def _for_client(contacts) -> bool:
+    """Whether somebody at the client gets it, rather than only the team."""
+    return not contacts or any(c["tenant_id"] is not None for c in contacts)
+
+
+def review_waits(conn, schedule, tenant, default_tz: str, now: datetime) -> first_reports.Held | None:
+    """Why a scheduled email can't go to the client yet: it has the monthly review in it, and this month's hasn't been
+    approved. The plan's own email isn't one of these, since approving is what sends it."""
+    from . import month_end  # imports this module
+
+    if _field(schedule, "on_approval", 0) or not month_end.needs_approval(conn, tenant["id"]):
+        return None
+    if not holds_review(schedule, tenant_views(conn, schedule["id"], tenant)):
+        return None
+    month = _month_of(schedule, default_tz, now)
+    if not _for_client(who_gets(conn, schedule)[0]):
+        return None
+    sees = month_end.client_sees(conn, tenant["id"], month)
+    if sees.period == month and not (sees.kept and kept_review.load(conn, tenant) is None):
+        return None
+    return first_reports.Held(
+        first_reports.APPROVAL,
+        f"{summary.possessive(tenant['name'])} {period_label(month)} review is in this email and hasn't been approved.",
+        month=month,
+    )
+
+
+def held(conn, schedule, tenant, default_tz: str, now: datetime | None = None) -> first_reports.Held | None:
+    """Why a client's scheduled report can't go out yet (``first_reports.held``, ``review_waits``), or None."""
+    now = now or datetime.now(UTC)
+    return first_reports.held(conn, tenant) or review_waits(conn, schedule, tenant, default_tz, now)
 
 
 def build_report_email(
@@ -1048,42 +1132,32 @@ def build_report_email(
     label = period_label(period)
     from . import month_end  # imports this module
 
-    # The month's commentary, recommendations and client-visible notes go in the PDF too: for a client whose
-    # reports wait for approval, only once the month is approved (approving sends its own files). What the
-    # reviewer left out of this client's month is left out of the email as well as the files either way.
-    context = month_end.report_context(
-        conn, tenant["id"], month, staff=False, approved_only=month_end.needs_approval(conn, tenant["id"])
-    )
-    review = monthly_review.client_copy(monthly_review.build(conn, tenant, now, period=period), context["month_end"])
+    # For a client whose reviews wait for approval, the one that was approved, with that month's commentary,
+    # recommendations and notes. What the reviewer left out of this client's month is left out of the email as well as
+    # the files either way.
+    whole, context = month_end.review_sent(conn, tenant, month, period, now)
+    review = monthly_review.client_copy(whole, context["month_end"])
     known = catalog_map(conn)
     plan = attachment_plan(tenant, keys, bool(schedule["include_xlsx"]), conn)
     chosen = tenant_views(conn, schedule["id"], tenant)
     files = [(known[k].title, name) for k, name in plan] + [
         (v.title, name) for v, name in view_attachments(tenant["name"], chosen)
     ]
-    failing = review.failing
+    if _nothing_approved(conn, schedule, tenant, contacts, month, chosen):
+        return _files_only(app, conn, schedule, tenant, contacts, keys, chosen, files, label, context, attach, now)
     stale = any(f.stale for f in review.freshness)
-    verdict = summary.monthly(review).verdict
-    # The account manager's words for the month, and their own recommendations, lead as they do in the PDF.
-    me = context["month_end"]
-    commentary = [p.strip() for p in (me["commentary"] or "").split("\n\n") if p.strip()]
-    # Parts the reviewer left out of the review are left out here too.
-    asked = summary.Decisions("")
-    if "part:next" not in me["hidden"]:
-        asked = summary.decisions(review, me["actions"], waiting=me.get("waiting", False))
-    improved = None if "part:did" in me["hidden"] else first_reports.progress(review, me["actions"])
-    if improved and "part:next" in me["hidden"]:
-        improved.steps = []
-    kpis = [] if "part:kpis" in me["hidden"] else [k for k in review.kpis if k.value is not None]
-    # Severities by check, as the attached report counts them (not the accounts each one affects).
-    by_check = {s: sum(1 for r in failing if r.severity == s) for s in PROBLEMS}
-    subject = (
-        fill_placeholders(_field(schedule, "subject", "") or "", tenant["name"], label).strip()
-        or f"{tenant['name']} security {'starting point' if summary.starts(review) else 'report'} · {label}"
-    )
-    message = fill_placeholders(schedule["message"] or "", tenant["name"], label)
     look, inline = email_brand(conn)
     msp = look["msp_name"]
+    me = context["month_end"]
+    # The Summary PDF's own words, less the parts the reviewer left out.
+    page = review_papers.page(review, me, msp, paper_names.of(conn, tenant)())
+    verdict, asked = page.month.es.verdict, page.month.asked if page.month.on("next") else summary.Decisions("")
+    improved = page.month.since_first
+    if improved and "part:next" in me["hidden"]:
+        improved.steps = []
+    explained = summary.explained(verdict.headline, verdict.detail)
+    subject = _subject(schedule, tenant, label, page)
+    message = fill_placeholders(schedule["message"] or "", tenant["name"], label)
     links = reach.links_open(_cfg(app), contacts)
     html = render(
         app,
@@ -1091,49 +1165,39 @@ def build_report_email(
         subject=subject,
         tenant=tenant,
         review=review,
+        page=page,
+        explained=explained,
+        in_review=_in_review,
         label=label,
-        failing=failing,
-        by_check=by_check,
-        commentary=commentary,
-        asked=asked,
         improved=improved,
         files=files,
         stale=stale,
         message=message,
         frequency=schedule["frequency"],
         **look,
-        kpis=kpis,
         links=links,
     )
 
-    lines = [f"{tenant['name']}: security report for {label}", ""]
+    lines = [f"{tenant['name']}: security review for {label}", ""]
     if message:
         lines += [message, ""]
     # The answer first, as the HTML has it.
     lettered = f"Grade {verdict.grade}. " if verdict.grade else ""
     lines += [f"{lettered}{verdict.label}: {numerals.text(verdict.headline)}"]
-    lines += [numerals.text(text) for text in (verdict.detail, *verdict.said, verdict.left_out) if text] + [""]
+    lines += [numerals.text(t) for t in (verdict.detail, explained, verdict.left_out) if t] + [""]
     if improved:
         lines += [f"Since your starting point on {day(improved.since)}: {improved.headline}", *improved.lines]
         lines += [f"  - {s.title.rstrip('.')}. {s.state}." for s in improved.steps] + [""]
-    if commentary:
-        lines += [f"From {msp}:"] + [f"{p}" for p in commentary] + [""]
+    if page.month.commentary:
+        lines += [f"From {msp}:", *page.month.commentary, ""]
     if stale:
         lines += [
             "Some of your organisation's data is more than 36 hours old, so a few figures may be out of date.",
             "",
         ]
-    lines += _asked_lines(asked)
-    for k in kpis:
-        value = money(k.value, review.currency, 2) if k.unit == "currency" else f"{k.value:g}{k.unit}"
-        change = f" ({k.delta:+g}{' pts' if k.unit == '%' else ''} in 30 days)" if k.delta else ""
-        lines.append(numerals.text(f"  {k.label}: {value}{change}"))
-    breakdown = ", ".join(f"{n} {s}" for s, n in by_check.items() if n)
-    if failing or not review.withheld:
-        lines += ["", f"Needs attention: {plural(len(failing), 'check')}" + (f" ({breakdown})" if breakdown else "")]
-    if review.new_count or review.resolved:
-        new = f"New: {review.new_count} · " if review.new_count or not review.withheld else ""
-        lines.append(f"{new}Fixed: {len(review.resolved)}")
+    lines += _page_lines(page)
+    while lines and not lines[-1]:
+        lines.pop()
     if files:
         lines += ["", "Attached:"] + [f"  {name} ({title})" for title, name in files]
     lines += ["", f"Sent by {msp} with Office Sentry." if msp != branding.DEFAULT_NAME else "Sent by Office Sentry."]
@@ -1148,7 +1212,7 @@ def build_report_email(
             keys,
             bool(schedule["include_xlsx"]),
             now,
-            review,
+            whole,
             review_context=context,
             chosen_views=chosen,
             shared=shared_with(conn, tenant, contacts),
@@ -1164,6 +1228,63 @@ def build_report_email(
         first_reports.facts(review, asked),
         review.graded,
     )
+
+
+def _nothing_approved(conn, schedule, tenant, contacts, month: str, views) -> bool:
+    """Whether an email to a client whose review waits for approval is only of other reports: it goes, and says nothing
+    of the review."""
+    from . import month_end  # imports this module
+
+    if holds_review(schedule, views) or not _for_client(contacts):
+        return False
+    sees = month_end.client_sees(conn, tenant["id"], month)
+    return sees.waits and sees.period != month
+
+
+def _files_only(app, conn, schedule, tenant, contacts, keys, views, files, label, context, attach, now) -> Built:
+    """A client's email of detail reports, without a word of a review nobody has approved."""
+    from . import month_end  # imports this module
+
+    look, inline = email_brand(conn)
+    written = (_field(schedule, "subject", "") or "").strip()
+    if not written or written == month_end.DEFAULT_SUBJECT:
+        written = "{client}: your reports · {month}"
+    subject = fill_placeholders(written, tenant["name"], label).strip()
+    message = fill_placeholders(schedule["message"] or "", tenant["name"], label)
+    html = render(
+        app,
+        "emails/report_files.html",
+        subject=subject,
+        tenant=tenant,
+        label=label,
+        files=files,
+        message=message,
+        frequency=schedule["frequency"],
+        **look,
+    )
+    lines = [f"{tenant['name']}: reports for {label}", ""] + ([message, ""] if message else [])
+    lines += ["Attached:"] + [f"  {name} ({title})" for title, name in files]
+    lines += ["", f"Sent by {look['msp_name']}."]
+    to, bcc = split_recipients(contacts)
+    made = (
+        _attachments(
+            app,
+            conn,
+            tenant,
+            keys,
+            bool(schedule["include_xlsx"]),
+            now,
+            review_context=context,
+            chosen_views=views,
+            shared=shared_with(conn, tenant, contacts),
+            pdf=pdf_choice.emailed(schedule),
+            links=nobody_there(contacts),
+        )
+        if attach
+        else []
+    )
+    email = Email(to=to, bcc=bcc, subject=subject, text="\n".join(lines), html=html, attachments=made, inline=inline)
+    return Built(email, [name for _, name in files], list(dict.fromkeys(title for title, _ in files)))
 
 
 DIGEST_FINDINGS = 10  # new findings the digest names before "and N more"
@@ -2084,7 +2205,7 @@ def send_schedule(
         tenant = store.get_tenant(conn, schedule["tenant_id"])
         if refused := not_sending_to(tenant):  # Send now and Retry: the timer skips these already
             return refused
-        if waits := first_reports.held(conn, tenant):  # and these
+        if waits := held(conn, schedule, tenant, default_tz, now):  # and these
             return waits.text
 
         def build():
@@ -2645,8 +2766,8 @@ def _due(conn, s, cfg, now: datetime) -> bool:
             return False
         if _field(s, "plan_id") and _approving(conn, s["tenant_id"], period):
             return False  # someone approved the month in Reviews: its approved files go instead
-        if not s["only_new"] and first_reports.held(conn, tenant):
-            return False  # its first report isn't ready to be seen (``_say_held``)
+        if not s["only_new"] and held(conn, s, tenant, cfg.timezone, now):
+            return False  # its first report isn't ready to be seen, or its review isn't approved (``_say_held``)
     return True
 
 
@@ -2723,13 +2844,13 @@ def _say_nobody_to_email(conn, s, cfg, now: datetime) -> None:
 
 
 def _held_at_its_time(conn, s, cfg, now: datetime):
-    """(client, why) when a schedule's send time has come and it's held as the client's first report, else None."""
+    """(client, why) when a schedule's send time has come and it's held (``held``), else None."""
     if s["kind"] != "report" or s["only_new"] or not s["enabled"] or _field(s, "on_approval", 0):
         return None
     if period_done(s["last_period"], schedule_slot(s, cfg.timezone, now)[0]):
         return None
     tenant = store.get_tenant(conn, s["tenant_id"])
-    if tenant is None or client_off(tenant) or not (waits := first_reports.held(conn, tenant)):
+    if tenant is None or client_off(tenant) or not (waits := held(conn, s, tenant, cfg.timezone, now)):
         return None
     return (tenant, waits) if who_gets(conn, s)[0] else None
 
@@ -2741,13 +2862,14 @@ def first_reports_waiting(conn, cfg, tenant_ids, now: datetime | None = None) ->
         "SELECT * FROM email_schedules WHERE enabled = 1 AND kind = 'report'"
         " AND tenant_id NOT IN (SELECT tenant_id FROM first_reports) ORDER BY id"
     ).fetchall():
-        if s["tenant_id"] in tenant_ids and (found := _held_at_its_time(conn, s, cfg, now)):
+        found = _held_at_its_time(conn, s, cfg, now) if s["tenant_id"] in tenant_ids else None
+        if found and found[1].why != first_reports.APPROVAL:  # Reviews has those
             out[s["tenant_id"]] = found
     return list(out.values())
 
 
 def _say_held(conn, s, cfg, now: datetime) -> None:
-    """A client's first report reached its send time and isn't ready to go (``first_reports.held``). Say why in the
+    """A client's report reached its send time and isn't ready to go (``held``). Say why in the
     email history, once for each reason. The period isn't done, so it goes at the first tick once it's ready, and
     only for the latest period however many went by."""
     if (found := _held_at_its_time(conn, s, cfg, now)) is None:

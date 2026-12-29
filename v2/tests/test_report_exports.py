@@ -15,6 +15,7 @@ from officesentry.reports import branding, cells, data_reports, docx_writer, tab
 from officesentry.reports.export import to_xlsx as review_xlsx
 from officesentry.reports.identity_reports import Money
 from officesentry.reports.monthly_review import build
+from officesentry.reports.papers.model import number
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.test_email import _schedule
@@ -184,7 +185,7 @@ def test_report_workbooks_lead_with_a_summary(db, two_tenants):
     assert dates and all(isinstance(v, datetime) for v in dates if v is not None)
 
 
-def test_report_email_carries_the_brand_and_counts_every_failing_check(client, db, two_tenants):
+def test_report_email_carries_the_brand_and_counts_every_serious_problem(client, db, two_tenants):
     alpha, _ = two_tenants
     seed_tenant(db, alpha)
     client_portal.save(db, client_portal.EVERYTHING, "admin", alpha)  # no check is kept from the client's copy
@@ -203,8 +204,9 @@ def test_report_email_carries_the_brand_and_counts_every_failing_check(client, d
         client.application, db, schedule, tenant, delivery.recipients(db, "schedule", sid), attach=False
     )
     email = built.email
-    failing = len(build(db, tenant).failing)
-    assert failing > 6 and f"{failing} checks need attention" in email.html  # not just the 6 listed
+    serious = sum(r.severity in ("critical", "high") for r in build(db, tenant).failing)
+    said = f"{number(serious)} serious problems are still open"
+    assert serious > 3 and said in email.html and said in email.text  # not just the three it asks about
     assert 'src="cid:brand-logo"' in email.html and "#0d7a5f" in email.html and "help@harbourit.example" in email.html
     assert email.inline == [("brand-logo", "image/png", PNG)]
     assert "data:image/png;base64," in email.html_for_browser()

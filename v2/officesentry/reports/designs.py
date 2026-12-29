@@ -179,6 +179,7 @@ class Context:
         opens: Callable[[str], bool] | None = None,
         by_quarter: bool = False,
         sees: benchmark.Sees | None = None,
+        approved: monthly_review.Report | None = None,
     ):
         self.conn = conn
         self.tenant = tenant
@@ -195,6 +196,8 @@ class Context:
         self.hide: tuple[str, ...] = ()
         # Which other clients they can open, for the peer comparison (None: a file made to be sent).
         self.sees = sees
+        # The client's approved review, for an email to one whose reviews wait for approval (None: as it is now).
+        self.approved = approved
         self._review = None
         self._summary = None
         self._evidence = None
@@ -206,7 +209,7 @@ class Context:
     def review(self) -> monthly_review.Report:
         if self._review is None:
             since = quarterly.start(self.now) if self.by_quarter else None
-            built = monthly_review.build(self.conn, self.tenant, self.now, since=since)
+            built = self.approved or monthly_review.build(self.conn, self.tenant, self.now, since=since)
             self._review = monthly_review.seen_by(monthly_review.client_copy(built, self.month_end), self.opens)
         return self._review
 
@@ -838,7 +841,9 @@ def b_about(ctx: Context, s: dict) -> dict:
     fresh = [(f.title, f.finished_at) for f in ctx.review.freshness if not f.stale]
     stale = [f for f in ctx.review.freshness if f.stale]
     partial = [f for f in ctx.review.freshness if f.partial]
-    return {"fresh": fresh, "stale": stale, "partial": partial, "quarter_since": ctx.since if ctx.by_quarter else ""}
+    # An approved review is the month's, so what it compares with isn't the start of the quarter.
+    since = ctx.since if ctx.by_quarter and ctx.approved is None else ""
+    return {"fresh": fresh, "stale": stale, "partial": partial, "quarter_since": since}
 
 
 WIDGETS: dict[str, Widget] = {
@@ -1820,15 +1825,26 @@ def context(
     client_copy: bool = False,
     opens: Callable[[str], bool] | None = None,
     sees: benchmark.Sees | None = None,
+    approved: monthly_review.Report | None = None,
 ) -> dict:
     """Template context for ``reports/design.html``. ``preview`` is the editor's pane (blocks with nothing to
     show are named); ``client_copy`` draws a page exactly as the client's PDF has it (the month-end review's
     preview), where the PDF itself always is one. ``opens`` leaves out tables of detail reports the person
     viewing can't open (``Context.opens``), and ``sees`` a peer comparison that would give away a client they can't
-    open (``Context.sees``)."""
+    open (``Context.sees``). ``approved`` is the review to draw it from when the client's waits for approval."""
     doc = document(row)
     by_quarter = any(b["kind"] in QUARTER_BLOCKS for b in doc["blocks"])
-    ctx = Context(conn, tenant, now, brand=brand, month_end=month_end, opens=opens, by_quarter=by_quarter, sees=sees)
+    ctx = Context(
+        conn,
+        tenant,
+        now,
+        brand=brand,
+        month_end=month_end,
+        opens=opens,
+        by_quarter=by_quarter,
+        sees=sees,
+        approved=approved,
+    )
     rows = render(ctx, doc, row["id"])
     settings = doc["settings"]
     return {

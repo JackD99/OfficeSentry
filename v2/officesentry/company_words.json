@@ -1145,6 +1145,6 @@
   "your client": "your company",
   "your clients": "your company",
   "your other clients": "other companies",
-  "{client} becomes the client's name and {month} the month, like “October 2026”. Leave it empty for the usual subject.": "{client} becomes your company's name and {month} the month, like “October 2026”. Leave it empty for the usual subject."
+  "{client} becomes the client's name and {month} the month, like “October 2026”. Leave it empty and it says what matters most that month, like “Alpha: 2 things for you to decide · October 2026”.": "{client} becomes your company's name and {month} the month, like “October 2026”. Leave it empty and it says what matters most that month, like “Alpha: 2 things for you to decide · October 2026”."
  }
 }

@@ -312,5 +312,6 @@ HIPAA = register(
             "authentication required rather than addressable. They aren't in force yet; this pack judges both "
             "already, so a client that passes here is ready for them.",
         ),
+        places=("US",),
     )
 )

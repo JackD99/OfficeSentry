@@ -1035,7 +1035,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   question, a filtered table says which rows it has ("2 of 56 accounts") with a
   way back to all of them, and sorting puts rows without a value last either way.
 - **Evidence and certifications** (`/tenants/<id>/evidence`): the client's
-  schemes, each judged from the data. **Cyber Essentials** and **CE Plus**
+  schemes, each judged from the data. Packs for other countries are behind a
+  link at the end. **Cyber Essentials** and **CE Plus**
   (`/tenants/<id>/evidence/cyber-essentials`, PDF, Word, text, XLSX, CSV)
   show every control as Pass, Fail, Partly or Your evidence, with the
   figures, the fix, a text to paste, what changed since an earlier day and
@@ -1158,11 +1159,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   kept (newest 50 listed), can be checked again and deleted, and every check
   and delete is in the activity log.
 - **Client view**: client users land on a page that leads with where they
-  stand: the month's verdict and its most urgent item, the account manager's
-  note once the month is approved, and buttons for the monthly review, its PDF
-  and the two-page summary. Under it come the MSP's recommendations with their
-  status and target (else what needs attention), key numbers, the other
-  reports and who to contact at the MSP; they don't see collection internals
+  stand: their grade, the month's verdict and its most urgent item, with
+  buttons for the monthly review and its two-page summary. Under it come the
+  account manager's note, what was put right this month, and what there is to
+  decide, each with who does it, what's needed from them and the cost. Then
+  the rest of the list, key numbers, the other reports and who to contact at
+  the MSP; they don't see collection internals
   or run logs.
 - **Client portal** (*Settings → Client portal*, and a client's *Settings →
   Client portal*; [docs/client-portal.md](docs/client-portal.md)): which pages,
@@ -2181,6 +2183,14 @@ Approving a month again re-issues it, with a reason, as the next version.
 Clients never see the queue, the reviewers or staff-only notes, and nothing
 written for the month reaches them until it's approved or sent.
 
+<!-- since 2.32.0 -->
+**A client sees the last review you approved.** When a plan waits for approval, the client's home page, their monthly
+review and its downloads stay on the last approved review until you approve the next one, whatever has been read since. A
+scheduled email that has the review in it waits as well, and *Delivery history* says so. Your team always sees the review
+as it is now, with a line saying what the client sees. More in
+[When a client sees a review](docs/client-portal.md#when-a-client-sees-a-review).
+<!-- /since -->
+
 **Going through them in order.** The queue says what's new or worse for each client since its last report, or that
 nothing is. *Nothing new* filters to the clients that are ready with nothing new, and a button ticks them all, so they
 can be approved together. A review opens with the same list, each check with why it's there: new, back again, more
@@ -2221,7 +2231,7 @@ review. An open question warns whoever approves, but doesn't stop them. Clients 
 meanwhile. While a client is stopped its review can't be approved, because nothing would go.
 
 **The client is told that something was left out.** If their copy leaves out a problem you found, whatever its severity,
-it says so beside the verdict: *Some of what we found isn't listed in this copy. We're keeping track of it, and can go through it with you.* It never says what. The
+it says so beside the verdict: *This copy doesn't list everything we found. Ask us, and we'll go through the rest with you.* It never says what. The
 review and its PDFs, the email, the spreadsheet, custom reports, their home page and their Findings page all say it. If
 what's left out is more serious than anything in the copy, the verdict is never *In good shape*. Leaving a problem out
 doesn't improve their grade either. A plan that sends by itself asks nobody, but the client's copy still says it. Months
@@ -2231,7 +2241,7 @@ approved before this update stay as they were.
 
 - Where a check found an account that looks like an emergency, directory sync or service account, *Read this first* says so
   before *What to do*, and before what the client is asked. The account stays in the count.
-- *Fix first* says who has each check, from *What we recommend next*: you, or the client when it's waiting on them, and the
+- *Serious problems* says who has each check, from *What we recommend next*: you, or the client when it's waiting on them, and the
   target month if you gave one. For the rest it says *Owner to confirm*. It never makes up a name or a date.
 - One line says how many things the checks that need attention found, and what that number leaves out.
 - The chart of findings found and fixed goes by calendar month, and the list under it by the review's dates. The review says

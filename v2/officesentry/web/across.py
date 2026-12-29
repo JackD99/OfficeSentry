@@ -41,10 +41,8 @@ from ..reports import (
     workbook,
 )
 from ..reports import client_backups as backups_report
-from ..reports.monthly_review import build as build_review
-from ..reports.monthly_review import leave_out
 from ..reports.registry import DECLARED
-from . import as_of, first_rows, follow, lending, row_details, row_extras, story
+from . import as_of, client_review, first_rows, follow, lending, row_details, row_extras, story
 from .access import (
     by_report,
     can,
@@ -59,7 +57,7 @@ from .access import (
 )
 from .groups import group_aware, scope, scoped_tenants
 from .printing import file_response, pdf_response
-from .reporting import left_out_checks, report_extras
+from .reporting import left_out_checks
 from .reports import exists, hidden_reports, report_capability
 from .saved_views import MAX_VIEWS, OPENED, full, mine, opened, saved_note, saved_text, within
 from .saved_views import store as store_view
@@ -1217,8 +1215,10 @@ def review_csv(tenant_id: int):
     """The monthly review's findings, one row per affected account or object, less what the month-end reviewer
     left out, as its page, PDF and workbook are."""
     t = tenant_or_404(tenant_id)
-    hidden = report_extras(t, page=False)["month_end"]["hidden"]
-    report = leave_out(build_review(g.db, t), hidden)
+    review = client_review.shown(t, page=False)
+    if review is None:
+        return client_review.waiting_page(t, file=True)
+    report = review.report
     table = tables.Table(
         "Findings",
         ["Severity", "Category", "Check", "Subject", "Detail", "New", "Recommendation"],

@@ -1,10 +1,11 @@
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 from openpyxl import load_workbook
 
 from officesentry import store
 from officesentry.reports.export import pdf_available
-from officesentry.reports.monthly_review import Kpi, build
+from officesentry.reports.monthly_review import Kpi, build, fixed_groups
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.test_collectors import EVERYONE
@@ -207,7 +208,13 @@ def test_the_web_page_offers_both_pdfs_and_the_contents_split_summary_from_appen
     assert 'name="as" value="summary"' in page and 'name="as" value="detailed"' in page
     order = [
         page.index(s)
-        for s in ("<h2>What needs a decision", "<h2>At a glance", "<h2>This month", 'id="appendix"', "<h2>Fix first")
+        for s in (
+            "<h2>What we found",
+            "<h2>Three things to decide",
+            'id="appendix"',
+            "<h2>The figures",
+            "<h2>Serious problems",
+        )
     ]
     assert order == sorted(order)
 
@@ -232,3 +239,10 @@ def test_summary_only_review_is_a_report_option(db, two_tenants, app, monkeypatc
     assert [(f[0], f[1], f[2][:4]) for f in files] == [
         ("security-review-summary-alpha-ltd.pdf", "application/pdf", b"%PDF")
     ]
+
+
+def test_something_put_right_is_told_apart_from_one_of_the_same_name_still_open():
+    row = {"rule_key": "anyone_links", "severity": "high"}
+    still = SimpleNamespace(key="anyone_links", problem="Files", findings=[SimpleNamespace(subject="Plans (Sales)")])
+    (group,) = fixed_groups([row | {"subject": "Plans (Sales)"}, row | {"subject": "Old (Sales)"}], [still])
+    assert group.subjects == ["Plans (Sales), an earlier one of the same name", "Old (Sales)"]

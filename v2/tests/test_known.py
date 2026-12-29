@@ -106,7 +106,7 @@ def test_every_copy_says_why_nothing_is_asked_and_never_names_the_account(app, c
     schedule = _row(db, "email_schedules", _schedule(db, alpha, [], reports=()))
     email = delivery.build_report_email(app, db, schedule, store.get_tenant(db, alpha), [], attach=False).email
     review = _text(client.get(f"/tenants/{alpha}/report"))
-    top = review[review.index('id="decide"') : review.index('id="summary"')]
+    top = review[review.index('id="decide"') : review.index('id="appendix"')]
     for name, copy in {
         "review": top,
         "home": _text(client.get("/")),
