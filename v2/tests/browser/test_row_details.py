@@ -46,13 +46,12 @@ def test_the_arrows_and_keys_go_from_row_to_row_and_back_closes(report):
 
 def test_a_row_inside_the_details_opens_there(report):
     report.locator("a.row-open[data-row]:visible").first.click()
+    expect(_title(report)).to_be_focused()  # open, so the address is this row's
     before = report.url
-    inside = report.locator("#row-sheet a[data-row]").first
-    expect(inside).to_be_visible()
-    inside.click()
-    report.wait_for_url(re.compile(r"\?row="))
+    report.locator("#row-sheet a[data-row]").first.click()
+    expect(report).not_to_have_url(before)
+    assert re.search(r"\?row=", report.url)
     expect(_title(report)).to_be_focused()
-    assert report.url != before
     report.go_back()
     report.wait_for_url(before)
     expect(_title(report)).to_be_visible()
