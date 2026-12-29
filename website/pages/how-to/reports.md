@@ -67,7 +67,7 @@ You can fill those gaps with PowerShell and a schedule, or with a reporting tool
 
 Office Sentry is a free, open-source reporting tool that collects most of this every night, for every client you look after,
 and keeps the history. It doesn't trace single messages, and who deleted or downloaded a file needs the client to
-approve reading [the audit log](../../../v2/docs/audit-log-addon.md). It has 79 detail reports. Each opens for one client or for all of them side by side, shows what changed
+approve reading [the audit log](../../../v2/docs/audit-log-addon.md). It has 88 reports. Each opens for one client or for all of them side by side, shows what changed
 since last month, and exports to PDF and Excel. It only reads, so it can't change a tenant.
 
 ![The report library: every report, grouped by what it's about](../../../docs/screenshots/reports-library.png)

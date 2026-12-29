@@ -86,7 +86,6 @@ def _tenants(db):
 def test_the_clients_are_made_up_and_varied():
     clients = demo_msp.CLIENTS
     assert 25 <= len(clients) <= 40
-    # The website links to the first three by number.
     assert tuple(c.name for c in clients[:3]) == MICROSOFTS_OWN
     assert max(Counter(c.name for c in clients).values()) == max(Counter(c.base for c in clients).values()) == 1
     assert {c.sector for c in clients} == set(SECTORS)
@@ -643,11 +642,6 @@ def test_the_website_shows_what_this_client_says_here(demo):
     gaps = next(s for s in data_reports.build(demo, client, "mfa").sections if s.title == "Accounts with a gap")
     critical = [str(r[0]) for r, flag in zip(gaps.rows, gaps.flags, strict=True) if flag == "critical"]
     assert finding["demo"].startswith(f"/tenants/{client['id']}/data/mfa?") and critical == [finding["account"]]
-    rows = {c["name"]: c["open"] for c in shown["clients"]}
-    assert [c["name"] for c in shown["clients"]] == list(MICROSOFTS_OWN)
-    for t in tenants[:3]:
-        counts = monthly_review.build(demo, t).counts
-        assert rows[t["name"]] == [counts[s] for s in ("critical", "high", "medium", "low")]
     saved = json.loads((V2.parent / "website" / "example.json").read_text(encoding="utf-8"))
     # The whole saved file, to the figure. Only the day it was made, and how many clients this short demo has, differ.
     assert saved.pop("managed") == len(demo_msp.CLIENTS) + 1  # and the one still to approve
@@ -669,12 +663,7 @@ def test_the_front_pages_figures_are_on_the_demos_own_pages(demo):
         page = visitor.get(url).get_data(as_text=True)
         return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", page.split("<main", 1)[1])).split())
 
-    listed = re.sub(r" (critical|high|medium|low)(?= )", "", words("/"))  # each figure says which it is
-    for client in saved["clients"]:
-        counts = f" {' '.join(str(n) for n in client['open'])} "
-        rows = [listed[m.start() :][:400] for m in re.finditer(re.escape(client["name"]), listed)]
-        assert any(counts in r and client["secure_score"] in r and client["mfa"] in r for r in rows), client["name"]
-    client = next(c for c in saved["clients"] if c["name"] == saved["client"])
+    client = next(t for t in _tenants(demo) if t["name"] == saved["client"])
     review = words(f"/tenants/{client['id']}/report")
     for said in (saved["review"]["headline"], saved["review"]["detail"], saved["review"]["next_step"]):
         assert said in review
@@ -699,7 +688,7 @@ def test_the_figures_hold_until_the_demo_is_made_again(demo, hours):
     later = datetime.fromisoformat(made) + timedelta(hours=hours)
     saved = json.loads(website_example.FILE.read_text(encoding="utf-8"))
     shown = website_example.build(demo, tenant, later)
-    assert shown["finding"] == saved["finding"] and shown["clients"] == saved["clients"]
+    assert shown["finding"] == saved["finding"]
 
 
 def test_the_front_page_gives_no_dates_the_demo_would_outrun():
@@ -707,9 +696,8 @@ def test_the_front_page_gives_no_dates_the_demo_would_outrun():
     saved = json.loads(website_example.FILE.read_text(encoding="utf-8"))
     del saved["date"]  # when the example reports were made, and said beside them only
     assert not re.search(r"\b20\d\d\b", json.dumps(saved))
-    for name in ("_finding.html", "_client_example.html"):
-        words = (V2.parent / "website" / "templates" / name).read_text(encoding="utf-8")
-        assert "collected on" not in words
+    words = (V2.parent / "website" / "templates" / "_finding.html").read_text(encoding="utf-8")
+    assert "collected on" not in words
 
 
 def test_the_tours_follow_the_front_pages_client(demo):
@@ -731,7 +719,11 @@ def test_the_tours_follow_the_front_pages_client(demo):
 
 def test_pictures_beside_the_example_reports_are_of_these_clients():
     assert screenshots.PUBLIC <= {s.name for s in screenshots.SHOTS} | screenshots.PDF_SHOTS.keys()
-    used = {"tenant-overview", "phone-overview", "mfa", "pdf-review"}  # the front page and the examples page
+    templates = V2.parent / "website/templates"
+    front, examples = ((templates / n).read_text(encoding="utf-8") for n in ("home.html", "_examples.html"))
+    used = {n for pair in re.findall(r"picture\('([\w-]+)', '([\w-]+)'", front) for n in pair}
+    used |= set(re.findall(r"\('(pdf-[\w-]+)'", front)) | set(re.findall(r"shots\['([\w-]+)'\]", examples))
+    assert len(used) >= 9
     used |= {
         name
         for page in (V2.parent / "website/pages").rglob("*.md")

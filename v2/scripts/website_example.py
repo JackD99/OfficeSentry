@@ -32,8 +32,6 @@ FILE = V2.parent / "website" / "example.json"
 CLIENT = "Fabrikam Dental Group"
 
 CHECK = "admin_mfa"
-COMPARED = 3  # the clients the front page compares: the first ones, which its links open by number
-SEVERITIES = ("critical", "high", "medium", "low")
 # The facts of the finding's page worth showing to someone who has never seen it, and what to call them.
 FACTS = {"Admin roles": "Role", "Methods": "MFA methods", "Password last changed": "Password last changed"}
 DATED = "Password last changed"  # the finding's page gives its date, then how long ago that was
@@ -86,25 +84,16 @@ def build(db, tenant_id: int, now=None) -> dict:
             # The MFA report's critical rows: the finding's own page has a number that changes with the data.
             "demo": f"/tenants/{tenant_id}/data/mfa?f=accounts-with-a-gap%2Fflag%3Acritical#t-accounts-with-a-gap",
         },
-        "clients": [
-            _client(db, t, now) for t in db.execute("SELECT * FROM tenants ORDER BY id LIMIT ?", (COMPARED,)).fetchall()
-        ],
+        "reports": report_counts(),
     }
 
 
-def _client(db, tenant, now) -> dict:
-    """One row of "Compare clients": the monthly review's own figures, and its open findings by severity."""
-    from officesentry.reports import monthly_review
+def report_counts() -> dict:
+    """How many reports are in the menus, and how many detailed ones are behind them. The detailed ones are rounded
+    down to a hundred, for "over 1,500", so adding one doesn't change the website."""
+    from officesentry.reports import library, specific
 
-    review = monthly_review.build(db, tenant, now)
-    score, mfa = _kpis(review, "secure_score.pct", "mfa.registered_pct")
-    return {
-        "name": tenant["name"],
-        "id": tenant["id"],
-        "secure_score": _figure(score, review.currency),
-        "mfa": _figure(mfa, review.currency),
-        "open": [review.counts.get(s, 0) for s in SEVERITIES],
-    }
+    return {"menus": library.count(), "detailed": (len(specific.ENTRIES) - 1) // 100 * 100}
 
 
 def _kpis(review, *keys: str) -> list:
