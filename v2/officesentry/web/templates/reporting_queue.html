@@ -14,6 +14,7 @@
 {%- else %}{% set lines = r.news.lines %}<ul class="new-lines">{% for line in lines[:2] %}<li>{{ line|truncate(110) }}</li>{% endfor %}</ul>
 {%- if lines|length > 2 %}<a class="small" href="{{ url_for('reporting.review', period=period, tenant_id=r.tenant.id, show=show or none) }}#notes">And {{ lines|length - 2 }} more</a>{% endif %}{% endif %}
 {%- endmacro %}
+{% from "_places.html" import tab_choices with context %}
 {% block title %}Reviews · {{ label }} · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head month-head">
@@ -30,6 +31,7 @@
   </div>
 </div>
 
+{{ tab_choices() }}
 {#- What's left to do, or why nothing is and when the next ones go. With nobody on a plan the empty state says it. -#}
 {% if all_rows %}<p class="intro-line" id="lead">{{ lead }}</p>{% endif %}
 {% include "_grades_waiting.html" %}
@@ -112,7 +114,7 @@
   {% endif %}
 </section>
 {% if paused %}
-<p class="muted small" id="paused">Paused, so nothing goes out for {{ 'it' if paused|length == 1 else 'them' }} until resumed:
+<p class="muted small" id="paused">Paused or stopped, so nothing goes out for {{ 'it' if paused|length == 1 else 'them' }} until that's undone:
   {% for r in paused %}<a href="{{ url_for('reporting.review', period=period, tenant_id=r.tenant.id) }}">{{ r.tenant.name }}</a>{{ ', ' if not loop.last }}{% endfor %}.</p>
 {% endif %}
 {% endblock %}

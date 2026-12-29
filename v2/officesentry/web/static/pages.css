@@ -536,9 +536,40 @@ main .tiles:not(.keep) .foot { grid-column: 1 / -1; }
   .brief thead, .brief tr[hidden], .brief .wide { display: none; }
   .brief tr:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px var(--space-3); min-height: 56px; padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border); }
   .brief tr > td { display: block; padding: 0; border: 0; text-align: left; }
-  .brief tr > td:first-child { padding: 0; }
+  .brief tr > :is(td:first-child, td:last-child) { padding: 0; }
   .places ~ .page-head > .actions { flex-wrap: nowrap; }
   .places ~ .page-head > .actions .group-picker { flex: 1 1 auto; min-width: 0; }
   .brief tr > .fig { grid-area: 1 / 2; text-align: right; }
   .brief tr > .say { grid-area: 2 / 1 / auto / -1; overflow: hidden; font-size: var(--fs-sm); text-overflow: ellipsis; white-space: nowrap; }
+}
+.sending td { vertical-align: middle; }
+.sending td.act { padding-block: var(--space-0-5); white-space: nowrap; }
+.sending .act .line-do { justify-content: flex-end; }
+.sending .act form { margin: 0; }
+.sending .is-off :is(.name a, .say) { color: var(--muted); }
+.sending .sub { display: block; }
+/* What a page needs now and then, folded to a line each under its list. */
+.fold-list { display: grid; margin-top: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.fold-card + .fold-card { border-top: 1px solid var(--border); }
+.fold-card > summary { display: flex; align-items: center; gap: var(--space-2-5); min-height: 44px; padding: var(--space-1-5) var(--space-5); cursor: pointer; list-style: none; }
+.fold-card > summary::-webkit-details-marker { display: none; }
+.fold-card > summary h2 { flex: none; margin: 0; font-size: var(--fs-base); font-weight: 600; }
+.fold-card > summary .small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fold-card > summary .icon { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.fold-card > summary .chev { margin-left: auto; }
+.fold-card[open] > summary .chev { transform: scaleY(-1); }
+.fold-body { padding: var(--space-1) var(--space-5) var(--space-5); }
+.fold-body > .deliveries, .fold-body > .coverage { margin-inline: calc(-1 * var(--space-5)); width: calc(100% + 2 * var(--space-5)); }
+.more-emails { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--space-5); }
+.more-emails h3 { margin: 0 0 var(--space-1); font-size: var(--fs-base); }
+@media (max-width: 640px) {
+  .sending tr:not([hidden]) { grid-template-columns: auto minmax(0, 1fr) auto; gap: 1px var(--space-2); }
+  .sending tr > .name { grid-area: 1 / 1 / 2 / 3; }
+  .sending tr > .act { grid-area: 1 / 3 / 3 / 4; align-self: center; }
+  .sending tr > .fig { grid-area: 2 / 1; text-align: left; }
+  .sending tr > .say { grid-area: 2 / 2; align-self: center; }
+  .sending.unnamed tr > .say { grid-area: 1 / 1 / 2 / 3; white-space: normal; }
+  .fold-card > summary, .fold-body { padding-inline: var(--space-4); }
+  .fold-card > summary h2 { flex: 0 1 auto; }
+  .fold-body > .deliveries, .fold-body > .coverage { margin-inline: calc(-1 * var(--space-4)); width: calc(100% + 2 * var(--space-4)); }
 }

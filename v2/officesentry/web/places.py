@@ -142,7 +142,7 @@ PLACES = (
                 tab=PROPOSE,
                 choice="By project",
             ),
-            View("email.overview", SEND, ("/emails",), "e", tab=SEND, choice="Everything that's sent"),
+            View("email.overview", SEND, ("/emails",), "e", tab=SEND, choice="What goes out"),
             View(
                 "reporting.index",
                 "Reviews",

@@ -367,7 +367,7 @@ def _in_list(row: month_end.QueueRow, show: str) -> bool:
     return {
         "": True,
         "mine": row.reviewer == g.user["username"],
-        "review": _needs_review(row),
+        "review": needs_review(row),
         "ready": row.ready,
         "same": row.quiet,
     }[show]
@@ -378,7 +378,7 @@ def _next_client(period: str, tenant_id: int, show: str) -> dict | None:
     those still to do (``at`` of ``of``; 0 when it's done). Those already on their way out are done."""
 
     def to_do(r) -> bool:
-        return _needs_review(r) and not _waits_for_resume(r) and not r.approving and _in_list(r, show)
+        return needs_review(r) and not _waits_for_resume(r) and not r.approving and _in_list(r, show)
 
     rows = month_end.queue(g.db, scoped_tenants(), period, wait=0, ask=False, whats_new=True)
     rows = sorted((r for r in rows if r.tenant["id"] == tenant_id or to_do(r)), key=lambda r: r.place)
@@ -393,7 +393,7 @@ def _next_client(period: str, tenant_id: int, show: str) -> dict | None:
 def _lead(rows, period: str) -> str:
     """The Reviews page's first line: what's left to do this month, or why nothing is and when the next one goes."""
     label = month_end.issued.period_label(period)
-    left = [r for r in rows if _needs_review(r)]
+    left = [r for r in rows if needs_review(r)]
     queued = sum(r.approving for r in rows)
     failed = [r for r in rows if r.error or r.approval_failed]
     timed = sorted(r.going.next for r in rows if r.going and r.going.next)
@@ -424,15 +424,16 @@ def _when(at: datetime) -> str:
     return f"{at.day} {at:%B %Y at %H:%M} {at.tzname()}"
 
 
-def _needs_review(row: month_end.QueueRow) -> bool:
+def needs_review(row: month_end.QueueRow) -> bool:
     """Not issued yet, or changed since it was approved (the client still has the approved copy)."""
     return row.state in ("draft", "in_review") or row.edited
 
 
 def _waits_for_resume(row: month_end.QueueRow) -> bool:
-    """Nothing goes out for a paused client, so a month nobody has acted on isn't one to review: it's named
-    under the queue rather than listed with flags that don't matter until the client is resumed."""
-    return row.paused and row.state in ("draft", "in_review") and not row.approving
+    """Nothing goes out for a paused client, or one whose reports somebody stopped, so a month nobody
+    has acted on isn't one to review: it's named under the queue rather than listed with flags that don't matter until
+    the client is resumed."""
+    return (row.paused or row.stopped) and row.state in ("draft", "in_review") and not row.approving
 
 
 @as_page("reporting.queue")
@@ -444,9 +445,14 @@ def _this_month() -> list[month_end.QueueRow]:
     return g.this_month
 
 
+def this_months() -> dict[int, month_end.QueueRow]:
+    """This month's reviews by client, with only their states, for the list of what's sent."""
+    return {r.tenant["id"]: r for r in _this_month()}
+
+
 def waiting() -> tuple[int, str]:
     """How many of this month's reviews still need a look."""
-    n = sum(map(_needs_review, _this_month()))
+    n = sum(map(needs_review, _this_month()))
     return n, f"{plural(n, 'review')} still {verb(n, 'needs', 'need')} a look"
 
 
@@ -454,7 +460,7 @@ def first_waiting() -> dict | None:
     """This month's reviews somebody could approve now: how many, and the first to open, one of the person's own before
     anybody else's. For whoever approves them; None when none waits."""
     left = [
-        r for r in _this_month() if _needs_review(r) and not r.approving and can("month_end.approve", r.tenant["id"])
+        r for r in _this_month() if needs_review(r) and not r.approving and can("month_end.approve", r.tenant["id"])
     ]
     if not left:
         return None
@@ -474,7 +480,7 @@ def handed_to_me() -> dict | None:
     """This month's reviews the person signed in was given, for My work: how many, how many still need a look, and the
     page that lists them. None when they all are done."""
     mine = [r for r in _this_month() if _in_list(r, "mine")]
-    left = sum(map(_needs_review, mine))
+    left = sum(map(needs_review, mine))
     if not left:
         return None
     period = _period_now()
@@ -568,8 +574,8 @@ def approve_many(period: str):
         flash(f"Skipped {skipped}: already approved or sent, or the client is paused.", "warning")
     if empty:
         flash(
-            f"Skipped {empty} with no report to send: nothing collected yet, a first report that isn't "
-            "ready, or no reports on the plan.",
+            f"Skipped {empty} with no report to send: reports stopped for the client, nothing collected yet, a first "
+            "report that isn't ready, or no reports on the plan.",
             "warning",
         )
     if first:
