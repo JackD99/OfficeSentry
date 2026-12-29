@@ -65,6 +65,8 @@ Yes, migration 133, applied on start as usual after a copy of the database is ma
 - After restoring a backup, a client whose phone numbers are part-hidden today, or that is left out of auditor links today, stays that way.
 - **A shorter menu: Today, Planning, Clients, Reports and More**, then Search and Settings. *Planning* has what was under *Coming up*
   and *Plans and reviews*. The *Report library* is beside *Reports*, at the top of the page. Every page keeps its address and its shortcut.
+- **The *Users with MFA* percentage may move once after this update, though nobody changed anything.** It now counts only the client's own enabled accounts. Before, it also counted guests, blocked accounts and people Microsoft still listed after they left. It can go up or down. If you've sent a client the old number, the next report can show a different one for the same people. Reports you've already sent stay as they were.
+- **Earlier nights are counted again the same way**, in the background after the update, so the monthly review and trends don't show the new way of counting as a change. A night whose MFA data is no longer kept can't be counted again. Trends and comparisons for that client start at the first night that can, and the old figures are kept but not shown.
 
 ### Fixed
 
@@ -76,6 +78,8 @@ Yes, migration 133, applied on start as usual after a copy of the database is ma
 - **Reports on a tablet.** A report's title no longer breaks into pieces beside the report list, *What changed* shows each client's
   changes under its figures instead of off the side, and a long client name no longer pushes the Report library past the screen.
 - In Compact, a finding opens above the list instead of beside it when the window is narrower than about 1,100 pixels.
+- **The findings, MFA coverage, monthly review, trends and API now agree on how many people have no MFA.** The findings could count somebody who had already been deleted, because Microsoft's MFA list can be a day or two behind.
+- An account without MFA that's in Microsoft's list but not in the client's directory is now mentioned beside the figure, and *MFA coverage* names it. If the directory was only read in part, or more than a day before the list, the check says it can't tell instead of passing.
 
 ## [2.30.0] - 2026-12-28
 
