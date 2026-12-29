@@ -54,7 +54,7 @@ def test_a_report_table_offers_copy_for_its_own_rows(client, db, two_tenants):
     seed_tenant(db, alpha)
     make_user(db, "admin")
     login(client, "admin")
-    page = client.get(f"/tenants/{alpha}/findings").get_data(as_text=True)
+    page = client.get(f"/tenants/{alpha}/findings?list=1").get_data(as_text=True)
     buttons = re.findall(r'data-copy-rows="([^"]+)"', page)
     assert buttons and all(re.search(rf'<table class="stack-sm[^"]*" id="{b}"', page) for b in buttons)
     # The row's own buttons (Open, Undo) stay behind: their heading is marked so the copy can leave the column out.

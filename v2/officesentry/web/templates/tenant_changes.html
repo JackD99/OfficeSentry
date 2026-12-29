@@ -34,7 +34,6 @@
 {% elif not report.has_baseline %}
 <p class="unchecked">{{ icon('clock') }}<span><strong>No data from {{ report.since|day }} yet.</strong> Office Sentry started collecting more recently, so there's nothing to compare against. New and fixed findings still show below. Try a shorter period, or check back once collection has run for longer.</span></p>
 {% endif %}
-{% if not report.findings_shown %}<p class="unchecked">{{ icon('info') }}<span>Left out: you can't open findings for this client.</span></p>{% endif %}
 {% for note in report.notes %}<p class="unchecked">{{ icon('alert') }}<span>{{ note }}</span></p>{% endfor %}
 
 {#- A large client's month can hold tens of thousands of changes: like every long table, each of these draws its

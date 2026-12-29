@@ -417,9 +417,7 @@ def test_what_changed_shows_only_the_areas_the_person_opens(client, db, alpha):
     role_user(db, "am", "account_manager", tenants=[alpha])
     _switch(client, "am")
     page = client.get(f"/tenants/{alpha}/changes").data.decode()
-    assert (
-        ON_PAGE not in page and "Users with MFA" not in page and '<div class="label"><span>New findings</span>' in page
-    )
+    assert ON_PAGE not in page and "Users with MFA" not in page and 'data-table="findings"' in page
     assert "can&#39;t open them for this client: Identity and access, Email" in page
     csv = client.get(f"/tenants/{alpha}/changes.csv").data.decode()
     assert IN_CSV not in csv and "Admin activity," in csv  # their own areas stay
@@ -430,9 +428,8 @@ def test_what_changed_shows_only_the_areas_the_person_opens(client, db, alpha):
     role_user(db, "fl", "first_line", tenants=[alpha])
     _switch(client, "fl")
     page = client.get(f"/tenants/{alpha}/changes").data.decode()
-    assert ON_PAGE in page and "Left out: you can't open findings for this client." in page
-    assert '<div class="label"><span>New findings</span>' not in page
-    assert '<div class="label"><span>Secure Score</span>' not in page  # the Secure Score trend is a tenant report
+    assert ON_PAGE in page and 'data-table="findings"' not in page and "new finding" not in page
+    assert "Secure Score</a> went" not in page and "Secure Score</a> is" not in page  # the trend is a tenant report
     assert "can&#39;t open them for this client: Findings, Files and Teams, Tenant and licences." in page
     assert "New findings" not in _sheets(client, f"/tenants/{alpha}/changes.xlsx")
     assert "new findings" not in client.get(f"/tenants/{alpha}").data.decode()
