@@ -597,7 +597,7 @@ main .tiles:not(.keep) .foot { grid-column: 1 / -1; }
   .brief tr:has(> .tick) > :is(.fig, .fig-sm) { grid-area: 1 / 3; }
   .brief tr:has(> .tick) > .say { grid-area: 2 / 2 / auto / -1; }
   .brief tr > .fig-sm { grid-area: 1 / 2; align-self: start; font-size: var(--fs-sm); text-align: right; }
-  .brief tr > :is(.name, .fig-sm) .sub { display: none; }
+  .brief tr > :is(.name, .fig-sm) .sub:not(.warn-text) { display: none; }
   .brief tr > .say :is(.sub, p, div, ul, li) { display: inline; margin: 0; padding: 0; }
   .brief.change-plan tr > .say > * + *::before { content: ", "; font-weight: 400; }
   .brief tr > .say li + li::before { content: "; "; }
