@@ -257,6 +257,9 @@ def test_worker_survives_a_failing_housekeeping_pass(cfg, db, two_tenants, monke
         stop.set()
 
     monkeypatch.setattr(worker, "housekeeping", housekeeping)
+    # Not the day's own work: a stopping worker finishes the reports it has begun, hundreds of small writes that
+    # took over 30 seconds on a slow disk.
+    monkeypatch.setattr(worker, "_daily", lambda *_a: None)
     monkeypatch.setattr(worker, "TICK_EVERY", 0)
     monkeypatch.setattr(worker, "IDLE_WAIT", 0.01)
     thread = threading.Thread(
