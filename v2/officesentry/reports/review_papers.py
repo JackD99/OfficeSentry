@@ -101,7 +101,7 @@ def owner(report, me: dict | None, msp: str) -> Owner:
     story = stories.review(report, month.asked if month.lead else None, es.verdict)
     serious = [r for r in failing if r.severity in SERIOUS]
     text = [*month.commentary]
-    if len("".join(text)) < 700:
+    if month.on("summary") and len("".join(text)) < 700:
         text += _so_far(month, serious)
     found = {r.key: r for r in failing}
     asks = [Ask(d.title, _why(d, found.get(d.check)), d.request) for d in month.lead]
@@ -119,9 +119,9 @@ def owner(report, me: dict | None, msp: str) -> Owner:
         ("smaller things", len(failing) - len(serious), "amber"),
         ("checks passed", len(report.passing), "teal"),
     ]
-    whole = sum(n for _, n, _ in counts)
+    whole = sum(n for _, n, _ in counts) if month.on("breakdown") else 0
     feet = [(f"Grade {es.verdict.grade}", es.verdict.label)] if es.verdict.grade else []
-    if serious:
+    if serious and whole:
         feet.append((f"{len(serious)} to fix first", f"and {plural(len(failing) - len(serious), 'smaller thing')}"))
     elif whole:
         feet.append((f"{len(report.passing)} checks passed", f"{len(failing)} to look at"))
@@ -216,11 +216,11 @@ def _so_far(month: Month, serious: list) -> list[str]:
 def detailed(report, me: dict | None, msp: str, links: Links) -> tuple[Detailed, Month]:
     month, made = Month(report, me, msp), Detailed()
     failing = report.failing
-    bits = []
-    for severity, _, _, colour, _ in BANDS:
+    bits, shown = [], month.on("breakdown")
+    for severity, _, _, colour, _ in BANDS if shown else ():
         if n := sum(1 for r in failing if r.severity == severity):
             bits.append(Bit(severity.capitalize(), str(n), n, colour))
-    if report.passing:
+    if report.passing and shown:
         bits.append(Bit("Passed", str(len(report.passing)), len(report.passing), "teal"))
     if bits:
         grade = month.es.verdict.grade
@@ -232,7 +232,7 @@ def detailed(report, me: dict | None, msp: str, links: Links) -> tuple[Detailed,
             checks += [r for r in failing if r.severity not in SEVERITY_RANK or r.severity == "info"]
         if checks:
             made.jobs.append(_band(f"b{n}", checks, title, short, colour, most, links, month))
-    made.grid = _areas(report, month)
+    made.grid = _areas(report, month) if shown else None
     made.sheets = [s for s in (_changed(month, links), _licences(month), *_plain(month)) if s]
     return made, month
 

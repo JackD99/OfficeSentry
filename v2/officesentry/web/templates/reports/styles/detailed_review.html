@@ -16,7 +16,7 @@
 {% if sheet.answer %}<div class="two">{{ parts.answer(sheet.answer) }}{% if sheet.grid %}{{ parts.grid(sheet.grid) }}{% else %}{{ parts.kpis(month.kpis()) }}{% endif %}</div>{% endif %}
 {% if month.lead %}<h3 class="over">{{ month.asked.heading }}</h3>{% if month.asked.intro %}<p>{{ month.asked.intro }}</p>{% endif %}
 <div class="cards n{{ month.lead|length }}">{% for d in month.lead %}<div class="card t-{{ {'critical': 'critical', 'high': 'red', 'medium': 'amber'}.get(d.severity, 'blue') }}"><h3>{% if d.check and month.failed(d.check) %}<a href="#check-{{ d.check }}">{{ d.title }}</a>{% else %}{{ d.title }}{% endif %}</h3><p>{{ d.found }}</p>{% if d.request %}<p><b>From {{ report.tenant.name }}:</b> {{ d.request }}</p>{% endif %}</div>{% endfor %}</div>{% endif %}
-{% if sheet.grid %}<div class="after">{{ parts.kpis(month.kpis()) }}</div>{% endif %}
+{% if sheet.grid or not sheet.answer %}<div class="after">{{ parts.kpis(month.kpis()) }}</div>{% endif %}
 </section>
 {% for s in sheet.pages %}{{ parts.sheet(s) }}{% endfor %}
 {% endblock %}

@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from officesentry import client_settings, delivery, store
+from officesentry import client_settings, delivery, month_end, store
 from officesentry.reports import export, stationery
 from officesentry.reports import pdf_choice as pc
 
@@ -178,3 +178,37 @@ def test_us_letter_fits_the_magazine_to_its_page(staff, db, alpha):
     _save(db, paper="letter")
     assert ".cover{height:279.4mm}" in _drawn(staff, alpha, "?as=summary")["page"]
     assert "279.4mm" not in _drawn(staff, alpha, "?as=detailed")["page"]
+
+
+def test_only_the_msps_own_copies_link_into_a_clients_microsoft_365(app, staff, db, alpha, monkeypatch):
+    into = re.compile(r'href="https://(?!learn\.)[\w.-]+\.(?:microsoft|azure)\.com/')
+    assert into.search(_drawn(staff, alpha, "?as=detailed", key="mfa")["page"])
+    make_user(db, "clare", role="client", tenants=(alpha,))
+    clare = app.test_client()
+    login(clare, "clare")
+    for style in ("detailed", "summary"):
+        assert not into.search(_drawn(clare, alpha, f"?as={style}", key="mfa")["page"]), style
+        assert not into.search(clare.get(f"/tenants/{alpha}/report.pdf?as={style}").text), style
+
+    made = []
+    monkeypatch.setattr(delivery.export, "pdf_available", lambda: True)
+    monkeypatch.setattr(delivery.export, "to_pdf", lambda page, base: made.append(page) or b"%PDF")
+    team, client = delivery.add_contact(db, None, "Us", "us@msp.com"), delivery.add_contact(db, alpha, "IT", "it@a.com")
+    for contacts, links in (([team], True), ([team, client], False)):
+        sid = _schedule(db, alpha, contacts, reports=["review"], include_xlsx=0)
+        row = db.execute("SELECT * FROM email_schedules WHERE id = ?", (sid,)).fetchone()
+        made.clear()
+        delivery.client_file(app, db, row, store.get_tenant(db, alpha), 0)
+        assert made and bool(into.search("".join(made))) == links, contacts
+
+
+@pytest.mark.parametrize("style", ["detailed", "summary", "number", "board"])
+def test_what_was_left_out_of_a_months_glance_stays_out(staff, db, alpha, style):
+    url = f"/tenants/{alpha}/report.pdf?as={style}"
+    glance = re.compile(r"Where it is</h3>|class=\"legend\"|checks passed|serious problems? (?:is|are) still open")
+    assert glance.search(staff.get(url).text)
+    for part in ("breakdown", "summary"):
+        month_end.leave_out(db, alpha, month_end.current_period("UTC"), f"part:{part}", "admin")
+    db.commit()
+    page = staff.get(url)
+    assert page.status_code == 200 and not glance.search(page.text), glance.search(page.text)
