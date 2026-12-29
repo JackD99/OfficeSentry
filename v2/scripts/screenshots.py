@@ -338,7 +338,7 @@ SAVER = (
 EXAMPLES = {
     "monthly-security-licensing-review.pdf": (
         "/tenants/{t}/report.pdf",
-        "The Monthly Security & Licensing Review for one client, as sent to them.",
+        "The Monthly Security & Licensing Review for one client: the Detailed copy, for your team.",
     ),
     "monthly-review-summary.pdf": (
         "/tenants/{t}/report.pdf?as=summary",
