@@ -20,20 +20,21 @@ from .base import Collector, RunContext, register
 
 GROUP_LIMIT = 100  # admin groups whose members are read; a client has about 20, most of them empty
 MEMBERS_KEPT = 500
-ORGANIZATION = "Organization Management"
+ORGANIZATION, VIEW_ONLY = "Organization Management", "View-Only Organization Management"
 # Groups whose members Exchange takes from an Entra ID role, named "TenantAdmins_-123456789" and with no roles of their
 # own, and the group of Exchange's that Microsoft puts each inside:
 # learn.microsoft.com/exchange/permissions-exo/permissions-exo#microsoft-365-permissions-in-exchange-online
 # Microsoft names only the first two in full there. The others are from clients' own Exchange and from
 # exchangepermissions.alweys.ch/entramapping.
 PUT_INSIDE = {
-    "TenantAdmins": ORGANIZATION,
-    "ExchangeServiceAdmins": ORGANIZATION,
-    "HelpdeskAdmins": "Help Desk",
-    "ComplianceAdmins": "Compliance Management",
-    "GlobalReaders": "View-Only Organization Management",
-    "SecurityAdmins": "Security Administrator",
-    "SecurityReaders": "Security Reader",
+    "TenantAdmins": {ORGANIZATION},
+    "ExchangeServiceAdmins": {ORGANIZATION},
+    # Clients' own Exchange has it in the second, as Microsoft's page once said.
+    "HelpdeskAdmins": {"Help Desk", VIEW_ONLY},
+    "ComplianceAdmins": {"Compliance Management"},
+    "GlobalReaders": {VIEW_ONLY},
+    "SecurityAdmins": {"Security Administrator"},
+    "SecurityReaders": {"Security Reader"},
 }
 FROM_ENTRA = re.compile(rf"^({'|'.join(PUT_INSIDE)})_-?[0-9a-f]{{5,}}$")
 KEPT_BY_ENTRA = {"Security Administrator", "Security Reader"}
@@ -61,7 +62,7 @@ def _put_there_by_microsoft(member: dict, group: str, left_out: set[str]) -> boo
     if member.get("RecipientTypeDetails") != ROLE_GROUP or name not in left_out:
         return False
     like = FROM_ENTRA.match(name)  # none for KEPT_BY_ENTRA, which Microsoft puts inside no other
-    return like is not None and PUT_INSIDE[like[1]] == group
+    return like is not None and group in PUT_INSIDE[like[1]]
 
 
 def _member(m: dict) -> dict:

@@ -15,7 +15,16 @@ from collections import Counter
 from datetime import datetime
 
 from ..devices import parse_ts
-from ..licences import Assignment, assignment_error, assignments, is_free, load_prices, paid_units, sku_name
+from ..licences import (
+    Assignment,
+    assignment_error,
+    assignments,
+    is_free,
+    lapsing_severity,
+    load_prices,
+    paid_units,
+    sku_name,
+)
 from ..snapshot import TenantSnapshot
 from ..text import listed, plural
 from ..values import as_text
@@ -311,9 +320,9 @@ def _subscriptions(skus, subs, names, prices, currency, now):
         days = (when - now).days if when else None
         flag = None
         if status == "Grace period":
-            flag = "high" if used else "medium"
+            flag = lapsing_severity("Warning", s)
         elif status in ("Suspended", "Locked out"):
-            flag = "high" if used > purchased + grace else "low"
+            flag = lapsing_severity("Suspended", s)
         elif per_user and used > purchased + grace:
             flag = "medium"  # more assigned than bought: some people's licences don't work
         elif trial and used and days is not None and days <= 30:
@@ -439,12 +448,11 @@ def _renewals(subs, by_sku, now, known):
         days = (when - now).days if when else None
         within = _within(days) if status != "Ended" else ""
         used = _consumed(sku)
-        working = _units(sku, "enabled") + _units(sku, "warning")
         flag = None
         if status == "Grace period":
-            flag = "high"
+            flag = lapsing_severity("Warning", sku)
         elif status in ("Suspended", "Locked out"):
-            flag = "high" if used > working else "low"
+            flag = lapsing_severity("Suspended", sku)
         elif status == "Trial" and within in SOON:
             flag = "medium" if used else "low"
         elif status == "Trial" and within in ("60 days", "90 days"):

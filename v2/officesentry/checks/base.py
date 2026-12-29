@@ -87,6 +87,12 @@ class RuleResult:
     # Set by ``findings.standing``: none of the findings could be checked again lately, so pages rank it below
     # checks of the same severity that were.
     unconfirmed: bool = False
+    # The summary for only some of the findings, from a check that counts more than one kind of thing in it.
+    say: Callable[[list[Finding]], str] | None = field(default=None, compare=False, repr=False)
+
+    def summary_of(self, findings: list[Finding]) -> str:
+        """The summary once only these findings are left: the rest are accepted risks, or that way on purpose."""
+        return self.say(findings) if self.say and findings and len(findings) < len(self.findings) else self.summary
 
     @property
     def problem(self) -> str:
@@ -274,13 +280,17 @@ def evaluate(snap: TenantSnapshot, now: datetime | None = None, only: set[str] |
             continue
         asked_before = set(snap.asked)
         snap.asked.clear()
-        # A check returns (status, summary, findings) and may add advice that replaces the default.
+        # A check returns (status, summary, findings) and may add advice that replaces the default, and end with a
+        # function that words the summary for some of the findings (``RuleResult.say``).
         try:
             status, summary, findings, *extra = r.check(snap, now)
-            findings.sort(key=lambda f: (SEVERITY_RANK[f.severity], f.subject.lower()))
+            say = extra.pop() if extra and callable(extra[-1]) else None
+            # What somebody really did comes before what a setting only allows.
+            findings.sort(key=lambda f: (SEVERITY_RANK[f.severity], not f.seen, f.subject.lower()))
         except Exception as exc:  # one broken check mustn't blank the whole report
             logging.getLogger(__name__).exception("Check %s failed", r.key)
             status, summary, findings, extra = "unavailable", f"This check couldn't run: {type(exc).__name__}", [], []
+            say = None
         read = frozenset(snap.asked)
         snap.asked.update(asked_before)
         advice = extra[0] if extra and extra[0] is not None else r.recommendation
@@ -299,6 +309,7 @@ def evaluate(snap: TenantSnapshot, now: datetime | None = None, only: set[str] |
                 list(extra[4]) if len(extra) > 4 else [],
                 list(extra[5]) if len(extra) > 5 else [],
                 read=read,
+                say=say,
             )
         )
     return results

@@ -356,3 +356,38 @@ def test_a_refused_release_is_kept_like_any_other_request(db, alpha):
 
 def test_the_daily_counts_are_asked_for_in_pieces_microsoft_wont_cut():
     assert mail_flow.REPORT_PIECE * 3 * 6 < 1000  # days, directions and event types: one row each
+
+
+def _not_found(what: str) -> tuple[int, dict]:
+    message = (
+        "Ex6F9304|Microsoft.Exchange.Configuration.Tasks.ManagementObjectNotFoundException|The operation couldn't be "
+        f"performed because object '{what}' couldn't be found on 'DC1.EURP001.PROD.OUTLOOK.COM'."
+    )
+    return 404, {"error": {"code": "NotFound", "message": "", "details": [{"message": message}]}}
+
+
+UNIT = "OU=x.onmicrosoft.com,OU=Microsoft Exchange Hosted Organizations,DC=EURP001,DC=PROD,DC=OUTLOOK,DC=COM"
+
+
+def test_a_client_without_an_app_access_policy_was_still_read(db, alpha):
+    """Exchange answers with an error when there are none, instead of an empty list."""
+    run, status = _collect(
+        db, alpha, "mail_policies", exchange=answers(Get_ApplicationAccessPolicy=_not_found(UNIT + "\\*"))
+    )
+    [told] = store.run_objects(db, run, "mail_policies_status")
+    assert status == "succeeded" and told["parts"]["app_mailbox_scope"] == "read"
+    assert not store.run_objects(db, run, "app_mailbox_scope")
+
+
+@pytest.mark.parametrize(
+    "command, answer",
+    [
+        ("Get_ApplicationAccessPolicy", _not_found(UNIT + "\\Payroll")),  # one thing missing isn't none at all
+        ("Get_ApplicationAccessPolicy", _not_found("CN=Somebody")),
+        ("Get_ApplicationAccessPolicy", FAILED),
+        ("Get_OwaMailboxPolicy", _not_found(UNIT + "\\*")),  # every client has one of these
+    ],
+)
+def test_any_other_error_is_still_a_failed_read(db, alpha, command, answer):
+    _, status = _collect(db, alpha, "mail_policies", exchange=answers(**{command: answer}))
+    assert status == "partial"
