@@ -106,7 +106,7 @@ def test_a_person_in_a_job_opens_their_page_and_a_client_never_sees_the_teams_pa
     page = _page(client, alpha)
     job = page.split('id="check-admin_mfa"')[1].split('<details class="job"')[0]
     assert f'href="/tenants/{alpha}/users/' in job and "What to do" in job
-    assert "entra.microsoft.com" in job and "sam" in job and "Hand on" in job
+    assert 'href="https://entra.microsoft.com/' in job and "sam" in job and "Hand on" in job
     client.post("/logout")
     login(client, "client")
     page = _page(client, alpha)
