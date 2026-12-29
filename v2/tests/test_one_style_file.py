@@ -8,8 +8,9 @@ from itertools import combinations
 from pathlib import Path
 
 import pytest
+import tinycss2
 
-from officesentry.web import appearance
+from officesentry.web import appearance, style_files
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 
@@ -67,3 +68,34 @@ def test_both_layouts_load_the_same_style_files(client, db, two_tenants):
 def test_a_rule_for_one_layout_names_a_layout_there_is(name):
     """A rule for the name a layout used to have ("previous") would do nothing, without a word."""
     assert set(re.findall(r'\[data-design=["\']?([\w-]+)', STYLES[name])) <= {"compact", "modern"}
+
+
+# -- What a browser downloads (web/style_files.py) --------------------------------------------------
+
+
+def _meaning(css: str) -> str:
+    """The file as a browser reads it: its rules, without comments or how they're spaced."""
+    rules = tinycss2.parse_stylesheet(css, skip_comments=True, skip_whitespace=True)
+    return re.sub(r"\s+", " ", re.sub(r"/\*.*?\*/", " ", tinycss2.serialize(rules), flags=re.S))
+
+
+@pytest.mark.parametrize("name", sorted(STYLES))
+def test_a_style_file_is_sent_whole_but_for_its_comments(client, name):
+    sent = client.get(f"/static/{name}")
+    assert sent.status_code == 200 and sent.mimetype == "text/css"
+    css = sent.get_data(as_text=True)
+    assert "/*" not in css and len(css) < len(STYLES[name])
+    assert _meaning(css) == _meaning(STYLES[name])
+
+
+def test_only_comments_go_and_a_quoted_one_stays():
+    css = """a::after { content: "/* kept */"; } /* it's gone */ b { color: red; }"""
+    assert style_files.without_comments(css) == """a::after { content: "/* kept */"; }   b { color: red; }\n"""
+
+
+def test_a_style_file_the_browser_has_isnt_sent_again(client):
+    first = client.get("/static/app.css")
+    again = client.get("/static/app.css", headers={"If-None-Match": first.headers["ETag"]})
+    assert again.status_code == 304 and not again.data
+    assert int(first.headers["Content-Length"]) == len(first.data)
+    assert client.get("/static/not-here.css").status_code == 404

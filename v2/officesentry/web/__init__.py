@@ -129,6 +129,7 @@ from . import (
     standard_answers,
     standards,
     stationery_pages,
+    style_files,
     styleguide,
     support,
     switcher,
@@ -287,6 +288,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.jinja_loader = _DesignLoader(app.jinja_loader)
     app.jinja_env.cache = _DesignCache(app.jinja_env.cache)
     _use_compact_templates(app)
+    style_files.install(app)
     app.config.update(
         SECRET_KEY=cfg.secret_key,
         # "__Host-" makes browsers insist on Secure, path=/ and no Domain, so a
