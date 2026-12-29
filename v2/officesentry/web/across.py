@@ -535,6 +535,7 @@ def _problems(matrix: rollups.CheckMatrix):
         most=None if only else CLIENTS_EACH,
         categories=[(name, views.slug(name), n) for name, n in counts.items() if n],
         asked=[r for r in matrix.rows if not r.note],
+        behind=behind([r.tenant for r in matrix.rows if not r.note]),
         read_dates=sorted(last_read([r.tenant for r in matrix.rows if not r.note]).values()),
         **_picker(),
     )

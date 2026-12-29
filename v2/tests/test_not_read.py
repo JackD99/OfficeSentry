@@ -61,13 +61,13 @@ def test_a_failed_reading_doesnt_make_a_clients_data_newer(client, db, unanswere
     assert re.search(rf'Data from <time[^>]*datetime="{read}', page)
 
 
-@pytest.mark.parametrize("path", ["/clients", "/across/checks", "/across/mfa"])
+@pytest.mark.parametrize("path", ["/clients", "/across/checks", "/across/checks?view=squares", "/across/mfa"])
 def test_lists_over_all_clients_date_the_one_that_wasnt_read(client, db, unanswered, path):
     unanswered(days=5)
     make_user(db, "admin")
     login(client, "admin")
     page = _text(client.get(path))
-    said = re.findall(r'warn-text">Last read ([^<]+)<', page)
+    said = re.findall(r'(?:warn-text">L|\(l)ast read ([^<)]+|<time[^>]*>[^<]+)', page)
     assert len(said) == 1  # Alpha's, not Beta's
     assert (datetime.now(UTC) - timedelta(days=5)).strftime("%-d %b") in said[0]
 

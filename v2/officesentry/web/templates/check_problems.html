@@ -61,6 +61,8 @@
 </section>
 {% set waiting = matrix.rows|selectattr('note')|rejectattr('pending')|list %}
 {% if waiting %}<p class="unchecked">{{ icon('alert') }}<span><strong>Not counted:</strong> {% for r in waiting[:5] %}{{ r.tenant.name }} ({{ r.note[:1]|lower }}{{ (r.note[1:])|trim('.') }}){{ ', ' if not loop.last }}{% endfor %}{% if waiting|length > 5 %} and {{ waiting|length - 5 }} more{% endif %}.</span></p>{% endif %}
+{% set old = asked|map(attribute='tenant')|selectattr('id', 'in', behind)|list %}
+{% if old %}<p class="unchecked">{{ icon('alert') }}<span><strong>Old data:</strong> {% for t in old[:5] %}{{ t.name }} (last read {{ behind[t.id]|day }}){{ ', ' if not loop.last }}{% endfor %}{% if old|length > 5 %} and {{ old|length - 5 }} more{% endif %}.</span></p>{% endif %}
 <p class="footnote">From each client's latest collection, with the same checks as the monthly review. Accepted risks aren't counted, and a check that couldn't run at a client isn't counted there: the squares show both.</p>
 {% endif %}
 {% endblock %}
