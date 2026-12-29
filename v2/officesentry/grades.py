@@ -459,7 +459,10 @@ def active(results: list[RuleResult], lifecycle: dict | None) -> list[RuleResult
     for r in results:
         kept = [f for f in r.findings if not ((life := lifecycle.get((r.key, finding_key(f)))) and life.accepted)]
         status = "accepted" if r.status == "fail" and r.findings and not kept else r.status
-        out.append(RuleResult(r.key, r.title, r.category, status, r.summary, r.recommendation, kept, r.keep))
+        summary = r.summary_of(kept)
+        out.append(
+            RuleResult(r.key, r.title, r.category, status, summary, r.recommendation, kept, r.keep, say=r.say),
+        )
     return out
 
 
@@ -482,7 +485,7 @@ def _before_seen(results: list[RuleResult]) -> tuple[list[RuleResult], set[tuple
         kept = [f for f in r.findings if not f.seen]
         if len(kept) < len(r.findings):
             later |= {(r.key, finding_key(f)) for f in r.findings if f.seen}
-            r = replace(r, findings=kept, status=r.status if kept else "pass")
+            r = replace(r, findings=kept, summary=r.summary_of(kept), status=r.status if kept else "pass")
         out.append(r)
     return out, later
 

@@ -256,6 +256,9 @@ def got_past(r: RuleResult) -> str:
     who don't open the client's sign-ins, so who it was stays in the check's findings."""
     if r.status != "fail" or not any(f.seen for f in r.findings):
         return ""
+    if r.say and not all(f.seen for f in r.findings):
+        said = r.summary_of([f for f in r.findings if f.seen])
+        return f"But {said}."
     _, _, happened_all_the_same = r.summary.rpartition(", but ")
     return f"But {happened_all_the_same.rstrip('.')}."
 

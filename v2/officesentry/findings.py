@@ -455,7 +455,12 @@ def standing(snap: TenantSnapshot, now: datetime | None = None) -> list[RuleResu
         late -= set(found)
         r.findings = sorted(
             [*found.values(), *waiting],
-            key=lambda f, late=late: (SEVERITY_RANK.get(f.severity, 9), f.object_id in late, f.subject.lower()),
+            key=lambda f, late=late: (
+                SEVERITY_RANK.get(f.severity, 9),
+                f.object_id in late,
+                not f.seen,
+                f.subject.lower(),
+            ),
         )
         r.unconfirmed = bool(waiting) and not found and all(f.object_id in late for f in waiting)
         if waiting and r.status == "pass":
