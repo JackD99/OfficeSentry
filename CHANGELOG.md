@@ -33,6 +33,14 @@ None.
 - **For clients** on the Reports page lists only the reports worth sending to a client.
 - **The search finds people first.** A surname opens the person, not the computer named after them, and short names work: "Liz" finds Elizabeth. Type a computer's whole name to open the computer.
 - **Clients by the kind of business in their name**, such as "dentist" or "solicitors".
+- **Everything that gets sent is on one list**, *Planning → To send*: who gets what and when, for every client and your team. *Stop* holds a client's reports or alerts until somebody starts them again, even if its report plan is saved meanwhile. A client's *Emails* tab has the same list for that client.
+- **Ask an engineer** from a client's review. The question waits on a colleague's *My work*, and the answer comes back to the review. Only somebody who can open that review can be asked, and clients never see it.
+- **Change several projects at once.** Tick them on *To propose → By project* and pick what to mark them as.
+- *Hand to* lists the colleagues who can't be picked, and why. *Work by person* says what somebody can be handed when it isn't everything.
+- **Settings shows how everything is set.** The first page lists what needs attention, then each subject with its current state, so you can check a setting without opening it.
+- **Find a setting by what it does.** Type "lost phone", "stop alert emails" or "who can sign in" in the box on **Settings**, and it opens the right part of the right page.
+- **A warning before you lose changes.** Every settings form counts what you've changed but not saved, and asks before you leave.
+- **Settings → Ticketing** opens the ticketing system you use, or lets you choose one.
 
 ### Changed
 
@@ -53,6 +61,17 @@ None.
 - Pages have about a quarter less to download before they first draw: the style files a browser keeps went from 84 KB to 60 KB as they're sent.
 - In Compact on a phone, buttons are as tall as in Modern, so they're easier to press.
 - Updated Caddy, restic to 0.20.0 (the optional off-site backups) and cloudflared to 2026.12.2. An existing off-site backup carries on as it is.
+- **Planning is four tabs:** *Coming up*, *To propose*, *To send* and *Seats to bill*. *Coming up* shows everything, only renewals, or only Microsoft's changes. *To propose* shows what to raise with each client, or every project. Old links, shortcuts and chosen home pages still work, and search finds each page by the name it used to have.
+- **The *More* menu is gone.** What was in it is under Planning, and Settings stays in the menu.
+- **A review is approved from one short page:** what's changed, what the client will read, what they won't see, and who gets it. *Evidence and wording* is a press away.
+- **Leaving a serious problem out of a review takes a reason each month, one problem at a time.** Last month's reason is no longer filled in. The review shows it, with how many months running the problem has been left out.
+- **Changes save as you choose them**, with *Undo*: a project's status, who a job is handed to, and a review's reviewer.
+- *Old findings* counts the decisions to make, one for each check, instead of every finding.
+- Long lists on a phone take two lines a row, so the first one is on the first screen.
+- **Settings is grouped into 21 subjects** instead of a list of 40 pages. Nothing was removed, no value changes, and old links and bookmarks open the same pages.
+- **Shorter pages, above all on a phone.** Everyday choices come first. Rarely used ones are folded away, with a line that says what's inside. *Alerts* went from ten phone screens to four, and *Data retention* from eight to two.
+- **A client's Settings tab has four subjects**: Collection, Manage, Portal and sign-in, and Own settings.
+- *Confirm with Microsoft* and signing in with a code now say to use Edge or Chrome if your organisation asks for a passkey.
 
 ### Security
 
@@ -74,10 +93,12 @@ None.
 - Client PDFs no longer say "accept the risk if so" about an emergency account, or "the rest" about a table they show no rows of.
 - The "…" menu on Checks and the other all-client pages opened off the edge of a phone's screen in Modern. In Compact its links ran together on one line.
 - A long figure at the top of a page wraps in Compact rather than run out of its place, as it already did in Modern.
+- When a Conditional Access policy blocks signing in with a code, the message no longer assumes the code itself is what's blocked. It says to look up which policy it was, and what else can cause it.
 
 ### Database upgrade
 
 - Migration 0135 adds a table for the settings of client groups, and their order. It runs by itself when the new version starts and changes no existing setting.
+- Migration 0136 adds what was stopped and by whom, and the questions about reviews. It changes no existing rows.
 
 ## [2.31.0] - 2026-12-29
 
