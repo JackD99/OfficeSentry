@@ -19,7 +19,7 @@
     {% endfor %}
     </tbody>
   </table>
-  {% if email_alerts %}<p class="footnote pad">{{ email_alerts|plural('email alert') }} for new findings {{ 'goes' if email_alerts == 1 else 'go' }} to people chosen on <a href="{{ url_for('email.overview') }}">Email reports</a> too.</p>{% endif %}
+  {% if email_alerts %}<p class="footnote pad">{{ email_alerts|plural('email alert') }} for new findings {{ 'goes' if email_alerts == 1 else 'go' }} to people chosen on <a href="{{ url_for('email.overview') }}">Planning, To send</a> too.</p>{% endif %}
 </section>
 <div class="grid-main">
 <form method="post" action="{{ url_for('alerts.save') }}" class="card" data-changes>
@@ -70,7 +70,7 @@
   {% endif %}
   <details class="fold" id="team-email">{{ fold_head('Your team contacts by email', 'On' if s['alerts.email'] == '1' else 'Off') }}<div class="fold-body">
   <label class="check"><input type="checkbox" name="email" value="1" {% if s['alerts.email'] == '1' %}checked{% endif %}> Email changes in a client's tenant{{ ', and alerts about files and mailboxes,' if addon_on }} to the team contacts too</label>
-  <p class="footnote">{% if not team %}You have no team contacts yet: add them on <a href="{{ url_for('email.overview') }}#team">Email reports</a>.{% elif not mail_ready %}Email isn't set up yet: <a href="{{ url_for('email.settings') }}">Email delivery</a>.{% else %}Your {{ team|plural('team contact') }} {{ 'gets' if team == 1 else 'get' }} one email per client each time there's something new, with or without a webhook.{% endif %}</p>
+  <p class="footnote">{% if not team %}You have no team contacts yet: add them on <a href="{{ url_for('email.overview') }}#team">Planning, To send</a>.{% elif not mail_ready %}Email isn't set up yet: <a href="{{ url_for('email.settings') }}">Email delivery</a>.{% else %}Your {{ team|plural('team contact') }} {{ 'gets' if team == 1 else 'get' }} one email per client each time there's something new, with or without a webhook.{% endif %}</p>
   </div></details>
   <details class="fold" id="security">{{ fold_head('Signs of a break-in', ticked(portal|select('in', portal_chosen)|list|length, portal|length)) }}<div class="fold-body">
   <p class="muted small">“alex signed in from 203.0.113.7, an address they haven't used in the last 90 days”. About Office Sentry's own accounts and settings, within a minute or two.</p>

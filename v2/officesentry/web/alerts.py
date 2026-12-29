@@ -356,7 +356,7 @@ def _email_test(s: dict, base_url: str):
     alerting = alerts.Alerting(base_url, app_vault(), current_app._get_current_object())
     try:
         if not alert_email.send(g.db, alerting, message, s):
-            raise alerts.AlertError("Add a team contact under Email reports first.")
+            raise alerts.AlertError("Add a team contact first, under Planning, To send.")
     except alerts.AlertError as exc:
         audit(g.db, g.user["username"], "alert_test_failed", detail=f"email: {exc}"[:500])
         flash(f"Test failed: {exc}", "error")

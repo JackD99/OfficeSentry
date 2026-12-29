@@ -743,10 +743,10 @@ ELSEWHERE: tuple[Setting, ...] = (
     Setting(
         EMAIL,
         "email.overview",
-        "Email reports",
+        "To send",
         "Which reports were sent, and who gets the next ones?",
         "one",
-        keywords="history sent schedules digests recipients",
+        keywords="email reports planning history sent schedules digests recipients",
     ),
 )
 
@@ -854,7 +854,7 @@ def _everything() -> list[Found]:
     for o in OPTIONS:
         if o.opens():
             page = next((_part(s) for s in SETTINGS if o.endpoint in (s.endpoint, *s.also)), None)
-            where = page.title if page else "Email reports" if o.endpoint == "email.overview" else ""
+            where = page.title if page else "Planning, To send" if o.endpoint == "email.overview" else ""
             lines.append(Found(o.label, url_for(o.endpoint, _anchor=o.anchor or None), where, o.words))
     # A ticketing system's own page is found by name here even before it's connected.
     pages = [(_part(s), s.endpoint) for s in (*SETTINGS, *MINE, *ELSEWHERE) if s.opens()]

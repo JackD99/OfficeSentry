@@ -3,7 +3,7 @@
 {% from "_scope.html" import scope_here, sends with context %}
 {% block title %}Email delivery · Office Sentry{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1 class="page-title">Email delivery</h1><div class="sub">The mailbox or server Office Sentry sends from. Who gets which report, and when, is on <a href="{{ url_for('email.overview') }}">Email reports</a>.</div></div>
+<div class="page-head"><div><h1 class="page-title">Email delivery</h1><div class="sub">The mailbox or server Office Sentry sends from. Who gets which report, and when, is on <a href="{{ url_for('email.overview') }}">Planning, To send</a>.</div></div>
   {% if ready %}<span class="pill ok">Set up</span>{% else %}<span class="pill warn">Not set up</span>{% endif %}</div>
 
 {% set app_id = s.graph_client_id or '<client ID>' %}{% set mailbox = s.graph_sender or 'reports@msp.com' %}
