@@ -56,7 +56,7 @@ def recount(conn, tenant_id: int) -> int:
         found.append((run_id, mfa_people.tally(read(run_id, "mfa_registration", mfa_set_up), people)))
     with store.atomic(conn):
         for run_id, each in found:
-            mfa_people.put(conn, run_id, tenant_id, each)
+            mfa_people.record(conn, run_id, tenant_id, each)
         _set_aside(conn, tenant_id, {run_id for run_id, _ in found}, until_run)
         # Rows made from the figures as they were.
         conn.execute("DELETE FROM rollup_cache WHERE tenant_id = ?", (tenant_id,))

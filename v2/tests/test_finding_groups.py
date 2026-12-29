@@ -118,7 +118,10 @@ def test_the_view_the_page_and_the_downloads_agree(client, db, world):
     tv = _table(db, alpha)
     assert page.count('class="group" id="about-') == len(tv.groups)
     assert "Group by: <strong>person, device or item</strong>" in page
-    assert f"findings.pdf?{BY.replace(':', '%3A')}" in page  # the downloads carry it
+    pdf = page.split(f'action="/tenants/{alpha}/findings.pdf"')[1].split("</form>")[0]
+    name, value = BY.split("=")
+    assert f'<input type="hidden" name="{name}" value="{value}">' in pdf  # the downloads carry it
+    assert f"findings.xlsx?{BY.replace(':', '%3A')}" in page
     text = client.get(f"/tenants/{alpha}/findings.csv?section=1&{BY}").get_data(as_text=True).lstrip("\ufeff")
     rows = list(csv.DictReader(io.StringIO(text)))
     assert len(rows) == tv.total

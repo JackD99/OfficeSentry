@@ -112,7 +112,7 @@ def directory_settles_it(snap) -> bool:
 # -- The stored figures --------------------------------------------------------------------------------
 
 
-def put(conn, run_id: int, tenant_id: int, found: Count) -> None:
+def record(conn, run_id: int, tenant_id: int, found: Count) -> None:
     """Put ``found`` in place of a registration run's figures. They keep their time, so a trend keeps its days."""
     marks = ",".join("?" * len(METRICS))
     kept = conn.execute(
@@ -137,4 +137,4 @@ def restate(conn, tenant_id: int) -> None:
         store.run_objects(conn, users["id"], "user"),
         store.run_objects(conn, registration["id"], "mfa_registration"),
     )
-    put(conn, registration["id"], tenant_id, found)
+    record(conn, registration["id"], tenant_id, found)

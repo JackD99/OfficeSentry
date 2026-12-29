@@ -371,6 +371,6 @@ def test_putting_a_client_back_asks_who_you_are(db, client, alpha, confirming):
     assert domain_lookups.left_out(db, alpha)
     back = {"key": client_settings.LOOKUP_KEY, "action": "clear"}
     asked = client.post(url, data=back)
-    assert "To change a client" in asked.text and domain_lookups.left_out(db, alpha)
+    assert "or kept for one client" in asked.text and domain_lookups.left_out(db, alpha)
     client.post(url, data={**back, "confirm_password": PASSWORD})
     assert domain_lookups.asks(db, alpha)

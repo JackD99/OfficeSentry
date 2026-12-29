@@ -206,7 +206,7 @@ def test_unused_apps_reads_a_collection_from_before_the_status_kind(db, two_tena
 
 def test_all_users_lists_every_account_with_manager_and_flags_blocked_managers(db, two_tenants):
     alpha, _ = two_tenants
-    seed_tenant(db, alpha)
+    seed_tenant(db, alpha, signins=[])
     report = build(db, store.get_tenant(db, alpha), "all-users", datetime.now(UTC))
     assert report.unavailable is None and not report.notes
     s = _sections(report)

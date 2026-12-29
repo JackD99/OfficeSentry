@@ -123,7 +123,7 @@ def test_a_clients_notice_can_change_only_its_wording_or_only_whether_it_shows(d
 @pytest.mark.parametrize("path", sorted((TEMPLATES / "reports").glob("*.html")), ids=lambda p: p.name)
 def test_every_report_says_whose_it_is(path):
     """Without it a client's own letter and wording would be left off with nothing to show for it."""
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     if "reports/_layout.html" in text and "extends" in text:
         assert re.search(r"set (client_of|internal|paperwork)\b", text)
 
