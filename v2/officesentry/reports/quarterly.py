@@ -23,6 +23,7 @@ from .monthly_review import (
     _value_on_or_before,
     fixed_groups,
     found_and_fixed,
+    told_apart,
 )
 
 MONTHS = 3  # a quarter: this month and the two before it
@@ -170,7 +171,7 @@ def build(conn, tenant, review: Report, now: datetime | None = None, without: Co
         start=starts[0],
         end=now.date(),
         months=months,
-        fixed=fixed_groups(resolved, review.results),
+        fixed=fixed_groups(told_apart(resolved, review.results), review.results),
         fixed_count=len(resolved),
         projects=projects.assess(conn, tenant, now, snap, without),
         spend=_spend(review.licences.lines),
