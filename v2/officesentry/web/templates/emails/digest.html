@@ -10,12 +10,16 @@
 <div data-verbatim style="margin:0 0 20px;padding:12px 14px;background:#ececea;border-radius:6px;color:#34383b;white-space:pre-line;">{{ message }}</div>
 {% endif %}
 
+{% if d.stale and d.unread %}{% set old_data = 'clients with old data or a failed reading' %}
+{% elif d.stale %}{% set old_data = ('' if ours else 'clients with ') ~ 'data over 36 hours old' %}
+{% elif d.unread %}{% set old_data = 'the last reading failed' if ours else 'clients whose last reading failed' %}
+{% else %}{% set old_data = 'up to date' if ours else 'all clients up to date' %}{% endif %}
 {{ tiles([
   ('Need urgent attention', d.urgent ~ ' of ' ~ d.tenants, 'critical or high findings', '#5a5f64'),
   ('New critical or high', d.new_severe, 'since ' ~ (d.since|day), '#b91c1c' if d.new_severe else '#5a5f64'),
   ('Fixed', d.fixed, 'since ' ~ (d.since|day), '#15803d' if d.fixed else '#5a5f64'),
   ('Average Secure Score', ('{:g}%'.format(d.avg_score)) if d.avg_score is not none else '–', '', ''),
-  ('Out-of-date data', d.stale, ('' if ours else 'clients with ') ~ 'data over 36 hours old' if d.stale else ('up to date' if ours else 'all clients up to date'), '#b45309' if d.stale else '#15803d'),
+  ('Out-of-date data', d.stale + d.unread, old_data, '#b45309' if d.stale or d.unread else '#15803d'),
 ]) }}
 
 {% if d.first %}
@@ -64,7 +68,7 @@
   {% for r in d.rows %}
   {% set score = r.kpis['secure_score.pct'] %}
   <tr>
-    <td style="padding:8px 0;border-top:1px solid #e0e1df;"><a href="{{ link('tenants.tenant', tenant_id=r.tenant.id) }}" style="color:#1c1e20;font-weight:600;text-decoration:none;">{{ r.tenant.name }}</a>{% if r.stale_data %}<br><span style="color:#b45309;font-size:12px;">Data out of date</span>{% endif %}</td>
+    <td style="padding:8px 0;border-top:1px solid #e0e1df;"><a href="{{ link('tenants.tenant', tenant_id=r.tenant.id) }}" style="color:#1c1e20;font-weight:600;text-decoration:none;">{{ r.tenant.name }}</a>{% if r.stale_data or r.unread %}<br><span style="color:#b45309;font-size:12px;">{{ 'Data out of date' if r.stale_data else 'Last reading failed' }}</span>{% endif %}</td>
     <td align="right" style="padding:8px 6px;border-top:1px solid #e0e1df;{% if r.counts.critical %}color:#b42318;font-weight:700;{% else %}color:#5d6267;{% endif %}">{{ r.open.critical if r.open.critical is defined else '–' }}</td>
     <td align="right" style="padding:8px 6px;border-top:1px solid #e0e1df;{% if r.counts.high %}color:#b54708;font-weight:700;{% else %}color:#5d6267;{% endif %}">{{ r.open.high if r.open.high is defined else '–' }}</td>
     <td align="right" style="padding:8px 6px;border-top:1px solid #e0e1df;{% if not r.new_severe %}color:#5d6267;{% endif %}">{{ r.new_severe }}</td>

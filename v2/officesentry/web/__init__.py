@@ -510,6 +510,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # A client's grade as last stored (grades.py), for the badge in the client header: never built there.
         # How a client's data collection stands and when it last finished, for the same header.
         client_data=lambda tenant: tenants.data_state(tenant) if g.get("db") is not None else None,
+        # Which of these clients haven't been read lately, for a list of clients (across.behind).
+        clients_behind=across.behind,
         period_name=issued.period_label,
         client_grade=lambda tenant_id: grades.stored_letter(g.db, tenant_id) if g.get("db") is not None else None,
         # Which page is this person's home page (Today, Costs by client or Helpdesk), for the menu's cue.

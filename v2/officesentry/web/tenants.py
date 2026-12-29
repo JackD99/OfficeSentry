@@ -33,6 +33,7 @@ from ..discovery import tenant_id_for_domain
 from ..entra import admin_consent_url
 from ..reports import benchmark, said_once
 from ..reports.month_changes import CHANGE_REPORTS
+from ..snapshot import TenantSnapshot
 from ..text import listed, one_line, plural
 from . import client_list, outages, shared_faults
 from .access import (
@@ -152,14 +153,15 @@ def data_health(tenant, latest: dict, shared=tenant_health.NOTHING_SHARED) -> tu
 
 
 def data_state(tenant) -> dict:
-    """A client's data for the header of its pages: ``data_health`` and when the latest collection finished. Worked
-    out once a request."""
+    """A client's data for the header of its pages: ``data_health``, and when something was last read. A collection
+    that failed read nothing, so it doesn't make the data any newer. Worked out once a request."""
     known = g.setdefault("data_states", {})
     if tenant["id"] not in known:
         latest = _latest_runs(tenant["id"])
         tone, label, detail = data_health(tenant, latest, shared_faults.everywhere())
-        ends = [r["finished_at"] for k, r in latest.items() if r["finished_at"] and k in core()]
-        known[tenant["id"]] = {"tone": tone, "label": label, "detail": detail, "last": max(ends, default=None)}
+        held = TenantSnapshot(g.db, tenant).runs  # each source's latest run that read something
+        last = max((r["finished_at"] for k, r in held.items() if r["finished_at"] and k in core()), default=None)
+        known[tenant["id"]] = {"tone": tone, "label": label, "detail": detail, "last": last}
     return known[tenant["id"]]
 
 

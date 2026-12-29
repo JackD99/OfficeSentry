@@ -91,9 +91,11 @@
       {% if plans %}<th>Year plan</th>{% endif %}
     </tr></thead>
     <tbody>
+    {% set behind = clients_behind(data.rows|map(attribute='tenant')|list) %}
     {% for r in data.rows %}{% set t = r.tenant %}
     <tr data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }}">
-      <td><a href="{{ url_for('tenants.tenant', tenant_id=t.id) }}">{{ t.name }}</a></td>
+      <td><a href="{{ url_for('tenants.tenant', tenant_id=t.id) }}">{{ t.name }}</a>
+        {%- if behind.get(t.id) %}<span class="sub warn-text">Last read {{ behind[t.id]|day }}</span>{% endif %}</td>
       <td class="num" data-label="Licence waste / month" data-sort="{{ r.waste if r.waste is not none else '' }}">{% if r.waste is none %}<span class="muted">–</span>{% else %}{{ page_link(url_for('reports.data_report', tenant_id=t.id, key='licences'), r.waste|money(data.currency, 2)) }}{% endif %}</td>
       <td data-label="Next renewal" data-sort="{{ r.renewal.days if r.renewal and r.renewal.days is not none else '' }}">{% if r.lapsing %}<div><span class="sevtext high">Lapsed</span> {{ page_link(r.lapsing.href or url_for('upcoming.index'), r.lapsing.title) }}{% if r.lapsings > 1 %} <span class="small muted">+{{ r.lapsings - 1 }} more</span>{% endif %}{% if r.lapsing_holder[0] %} <span class="small muted">{{ held_by(r.lapsing_holder) }}</span>{% endif %}</div>{% endif %}
         {% if r.renewal %}{{ page_link(r.renewal.href or url_for('upcoming.index'), r.renewal.title) }} <span class="small muted nowrap">{{ r.renewal.when or r.renewal.type }}</span>{% if r.renewals > 1 %} <span class="small muted">+{{ r.renewals - 1 }} more</span>{% endif %}{% if r.renewal_holder[0] %} <span class="small muted">{{ held_by(r.renewal_holder) }}</span>{% endif %}{% elif not r.lapsing %}<span class="muted">None in 30 days</span>{% endif %}</td>
