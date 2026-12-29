@@ -20,6 +20,20 @@
   </table>
 </section>
 {% endif %}
+{% if moved %}
+<section class="card flush">
+  <div class="card-head"><h2>Settings that would change</h2></div>
+  <table class="stack-sm">
+    <thead><tr><th>Setting</th><th>Now</th><th>Would be</th><th>For</th></tr></thead>
+    <tbody>
+    {% for x in moved %}
+    <tr><td><strong>{{ x.title|ours }}</strong></td><td class="wrap" data-label="Now">{{ x.was }}</td>
+      <td class="wrap" data-label="Would be">{{ x.now }}</td><td class="wrap" data-label="For">{{ x.clients }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
 {% if losses %}
 <section class="card flush">
   <div class="card-head"><h2>What would be deleted</h2></div>

@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import client_settings, domain_lookups
+from .. import domain_lookups
 from .. import domain_names as names
 from ..collectors.domain_registration import held
 from .access import needs, visible_tenants
@@ -46,7 +46,7 @@ def _asked() -> tuple[list[Registry], int]:
     count: Counter = Counter()
     endings: dict[str, set[str]] = {}
     without = set()
-    left_out = client_settings.every(g.db, (client_settings.LOOKUP_KEY,))
+    left_out = domain_lookups.all_left_out(g.db)
     for t in visible_tenants(g.db, g.user):
         if t["id"] in left_out or not t["enabled"]:
             continue
@@ -70,7 +70,7 @@ def settings():
         registries=registries,
         without=without,
         clients=visible_tenants(g.db, g.user, archived=True),
-        left_out=client_settings.every(g.db, (client_settings.LOOKUP_KEY,)),
+        left_out=domain_lookups.all_left_out(g.db),
         soon=names.SOON,
     )
 

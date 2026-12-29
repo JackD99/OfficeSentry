@@ -23,7 +23,7 @@ from . import client_tools, first_rows, portal_changes, shared_faults, still_ema
 from .access import can, manages_groups, needs, refused, tenant_or_404, visible_tenants
 from .confirm import confirm_first
 from .current import app_config
-from .groups import group_aware, scope
+from .groups import group_aware, scope, sets_anything
 from .tenants import DOMAIN_RE, GUID_RE, _consent_link, cloud_mismatch, not_connected
 
 bp = Blueprint("tenant_admin", __name__)
@@ -139,16 +139,17 @@ def _check_problem(t) -> str | None:
 
 
 def _joins_a_shared_group() -> bool:
-    """Whether saving puts the client in another group that someone gets clients through."""
+    """Whether saving puts the client in another group that someone gets clients through, or changes which groups'
+    settings it follows."""
     tenant_id = request.view_args["tenant_id"]
     chosen = {int(x) for x in request.form.getlist("groups") if x.isdigit()}
     now = {gr["id"] for gr in tenant_groups.of_tenants(g.db, [tenant_id]).get(tenant_id, [])}
-    return tenant_groups.shared(g.db, chosen - now)
+    return tenant_groups.shared(g.db, chosen - now) or sets_anything(chosen ^ now)
 
 
 @bp.post("/tenants/<int:tenant_id>/groups")
 @needs("clients.manage")
-@confirm_first("add a client to a group people are given", when=_joins_a_shared_group)
+@confirm_first("change the groups that decide who sees a client or what it gets", when=_joins_a_shared_group)
 def set_groups(tenant_id: int):
     t = tenant_or_404(tenant_id)
     if not manages_groups():

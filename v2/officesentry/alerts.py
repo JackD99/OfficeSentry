@@ -198,14 +198,14 @@ class Message:
 
 
 def settings(conn, tenant_id: int | None = None) -> dict:
-    """The settings for all clients or, for an alert about one client, with that client's own choices over them:
+    """The settings for all clients or, for an alert about one client, with its own choices, or its groups', over them:
     how severe a new finding must be, which changes, audit records, failures and reports are sent, and whether they're
     emailed as well (``client_settings``)."""
     keys = tuple(DEFAULTS)
     rows = conn.execute(f"SELECT key, value FROM settings WHERE key IN ({','.join('?' * len(keys))})", keys)
     found = {**DEFAULTS, **{r["key"]: r["value"] for r in rows}}
     if tenant_id is not None:
-        found |= client_settings.own(conn, tenant_id, client_settings.ALERT_KEYS)
+        found |= client_settings.given(conn, tenant_id, client_settings.ALERT_KEYS)
     return found
 
 

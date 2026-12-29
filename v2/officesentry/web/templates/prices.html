@@ -64,6 +64,7 @@
   <section class="card" id="client-margins">
     <h2>Clients with their own margin</h2>
     <p class="muted small">A client's own margin replaces yours ({{ '%g'|format(book.margin) }}%) on its licences, for a client on a discount or a different reseller. Clear it to go back to yours.</p>
+    {% for r in group_margins %}<p class="small">{% if r.href %}<a href="{{ r.href }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %} (group): <strong>{{ r['items'][0][1] }}</strong></p>{% endfor %}
     {% if own %}
     <table class="stack-sm">
       <thead><tr><th>Client</th><th class="num">Margin (%)</th></tr></thead>
@@ -75,7 +76,7 @@
       </tbody>
     </table>
     {% else %}
-    <p class="small">None yet: every client uses your margin.</p>
+    <p class="small">{{ 'No client has its own: they use their group\'s margin, or yours.' if group_margins else 'None yet: every client uses your margin.' }}</p>
     {% endif %}
     {% if others %}
     <div class="form-row">

@@ -52,7 +52,7 @@ def parse_years(value) -> int | None:
 
 def _setting(conn, key: str, tenant_id: int | None = None) -> str | None:
     if tenant_id is not None:
-        own = client_settings.own(conn, tenant_id, (key,)).get(key)
+        own = client_settings.given(conn, tenant_id, (key,)).get(key)
         if own is not None and (parse_price if key == PRICE_KEY else parse_years)(own) is not None:
             return own
     row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()

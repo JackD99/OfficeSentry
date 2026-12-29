@@ -24,7 +24,7 @@ def agreed(token: str) -> bool:
 def ask(
     title: str, *, token: str, button: str, back: str, tenant=None, active: str = "", danger: bool = False, **shown
 ):
-    """The page itself. ``shown`` is what its template draws: ``losses`` or ``effects``, with ``lead`` and
+    """The page itself. ``shown`` is what its template draws: ``losses``, ``effects`` or ``moved``, with ``lead`` and
     ``notes``. ``changes`` lists what was changed as (field, its name, was, now): its *Change* button sends the form
     back with ``edit`` naming the field, for the view to draw it again with everything typed."""
     form = [(k, v) for k, v in request.form.items(multi=True) if k not in (FIELD, EDIT, *CONFIRM_FIELDS, "csrf_token")]
@@ -38,5 +38,5 @@ def ask(
         tenant=tenant,
         active=active,
         danger=danger,
-        **{"lead": "", "notes": (), "losses": (), "effects": (), "changes": (), **shown},
+        **{"lead": "", "notes": (), "losses": (), "effects": (), "moved": (), "changes": (), **shown},
     )

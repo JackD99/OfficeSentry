@@ -199,9 +199,9 @@ SUPPORT_PARTS = ("name", "email", "phone")
 
 
 def own_support(conn, tenant_id: int) -> dict[str, str] | None:
-    """The client's own support contact, all of it (a part left empty is empty, never the default's), or None
-    when it has none."""
-    return parse_support(client_settings.own(conn, tenant_id, (client_settings.SUPPORT_KEY,)).get("support_contact"))
+    """The support contact chosen for the client or its groups, all of it (a part left empty is empty, never
+    the default's), or None when there's none."""
+    return parse_support(client_settings.given(conn, tenant_id, (client_settings.SUPPORT_KEY,)).get("support_contact"))
 
 
 def parse_support(raw: str | None) -> dict[str, str] | None:

@@ -8,6 +8,10 @@ Auditor links are off until an administrator turns them on: open **Settings → 
 
 To keep one client out, open that client's **Settings → Defaults and overrides** and leave it out of auditor links. No new link can be made for it, and the ones it has stop until you put it back.
 
+<!-- since 2.32.0 -->
+Several clients that need the same can get it from their client group instead: [Settings for a group of clients](client-overrides.md#settings-for-a-group-of-clients).
+<!-- /since -->
+
 ## Share a pack
 
 1. Open the client's **Reports → Questionnaires and evidence** and the scheme you want, such as Cyber Essentials.

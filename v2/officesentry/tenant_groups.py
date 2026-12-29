@@ -180,6 +180,8 @@ def decides(conn, group_id: int) -> list[str]:
     ).fetchone()
     if held_to:
         found.append(f"Its clients are held to the standard “{held_to['name']}”")
+    if n := conn.execute("SELECT COUNT(*) FROM group_settings WHERE group_id = ?", (group_id,)).fetchone()[0]:
+        found.append(f"Its clients get {plural(n, 'setting')} from it")
     if used["digests"]:
         found.append(f"{plural(used['digests'], 'digest')} cover{'s' if used['digests'] == 1 else ''} it")
     return found

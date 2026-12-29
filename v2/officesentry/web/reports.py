@@ -938,6 +938,7 @@ def prices():
         own=[t for t in clients if licences.own_margin(t) is not None],
         others=[t for t in clients if licences.own_margin(t) is None],
         margin_of=licences.own_margin,
+        group_margins=client_overrides.differing_groups(client_overrides.MARGIN),
         laptop_price=laptops.price(g.db),
         laptop_years=laptops.replace_years(g.db),
         differing=client_overrides.differing(*client_settings.LAPTOP_KEYS),

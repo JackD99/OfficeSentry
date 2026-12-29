@@ -141,7 +141,7 @@ def _seats(conn, tenant_ids: list[int], now: datetime) -> Callable | None:
 def _lookups(conn) -> Callable | None:
     if not domain_lookups.enabled(conn):
         return None
-    left_out = client_settings.every(conn, (client_settings.LOOKUP_KEY,))
+    left_out = domain_lookups.all_left_out(conn)
 
     def item(tenant) -> Item:
         out = tenant["id"] in left_out

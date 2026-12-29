@@ -73,6 +73,11 @@ SETTINGS = {
     "hudu_settings_saved": ("Hudu", "documentation.settings"),
     "itglue_settings_saved": ("IT Glue", "documentation.settings"),
     "documentation_parts_updated": ("Hudu and IT Glue", "documentation.settings"),
+    "group_setting_changed": ("A client group's settings", "groups.index"),
+    "group_setting_cleared": ("A client group's settings", "groups.index"),
+    "group_settings_order_changed": ("Which client group comes first", "groups.index"),
+    "tenant_group_updated": ("Who is in a client group", "groups.index"),
+    "tenant_group_deleted": ("A client group it deleted", "groups.index"),
     "documentation_leftover_dismissed": ("Hudu and IT Glue", "documentation.settings"),
 }
 _PEOPLE = {
@@ -97,6 +102,7 @@ _CLIENTS = {
     "documentation_matched": ("Its record in Hudu or IT Glue", "documentation.client", None),
     "client_setup_not_needed": ("What it doesn't need set up", "tenant_admin.manage", None),
     "client_setting_cleared": ("A client's own settings", "client_overrides.page", None),
+    "tenant_groups_changed": ("Which groups a client is in", "tenant_admin.manage", None),
 }
 # The company one client's tickets go to, in each PSA: (label, the page with every client on it, at that client).
 _MATCHES = {f"{d.key}_company_matched": (f"Where its tickets go in {d.name}", d.endpoint) for d in DESKS}

@@ -239,6 +239,16 @@ def overrides(db, ids: dict[str, int]) -> None:
         if name in ids:
             client_settings.save(db, ids[name], key, value, "sam.lead")
     db.execute("UPDATE client_settings SET updated_at = ?", (iso(47),))
+    # Two client groups with settings of their own, so a client in both shows which one comes first.
+    groups = dict(db.execute("SELECT name, id FROM tenant_groups").fetchall())
+    for name, key, value in (
+        ("Healthcare", "retention.history_audit_years", "10"),
+        ("Managed+", "retention.history_audit_years", "8"),
+        ("Managed+", "alerts.on_recovery", "1"),
+    ):
+        if name in groups:
+            client_settings.save(db, client_settings.InGroup(groups[name]), key, value, "sam.lead")
+    db.execute("UPDATE group_settings SET updated_at = ?", (iso(47),))
 
 
 def activity(db, ids: dict[str, int]) -> None:

@@ -873,7 +873,7 @@ class Progress:
 def _kept_from(conn, tenant_id: int, now: datetime) -> str:
     """How far back fixed findings go under the client's retention period, or "" when they're kept for good."""
     key = "retention.findings_days"
-    kept = client_settings.own(conn, tenant_id, (key,)).get(key)
+    kept = client_settings.given(conn, tenant_id, (key,)).get(key)
     if kept is None:
         row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
         kept = row["value"] if row else ""
