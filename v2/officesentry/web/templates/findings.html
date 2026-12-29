@@ -6,13 +6,67 @@
 {% from "_report_table.html" import report_table with context %}
 {% from "_summary.html" import figure_choices %}
 {% from "_views.html" import saved_views, view_line with context %}
+{% from "_report_table.html" import filter_menu with context %}
+{% from "_work.html" import work_menu, work_lists with context %}
+{#- The open findings as jobs (reports/findings_jobs.py): one line for each problem, which opens to what to do, where
+    and who has it, then who or what it's about. The full list is the same findings on the report table. -#}
+{% macro jobs_list(jobs, tv, lead) %}
+<section class="card flush table-card has-lead" id="t-{{ tv.slug }}">
+  <div class="card-head toolbar">{{ lead }}<h2 class="sr-only">{{ tv.section.title }} <span class="count-badge">{{ tv.rows|length }}{% if tv.chips %} of {{ tv.total }}{% endif %}</span></h2>
+    <div class="toolbar-actions">{% if tv.filters %}{{ filter_menu(tv) }}{% endif %}
+      <a class="btn sm ghost" href="{{ other_way }}" data-view title="Every finding on one table, to sort, search, copy or download">{{ icon('columns') }} Full list</a></div>
+  </div>
+  {% if tv.chips %}
+  <div class="chips" aria-label="Filters">
+    {% for chip in tv.chips %}<a class="chip" href="{{ chip.href }}" data-view title="Remove this filter">{{ chip.label }}<span aria-hidden="true">×</span><span class="sr-only">Remove</span></a>{% endfor %}
+    <a class="small" href="{{ tv.clear_href }}" data-view>Show all {{ tv.total }}</a>
+  </div>
+  {% endif %}
+  <div class="jobs">
+  {% for j in jobs %}{% set w = work.get(j.key) %}
+  <details class="job" id="{{ j.anchor }}"{% if jobs|length == 1 %} open{% endif %}>
+    <summary><span class="sevtext {{ j.severity }}">{{ j.severity|capitalize }}</span>
+      <span class="job-name">{{ j.title }}</span>
+      <span class="job-who">{% if w and w.who %}{{ icon('person') }}<span class="sr-only">Handed to </span>{{ w.who }}{% endif %}</span>
+      <span class="row-figure"><strong>{{ '{:,}'.format(j.count) }}</strong><span class="sr-only"> finding{{ 's' if j.count != 1 }}</span></span>{{ icon('chevron', 'chev') }}</summary>
+    <div class="job-body">
+      <div class="job-do">
+        <h3>What to do</h3>
+        {% if j.steps|length > 1 %}<ol>{% for s in j.steps %}<li>{{ s }}</li>{% endfor %}</ol>{% elif j.steps %}<p class="m0">{{ j.steps[0] }}</p>{% endif %}
+        {% if w or where.get(j.key) %}
+        <div class="job-acts">
+          {% for link in where.get(j.key, []) %}<a class="btn sm" href="{{ link.href }}" target="_blank" rel="noopener noreferrer" title="Opens in a new tab, with your own Microsoft sign-in">{{ icon('external') }} {{ link.label }}<span class="sr-only"> (new tab)</span></a>{% if link.hint %}<span class="muted small">{{ link.hint }}</span>{% endif %}{% endfor %}
+          {% if w %}<span class="small job-has">{{ ('Handed to ' ~ w.who) if w.who else 'Nobody has this yet' }}{% if w.do_by %}, do by {{ w.do_by|day }}{% endif %}{% if w.in_hand %}, in hand{% endif %}</span>
+          {% if w.acts %}{{ work_menu(w, people, first_day, request.full_path.rstrip('?') ~ '#' ~ j.anchor, 'Hand on') }}{% endif %}{% endif %}
+        </div>
+        {% endif %}
+      </div>
+      <ul class="job-rows">
+        {% for r in j.rows %}
+        <li><span class="job-thing">{% if r.href and can_open(r.href) %}<a href="{{ r.href }}">{{ r.name|wrappable }}</a>{% else %}{{ r.name|wrappable }}{% endif %}</span>
+          <span class="job-say">{{ r.detail|readable }}
+            {%- if held.get(r.id) and w and w.who and ',' in w.who %} <span class="muted">Handed to {{ held[r.id] }}.</span>{% endif %}
+            {%- if r.id in outside %} <span class="muted">Not part of our service.</span>{% endif %}
+            {%- if lapsed.get(r.id) %}{% set was = lapsed[r.id] %} <span class="muted">Accepted by {{ was.accepted_by if current_user.role != 'client' else brand.sender }} until {{ was.accepted_until|day }}, now due for review.</span>{% endif %}</span>
+          <a class="job-more" data-finding="{{ r.id }}" href="{{ url_for('reports.finding', tenant_id=tenant.id, finding_id=r.id) }}{{ '?' ~ page_query if page_query }}" title="Evidence, history and the fix. First seen {{ r.since|day }}">Details<span class="sr-only"> of {{ r.name }}</span></a></li>
+        {% endfor %}
+      </ul>
+      {% if j.rest %}<p class="job-rest small"><a href="{{ j.rest }}" data-view>All {{ '{:,}'.format(j.count) }} on the full list</a></p>{% endif %}
+    </div>
+  </details>
+  {% else %}<p class="no-rows">No rows match {{ 'this filter' if tv.chips|length == 1 else 'these filters' }}. <a href="{{ tv.clear_href }}" data-view>Show all {{ tv.total }}</a></p>
+  {% endfor %}
+  </div>
+</section>
+{% endmacro %}
 {% block title %}{{ 'Resolved findings' if resolved else 'Findings' }} · {{ tenant.name }}{% endblock %}
 {% block content %}
 {{ tenant_header(tenant, 'findings') }}
 {% set staff = can('findings.manage', tenant.id) %}
 {% set page = 'reports.resolved_findings' if resolved else 'reports.tenant_findings' %}
 {% set q = ('?' ~ page_query) if page_query else '' %}
-<div class="toolbar">
+{% set file_q = [('mine=1' if handed else ''), view_query]|select|join('&') %}{% set file_q = ('?' ~ file_q) if file_q else '' %}
+<div class="report-bar findings-bar">
   <nav class="subtabs" aria-label="Finding status">
     <a href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}"{% if not resolved and not handed %} class="active" aria-current="page"{% endif %}>Open <span class="n">{{ counts.open }}</span></a>
     {% if counts.mine or handed %}<a href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id, mine=1) }}"{% if handed %} class="active" aria-current="page"{% endif %} title="The open findings someone handed to you">Handed to me <span class="n">{{ counts.mine }}</span></a>{% endif %}
@@ -20,12 +74,17 @@
     {% set ours = own_check_count(tenant.id) %}{% if ours is not none %}<a href="{{ url_for('own_checks.client', tenant_id=tenant.id) }}">{{ 'Our own checks' if current_user.role != 'client' else 'Extra checks' }} <span class="n">{{ ours }}</span></a>{% endif %}
   </nav>
   <div class="toolbar-actions">
-    {% if has_standard and not resolved %}<a class="small" href="{{ url_for('standards.client', tenant_id=tenant.id) }}">Our standard</a>{% endif %}
-    {% if can('projects.view', tenant.id) and not resolved %}<a class="small" href="{{ url_for('projects.tenant', tenant_id=tenant.id) }}">Recommended projects</a>{% endif %}
-    {{ saved_views(saved, view_query, report.key, on_view, tenant, 'e.g. Critical and high', base=url_for(page, tenant_id=tenant.id, mine=1 if handed else none)) }}
-    {% if not handed and can_open('one_off.compose', tenant_id=tenant.id, key=report.key) %}<a class="btn sm" href="{{ url_for('one_off.compose', tenant_id=tenant.id, key=report.key) }}{{ '?' ~ view_query if view_query }}" title="Send {{ 'the rows and columns shown' if view_query else 'these findings' }} once, to the client or your team">{{ icon('mail') }} Email this</a>{% endif %}
-    {{ downloads([('PDF', url_for('reports.findings_download', tenant_id=tenant.id, ext='pdf', resolved=resolved) ~ q, 'The rows and columns shown, as a PDF' if q else 'Every table, as a PDF'),
-                  ('XLSX', url_for('reports.findings_download', tenant_id=tenant.id, ext='xlsx', resolved=resolved) ~ q, 'The rows and columns shown, one sheet per table' if q else 'Every table, one sheet each')], label='Download this view' if view_query else 'Download') }}
+    {% if not handed and can_open('one_off.compose', tenant_id=tenant.id, key=report.key) %}<a class="btn sm" href="{{ url_for('one_off.compose', tenant_id=tenant.id, key=report.key) }}{{ '?' ~ view_query if view_query }}" title="Send {{ 'the rows and columns shown' if view_query else 'these findings' }} once, to the client or your team">{{ icon('mail') }} <span class="word">Email<span class="sr-only"> this</span></span></a>{% endif %}
+    {{ downloads([('PDF', url_for('reports.findings_download', tenant_id=tenant.id, ext='pdf', resolved=resolved) ~ file_q, 'The rows and columns shown, as a PDF' if view_query or handed else 'Every table, as a PDF'),
+                  ('XLSX', url_for('reports.findings_download', tenant_id=tenant.id, ext='xlsx', resolved=resolved) ~ file_q, 'The rows and columns shown, one sheet per table' if view_query or handed else 'Every table, one sheet each')], label='Download this view' if view_query else 'Download') }}
+    <details class="menu more-actions" id="findings-more">
+      <summary class="btn sm" title="More for these findings">{{ icon('more') }}<span class="sr-only">More for these findings</span></summary>
+      <div class="menu-panel">
+        {% if has_standard and not resolved %}<a href="{{ url_for('standards.client', tenant_id=tenant.id) }}">{{ icon('check') }} Our standard</a>{% endif %}
+        {% if can('projects.view', tenant.id) and not resolved %}<a href="{{ url_for('projects.tenant', tenant_id=tenant.id) }}">{{ icon('doc') }} Recommended projects</a>{% endif %}
+        {{ saved_views(saved, view_query, report.key, on_view, tenant, 'e.g. Critical and high', base=url_for(page, tenant_id=tenant.id, mine=1 if handed else none), inside=true) }}
+      </div>
+    </details>
   </div>
 </div>
 {{ view_line(on_view, view_query, report.key, tenant.name, tenant, base=url_for(page, tenant_id=tenant.id, mine=1 if handed else none)) }}
@@ -37,6 +96,8 @@
 {% if tables and tables[0].total and tables[0].section.intro and report.tiles|length > 1 %}<p class="unchecked">{{ icon('info') }}<span>{{ tables[0].section.intro }}</span></p>{% endif %}
 {% set lead %}{% if report.tiles|length > 1 %}{{ figure_choices(report.tiles, links.tiles, view_query) }}{% endif %}{% endset %}
 
+{% set as_link %}{% if other_way %}<a class="btn sm ghost" href="{{ other_way }}" data-view title="One line for each problem, with what to do about it">By problem</a>{% endif %}{% endset %}
+
 {% if needing and not resolved and not handed %}
 <details class="callout warn needs-owner">
   <summary>{{ needing|length }} accepted {{ 'risk needs' if needing|length == 1 else 'risks need' }} an owner or a review date</summary>
@@ -47,14 +108,15 @@
 <div class="findings-layout{{ ' with-sheet' if open_id or group }}">
 <div class="findings-tables">
 {% for tv in tables %}
-{% if not tv.total %}
+{% if jobs is defined and loop.first %}{{ jobs_list(jobs, tv, lead|trim) }}
+{% elif not tv.total %}
 <section class="card flush empty-section" id="t-{{ tv.slug }}">
   <h2>{{ tv.section.title }} <span class="count-badge">0</span></h2>
   <p>{% if tv.section.intro %}{{ tv.section.intro }} {% endif %}{{ tv.section.empty }}</p>
 </section>
 {% else %}
 {% set csv = url_for('reports.findings_download', tenant_id=tenant.id, ext='csv', resolved=resolved, section=loop.index) ~ ('&' ~ page_query if page_query) %}
-{% call(key) report_table(tv, csv, action='Details', lead=lead|trim if loop.first else '') %}
+{% call(key) report_table(tv, csv, action='Details', lead=(lead ~ (as_link if other_way else ''))|trim if loop.first else '') %}
   <a class="sheet-link" href="{{ url_for('reports.finding', tenant_id=tenant.id, finding_id=key) }}{{ q }}" data-finding="{{ key }}"{% if key == open_id %} aria-current="true"{% endif %} title="Evidence, history and the fix">{{ icon('chevron') }} Open</a>
   {% if tv.section.title == 'Accepted risks' and staff %}
   <form method="post" action="{{ url_for('reports.unaccept_finding', finding_id=key) }}" class="inline">{{ csrf() }}<button class="link small" title="Move it back to the open findings">Undo</button></form>
@@ -70,9 +132,12 @@
 {% if open_id %}{% include "_finding_sheet.html" %}{% elif group %}{% include "_group_sheet.html" %}{% endif %}
 </div>
 
+{% if jobs is defined %}{{ work_lists() }}{% endif %}
 <p class="footnote">{{ report.description|ours }}{% if report.sources[0][1] %} Latest collection {{ report.sources[0][1]|when }}.{% endif %}</p>
 {% endblock %}
 {% block scripts %}
+{% if jobs is defined and people %}<script src="{{ url_for('static', filename='today.js') }}" nonce="{{ csp_nonce }}"></script>
+{% endif %}
 <script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
 <script src="{{ url_for('static', filename='findings.js') }}" nonce="{{ csp_nonce }}"></script>
 {% endblock %}

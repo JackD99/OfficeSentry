@@ -10,14 +10,14 @@
 </select>
 {%- endmacro %}
 {#- job: tenant, text, key, ids (findings), item_keys (Coming up), holder (a user id), do_by, in_hand.
-    people: who it can go to, or nothing for someone who doesn't hand work on here. -#}
-{% macro work_menu(job, people, first_day, next) -%}
+    people: who it can go to, or nothing for someone who doesn't hand work on here. label: the button's word. -#}
+{% macro work_menu(job, people, first_day, next, label='More') -%}
 {% macro ref() %}{{ csrf() }}<input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="key" value="{{ job.key }}">
   {%- for i in job.ids %}<input type="hidden" name="finding" value="{{ i }}">{% endfor %}
   {%- for k in job.item_keys %}<input type="hidden" name="item" value="{{ k }}">{% endfor %}{% endmacro %}
 {% set marks = job.ids or job.item_keys %}{#- a collection or a reply is done when it's done -#}
 <details class="menu line-actions">
-  <summary class="btn sm ghost" title="{{ 'Hand on, set a date' if people else 'Set a date' }}{{ ' or mark as in hand' if marks }}">More<span class="sr-only"> for {{ job.tenant.name }}: {{ job.text }}</span>{{ icon('chevron') }}</summary>
+  <summary class="btn sm ghost" title="{{ 'Hand on, set a date' if people else 'Set a date' }}{{ ' or mark as in hand' if marks }}">{{ label }}<span class="sr-only"> for {{ job.tenant.name }}: {{ job.text }}</span>{{ icon('chevron') }}</summary>
   <div class="menu-panel line-menu">
     <p class="line-menu-what small"><strong>{{ job.tenant.name }}</strong> {{ job.text }}</p>
     {% if marks %}

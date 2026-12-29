@@ -1924,7 +1924,6 @@ a.sheet-link[aria-current] { color: var(--text); }
 }
 
 /* -- A client's timeline (timeline.html): months as bands, dated entries under each, the measures beside --- */
-.story-filters { gap: var(--space-2) var(--space-5); }
 .subtabs a.active .count-badge { color: inherit; }
 .months { list-style: none; margin: 0; padding: 0; }
 .month-band { padding: var(--space-2) var(--space-5); background: var(--surface-2); border-top: 1px solid var(--border-strong); }
@@ -1950,7 +1949,6 @@ a.sheet-link[aria-current] { color: var(--text); }
 svg.spark .spark-tick { stroke: var(--chart-grid); }
 svg.spark .spark-dot { fill: var(--decor); }
 .measures .foot { color: var(--muted); font-size: var(--fs-xs); margin-top: var(--space-1); }
-@media (max-width: 960px) { .measures-card { order: -1; } } /* the numbers before the long story on a phone */
 @media (max-width: 640px) {
   .entry { grid-template-columns: 1fr; gap: 2px; }
   .month-band, .entry, .entry-none, .measures li { padding-left: var(--space-4); padding-right: var(--space-4); }

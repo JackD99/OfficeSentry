@@ -498,8 +498,14 @@ main .tiles:not(.keep) .foot { grid-column: 1 / -1; }
 @media (min-width: 641px) { .queue-table .new-lines li { display: -webkit-box; overflow: hidden; text-overflow: ellipsis; -webkit-box-orient: vertical; -webkit-line-clamp: 1; } }
 
 /* Dates to compare: the usual ones and two of your own, on one line. */
-.period-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); margin: 0 0 var(--space-3); }
-.period-bar > * { margin: 0; }
+/* A client's Changes tab (_changes_bar.html): its dates are the button that starts the line. */
+.changes-bar { margin-bottom: var(--space-2); }
+.dates-menu > summary.btn { font-size: var(--fs-md); font-weight: 600; }
+.dates-menu > .menu-panel { left: 0; right: auto; width: 290px; }
+.dates-menu .date-pick { display: grid; grid-template-columns: 1fr 1fr; margin: var(--space-3) 0 0; padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.dates-menu .date-pick label { display: grid; gap: var(--space-1); }
+.dates-menu .date-pick input { width: 100%; }
+.dates-menu .date-pick button { grid-column: 1 / -1; }
 
 @media (max-width: 640px) {
   .tab-pages.places { float: none; margin: 0 calc(-1 * var(--space-4)) var(--space-3); padding-inline: var(--space-4); border-bottom: 1px solid var(--border); }

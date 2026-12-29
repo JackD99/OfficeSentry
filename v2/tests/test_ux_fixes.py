@@ -278,7 +278,7 @@ def test_changes_tab_groups_detail_reports_by_area(client, db, two_tenants):
     make_user(db, "admin")
     login(client, "admin")
     page = client.get(f"/tenants/{alpha}/changes").get_data(as_text=True)
-    areas = re.findall(r'<details class="card flush change-area"[^>]*>\s*<summary><h2>([^<]+?) <', page)
+    areas = re.findall(r'<details class="change-area"[^>]*>\s*<summary><h2>([^<]+?) <', page)
     assert areas and len(areas) == len(set(areas))
     assert set(areas) <= {title for _key, title, _reports in registry.SECTIONS}
     assert page.count('class="change-report"') >= len(areas)

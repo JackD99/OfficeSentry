@@ -25,7 +25,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from .. import store
-from ..checks import RULES, SEVERITY_RANK, RuleResult
+from ..checks import PROBLEM_NAMES, RULES, SEVERITY_RANK, RuleResult
 from ..collectors.base import UNANSWERED
 from ..findings import finding_key, lifecycle_map, standing
 from ..snapshot import TenantSnapshot
@@ -895,6 +895,17 @@ class CheckRow:
 
 
 @dataclass
+class Problem:
+    """A check that fails at one client or more."""
+
+    key: str
+    title: str  # what's wrong (``Rule.problem``)
+    category: str
+    severity: str  # the worst it is anywhere
+    clients: list[tuple[dict, CheckCell]]  # the worst first
+
+
+@dataclass
 class CheckMatrix:
     checks: list[tuple[str, str, str]]  # (key, title, category), in the checks' own order
     rows: list[CheckRow]
@@ -922,6 +933,16 @@ class CheckMatrix:
     @staticmethod
     def _cells(row: CheckRow, checks: list[tuple[str, str, str]]) -> list[CheckCell]:
         return [row.cells[k] for k, _t, _c in checks if k in row.cells]
+
+    def problems(self, checks: list[tuple[str, str, str]] | None = None) -> list[Problem]:
+        """The checks that fail anywhere, the one most clients have first, each with those clients."""
+        found = []
+        for key, title, category in self.checks if checks is None else checks:
+            at = [(r.tenant, r.cells[key]) for r in self.rows if key in r.cells and r.cells[key].status == "fail"]
+            if at:
+                at.sort(key=lambda x: (SEVERITY_RANK.get(x[1].severity, 9), -x[1].count, x[0]["name"].lower()))
+                found.append(Problem(key, PROBLEM_NAMES.get(key, title), category, at[0][1].severity or "", at))
+        return sorted(found, key=lambda p: (-len(p.clients), SEVERITY_RANK.get(p.severity, 9), p.title.lower()))
 
     def to_table(self, checks: list[tuple[str, str, str]] | None = None) -> Table:
         """Every client's result for every check, or for ``checks`` alone (one category, as the page shows it),

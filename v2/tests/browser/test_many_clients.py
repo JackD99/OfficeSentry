@@ -48,7 +48,7 @@ def opened(browser, portal):
 
 
 def test_checks_searches_and_sorts_every_client(opened):
-    page = opened("/across/checks")
+    page = opened("/across/checks?view=squares")
     rows = page.locator("#check-matrix tbody tr")
     expect(rows).to_have_count(25)
     box = page.locator("input[data-filter~='check-matrix']")
