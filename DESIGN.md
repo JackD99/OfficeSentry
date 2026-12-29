@@ -150,8 +150,8 @@ and how tall rows are: Tight, Standard (the layout's own) or Roomy. Every list a
 new one follows the choice by itself. Phones ignore it and keep rows a thumb can hit.
 The saved layout follows the person across devices. Until they save, an existing browser choice still works.
 The public demo opens in Compact and uses a browser cookie for its layout, leaving the shared account alone.
-Its first page offers three short tours (`web/demo_tours.py`, `static/demo-tour.css`): a few words above each page, and a
-bar at the foot of the window to go on, go back or leave.
+Its first page offers four tours (`web/demo_tours.py`, `static/demo-tour.css`), three of them following a real job from start
+to finish: a few words above each page that lead to the next, and a bar at the foot of the window to go on, go back or leave.
 Bottle green was the default in 2.4.0; a
 stored `green` reads as today's default, Harbour, so nobody's saved choice points at a missing theme. Ink remains a choice. A theme changes
 only the Accent and Menu tokens; surfaces, text, lines, status and severity stay the same, so a finding reads

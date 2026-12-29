@@ -1,16 +1,16 @@
-{#- The public demo's short tours (web/demo_tours.py), for the portal's pages and the client's report page alike:
+{#- The public demo's tours (web/demo_tours.py), for the portal's pages and the client's report page alike:
     ``tour_words`` goes above the page and ``tour_bar`` after it, where it stays at the foot of the window. -#}
 {% from "_macros.html" import icon %}
 
 {% macro tour_picker(tours) -%}
 <section class="tour-picker" aria-labelledby="tour-title">
-  <h2 id="tour-title">New here? Take a short tour</h2>
+  <h2 id="tour-title">New here? Follow a real job</h2>
   <ul>
     {% for key, tour in tours.items() %}
-    <li><a href="{{ url_for('demo_tours.go', tour=key, stop=1) }}">{{ icon(tour.icon) }}<span><strong>{{ tour.name }}</strong><span class="about">{{ tour.about }}</span></span></a></li>
+    <li><a href="{{ url_for('demo_tours.go', tour=key, stop=1) }}">{{ icon(tour.icon) }}<span><strong>{{ tour.name }} <span class="pages">{{ tour.stops|length }} pages</span></strong><span class="about">{{ tour.about }}</span></span></a></li>
     {% endfor %}
   </ul>
-  <p>Four pages each, under five minutes. Or look round on your own.</p>
+  <p>Leave whenever you like, or look round on your own.</p>
 </section>
 {%- endmacro %}
 

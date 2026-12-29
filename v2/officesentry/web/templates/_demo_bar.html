@@ -7,6 +7,6 @@
     <summary>Read-only demo {{ icon('chevron', 'chev') }}</summary>
     <p>{% if looking %}Look round the settings: nothing you press here is saved.{% else %}Every client here is fictional and nothing can be changed. The demo resets every night.{% endif %}</p>
   </details>
-  {% if request.endpoint != 'auth.account' %}<a class="demo-link" href="{{ url_for('auth.account') }}#appearance">{{ icon('columns') }} <span class="long">Change layout</span><span class="short">Layout</span></a>{% endif %}
+  {% if request.endpoint != 'auth.account' and not g.preview_tenant %}<a class="demo-link" href="{{ url_for('auth.account') }}#appearance">{{ icon('columns') }} <span class="long">Change layout</span><span class="short">Layout</span></a>{% endif %}
   {% if public_demo_link %}<a class="demo-link" href="{{ public_demo_link }}"><span class="long">Back to website</span><span class="short">Website</span> {{ icon('external') }}</a>{% endif %}
 </div>
