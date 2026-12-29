@@ -1,10 +1,12 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf, ts with context %}
+{% from "_fold.html" import fold_head %}
+{% from "_scope.html" import scope_here with context %}
 {% block title %}Our app · Something's wrong{% endblock %}
 {% block content %}
-<div class="crumbs"><a href="{{ url_for('trouble.index') }}">&larr; Something's wrong</a></div>
-<div class="page-head"><div><h2 class="page-title">Our app</h2>
+<div class="page-head"><div><h1 class="page-title">Our app</h1>
   <div class="sub">Office Sentry reads every client as one Microsoft app. Each night it checks that nobody else can sign in as that app, and that nobody did.</div></div></div>
+{{ scope_here(now=false) }}
 
 <p class="intro-line">{% if o.signs %}<span class="pill bad">Look at this</span>{% elif o.count('clear') == o.clients|length and o.clients %}<span class="pill ok">All clear</span>{% endif %} {{ o.sentence|ours }}</p>
 
@@ -37,8 +39,8 @@
 </section>
 {% endif %}
 
-<section class="card flush">
-  <div class="card-head"><h2>Clients <span class="count">{{ o.clients|length }}</span></h2></div>
+{% set open_ones = o.clients|selectattr('open')|list|length %}
+<details class="card flush fold" id="clients"{% if o.clients|length <= 8 %} open{% endif %}>{{ fold_head('Clients', '%d looked at%s'|format(o.clients|length, ', %d to look into'|format(open_ones) if open_ones else ''), open_ones) }}
   {% if o.clients %}
   <table class="stack-sm">
     <thead><tr><th>Client</th><th>Who can sign in as the app</th><th>Sign-ins by it</th><th>Looked at</th></tr></thead>
@@ -48,7 +50,7 @@
   </table>
   <p class="footnote table-note">Clients that are paused, archived or not connected yet aren't looked at. Nor are roles the app was given inside Exchange or Azure. Microsoft only shows an app's sign-ins to clients with Entra ID P1, and can take some hours to list one.</p>
   {% else %}<div class="empty compact">No clients yet.</div>{% endif %}
-</section>
+</details>
 </div>
 
 <div class="stack">

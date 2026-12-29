@@ -420,7 +420,7 @@ def test_the_newest_settings_pages_make_up_what_they_say_about_the_server(demo_a
     lockdown = page.split('id="lockdown"', 1)[1].split("</section>", 1)[0]
     assert "real.owner" not in lockdown
     page = client.get("/admin/assistants").get_data(as_text=True)
-    assert "AI assistants are off" in page or ">Off<" in page
+    assert "AI assistants are off" in page or "Now:</span> Off" in page
     assert "Who can reach this server" not in page and ".77" not in page
     for url in ("/admin/trouble/account?user=1", "/admin/backups/cloud", "/admin/backups/recovery-key"):
         assert client.get(url).status_code == 302, url

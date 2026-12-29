@@ -27,13 +27,10 @@
   {% block head %}{% endblock %}
 </head>
 <body{% if not brand.is_default %} class="branded"{% endif %}>
-{#- SETTINGS, the list of settings pages, is in web/settings_pages.py: add a new page there. It gives this template
-    settings_areas (the pages this person may open, in their groups) and setting_here (the one that's open). The
-    menu's entry shows once there's a page beyond the client list. -#}
+{#- Settings pages are listed in web/settings_pages.py: add a new page there. It gives this template settings_areas
+    (what this person may open, by subject) and setting_here (the page that's open). The menu's entry shows once
+    there's a page beyond the client list. -#}
 {% set MENU_SETTINGS = settings_areas|length > 0 %}
-{% macro menu_setting_link(s) -%}
-<a href="{{ s.href }}"{% if s == setting_here %} class="active" aria-current="page"{% endif %}>{{ s.title|ours }}</a>
-{%- endmacro %}
 {#- A menu entry is highlighted on its own page and on every page under the paths it owns ("/tenants" owns each
     client's pages, "/admin" every settings page), so a page added under one later is highlighted without being
     listed here. A path under one entry that belongs to another (custom reports, at /reporting/designs, are
@@ -196,32 +193,8 @@
         Clients won't be collected and scheduled emails won't be sent until it is. With Docker, run <code class="nowrap">docker compose up -d</code> on the server.</span>{% if can_open('system.status') %}<a class="btn sm" href="{{ url_for('system.status') }}">System status</a>{% endif %}</div>{% endif %}
       {% for e in expiring_certificates %}<div class="callout {{ e.tone }}" role="status">{{ icon('alert') }}<span class="grow"><strong>{{ e.headline }}</strong>
         {{ e.consequence }}</span>{% if e.kind == 'mail' %}<a class="btn sm" href="{{ url_for('email.settings') }}">Renew it</a>{% elif e.kind == 'sign_in' %}<a class="btn sm" href="{{ url_for('sso.settings_page') }}">{{ 'Finish replacing it' if e.replacing else 'Replace it' }}</a>{% elif e.replacing %}<a class="btn sm" href="{{ url_for('admin.connections') }}#conn-{{ e.id }}">Finish replacing it</a>{% else %}<a class="btn sm" href="{{ url_for('admin.connections') }}#conn-{{ e.id }}">Replace it</a>{% endif %}</div>{% endfor %}
-      {#- A settings page: the way back to the directory, then every page beside it where there's room (settings.css),
-          or this group's pages behind its name where there isn't. The page's own title is an <h2 class="page-title">. -#}
-      {% if setting_here %}
-      <div class="settings">
-      <header class="settings-head">
-        <h1><a href="{{ url_for('settings.index') }}">{{ icon('arrow', 'back') }} Settings</a></h1>
-        {% for area in settings_areas if area.name == setting_here.area %}
-        <details class="menu settings-group">
-          <summary class="btn sm">{{ area.name }} {{ icon('chevron', 'chev') }}</summary>
-          <nav class="menu-panel" aria-label="{{ area.name }} settings">
-            {% for s in area.pages %}{{ menu_setting_link(s) }}{% endfor %}
-          </nav>
-        </details>
-        {% endfor %}
-      </header>
-      <nav class="settings-nav" aria-label="Settings">
-        {% for area in settings_areas %}
-        <p id="settings-{{ loop.index }}">{{ area.name }}</p>
-        <ul aria-labelledby="settings-{{ loop.index }}">
-          {#- A page under another is listed while either of them is open. -#}
-          {% for s in area.pages if not s.under or s.under in (setting_here.endpoint, setting_here.under) %}<li{% if s.under %} class="under"{% endif %}>{{ menu_setting_link(s) }}</li>{% endfor %}
-        </ul>
-        {% endfor %}
-      </nav>
-      <div class="settings-body">
-      {% endif %}
+      {#- A settings page: the way back, the other subjects beside it and its own subject's pages above it. -#}
+      {% if setting_here %}{% include "_settings_frame.html" %}{% endif %}
       {#- The other pages of the place that's open (web/places.py), with how much is waiting on each. Today draws it beside its own controls. -#}
       {% block places %}{% if menu_staff and work_places().here %}{% with links = work_places().links() %}{% if links %}
       <nav class="tab-pages places" aria-label="{{ work_places().here.title }}">

@@ -118,7 +118,7 @@
 <section class="card" id="security-alerts">
   <h2>Security alerts</h2>
   <p class="muted">Where Office Sentry emails you when someone may have got into an account, such as a sign-in from a new address or a new Administrator. Every Administrator with an address gets them.</p>
-  <form method="post" action="{{ url_for('alerts.set_address') }}" class="form-row">{{ csrf() }}
+  <form method="post" action="{{ url_for('alerts.set_address') }}" class="form-row" data-changes>{{ csrf() }}
     <label>Your email address <input type="email" name="address" value="{{ current_user.alert_email or '' }}" autocomplete="email"{% if current_user.entra_upn and not current_user.alert_email %} placeholder="{{ current_user.entra_upn }}"{% endif %}>
       <span class="hint">{% if current_user.entra_upn %}Leave empty to use your Microsoft sign-in address. {% endif %}A change is sent to the old address first.</span></label>
     <div class="form-actions"><button class="primary">Save address</button></div>
@@ -131,7 +131,7 @@
   <h2>Home page</h2>
   {{ scope('Only you will see this.', ico='person') }}
   <p class="muted">What opens when you sign in and when you select the logo. The menu marks it <em>Home</em>.</p>
-  <form method="post" action="{{ url_for('home.choose') }}">{{ csrf() }}
+  <form method="post" action="{{ url_for('home.choose') }}" data-changes>{{ csrf() }}
     <input type="hidden" name="next" value="{{ url_for('auth.account') }}#home-page">
     <fieldset class="choices">
       <legend class="sr-only">Home page</legend>
@@ -150,5 +150,6 @@
 {% endif %}
 {% endblock %}
 {% block scripts %}
+<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>
 <script src="{{ url_for('static', filename='appearance.js') }}" nonce="{{ csp_nonce }}"></script>
 {% endblock %}

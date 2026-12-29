@@ -6,7 +6,7 @@
 {% block content %}
 {% set approved = entries|rejectattr('needs_link')|list %}
 <div class="crumbs"><a href="{{ url_for('onboarding.index') }}">&larr; Onboarding</a></div>
-<div class="page-head"><div><h2 class="page-title">Approve Office Sentry yourself</h2>
+<div class="page-head"><div><h1 class="page-title">Approve Office Sentry yourself</h1>
   <div class="sub">{% if entries %}{{ approved|length }} of {{ entries|length|plural('client') }} approved. {% endif %}On Microsoft's page, sign in as each client's Global Administrator, or with your partner account where your GDAP roles include Privileged Role Administrator.</div></div></div>
 
 {% if not entries %}

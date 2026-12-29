@@ -252,7 +252,8 @@ def test_nothing_shows_while_the_addon_is_off(client, db, two_tenants):
     # Settings pages name the add-on's own page in their row, so an admin finds it, and nothing more.
     page = client.get("/admin/onboarding?show=all").get_data(as_text=True)
     assert "Reading it:" not in page and "Files and mailbox access" not in page
-    assert '<a href="/admin/extra-data">What&#39;s collected</a>' in page
+    beside = client.get("/admin/data-collection").get_data(as_text=True)
+    assert '<a href="/admin/extra-data">What&#39;s collected</a>' in beside
     assert "Files and mailbox events" not in client.get("/admin/retention").get_data(as_text=True)
     # The add-on's own page is there, for an admin to set it up, and App connection says it's off.
     assert "Create its app" in client.get("/admin/audit-addon").get_data(as_text=True)

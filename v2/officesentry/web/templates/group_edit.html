@@ -3,7 +3,7 @@
 {% block title %}{{ group.name }} · Client groups{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('groups.index') }}">&larr; Client groups</a></div>
-<div class="page-head"><div><h2 class="page-title">{{ group.name }}</h2>
+<div class="page-head"><div><h1 class="page-title">{{ group.name }}</h1>
   <div class="sub">{{ chosen|length|plural('client') }}{% if group.category %} · {{ group.category }}{% endif %}</div></div>
   <div class="actions"><a class="btn" href="{{ url_for('group_settings.page', group_id=group.id) }}">{{ icon('settings') }} Settings for this group</a><a class="btn" href="{{ url_for('tenants.dashboard', group=group.id) }}">{{ icon('eye') }} Show this group on the dashboard</a></div></div>
 

@@ -4,7 +4,7 @@
 {% block title %}{{ standard.name if standard else 'New standard' }} · Our standards{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('standards.index') }}">&larr; Our standards</a></div>
-<div class="page-head"><div><h2 class="page-title">{{ standard.name if standard else 'New standard' }}</h2>
+<div class="page-head"><div><h1 class="page-title">{{ standard.name if standard else 'New standard' }}</h1>
   <div class="sub">{% if standard %}Last changed {{ standard.updated_at|day }}{% if standard.updated_by %} by {{ standard.updated_by }}{% endif %}{% else %}Name it, choose the checks, then say who it's for. Nothing is saved until you press Save.{% endif %}</div></div>
   {% if standard %}<div class="actions"><a class="btn" href="{{ url_for('standards.new', copy=standard.id) }}">Copy to a new standard</a></div>{% endif %}</div>
 {% if problem %}<div class="callout bad" role="alert">{{ icon('alert') }}<span class="grow">{{ problem }}</span></div>{% endif %}

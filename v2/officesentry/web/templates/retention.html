@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, page_link with context %}
+{% from "_fold.html" import fold_head %}
 {% from "_overrides.html" import differing as differing_list with context %}
 {% block title %}Data retention · Office Sentry{% endblock %}
 {% from "_scope.html" import scope_here with context %}
@@ -18,114 +19,102 @@
 {% macro next_run(n, noun) -%}
 {% if n %}<p class="footnote">The next daily clean-up deletes <strong>about {{ n|counted(noun) }}</strong> at the saved settings.</p>{% endif %}
 {%- endmacro %}
-{#- What a kind of history is, beside how long it's kept. -#}
-{% macro about(title, id='') -%}
-<div class="keeps-about"><h2{% if id %} id="{{ id }}"{% endif %}>{{ title }}</h2>{{ caller() }}</div>
+{#- One kind of history. Its line says how long it's kept, and it's open if something in it couldn't be saved. -#}
+{% macro history(title, id, keys, holds='') -%}
+<details class="fold" id="{{ id }}"{% if errors and errors|select('in', keys)|list %} open{% endif %}>{{ fold_head(title, holds or saved[keys[0]][0]|capitalize) }}
 {%- endmacro %}
 {% block content %}
-<div class="page-head"><div><h2 class="page-title">Data retention</h2><div class="sub">How long Office Sentry keeps personal data about your clients' staff and your own team.</div></div></div>
+<div class="page-head"><div><h1 class="page-title">Data retention</h1><div class="sub">How long Office Sentry keeps personal data about your clients' staff and your own team.</div></div></div>
 {{ scope_here() }}
-{% if differing %}<p class="m0"><a href="#clients-that-differ">{{ differing|length|plural('client') }} {{ 'has' if differing|length == 1 else 'have' }} periods of {{ 'its' if differing|length == 1 else 'their' }} own</a></p>{% endif %}
 {% if errors %}<div class="flash error" role="alert">{{ icon('alert') }}<span><strong>Not saved.</strong> {{ errors|length|plural('period') }} can't be used. What you typed is still here.</span></div>{% endif %}
-<section class="card flush keep-index" aria-labelledby="keep-index-h">
-  <div class="card-head"><h2 id="keep-index-h">What's kept now</h2></div>
-  <table>
-    <thead><tr><th>History</th><th>Kept for</th><th>Nothing from before</th></tr></thead>
-    <tbody>
-    {% for key, (kept, back_to) in saved.items() if (key != 'history_activity_months' or audit_addon_on()) and (key != 'bill_months' or saved_bills) %}
-    <tr><td><a href="#k-{{ key }}">{{ labels[key] }}</a></td><td>{{ kept|capitalize }}</td><td class="nowrap">{{ back_to|day if back_to else '–' }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-</section>
 <form method="post" action="{{ url_for('retention.save') }}" class="card" data-changes data-date-style="{{ date_style }}"{% if unsaved %} data-unsaved{% endif %}>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-  <section class="keeps">
-    {% call about('Snapshots') %}
+  {{ history('Snapshots', 'snapshots', ['keep_daily', 'keep_monthly'], 'Daily for ' ~ saved.keep_daily[0] ~ ', then monthly ' ~ ('for ' if saved.keep_monthly[1]) ~ saved.keep_monthly[0]) }}<div class="keeps">
+    <div class="keeps-about">
     <p>Everything a collection read: every user, mailbox, device, policy and group, with names and addresses. Reports, the change history and each person's page read them.</p>
     <p>The latest snapshot and anything collected in the last 24 hours are always kept, and trend numbers (counts only) are kept forever.</p>
-    {% endcall %}
+    </div>
     <div>
       {{ number('keep_daily', label='A snapshot of each day') }}
       {{ number('keep_monthly', 'Keep every month, forever', label='Then the last of each month') }}
       {{ next_run(counts.snapshots, 'older snapshot') }}
     </div>
-  </section>
+  </div></details>
 
-  <section class="keeps">
-    {% call about('Daily history', 'daily-history') %}
+  {{ history('Daily history', 'daily-history', ['state_months']) }}<div class="keeps">
+    <div class="keeps-about">
     <p>The same data as the snapshots, but stored again only when it changes, so a client can be shown as it was on any day in far less room.</p>
     <p>It starts with the snapshots already kept, so on the day it's turned on it reaches back as far as they do. The latest state of each client is always kept.</p>
     <p>It has which Secure Score controls changed each day too, since Microsoft only gives the last 90 days.</p>
-    {% endcall %}
+    </div>
     <div>
       {{ number('state_months', 'Keep forever') }}
       {{ next_run(counts.state_months, 'older collection') }}
     </div>
-  </section>
+  </div></details>
 
-  <section class="keeps">
-    {% call about('Sign-in detail') %}
+  {{ history('Sign-in detail', 'sign-in-detail', ['signin_days']) }}<div class="keeps">
+    <div class="keeps-about">
     <p>From the Entra sign-in log, inside each snapshot: who signed in, from which IP addresses, countries and cities, which apps, and failed, risky and legacy-protocol sign-ins.</p>
     <p>By default it's kept as long as the snapshot it's in, which is {% if p.keep_monthly is none %}forever for monthly snapshots, since every month's is kept{% else %}about {{ p.keep_monthly|plural('month') }} for monthly snapshots at the setting above{% endif %}. After a shorter period, older snapshots still have everything else.</p>
-    {% endcall %}
+    </div>
     <div>
       {{ number('signin_days', 'Keep as long as its snapshot') }}
       {{ next_run(counts.signin_days, 'sign-in row') }}
     </div>
-  </section>
+  </div></details>
 
-  <section class="keeps">
-    {% call about('Phone calls', 'phone-calls') %}
+  {{ history('Phone calls', 'phone-calls', ['call_months']) }}<div class="keeps">
+    <div class="keeps-about">
     <p>How many calls each person made and took with outside numbers, for how long and what they cost, and how many calls each of a client's numbers had. Only monthly totals: never a call, the outside number or when it was.</p>
     <p>A client's own monthly totals have no names in them and are kept for a year and a month. Where only one person makes calls, they still say what that person spent.</p>
     <p>They're only in the latest collection, never in the daily history or in emailed reports. Backups keep them until the backup itself goes.</p>
-    {% endcall %}
+    </div>
     <div>
       {{ number('call_months', label='Totals per person, counting the month it is now') }}
       {{ next_run(counts.call_months, 'monthly call total') }}
       <label class="check"><input type="checkbox" name="phone_numbers_full" value="1"{% if phone_numbers_full %} checked{% endif %}> Show phone numbers in full</label>
       <p class="footnote">In the Teams phone numbers and Teams phone calls reports and everything made from them, emailed copies included, and search can find who has a number. Otherwise they show the country code and the last three digits, and search doesn't look for them. A client can have its own choice.</p>
     </div>
-  </section>
+  </div></details>
 
-  <section class="keeps">
-    {% call about('Seats to bill', 'seats-to-bill') %}
+  {{ history('Seats to bill', 'seats-to-bill', ['seat_months']) }}<div class="keeps">
+    <div class="keeps-about">
     <p>Recording a month in {{ page_link(url_for('seats.index'), 'Seats to bill') }} keeps the name of everyone and everything that was counted or left out, so you can show what a bill was made of.</p>
     <p>After this long the names go. How many there were, what was agreed and who recorded it are kept for as long as the client is.</p>
-    {% endcall %}
+    </div>
     <div>
       {{ number('seat_months', 'Keep forever', label='Names in recorded months, besides the month it is now') }}
       {{ next_run(counts.seat_months, 'monthly name list') }}
     </div>
-  </section>
+  </div></details>
 
   {% if saved_bills %}
-  <section class="keeps">
-    {% call about("Saved distributors' bills", 'distributors-bills') %}
+  {{ history("Saved distributors' bills", 'distributors-bills', ['bill_months']) }}<div class="keeps">
+    <div class="keeps-about">
     <p>The page that compared distributors' bills was removed in 2.32. The bills you'd added are still here: each line's client and product, how many, what it cost and for which dates.</p>
     <p>{% if current_user.role == 'admin' %}<a href="{{ url_for('retention.saved_bills_file') }}">Download saved bills (XLSX)</a>{% else %}An Administrator can download them here.{% endif %}</p>
     <p>This is for all clients, since one bill covers many of them.</p>
-    {% endcall %}
+    </div>
     <div>
       {{ number('bill_months', 'Keep forever', label='Months of bills, counting the month it is now') }}
       {{ next_run(counts.bill_months, "distributor's bill") }}
     </div>
-  </section>
+  </div></details>
   {% else %}
   <input type="hidden" name="bill_months" value="{{ typed.bill_months }}">
   {% if forever.bill_months %}<input type="hidden" name="bill_months_forever" value="1">{% endif %}
   {% endif %}
 
-  <section class="keeps">
-    {% call about('Activity history', 'history') %}
+  {{ history('Activity history', 'history', ['history_signin_days', 'history_daily_months', 'history_audit_years', 'history_activity_months'], 'Sign-ins ' ~ saved.history_signin_days[0] ~ ', summaries ' ~ saved.history_daily_months[0] ~ ', admin changes ' ~ saved.history_audit_years[0]) }}<div class="keeps">
+    <div class="keeps-about">
     <p>Every sign-in and admin change Office Sentry has read from each client's logs, kept beyond the 30 days Microsoft keeps them. Each client's Activity history, each person's page and the Admin activity report read it.</p>
     <p><strong>Every sign-in</strong> has who, when, the app, the address and place, and how it went. It also has the session, the device, the browser and the network it came from, so one sign-in can be told from another later. They go with the sign-in.</p>
     <p><strong>Daily summaries</strong> are one row per person, day, app and country, so they can be kept for longer than every sign-in. <strong>Audit events</strong> are admin role, Conditional Access, app, domain and account changes: the record investigators and auditors ask for years later.</p>
     {% if audit_addon_on() %}<p><strong>Files and mailbox events</strong> come from the audit log, for the clients that approved it: files deleted, downloaded and shared, mailboxes opened by someone else, inbox rules and forwarding.</p>{% endif %}
     <p>It's stored a month at a time, and a month goes once all of it is older than its period.</p>
-    {% endcall %}
+    </div>
     <div>
       {{ number('history_signin_days', label='Every sign-in') }}
       {{ next_run(counts.history_signin_days, 'sign-in') }}
@@ -141,50 +130,50 @@
       {% if forever.history_activity_months %}<input type="hidden" name="history_activity_months_forever" value="1">{% endif %}
       {% endif %}
     </div>
-  </section>
+  </div></details>
 
-  <section class="keeps">
-    {% call about('Resolved findings') %}
+  {{ history('Resolved findings', 'resolved-findings', ['findings_days']) }}<div class="keeps">
+    <div class="keeps-about">
     <p>Findings that were fixed: the check, the account or object it named and when it was first seen, last seen and resolved. If a problem was fixed and came back, each time is kept, with how it closed: put right, removed, or no longer checked. Each time goes by this period, from the day it closed. If one comes back after it's been deleted, it shows as new.</p>
     <p>Open findings, accepted risks and each client's findings from its first scan are never deleted.</p>
-    {% endcall %}
+    </div>
     <div>
       {{ number('findings_days', 'Keep forever', label='Keep for, from the day it was resolved') }}
       {{ next_run(counts.findings_days, 'resolved finding') }}
     </div>
-  </section>
+  </div></details>
 
-  <section class="keeps">
-    {% call about('Run logs') %}
+  {{ history('Run logs', 'run-logs', ['run_log_days']) }}<div class="keeps">
+    <div class="keeps-about">
     <p>The progress lines of each collection, which can name accounts and sites. Warnings and errors are always kept, so a run's page still says why it failed.</p>
-    {% endcall %}
+    </div>
     <div>
       {{ number('run_log_days', 'Keep forever') }}
       {{ next_run(counts.run_log_days, 'log line') }}
     </div>
-  </section>
+  </div></details>
 
-  <section class="keeps">
-    {% call about('Activity log') %}
+  {{ history('Activity log', 'activity-log', ['audit_days']) }}<div class="keeps">
+    <div class="keeps-about">
     <p>Who signed in to Office Sentry and changed what, with the address they came from. Failed and slowed-down sign-ins are always removed after 90 days.</p>
     <p>Never less than {{ audit_floor|plural('day') }}: it's how you find out who changed a setting, opened a client's data or signed in from somewhere unexpected.</p>
-    {% endcall %}
+    </div>
     <div>
       {{ number('audit_days', 'Keep forever') }}
       {{ next_run(counts.audit_days, 'entry') }}
     </div>
-  </section>
+  </div></details>
 
-  <section class="keeps">
-    {% call about('Issued reports') %}
+  {{ history('Issued reports', 'issued-reports', ['issued_days']) }}<div class="keeps">
+    <div class="keeps-about">
     <p>The exact PDF and spreadsheet files sent or approved for clients (Report history), with their recipients.</p>
     <p>Never less than {{ issued_floor|plural('day') }}, and the latest file of each report for each client is always kept, because the monthly reviews compare against it.</p>
-    {% endcall %}
+    </div>
     <div>
       {{ number('issued_days', 'Keep forever') }}
       {{ next_run(counts.issued_days, 'issued report') }}
     </div>
-  </section>
+  </div></details>
 
   <div class="form-actions"><button class="primary">Save for all clients</button></div>
   <p class="footnote">Office Sentry shows what a shorter period would delete before it saves. It's then deleted a little at a time, once a day, and can only come back from a backup. Backups keep it until newer ones replace them. Every change is in the activity log.</p>

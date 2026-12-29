@@ -81,12 +81,12 @@ def test_every_tenant_page_opens_one_tab(client, db, seeded):
         f"/tenants/{alpha}/sites": ("People", "Sites"),
         f"/tenants/{alpha}/sites/{sd.SITE_USAGE[0]['siteId']}": ("People", "Sites"),
         f"/tenants/{alpha}/schedules": ("Emails", None),
-        f"/tenants/{alpha}/collection": ("Settings", "Data collection"),
+        f"/tenants/{alpha}/collection": ("Settings", "Collection"),
         f"/tenants/{alpha}/manage": ("Settings", "Manage"),
         f"/tenants/{alpha}/offboard": ("Settings", "Manage"),
         f"/tenants/{alpha}/report-history": ("Emails", None),
         f"/tenants/{alpha}/schedules/new": ("Emails", None),
-        _run_href(client, alpha): ("Settings", "Data collection"),
+        _run_href(client, alpha): ("Settings", "Collection"),
     }
     for url, (tab, sub) in pages.items():
         resp = client.get(url)

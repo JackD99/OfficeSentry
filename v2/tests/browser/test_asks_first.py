@@ -12,6 +12,7 @@ def test_cancel_goes_back_to_the_clients_settings(browser, site):
         page = context.new_page()
         page.goto(f"{server.url}/tenants/{ids[0]}/overrides")
         row = page.locator("#retention-state-months")
+        page.locator("details.fold", has=row).locator("> summary").click()  # its part of the page is folded away
         before = row.inner_text()
         row.get_by_text("Change for this client").click()
         row.locator("[name=state_months]").fill("1")

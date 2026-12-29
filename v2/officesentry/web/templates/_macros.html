@@ -80,6 +80,7 @@
   <h2>Confirm it's you first</h2>
   <p>{{ lead }} You sign in with Microsoft, so confirm it's you there. You'll come back to this page.</p>
   <div class="form-actions"><button class="primary">{{ microsoft_logo() }} Confirm with Microsoft</button><a class="btn ghost" href="{{ cancel }}">Cancel</a></div>
+  <p class="footnote">Use Edge or Chrome if your organisation asks for a passkey.</p>
 </form>
 {%- endmacro %}
 
@@ -134,6 +135,12 @@
   'client_sign_in': 'settings', 'audit_addon': 'settings', 'defender_app': 'settings', 'azure': 'settings', 'extra_data': 'settings', 'documentation': 'settings', 'client_portal': 'settings', 'overrides': 'settings', 'answers': 'settings', 'client_home': 'overview',
   'activity': 'changes', 'timeline': 'changes', 'mailboxes': 'users', 'group_pages': 'users', 'site_pages': 'users',
 } %}
+
+{# A client's Settings: four subjects and their pages. One with a single page to open is called what that page is. #}
+{% set CLIENT_SETTINGS = (
+  ('Collection', ('collection', 'extra_data', 'azure')), ('Manage', ('manage',)),
+  ('Portal and sign-in', ('client_portal', 'client_sign_in')), ('Own settings', ('overrides', 'answers', 'documentation')),
+) %}
 
 {# Header shared by every tenant page: whose page it is, its tabs and what can be done, on one line where there's room
    (pages.css). Staff who see more than one client open the switcher from the name: this page for another client
@@ -240,9 +247,23 @@
 {% endif %}
 {% if not staff %}{% set opened = [] %}{% for page in pages if can_open(page[2]) %}{% set _ = opened.append(page) %}{% endfor %}{% set pages = opened %}{% endif %}
 {% if pages|length < 2 %}{% set pages = [] %}{% endif %}
+{% set here = 'extra_data' if active in ('audit_addon', 'defender_app') else active %}
+{#- The pages of the open subject are in a row under the subjects. -#}
+{% set beside = [] %}
+{% if tab == 'settings' and pages %}
+  {% set first = [] %}
+  {% for name, keys in CLIENT_SETTINGS %}
+    {% set parts = [] %}{% for key in keys %}{% set _ = parts.extend(pages|selectattr(0, 'equalto', key)) %}{% endfor %}
+    {% if parts %}{% set _ = first.append((parts[0][0], name if parts|length > 1 else parts[0][1], parts[0][2], here in keys)) %}{% if here in keys and parts|length > 1 %}{% set _ = beside.extend(parts) %}{% endif %}{% endif %}
+  {% endfor %}
+<nav class="tab-pages" aria-label="Settings">
+  {% for page in first %}<a href="{{ page[2] }}"{% if page[3] %} class="active" aria-current="{{ 'page' if page[0] == here else 'true' }}"{% endif %}>{{ page[1] }}</a>{% endfor %}
+</nav>
+  {% set pages = beside %}
+{% endif %}
 {% if pages %}
-<nav class="tab-pages" aria-label="{{ {'changes': 'Changes', 'users': 'People'}.get(tab, 'Settings') }}">
-  {% for page in pages %}<a href="{{ page[2] }}"{% if page[0] == ('extra_data' if active in ('audit_addon', 'defender_app') else active) %} class="active" aria-current="page"{% endif %}>{{ page[1] }}{% if page|length > 3 %} <span class="pill {{ page[3].tone }}">{{ page[3].label }}</span>{% endif %}</a>{% endfor %}
+<nav class="tab-pages{{ ' beside' if beside }}" aria-label="{{ {'changes': 'Changes', 'users': 'People'}.get(tab, 'Beside this page') }}">
+  {% for page in pages %}<a href="{{ page[2] }}"{% if page[0] == here %} class="active" aria-current="page"{% endif %}>{{ page[1] }}{% if page|length > 3 %} <span class="pill {{ page[3].tone }}">{{ page[3].label }}</span>{% endif %}</a>{% endfor %}
 </nav>
 {% endif %}
 {#- Its own period, not the chosen dates, so it says so. -#}

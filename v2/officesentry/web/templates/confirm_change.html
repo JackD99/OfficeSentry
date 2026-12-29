@@ -4,7 +4,7 @@
 {% block title %}{{ title }}{% if tenant %} · {{ tenant.name }}{% endif %} · Office Sentry{% endblock %}
 {% block content %}
 {% if tenant %}{{ tenant_header(tenant, active, title=title) }}
-{% else %}<div class="page-head"><div><h2 class="page-title">{{ title }}</h2></div></div>{% endif %}
+{% else %}<div class="page-head"><div><h1 class="page-title">{{ title }}</h1></div></div>{% endif %}
 <div class="callout {{ 'bad' if danger else 'warn' }}" role="alert">{{ icon('alert') }}<span class="grow"><strong>Nothing has been saved yet.</strong> {{ lead }}</span></div>
 {% if changes %}
 <section class="card flush">

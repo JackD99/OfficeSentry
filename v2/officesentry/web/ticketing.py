@@ -13,7 +13,7 @@ from ..db import audit, transaction
 from ..desks import DESKS
 from ..text import plural
 from ..ticketing import BUTTONS, EVENTS, HELD, MAX_DUE_HOURS, PRIORITY_SEVERITIES, Desk, TicketError
-from . import client_overrides
+from . import client_overrides, settings_now
 from .access import needs, visible_tenants
 from .confirm import confirm_first
 from .current import app_config, app_vault
@@ -435,4 +435,18 @@ def pages(desk: Desk) -> Blueprint:
     return bp
 
 
-BLUEPRINTS = [pages(desk) for desk in DESKS]
+bp = Blueprint("ticketing", __name__)
+
+
+@bp.get("/admin/ticketing")
+@needs("settings.manage")
+def index():
+    """The system in use, or which one to connect. ``?other=1`` asks for the choice whatever is connected."""
+    used = [d for d in DESKS if d.credentials_saved(d.settings(g.db))]
+    if used and not request.args.get("other"):
+        on = [d for d in used if d.settings(g.db)[f"{d.key}.enabled"] == "1"]
+        return redirect(url_for((on or used)[0].endpoint))
+    return render_template("ticketing_choice.html", desks=[(d, settings_now.desk_now(d)) for d in DESKS])
+
+
+BLUEPRINTS = [bp, *(pages(desk) for desk in DESKS)]

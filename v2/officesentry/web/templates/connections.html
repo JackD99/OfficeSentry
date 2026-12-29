@@ -11,7 +11,7 @@
 {% set ready = connections|selectattr('client_id')|list %}
 {% set status = sign_in.status if sign_in else none %}
 {% set active = status in ('waiting', 'working') %}
-<div class="page-head"><div><h2 class="page-title">App connection</h2>
+<div class="page-head"><div><h1 class="page-title">App connection</h1>
   <div class="sub">{% if ours %}Office Sentry reads your Microsoft 365 as one <strong>read-only</strong> Entra app. You set it up once.{% else %}Office Sentry signs in to every client tenant as one multi-tenant, <strong>read-only</strong> Entra app. You set it up once (once per Microsoft cloud, if you have clients in GCC High, DoD or China).{% endif %}</div></div>
   {% if ready and not sign_in and can_open('tenants.new_tenant') %}<div class="actions"><a class="btn primary" href="{{ url_for('tenants.new_tenant') }}">{{ icon('plus') }} Add a client</a></div>{% endif %}</div>
 
@@ -161,7 +161,7 @@
         <a class="btn primary" href="{{ sign_in.verification_uri }}" target="_blank" rel="noopener noreferrer">Open Microsoft's sign-in page {{ icon('external') }}</a>
         <span class="muted small">{{ sign_in.verification_uri.split('//', 1)[-1] }}</span>
       </div>
-      <p class="small">Sign in to your own (the MSP's) tenant as a Global Administrator, Application Administrator or Cloud Application Administrator, or an owner of the app. Office Sentry uses this sign-in once and doesn't keep it.</p>
+      <p class="small">Sign in to your own (the MSP's) tenant as a Global Administrator, Application Administrator or Cloud Application Administrator, or an owner of the app. Office Sentry uses this sign-in once and doesn't keep it. Use Edge or Chrome if your organisation asks for a passkey.</p>
       <p class="wait-line" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span>
         <span data-setup-text>{% if up_status == 'working' %}Signed in. Updating the app…{% elif sign_in.error %}{{ sign_in.error }}{% else %}Waiting for you to sign in. This page moves on by itself.{% endif %}</span></p>
       <p class="muted small m0">The code works for {% set m = (seconds_left / 60)|round(0, 'ceil')|int %}<span data-setup-left>{{ 'less than a minute' if m <= 1 else m ~ ' more minutes' }}</span>.</p>

@@ -3,7 +3,7 @@
 {% from "_scope.html" import scope_here, sends with context %}
 {% block title %}Email delivery · Office Sentry{% endblock %}
 {% block content %}
-<div class="page-head"><div><h2 class="page-title">Email delivery</h2><div class="sub">The mailbox or server Office Sentry sends from. Who gets which report, and when, is on <a href="{{ url_for('email.overview') }}">Email reports</a>.</div></div>
+<div class="page-head"><div><h1 class="page-title">Email delivery</h1><div class="sub">The mailbox or server Office Sentry sends from. Who gets which report, and when, is on <a href="{{ url_for('email.overview') }}">Planning, To send</a>.</div></div>
   {% if ready %}<span class="pill ok">Set up</span>{% else %}<span class="pill warn">Not set up</span>{% endif %}</div>
 
 {% set app_id = s.graph_client_id or '<client ID>' %}{% set mailbox = s.graph_sender or 'reports@msp.com' %}
@@ -89,7 +89,7 @@
     <label>From address <input name="smtp_from" value="{{ s.smtp_from or '' }}" placeholder="reports@msp.com"></label>
   </div>
 
-  <h2>How emails are signed</h2>
+  <h2 id="signed">How emails are signed</h2>
   <label>Your company name <input name="msp_name" value="{{ s.msp_name or '' }}" placeholder="Contoso IT" maxlength="80">
     <span class="hint">Shown at the top of every email and as the sender's name.</span></label>
   <div class="form-actions"><button class="primary">Save</button></div>
@@ -99,7 +99,7 @@
   <form method="post" class="card">
     {{ csrf() }}
     <input type="hidden" name="action" value="test">
-    <h2>Send a test</h2>
+    <h2 id="test">Send a test</h2>
     {{ sends('Sends one real email', 'to the address you type here, and to nobody else.') }}
     <p class="small">{% if ready %}It goes from <strong>{{ s.graph_sender if transport == 'graph' else s.smtp_from }}</strong>, using the settings as they're saved, not edits you haven't saved.{% else %}Save the settings first.{% endif %}</p>
     <p class="muted small">{% if last_sent %}Last email that went out: {{ kinds[last_sent.kind] }}, {{ ts(last_sent.created_at) }}.{% else %}No email has gone out yet.{% endif %}{% if last_failed %} Since then one failed, {{ ts(last_failed.created_at) }}: {{ last_failed.error }}{% endif %}</p>

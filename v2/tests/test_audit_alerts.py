@@ -344,12 +344,14 @@ def test_the_settings_page_offers_the_addons_alerts_only_while_its_on(client, db
     make_user(db, "admin")
     login(client, "admin")
     page = client.get("/admin/alerts").get_data(as_text=True)
-    assert "Files and mailboxes" not in page and "Email these changes to the team contacts too" in page
-    assert "Email these changes and alerts to the team contacts too" not in page
+    assert "Files and mailboxes" not in page and "Email changes in a client's tenant to the team contacts too" in page
+    assert (
+        "Email changes in a client's tenant, and alerts about files and mailboxes, to the team contacts too" not in page
+    )
     addon_on(db, vault)
     page = unescape(client.get("/admin/alerts").get_data(as_text=True))
     assert "Files and mailboxes" in page and "Someone deletes 100 or more files within an hour" in page
-    assert "Email these changes and alerts to the team contacts too" in page
+    assert "Email changes in a client's tenant, and alerts about files and mailboxes, to the team contacts too" in page
     assert '<option value="day" selected>' in page and "usually hear within about two hours" in page
     form = {"format": "generic", "min_severity": "high", "audit": ["mass_delete"], "email": "1"}
     assert client.post("/admin/alerts", data={**form, "audit_when": "never"}).status_code == 400

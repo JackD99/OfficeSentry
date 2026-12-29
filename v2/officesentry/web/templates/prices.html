@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% from "_scope.html" import scope_here with context %}
+{% from "_fold.html" import fold_head %}
 {% from "_overrides.html" import differing as differing_list with context %}
 {% block title %}Licence prices · Office Sentry{% endblock %}
 {% block content %}
-<div class="page-head"><div><h2 class="page-title">Licence prices</h2>
+<div class="page-head"><div><h1 class="page-title">Licence prices</h1>
   <div class="sub">What your clients pay for each licence per month. Licence waste, right-sizing savings and what to propose to each client put money on licences with these, for each client at its margin.</div></div></div>
 {{ scope_here() }}
 <form method="post" data-changes>
@@ -26,7 +27,7 @@
     </section>
     <section class="card">
       <h2>In use now</h2>
-      {% set priced = rows|selectattr('used')|list %}
+      {%- set priced = rows|selectattr('used')|list %}
       {% set listed = priced|selectattr('used.source', 'equalto', 'list')|list %}
       <p class="m0">{{ priced|length }} of {{ rows|length }} licence{{ 's' if rows|length != 1 }} priced{% if priced %}:
         {%- if priced|length - listed|length %} {{ priced|length - listed|length }} at your prices{% endif %}{% if listed and priced|length - listed|length %},{% endif %}
@@ -40,9 +41,9 @@
     </section>
   </div>
 
-  <div class="card flush">
-    <div class="card-head"><h2>{{ rows|length }} licence{{ 's' if rows|length != 1 }} seen across your clients</h2>
-      <a class="btn ghost" href="{{ url_for('reports.import_prices') }}">Import a price list</a></div>
+  {% set unpriced = rows|rejectattr('used')|list|length %}
+  <details class="card flush fold" id="licences"{% if rows|length <= 8 %} open{% endif %}>{{ fold_head('Price of each licence', rows|length|plural('licence') ~ ' seen across your clients' ~ (', %d not priced'|format(unpriced) if unpriced else '')) }}
+    <p class="intro"><a class="btn ghost" href="{{ url_for('reports.import_prices') }}">Import a price list</a></p>
     {% if rows %}
     <table class="stack-sm">
       <thead><tr><th>Licence</th>{% if currency == list_currency %}<th class="num">Microsoft list price a month</th>{% endif %}<th class="num">Your price a month</th><th class="num">Price used a month</th></tr></thead>
@@ -58,11 +59,10 @@
     {% else %}
     <div class="empty"><h2>No licences yet</h2><p>Licences appear here once a client has been collected.</p></div>
     {% endif %}
-  </div>
+  </details>
 
   {% if own or others %}
-  <section class="card" id="client-margins">
-    <h2>Clients with their own margin</h2>
+  <details class="card fold" id="client-margins">{{ fold_head('Clients with their own margin', own[:2]|map(attribute='name')|join(', ') ~ (' and %d more'|format(own|length - 2) if own|length > 2 else '') if own else 'None yet') }}
     <p class="muted small">A client's own margin replaces yours ({{ '%g'|format(book.margin) }}%) on its licences, for a client on a discount or a different reseller. Clear it to go back to yours.</p>
     {% for r in group_margins %}<p class="small">{% if r.href %}<a href="{{ r.href }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %} (group): <strong>{{ r['items'][0][1] }}</strong></p>{% endfor %}
     {% if own %}
@@ -85,12 +85,12 @@
       <label>Margin (%) <input name="new_margin" inputmode="decimal" placeholder="{{ '%g'|format(book.margin) }}"></label>
     </div>
     {% endif %}
-  </section>
+  </details>
   {% endif %}
   <div class="form-actions"><button class="primary">Save prices</button></div>
 </form>
 
-<form method="post" action="{{ url_for('reports.laptop_price') }}" class="card" id="laptops">
+<form method="post" action="{{ url_for('reports.laptop_price') }}" class="card" id="laptops" data-changes>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <h2>Laptops</h2>
   <p class="muted small">What you'd quote for a new laptop, and how long you keep one. The Laptop replacement plan uses both, for every client.</p>

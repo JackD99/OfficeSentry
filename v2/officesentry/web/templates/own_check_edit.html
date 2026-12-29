@@ -6,7 +6,7 @@
 {% block title %}{{ name }} · Our own checks{% endblock %}
 {% block content %}
 <div class="crumbs">{% if check %}<a href="{{ url_for('own_checks.one', check_id=check.id) }}">&larr; {{ check.title }}</a>{% else %}<a href="{{ source.back }}">&larr; {{ report_title }}, {{ source.tenant.name }}</a>{% endif %}</div>
-<div class="page-head"><div><h2 class="page-title">{{ 'Change this check' if check else 'New check' }}</h2>
+<div class="page-head"><div><h1 class="page-title">{{ 'Change this check' if check else 'New check' }}</h1>
   <div class="sub">Any row its filter leaves is a finding. Nothing is saved until you press Save.</div></div></div>
 {% if source and source.problem %}
 <section class="card empty">

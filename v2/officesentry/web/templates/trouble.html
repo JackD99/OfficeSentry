@@ -3,7 +3,7 @@
 {% from "_scope.html" import scope_here with context %}
 {% block title %}Something's wrong · Office Sentry{% endblock %}
 {% block content %}
-<div class="page-head"><div><h2 class="page-title">Something's wrong</h2>
+<div class="page-head"><div><h1 class="page-title">Something's wrong</h1>
   <div class="sub">If someone may have got in: stop it first, then work out what happened. Office Sentry only reads your clients' Microsoft 365, so nobody can change anything there through it.</div></div>
   {% if lock is not none %}<span class="pill bad">Locked down</span>{% endif %}</div>
 {{ scope_here() }}

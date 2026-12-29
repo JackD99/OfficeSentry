@@ -3,11 +3,11 @@
 {% from "_scope.html" import scope_here with context %}
 {% block title %}Domain lookups · Office Sentry{% endblock %}
 {% block content %}
-<div class="page-head"><div><h2 class="page-title">Domain lookups</h2>
+<div class="page-head"><div><h1 class="page-title">Domain lookups</h1>
   <p class="sub">Know when each client's domain names run out, before their mail and website stop.</p></div>
   {% if enabled and can_open('upcoming.index') %}<a class="btn" href="{{ url_for('upcoming.index') }}">Coming up</a>{% endif %}</div>
 {{ scope_here() }}
-<form method="post" action="{{ url_for('domain_lookups.switch') }}">{{ csrf() }}
+<form method="post" action="{{ url_for('domain_lookups.switch') }}" data-changes>{{ csrf() }}
 <section class="card">
   <div class="card-head"><h2>Domain lookups are {{ 'on' if enabled else 'off' }}</h2>
     {% if enabled %}<button name="enabled" value="off">Turn domain lookups off</button>{% endif %}</div>
@@ -56,4 +56,4 @@
   {% endif %}
 </section>
 {% endblock %}
-{% block scripts %}{% include "_tick_clients.html" %}{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>{% include "_tick_clients.html" %}{% endblock %}

@@ -3,10 +3,9 @@
 {% block title %}Onboarding · Office Sentry{% endblock %}
 {% block content %}
 {% set waiting = counts.sent + counts.approved %}
-<div class="crumbs"><a href="{{ url_for('tenant_admin.clients') }}">&larr; Client settings</a></div>
 <div class="page-head">
   <div>
-    <h2 class="page-title">Onboarding</h2>
+    <h1 class="page-title">Onboarding</h1>
     <div class="sub">{% if total %}{{ counts.connected }} of {{ total|plural('client') }} fully connected.
       {% if waiting %}{{ waiting }} awaiting consent or confirmation.{% endif %}
       {% if counts.not_sent %}{{ counts.not_sent }} not sent yet.{% endif %}

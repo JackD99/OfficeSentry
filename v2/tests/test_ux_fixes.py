@@ -18,80 +18,82 @@ from tests.seed import seed_tenant
 STATIC = Path(__file__).resolve().parents[1] / "officesentry" / "web" / "static"
 NOW = datetime.now(UTC)
 PERIOD = f"{NOW.year}-{NOW.month:02d}"
+# Each subject of Settings by the page it opens on, with the other pages of it.
 SETTINGS_AREAS = {
-    "Clients": (
-        "/admin/tenants",
-        "/admin/groups",
-        "/admin/standards",
-        "/admin/own-checks",
-        "/admin/client-portal",
-        "/admin/connections",
-        "/admin/data-collection",
-        "/admin/extra-data",
-        "/admin/domain-lookups",
-        "/admin/seats",
-    ),
-    "Reports and email": (
-        "/admin/branding",
-        "/admin/branding/reports",
-        "/admin/standard-answers",
-        "/admin/report-defaults",
-        "/admin/prices",
-        "/admin/email",
-        "/admin/alerts",
-        "/admin/autotask",
-        "/admin/connectwise",
-        "/admin/halopsa",
-        "/admin/documentation",
-    ),
-    "Team": ("/admin/users", "/admin/api", "/admin/assistants", "/admin/sign-in", "/admin/activity"),
-    "System": (
-        "/admin/setup-guide",
-        "/admin/status",
-        "/admin/reach",
-        "/admin/backups",
-        "/admin/retention",
-        "/admin/trouble",
-        "/admin/updates",
-        "/admin/support",
-    ),
+    "Clients": {
+        "/admin/tenants": ("/admin/onboarding",),
+        "/admin/groups": (),
+        "/admin/standards": ("/admin/own-checks",),
+        "/admin/client-portal": ("/admin/auditor-links",),
+        "/admin/connections": ("/admin/data-collection", "/admin/extra-data", "/admin/domain-lookups"),
+    },
+    "Reports and email": {
+        "/admin/branding": ("/admin/branding/reports", "/admin/report-defaults"),
+        "/admin/prices": ("/admin/seats",),
+        "/admin/standard-answers": (),
+        "/admin/email": (),
+        "/admin/alerts": (),
+        "/admin/ticketing": (),
+        "/admin/documentation": (),
+    },
+    "Team": {
+        "/admin/users": ("/admin/roles", "/admin/sign-in"),
+        "/admin/api": ("/admin/assistants",),
+        "/admin/activity": (),
+    },
+    "System": {
+        "/admin/setup-guide": (),
+        "/admin/status": ("/admin/real-clients", "/admin/reach"),
+        "/admin/backups": (),
+        "/admin/retention": (),
+        "/admin/updates": ("/admin/support",),
+        "/admin/trouble": ("/admin/trouble/our-app", "/admin/trouble/keys"),
+    },
 }
 
 
 # -- Sidebar -----------------------------------------------------------------------------------
 
 
-def test_settings_are_one_menu_entry_with_every_page_beside_the_open_one(client, db):
+def test_settings_are_one_menu_entry_with_every_subject_beside_the_open_page(client, db):
     make_user(db, "admin")
     login(client, "admin")
     home = client.get("/").get_data(as_text=True)
     listed = home[home.index('<nav class="nav" aria-label="Main"') :]  # the phone's list, which leaves nothing out
     listed = listed[: listed.index("</nav>")]
     assert listed.count(">Settings</span></a>") == 1
-    assert '<a href="/admin/settings" data-go="s"' in listed  # Settings opens the directory
+    assert '<a href="/admin/settings" data-go="s"' in listed  # Settings opens the front page
     assert "Client settings" not in listed and "Activity log" not in listed
     assert 'class="settings-nav"' not in home  # only on settings pages
-    everything = [path for paths in SETTINGS_AREAS.values() for path in paths]
+    subjects = [path for paths in SETTINGS_AREAS.values() for path in paths]
     for area, paths in SETTINGS_AREAS.items():
-        for path in paths:
-            page = client.get(path).get_data(as_text=True)
-            nav = page[page.index('<nav class="settings-nav"') :]
-            nav = nav[: nav.index("</nav>")]
-            assert re.findall(r"<p id=[^>]*>([^<]+)</p>", nav) == list(SETTINGS_AREAS), path
-            links = re.findall(r'<li><a href="([^"]+)"', nav)  # a page under another is listed with it
-            assert sorted(links) == sorted(everything), path
-            assert re.findall(r'<a href="([^"]+)" class="active" aria-current="page"', nav) == [path]
-            # Where there's no room beside the page, the area's own pages are behind its name.
-            group = page[page.index('<details class="menu settings-group">') : page.index('<nav class="settings-nav"')]
-            assert f'aria-label="{area} settings"' in group, path
-            assert set(paths) <= set(re.findall(r'<a href="([^"]+)"', group)), path
-            listed = page[page.index('<nav class="nav" aria-label="Main"') : page.index("</header>")]
-            assert re.findall(r'<a href="([^"]+)"[^>]*aria-current="page"', listed) == ["/admin/settings"], path
-            # One h1, the way back to the directory, and then the page's own title.
-            main = page[page.index("<main") :]
-            assert main.count("<h1") == 1 and '<h1><a href="/admin/settings">' in main, path
-            assert main.count('<h2 class="page-title">') == 1, path
-            assert main.index('<nav class="settings-nav"') < main.index('<h2 class="page-title">'), path
+        for lead, others in paths.items():
+            for path in (lead, *others):
+                page = client.get(path).get_data(as_text=True)
+                nav = page[page.index('<nav class="settings-nav"') :]
+                nav = nav[: nav.index("</nav>")]
+                assert re.findall(r"<p id=[^>]*>([^<]+)</p>", nav) == list(SETTINGS_AREAS), path
+                assert re.findall(r'<li><a href="([^"]+)"', nav) == subjects, path
+                assert re.findall(r'<a href="([^"]+)" class="active"', nav) == [lead], path
+                # Where there's no room beside the page, the area's own subjects are behind its name.
+                group = page[
+                    page.index('<details class="menu settings-group">') : page.index('<nav class="settings-nav"')
+                ]
+                assert f'aria-label="{area} settings"' in group, path
+                assert re.findall(r'<a href="([^"]+)"', group.split("<details")[1]) == list(paths), path
+                # The pages of the open subject are above it, with the open one marked.
+                body = page[page.index('<div class="settings-body">') : page.index("page-title")]
+                beside = re.findall(
+                    r'<a href="([^"]+)"( class="active" aria-current="page")?', body.split("page-head")[0]
+                )
+                assert [href for href, _ in beside] == ([lead, *others] if others else []), path
+                assert [href for href, on in beside if on] == ([path] if others else []), path
+                listed = page[page.index('<nav class="nav" aria-label="Main"') : page.index("</header>")]
+                assert re.findall(r'<a href="([^"]+)"[^>]*aria-current="page"', listed) == ["/admin/settings"], path
+                # The way back to the front page, and the page's own name as its one main heading.
+                main = page[page.index("<main") :]
+                assert main.count("<h1") == 1 and main.count('<h1 class="page-title">') == 1, path
+                assert '<a class="settings-back" href="/admin/settings">' in main, path
 
 
 def test_editing_a_user_keeps_users_selected(client, db):
@@ -100,16 +102,14 @@ def test_editing_a_user_keeps_users_selected(client, db):
     login(client, "admin")
     page = client.get(f"/admin/users/{other}").get_data(as_text=True)
     assert 'href="/admin/users" class="active" aria-current="page">Users<' in page
-    # A page under another says which page it was opened from, like a person's page.
+    # A page opened from another says which page it was opened from, like a person's page.
     assert '<div class="crumbs"><a href="/admin/users">&larr; Users</a></div>' in page
-    assert '<h2 class="page-title">someone</h2>' in page
+    assert '<h1 class="page-title">someone</h1>' in page
     roles = client.get("/admin/roles").get_data(as_text=True)
-    assert '<div class="crumbs"><a href="/admin/users">&larr; Users</a></div>' in roles
     assert 'href="/admin/roles" class="active" aria-current="page">Roles<' in roles
     role = client.get("/admin/roles/4").get_data(as_text=True)
     assert '<div class="crumbs"><a href="/admin/roles">&larr; Roles</a></div>' in role
     onboarding = client.get("/admin/onboarding").get_data(as_text=True)
-    assert '<div class="crumbs"><a href="/admin/tenants">&larr; Client settings</a></div>' in onboarding
     assert 'href="/admin/onboarding" class="active" aria-current="page">Onboarding<' in onboarding
 
 
