@@ -94,9 +94,8 @@ def test_the_client_home_and_findings_pages_say_not_checked_yet(client, db, two_
     make_user(db, "reader", role="client", tenants=[bravo])
     login(client, "reader")
     home = client.get("/").get_data(as_text=True)
-    assert "Serious problems" in home and "smaller thing" not in home
-    assert "collected never" not in home
-    assert home.count("Not checked yet") >= 2  # the verdict and the tile
+    assert "We haven't read your Microsoft 365 yet" in home.replace("&#39;", "'")
+    assert "smaller thing" not in home and "Serious problems" not in home and "collected never" not in home
 
 
 def test_licence_waste_has_no_figure_until_the_users_are_collected(db, two_tenants):

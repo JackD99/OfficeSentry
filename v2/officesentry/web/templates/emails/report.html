@@ -67,6 +67,9 @@
 <div style="margin-top:18px;padding:10px 14px;border-radius:6px;background:#fff7ed;color:#b45309;font-size:13px;">Some of your organisation's data is more than 36 hours old, so a few figures may be out of date.</div>
 {% endif %}
 
+{#- How much is open in all, so that the few things below don't read as all there is. -#}
+{% if page.found %}<div style="margin-top:16px;color:#34383b;">{% for line in page.found %}<div style="margin-top:4px;">{{ line }}</div>{% endfor %}</div>{% endif %}
+
 {% if asked and (page.first or asked.intro) %}
 {{ heading(page.paper.asking or asked.heading) }}
 {% if asked.intro %}<div style="color:#34383b;margin-bottom:6px;">{{ asked.intro }}</div>{% endif %}

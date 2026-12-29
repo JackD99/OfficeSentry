@@ -90,7 +90,7 @@ def test_reports_carry_the_brand(client, db, two_tenants):
     page = client.get(f"/tenants/{alpha}/report").get_data(as_text=True)
     assert "Prepared by" in page and "Harbour IT" in page
     assert "/brand.css?v=" in page and "<style" not in page  # the page's CSP allows no inline styles
-    assert "What needs a decision" in page and "Key figures" in page
+    assert '<section id="decide"' in page and "What we found" in page
     css = client.get("/brand.css")
     assert css.mimetype == "text/css" and "--brand:#0d7a5f" in css.get_data(as_text=True)
     if pdf_available():

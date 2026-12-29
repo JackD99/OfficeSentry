@@ -9,8 +9,8 @@ import re
 import pytest
 from openpyxl import load_workbook
 
-from officesentry import client_portal, delivery, first_reports, month_end, store
-from officesentry.reports import export, kept_review, monthly_review
+from officesentry import client_portal, delivery, first_reports, grades, month_end, store
+from officesentry.reports import designs, export, kept_review, monthly_review
 from tests.conftest import approve, login, make_user
 from tests.seed import seed_tenant
 from tests.stored import unpack
@@ -276,6 +276,18 @@ def test_an_email_waits_when_the_approved_copy_cant_be_read(client, db, alpha):
     assert delivery.held(db, s, tenant, "UTC").why == first_reports.APPROVAL
 
 
+@pytest.mark.parametrize("starter", ["executive", "full", "quarterly"])
+def test_a_custom_report_in_an_email_is_drawn_from_the_approved_review(client, db, alpha, app, printed, starter):
+    design = designs.create(db, "Ours", "admin", designs.STARTERS[starter][2])
+    _approve(client, db, alpha)
+    _something_new(db, alpha)
+    s, tenant = _own_schedule(db, alpha, (designs.key_of(design),)), store.get_tenant(db, alpha)
+    printed.clear()
+    delivery.build_report_email(app, db, s, tenant, [], period=this_month())
+    (page,) = printed
+    assert "Alpha Ltd" in page and NEW not in re.sub(r"<wbr ?/?>|\u200b", "", page) and NOTE not in page
+
+
 def test_other_reports_go_without_a_word_of_the_review(client, db, alpha):
     s = _own_schedule(db, alpha, ("data:users",))
     client.post(f"/schedules/{s['id']}/send", data={"from": "preview", "to": "pat@alpha.example; "})
@@ -305,6 +317,16 @@ def test_the_team_gets_its_own_copy_without_waiting(db, alpha):
     contact = delivery.add_contact(db, None, "Service desk", "desk@msp.example")
     s = _row(db, "email_schedules", _schedule(db, alpha, [contact], reports=("review",)))
     assert delivery.held(db, s, store.get_tenant(db, alpha), "UTC") is None
+
+
+def test_a_grade_switched_off_since_the_approval_is_gone(client, db, alpha):
+    _approve(client, db, alpha)
+    tenant = store.get_tenant(db, alpha)
+    assert kept_review.load(db, tenant).grade_shown
+    grades.set_shown(db, False, False)
+    assert not kept_review.load(db, tenant).grade_shown
+    _as(client, "pat")
+    assert "Your grade" not in _text(client.get(f"/tenants/{alpha}/report"))
 
 
 # -- What the team left out ------------------------------------------------------------------------------

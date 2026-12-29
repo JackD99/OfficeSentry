@@ -20,7 +20,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 from datetime import date, datetime
 
-from .. import changes, findings, first_reports, grades, licences
+from .. import changes, client_portal, findings, first_reports, grades, licences, standards
 from ..checks import base
 from . import asks, known, monthly_review, our_standard
 
@@ -38,7 +38,8 @@ class KeptAnswers:
     opens: Callable[[str], bool] | None = None
 
     def only(self, opens: Callable[[str], bool]) -> KeptAnswers:
-        return replace(self, opens=opens)
+        mine = self.opens
+        return replace(self, opens=(lambda key: mine(key) and opens(key)) if mine else opens)
 
     def about(self, result, ask) -> known.Answer | None:
         if ask is None or result.unconfirmed or result.key not in self.said:
@@ -185,13 +186,29 @@ def when(conn, tenant_id: int):
     return conn.execute("SELECT period, approved_at FROM approved_reviews WHERE tenant_id = ?", (tenant_id,)).fetchone()
 
 
+def is_kept(report: monthly_review.Report) -> bool:
+    """Whether a review is one that was approved and kept, rather than built now."""
+    return isinstance(report.known, KeptAnswers)
+
+
+def _still_shown(conn, tenant, report: monthly_review.Report) -> monthly_review.Report:
+    """The kept review less what the MSP has stopped showing this client since. Nothing is added that wasn't in it."""
+    portal = client_portal.for_tenant(conn, tenant["id"])
+    return replace(
+        report,
+        known=report.known.only(portal.shows_report),
+        grade_shown=report.grade_shown and portal.shows_page("grade") and grades.shown_to_clients(conn),
+        standard=report.standard if standards.in_review(conn, tenant["id"]) else None,
+    )
+
+
 def load(conn, tenant) -> monthly_review.Report | None:
     """The client's kept review, or None when there isn't one or it can't be read."""
     row = conn.execute("SELECT report FROM approved_reviews WHERE tenant_id = ?", (tenant["id"],)).fetchone()
     if row is None:
         return None
     try:
-        return unpack(row["report"], tenant)
+        return _still_shown(conn, tenant, unpack(row["report"], tenant))
     except Exception:  # never the review as it is now instead: nobody has approved that one
         log.exception("The approved review kept for tenant %s can't be read", tenant["id"])
         return None

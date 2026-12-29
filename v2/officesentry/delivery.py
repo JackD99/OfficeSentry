@@ -962,7 +962,15 @@ def _attachments(
                 conn,
                 "reports/design.html",
                 pdf,
-                **designs.context(conn, tenant, row, now, brand=brand, month_end=me),
+                **designs.context(
+                    conn,
+                    tenant,
+                    row,
+                    now,
+                    brand=brand,
+                    month_end=me,
+                    approved=review if review is not None and kept_review.is_kept(review) else None,
+                ),
             )
         else:
             # The team's default view for the report, when it has one (reports/defaults.py).
@@ -1006,7 +1014,8 @@ def _suggested(items: list[review_papers.Suggestion]) -> list[str]:
 def _page_lines(page: review_papers.Page) -> list[str]:
     """What was done, what's suggested and what's needed from the client, in the plain text of the email: the same words
     as the review and its PDF."""
-    lines = []
+    # How much is open in all, so that the few things below don't read as all there is.
+    lines = [*page.found, ""] if page.found else []
     asked = page.month.asked if page.month.on("next") else None
     if asked and (page.first or asked.intro):
         lines += [f"{page.paper.asking or asked.heading}:"] + ([asked.intro] if asked.intro else [])

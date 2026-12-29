@@ -130,7 +130,7 @@ def test_failing_checks_lead_with_the_problem(client, db, two_tenants):
     assert "Have every admin without MFA register a strong method." in attention
     assert "Every admin has MFA registered" not in attention
     review = client.get(f"/tenants/{alpha}/report").get_data(as_text=True)
-    asked = review.split("What needs a decision</h2>")[1].split("</section>")[0]
+    asked = review.split('<section id="decide"')[1].split("</section>")[0]
     assert "Give every administrator a second sign-in step" in asked and "Every admin has" not in asked
 
 

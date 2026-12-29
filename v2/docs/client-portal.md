@@ -112,7 +112,8 @@ It depends on the client's [report plan](../README.md):
   time, and says nothing about the review.
 - **Your team sees today's review**, with a line at the top saying which one the client sees. *See as this client* shows
   theirs.
-- **Findings, What changed, detail reports and evidence packs are always up to date.** If you want nothing to reach a client
+- **Findings, What changed, detail reports and evidence packs are always up to date**, and so are the parts of a custom report
+  drawn from them or from the quarter. If you want nothing to reach a client
   before you've looked, untick those pages.
 - **After updating to 2.32**, a client whose month you had already approved or sent sees what they saw before. The others
   see that their review is on its way until you approve one, and still have the reports you sent them.
