@@ -228,22 +228,6 @@ def between(ink: Ink, state: str) -> str:
     return _svg(out + _box(0, 258, 210, 39, ink.deep))
 
 
-def tower(ink: Ink, lit: int) -> str:
-    """An office block at night: that many windows lit, up to twenty."""
-    out = _box(0, 150, 46, 147, mix(ink.base, ink.deep, 0.5)) + _box(164, 138, 46, 159, mix(ink.base, ink.deep, 0.5))
-    out += _box(40, 120, 130, 177, ink.deep)
-    order = _spread(30, min(lit, 20))
-    for i, (r, c) in enumerate(_grid(30, 6)):
-        x, y, on = 48 + c * 19.6, 128 + r * 25, i in order
-        out += _box(x, y, 15, 18, GLOW if on else ink.mid, 0.8)
-        if on:
-            out += _box(x, y + 13, 15, 5, BRIGHT) + f'<circle cx="{x + 7.5:.1f}" cy="{y + 7}" r="2.7" fill="{GOLD}"/>'
-            out += f'<path d="M{x + 2.6:.1f} {y + 18}v-3q0 -4.500 4.900 -4.500t4.900 4.500v3z" fill="{GOLD}"/>'
-        else:
-            out += _box(x + 7, y, 1, 18, ink.deep)
-    return _svg(out)
-
-
 def coins(ink: Ink, share: float) -> str:
     """A year's money in twelve piles, that share of each in the light."""
     out, share = "", max(0.0, min(share, 1.0))

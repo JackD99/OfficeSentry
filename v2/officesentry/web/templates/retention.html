@@ -32,7 +32,7 @@
   <table>
     <thead><tr><th>History</th><th>Kept for</th><th>Nothing from before</th></tr></thead>
     <tbody>
-    {% for key, (kept, back_to) in saved.items() if key != 'history_activity_months' or audit_addon_on() %}
+    {% for key, (kept, back_to) in saved.items() if (key != 'history_activity_months' or audit_addon_on()) and (key != 'bill_months' or saved_bills) %}
     <tr><td><a href="#k-{{ key }}">{{ labels[key] }}</a></td><td>{{ kept|capitalize }}</td><td class="nowrap">{{ back_to|day if back_to else '–' }}</td></tr>
     {% endfor %}
     </tbody>
@@ -101,16 +101,22 @@
     </div>
   </section>
 
+  {% if saved_bills %}
   <section class="keeps">
-    {% call about("Distributors' bills", 'distributor-bills') %}
-    <p>Each line of the bills you add to {{ page_link(url_for('bills.index'), "Distributors' bills") }}: the client and product as your distributor names them, how many, what it cost and for which dates. The file itself isn't kept.</p>
-    <p>How you matched a name stays until you forget it there. This is for all clients, since one bill covers many of them.</p>
+    {% call about("Saved distributors' bills", 'distributors-bills') %}
+    <p>The page that compared distributors' bills was removed in 2.32. The bills you'd added are still here: each line's client and product, how many, what it cost and for which dates.</p>
+    <p>{% if current_user.role == 'admin' %}<a href="{{ url_for('retention.saved_bills_file') }}">Download saved bills (XLSX)</a>{% else %}An Administrator can download them here.{% endif %}</p>
+    <p>This is for all clients, since one bill covers many of them.</p>
     {% endcall %}
     <div>
       {{ number('bill_months', 'Keep forever', label='Months of bills, counting the month it is now') }}
       {{ next_run(counts.bill_months, "distributor's bill") }}
     </div>
   </section>
+  {% else %}
+  <input type="hidden" name="bill_months" value="{{ typed.bill_months }}">
+  {% if forever.bill_months %}<input type="hidden" name="bill_months_forever" value="1">{% endif %}
+  {% endif %}
 
   <section class="keeps">
     {% call about('Activity history', 'history') %}

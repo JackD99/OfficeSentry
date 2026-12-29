@@ -226,7 +226,3 @@ class Collector:
 
     def collect(self, ctx: RunContext) -> None:
         raise NotImplementedError
-
-
-GraphFactory = Callable[[dict, dict], GraphClient]
-ExchangeFactory = Callable[[dict, dict], ExchangeClient]

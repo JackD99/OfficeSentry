@@ -1150,7 +1150,7 @@ restoring that copy. All of these are quick, and what you have is kept:
   it asks. It understands part-month charges, credits, a year paid ahead, different currencies and clients who buy from two
   distributors, and it refuses the same bill twice. Only administrators have it until you give it to another role, and clients
   never see it. Bills are kept for 25 months, and you can delete one at any time ([Distributors'
-  bills](v2/docs/distributor-bills.md)).
+  bills](https://github.com/JackD99/OfficeSentry/blob/v2.31.0/v2/docs/distributor-bills.md)).
 
 **What reports say**
 
