@@ -57,7 +57,7 @@ jobs:
       !inputs.update && (github.event_name != 'schedule' || github.event.schedule == '23 3 * * 1'
       || vars.SCHEDULED_CHECKS_NIGHTLY == 'true')
     runs-on: ubuntu-24.04
-    timeout-minutes: 50  # usually 25 to 30, and every release adds one to upgrade from
+    timeout-minutes: 75  # usually 30 to 35, half as long again on a slow runner, and every release adds one to upgrade from
     permissions:
       contents: read
       issues: write  # the "nightly" issue
