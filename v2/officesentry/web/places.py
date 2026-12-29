@@ -115,9 +115,8 @@ PLACES = (
         "Reports",
         "library",
         (
-            # Reports lists the custom ones too.
-            View("reports.overview", "Reports", ("/reports", "/reporting/designs"), "r"),
-            View("specific.index", "Report library", ("/library", "/across/library"), "l"),
+            # Reports lists the custom ones too, and the detailed ones, which are still at the library's addresses.
+            View("reports.overview", "Reports", ("/reports", "/reporting/designs", "/library", "/across/library"), "r"),
         ),
         deep=False,  # a report has its own way back
     ),

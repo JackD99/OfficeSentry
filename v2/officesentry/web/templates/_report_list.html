@@ -1,4 +1,4 @@
-{#- Every report as short lists of names in columns (registry.SECTIONS): the Reports page (library.html) and the
+{#- Every report as short lists of names in columns (registry.SECTIONS): the Reports page (all_reports.html) and the
     Reports card on a client's overview. A client's own Reports page is a list of lines (web/client_reports.py). What
     each one shows is one quiet line above the list, about the report the pointer or the keyboard is on (data-about,
     static/tables.js), or beside every name with *Show descriptions*, which is how a touch screen gets it. A search shows
@@ -23,12 +23,6 @@
 {% endif %}
 {%- endmacro %}
 
-{#- Something else the search finds: a question, a client, a settings page. -#}
-{% macro other_item(id, href, title, about, search) -%}
-<li data-name="{{ search }}"><a href="{{ href }}" aria-describedby="other-{{ id }}"><span class="title">{{ title }}</span></a>
-  <span class="desc" id="other-{{ id }}">{{ about }}</span></li>
-{%- endmacro %}
-
 {#- The line above the list, in the search's bar where there is one, so it never covers a report. What it's called with
     shows until a report is pointed at. Screen readers get each link's own description instead. -#}
 {% macro about_line(list_id) -%}
@@ -37,16 +31,16 @@
 {%- endmacro %}
 
 {#- Beside the name of a report opened last: whose it is, when it could be another client's, and whether it's one of the
-    report library's. -#}
+    detailed ones. -#}
 {% macro recent_note(r, where='') -%}
-{% set notes = (['Library'] if r.kind == 'specific' else []) + ([where] if where else []) %}
-{% if notes %}<span class="n"{% if r.kind == 'specific' %} title="From the report library"{% endif %}>{{ notes|join(', ') }}</span>{% endif %}
+{% set notes = (['Detailed'] if r.kind == 'specific' else []) + ([where] if where else []) %}
+{% if notes %}<span class="n"{% if r.kind == 'specific' %} title="A detailed report"{% endif %}>{{ notes|join(', ') }}</span>{% endif %}
 {%- endmacro %}
 
 {#- The person's own: favourites, what they opened last, the MSP's custom reports and their saved views.
     clients: name the client each opens on, and offer Edit and Clear (the Reports page). href: gives a favourite's
-    address by its key there. -#}
-{% macro own_reports(tenant, favs, recents, custom, mine, staff, clients=false, hrefs={}) -%}
+    address by its key there. worth: detailed reports with the most to deal with. -#}
+{% macro own_reports(tenant, favs, recents, custom, mine, staff, clients=false, hrefs={}, worth=[]) -%}
 {% set makes = can_open('designs.index') %}
 {% set VIEWS_SHOWN = 6 %}
 {% macro view_opt(v) -%}
@@ -64,6 +58,12 @@
     <h3>Recently viewed</h3>
     <div class="opts">{% for r in recents %}<a class="opt" href="{{ r.href }}" data-name="{{ r.search }}{% if clients %} {{ r.where|lower }}{% endif %} recent" title="{{ r.description if r.kind == 'design' else r.description|ours }}">{{ r.title }}{{ recent_note(r, r.where if clients and r.where != tenant.name else '') }}</a>{% endfor %}
       {%- if clients %}<form method="post" action="{{ url_for('favourites.clear_recent') }}" class="inline lib-clear">{{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}"><button class="link small" title="Forget what you opened. Only you see this list">Clear</button></form>{% endif %}</div>
+  </div>
+  {% endif %}
+  {% if worth %}
+  <div class="report-group">
+    <h3>Worth a look</h3>
+    <div class="opts">{% for c in worth %}<a class="opt" href="{{ c.href }}" title="{{ c.title }}">{{ c.name }}<span class="n urgent">{{ '{:,}'.format(c.n) }}</span></a>{% endfor %}</div>
   </div>
   {% endif %}
   {% if staff and (custom or makes or not clients) %}

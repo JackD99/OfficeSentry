@@ -33,7 +33,8 @@ from ..reports import specific as detailed
 from ..snapshot import TenantSnapshot
 from ..values import as_text
 from .access import can, can_open, is_staff, visible_tenants
-from .reports import _library_href, custom_reports, entry_capability, hidden_reports
+from .report_menu import entry_capability
+from .reports import _library_href, custom_reports, hidden_reports
 
 SPECIFIC = "library:"  # and the key of a report in the report library (reports/specific)
 KEPT = 30  # per person, of reports and of lookups: more than any list shows, since some may no longer open

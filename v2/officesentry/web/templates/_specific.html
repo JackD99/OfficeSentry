@@ -1,22 +1,56 @@
-{#- What the report library's pages share (web/specific.py): its search bar, a report as a button with its number, and a
-    family as one line. The styles are in static/shared.css, "The report library". -#}
+{#- What the pages of reports share (web/all_reports.py, web/specific.py): the search bar, a detailed report as a button
+    with its number, and a family of them as one line. The styles are in static/shared.css, "The report library", and
+    static/pages.css, "Reports". -#}
 {% from "_macros.html" import icon, csrf with context %}
+{% from "_list_row.html" import list_row with context %}
 
-{#- The search box, and whose numbers are shown. It searches as somebody types (static/specific.js). -#}
-{% macro finder(tenant, tenants, compares, q='', category=none, here=none, focus=false) -%}
-<form class="library-bar" method="get" action="{{ url_for('specific.index') }}" role="search" data-specific-search>
-  <label class="library-search">{{ icon('search') }}<span class="sr-only">Search the report library</span>
-    <input type="search" name="q" value="{{ q }}" placeholder="What do you want to know?" autocomplete="off" maxlength="200"{% if focus %} autofocus{% endif %}></label>
+{#- The search box, and whose numbers are shown. It searches as somebody types (static/find-reports.js). here: the page
+    stays when another client is chosen and nothing is typed. -#}
+{% macro finder(tenant, tenants, compares, q='', category=none, show='', here=none, focus=false) -%}
+<form class="library-bar" method="get" action="{{ url_for('reports.overview') }}" role="search" data-find-reports="report-results">
+  <label class="library-search">{{ icon('search') }}<span class="sr-only">Find a report</span>
+    <input type="search" name="q" value="{{ q }}" placeholder="What do you want to know?" autocomplete="off" autocapitalize="off" maxlength="200" enterkeyhint="go"{% if focus %} autofocus{% endif %}></label>
   {% if category %}<input type="hidden" name="in" value="{{ category.key }}">{% endif %}
+  {% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
   {% if tenants|length > 1 %}
-  <div class="picker-form"><label for="specific-tenant">Show for</label>
-  <select id="specific-tenant" name="tenant"{% if here %} data-stay{% endif %}>
+  <div class="picker-form"><label for="reports-tenant">Show for</label>
+  <select id="reports-tenant" name="tenant"{% if here %} data-stay{% endif %}>
     {% if compares %}<option value=""{% if not tenant %} selected{% endif %}>{{ group_scope.group.name if group_scope and group_scope.group else 'All clients' }}</option>{% endif %}
     {% for t in tenants %}<option value="{{ t.id }}"{% if tenant and t.id == tenant.id %} selected{% endif %}>{{ t.name }}</option>{% endfor %}
   </select></div>
   {% endif %}
   <noscript><button class="btn sm">Search</button></noscript>
 </form>
+{%- endmacro %}
+
+{#- The Reports page's name, and how many there are. -#}
+{% macro reports_head() -%}
+<div class="page-head"><div>
+  <h1>Reports</h1>
+  <div class="sub">{{ total|plural('report') }}{% if detailed %}, and {{ '{:,}'.format(detailed) }} detailed ones behind them{% endif %}{% if tenant and not compares %} for {{ tenant.name }}{% endif %}.</div>
+</div></div>
+{% if not tenants %}
+<div class="card empty">
+  <h2>{{ 'No clients yet' if can('clients.manage') else 'No clients to show' }}</h2>
+  <p>{% if can('clients.manage') %}<a href="{{ url_for('tenants.new_tenant') }}">Add a client</a> and its reports appear here once data has been collected.{% else %}You haven't been given access to any clients yet. Ask an admin to grant access.{% endif %}</p>
+</div>
+{% endif %}
+{%- endmacro %}
+
+{#- The ways to list them. -#}
+{% macro reports_tabs(on) -%}
+{% set tid = tenant.id if tenant and (staff or tenants|length > 1) else none %}
+<nav class="subtabs lib-by" aria-label="List reports by">
+  <a href="{{ url_for('reports.overview', tenant=tid) }}"{% if on == 'all' %} class="active" aria-current="page"{% endif %}>All reports<span class="n">{{ total }}</span></a>
+  {% if staff and for_clients %}<a href="{{ url_for('reports.overview', show='clients', tenant=tid) }}"{% if on == 'clients' %} class="active" aria-current="page"{% endif %}>For clients<span class="n">{{ for_clients }}</span></a>{% endif %}
+  <a href="{{ url_for('reports.overview', by='question', tenant=tid) }}"{% if on == 'doing' %} class="active" aria-current="page"{% endif %}>{{ 'What are you doing?' if staff else 'By question' }}<span class="n">{{ doing }}</span></a>
+  {% if new %}<a href="{{ url_for('reports.overview', use='new', tenant=tid) }}"{% if on == 'new' %} class="active" aria-current="page"{% endif %}>{{ new[0].title }}<span class="n">{{ new[1] }}</span></a>{% endif %}
+</nav>
+{%- endmacro %}
+
+{#- Reports as rows, each with what it says about the client, or what it shows. -#}
+{% macro report_rows(rows) -%}
+<ul class="row-list">{% for r in rows %}{{ list_row(r.name, r.href, r.say|ours, r.figure, r.unit, r.needs, title=r.title|ours, tag=r.tag) }}{% endfor %}</ul>
 {%- endmacro %}
 
 {#- How many rows. Red when most of them need somebody; words when it can't be told. -#}
@@ -47,8 +81,9 @@
 {%- endmacro %}
 
 {#- Up from a report or a category. -#}
-{% macro crumbs(tenant_id, topic=none) -%}
-<nav class="crumbs lib-crumbs" aria-label="Where this is"><a href="{{ url_for('specific.index', tenant=tenant_id) }}">{{ icon('library') }}Report library</a>
+{% macro crumbs(tenant_id, topic=none, doing=false) -%}
+<nav class="crumbs lib-crumbs" aria-label="Where this is"><a href="{{ url_for('reports.overview', tenant=tenant_id) }}">{{ icon('library') }}Reports</a>
+  {%- if doing %}<span aria-hidden="true">/</span><a href="{{ url_for('reports.overview', by='question', tenant=tenant_id) }}">{{ 'What are you doing?' if staff else 'By question' }}</a>{% endif %}
   {%- if topic %}{% set page = url_for('specific.category_page', key=topic.category.key, tenant=tenant_id) %}<span aria-hidden="true">/</span><a href="{{ page }}">{{ topic.category.title }}</a><span aria-hidden="true">/</span><a href="{{ page }}#{{ topic.key }}">{{ topic.title }}</a>{% endif %}</nav>
 {%- endmacro %}
 
@@ -56,7 +91,7 @@
 <form method="post" action="{{ url_for('specific.pin', key=entry.key) }}" class="inline">{{ csrf() }}
   <input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
   <input type="hidden" name="on" value="{{ '0' if pinned else '1' }}">
-  <button class="sm fav{{ ' on' if pinned }}" aria-pressed="{{ 'true' if pinned else 'false' }}" title="{{ 'Pinned to the top of the report library: press to take it down' if pinned else 'Pin it to the top of the report library' }}">{{ icon('star') }} {{ 'Pinned' if pinned else 'Pin' }}</button>
+  <button class="sm fav{{ ' on' if pinned }}" aria-pressed="{{ 'true' if pinned else 'false' }}" title="{{ 'In your favourites: press to take it out' if pinned else 'Add to your favourites, first on the Reports page' }}">{{ icon('star') }} Favourite</button>
 </form>
 {%- endmacro %}
 

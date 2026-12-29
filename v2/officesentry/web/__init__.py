@@ -53,6 +53,7 @@ from . import (
     activity,
     admin,
     alerts,
+    all_reports,
     api,
     api_pages,
     appearance,
@@ -463,7 +464,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         ),
         # One client's report menu: those with nothing to say apart, and which are new or couldn't be read.
         report_menu=report_menu.of,
-        # The report library: where one of its reports opens, and a topic's place on its area's page.
+        # Where a detailed report opens, and the icon of a group of reports.
         specific_href=specific.href,
         section_icon=specific.section_icon,
         specific_beside=specific.beside,
@@ -485,7 +486,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         client_switch=switcher.choices,
         report_areas_open=reports.report_groups,
         report_capability=reports.report_capability,
-        entry_capability=reports.entry_capability,
+        entry_capability=report_menu.entry_capability,
         # The MSP's custom reports and the person's saved views, as the report menus list them.
         custom_reports=reports.custom_reports,
         my_views=reports.my_views,
@@ -719,7 +720,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(board.bp)
     app.register_blueprint(admin.bp)
     app.register_blueprint(role_pages.bp)
-    app.register_blueprint(reports.bp)
+    app.register_blueprint(all_reports.bp)  # reports.bp, with the Reports page on it
     app.register_blueprint(expected_changes.bp)
     app.register_blueprint(finding.bp)
     app.register_blueprint(old_findings.bp)
