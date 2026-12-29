@@ -11,6 +11,10 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 
 ## [2.32.0] - Unreleased
 
+### Action required
+
+- **If you approve reviews before they go out, clients now see the last review you approved, not today's.** Clients whose month you've already approved or sent keep seeing what they see now. The others see *Your next review is on its way* until you approve one, with the reports you've sent them before. Approve anything that's waiting if you'd like them to see it straight away.
+
 ### New Microsoft permissions
 
 None.
@@ -114,10 +118,6 @@ None.
 - Migration 0135 adds a table for the settings of client groups, and their order. It runs by itself when the new version starts and changes no existing setting.
 - Migration 0136 adds what was stopped and by whom, and the questions about reviews. It changes no existing rows.
 - Migration 0139 adds a table for the last approved review of each client.
-
-### Before you update
-
-- **If you approve reviews before they go out, clients now see the last review you approved, not today's.** Clients whose month you've already approved or sent keep seeing what they see now. The others see *Your next review is on its way* until you approve one, with the reports you've sent them before. Approve anything that's waiting if you'd like them to see it straight away.
 
 ## [2.31.0] - 2026-12-29
 
