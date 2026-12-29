@@ -112,6 +112,7 @@ None.
 - Something put right no longer reads as still open when a file or folder of the same name is found again.
 - Evidence packs count how many company computers are encrypted, without people's own, as the check does.
 - The Summary PDF's cover says when Microsoft didn't say whether more administrators have a second sign-in step.
+- *Retry* on a failed email or alert no longer sends it when somebody has stopped it.
 
 ### Database upgrade
 
