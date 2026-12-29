@@ -6,8 +6,9 @@
 {% block content %}
 {{ tenant_header(tenant, 'projects', title='Recommended projects', back=('Findings', url_for('reports.tenant_findings', tenant_id=tenant.id))) }}
 {% set open = recs|rejectattr('status', 'equalto', 'declined')|list %}
+{% set suggested, proposed, agreed = open|selectattr('status', 'equalto', 'suggested')|list|length, open|selectattr('status', 'equalto', 'proposed')|list|length, open|selectattr('status', 'equalto', 'agreed')|list|length %}
 <div class="report-bar">
-  <p class="m0">{% if recs or quick %}<strong>{{ open|length|plural('project') }} worth proposing{% if quick %}, and {{ quick|length|plural('quick fix', 'quick fixes') }} to just do{% endif %}.</strong>{% endif %}</p>
+  <p class="m0">{% if recs or quick %}<strong>{{ suggested|plural('project') if suggested else 'Nothing new' }} to propose{% if proposed %}, {{ proposed }} waiting on the client{% endif %}{% if agreed %}, {{ agreed }} agreed{% endif %}{% if quick %}, and {{ quick|length|plural('quick fix', 'quick fixes') }} to just do{% endif %}.</strong>{% endif %}</p>
   {% if open %}<div class="toolbar-actions">{{ downloads([('PDF', url_for('projects.pdf', tenant_id=tenant.id), 'A proposal for the client: every project not declined, without the team notes')]) }}</div>{% endif %}
 </div>
 

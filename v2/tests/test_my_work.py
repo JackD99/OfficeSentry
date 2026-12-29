@@ -461,3 +461,15 @@ def test_a_finding_that_comes_back_has_no_date(db, two_tenants):
     db.execute("UPDATE findings SET resolved_at = ? WHERE id = ?", (_ago(1), row["id"]))
     findings.sync(db, store.get_tenant(db, alpha))
     assert db.execute("SELECT do_by FROM findings WHERE id = ?", (row["id"],)).fetchone()[0] is None
+
+
+def test_an_empty_list_only_names_pages_its_reader_has(client, db, two_tenants):
+    role_user(db, "desk", "first_line", all_tenants=True)
+    role_user(db, "lead", "team_leader", all_tenants=True)
+    login(client, "desk")  # starts on Helpdesk, and has neither Today nor Coming up
+    page = client.get("/my-work").get_data(as_text=True)
+    assert "Nothing is handed to you" in page
+    assert "take one yourself" not in page and "Open Today" not in page
+    login(client, "lead")
+    page = client.get("/my-work").get_data(as_text=True)
+    assert "You can take one yourself from Today or Coming up." in page and "Open Today" in page

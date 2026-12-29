@@ -79,3 +79,15 @@ def test_its_button_opens_the_search_page_and_the_menus_box_still_works(desk):
     page.locator("#finder-q").fill("olivia")
     page.locator(".finder button").click()
     expect(page).to_have_url(re.compile(r"/search\?q=olivia$"))
+
+
+def test_a_name_nobody_has_never_opens_a_report(desk):
+    """ "Reed" is in no client, but reads like a word in a few reports over every client."""
+    page = desk(False)
+    options = page.locator("#finder-list [role=option]")
+    page.keyboard.type("reed")
+    expect(options.first).to_contain_text("All clients")
+    chosen = page.locator("#finder-list [aria-selected=true]")
+    expect(chosen).to_contain_text("Search everything for")
+    page.keyboard.press("Enter")
+    expect(page).to_have_url(re.compile(r"/search\?q=reed$"))

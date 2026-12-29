@@ -158,6 +158,7 @@ def index():
     all_mine = (everyone or _work(g.user["id"])).of(g.user["id"])
     mine = all_mine.at({t["id"] for t in scoped_tenants()}) if scope().group else all_mine
     g.jobs_handed = len(mine.jobs)
+    today = home.TODAY in home_pages.open_to(g.user)  # not for whoever starts on Helpdesk
     # Someone who can hand work on hears of what's stuck where they can.
     stuck = [j for j in everyone.stuck.jobs if can("findings.manage", j.tenant["id"])] if everyone else []
     return render_template(
@@ -169,6 +170,8 @@ def index():
         reviews=reporting.handed_to_me() if can_open("reporting.index") else None,
         questions=questions(),
         opens=open_to(g.user),
+        today_open=today,
+        starts=[name for name, opens in (("Today", today), ("Coming up", can_open("upcoming.index"))) if opens],
         first_day=first_day(),
         **_forms(mine.jobs),
     )

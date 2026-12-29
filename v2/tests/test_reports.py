@@ -5,7 +5,7 @@ from openpyxl import load_workbook
 
 from officesentry import store
 from officesentry.reports.export import pdf_available
-from officesentry.reports.monthly_review import Kpi, build, fixed_groups
+from officesentry.reports.monthly_review import Kpi, build, fixed_groups, told_apart
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.test_collectors import EVERYONE
@@ -244,5 +244,8 @@ def test_summary_only_review_is_a_report_option(db, two_tenants, app, monkeypatc
 def test_something_put_right_is_told_apart_from_one_of_the_same_name_still_open():
     row = {"rule_key": "anyone_links", "severity": "high"}
     still = SimpleNamespace(key="anyone_links", problem="Files", findings=[SimpleNamespace(subject="Plans (Sales)")])
-    (group,) = fixed_groups([row | {"subject": "Plans (Sales)"}, row | {"subject": "Old (Sales)"}], [still])
+    resolved = told_apart([row | {"subject": "Plans (Sales)"}, row | {"subject": "Old (Sales)"}], [still])
+    # What changed lists each one by itself, and Everything put right by its check.
+    assert [r["subject"] for r in resolved] == ["Plans (Sales), an earlier one of the same name", "Old (Sales)"]
+    (group,) = fixed_groups(resolved, [still])
     assert group.subjects == ["Plans (Sales), an earlier one of the same name", "Old (Sales)"]

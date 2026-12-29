@@ -26,8 +26,8 @@
 {{ job_list(work) }}
 {% elif not questions %}
 <div class="card empty"><h2>Nothing is handed to you{{ ' in ' ~ group_scope.group.name if group_scope.group }}</h2>
-  <p>{% if opens %}When a colleague hands you a finding, a renewal or a client that needs a look, it's listed here until it's done. You can take one yourself from Today or Coming up.{% else %}Your role doesn't open the findings, deadlines or collections that can be handed on. Ask an admin if it should.{% endif %}</p>
-  {% if can_open('home.today') and opens %}<a class="btn" href="{{ url_for('home.today') }}">Open Today</a>{% endif %}
+  <p>{% if opens %}When a colleague hands you a finding, a renewal or a client that needs a look, it's listed here until it's done.{% if starts %} You can take one yourself from {{ starts|join(' or ') }}.{% endif %}{% else %}Your role doesn't open the findings, deadlines or collections that can be handed on. Ask an admin if it should.{% endif %}</p>
+  {% if today_open and opens %}<a class="btn" href="{{ url_for('home.today') }}">Open Today</a>{% endif %}
 </div>
 {% endif %}
 {{ left_off(work) }}
