@@ -5,6 +5,8 @@ import smtplib
 import socket
 import threading
 from datetime import UTC, datetime, timedelta
+from email import message_from_bytes, policy
+from email.generator import BytesGenerator
 from io import BytesIO
 
 import pytest
@@ -332,6 +334,17 @@ def _graph_db(db, vault):
         "graph_sender": "reports@msp.com",
     }.items():
         db.execute("INSERT INTO settings (key, value) VALUES (?, ?)", (key, value))
+
+
+def test_a_line_that_starts_with_from_arrives_as_written():
+    """The way smtplib writes an email out, which puts a ">" before such a line when it finds one."""
+    words = "Hello\n\nFrom Harbour IT:\nFrom March on, café = closed.\n.. and a dot\n"
+    page = f"<p>\n{words}</p>\n"
+    sent = BytesIO()
+    BytesGenerator(sent).flatten(mailer.to_mime(mailer.Email(["a@client.com"], "Hi", words, page), "r@msp.com"))
+    got = message_from_bytes(sent.getvalue(), policy=policy.default)
+    assert got.get_body(("plain",)).get_content() == words
+    assert got.get_body(("html",)).get_content() == page
 
 
 @responses.activate

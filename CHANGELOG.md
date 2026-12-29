@@ -127,6 +127,13 @@ None.
 - The Summary PDF's cover says when Microsoft didn't say whether more administrators have a second sign-in step.
 - *Retry* on a failed email or alert no longer sends it when somebody has stopped it.
 - Messages about testing a restore point to a *Restore drill* part of `v2/DEPLOY.md`, which was missing.
+- Emails sent through a mail server no longer show a `>` in front of a line that starts with "From".
+- On Helpdesk, pressing Enter on a name nobody has searches everything instead of opening a report.
+- My work, when it's empty, only points to pages you can open.
+- A client's Recommended projects counts the projects still to propose, the same number as Planning.
+- In a review, the list under What changed tells something put right from a later one of the same name.
+- A long address under What was fixed in a custom report wraps on a phone instead of running off the page.
+- Demo data: last month's reviews show last month's figures.
 
 ### Database upgrade
 

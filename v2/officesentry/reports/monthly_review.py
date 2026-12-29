@@ -397,11 +397,22 @@ def found_and_fixed(conn, tenant_id: int, now: datetime, baseline_end: str, mont
     return out
 
 
+def told_apart(resolved, results: list[RuleResult]) -> list[dict]:
+    """The period's resolved findings, saying which share their name with one that's still open: a folder or a person of
+    the same name can have been put right since."""
+    still = {(r.key, f.subject) for r in results for f in getattr(r, "findings", ())}
+    return [
+        {**row, "subject": f"{row['subject']}, an earlier one of the same name"}
+        if (row["rule_key"], row["subject"]) in still
+        else dict(row)
+        for row in resolved
+    ]
+
+
 def fixed_groups(resolved, results: list[RuleResult]) -> list[FixedGroup]:
     """The period's resolved findings by check, most fixed first, then most severe."""
     names = {r.key: r.problem for r in results}
     left = {r.key: len(getattr(r, "findings", ())) for r in results}
-    still = {(r.key, f.subject) for r in results for f in getattr(r, "findings", ())}
     groups: dict[str, FixedGroup] = {}
     for row in resolved:
         g = groups.get(row["rule_key"])
@@ -412,9 +423,7 @@ def fixed_groups(resolved, results: list[RuleResult]) -> list[FixedGroup]:
             )
         elif SEVERITY_RANK.get(row["severity"], 9) < SEVERITY_RANK.get(g.severity, 9):
             g.severity = row["severity"]
-        # A folder or a person of the same name can have been put right while this one is still open.
-        again = (row["rule_key"], row["subject"]) in still
-        g.subjects.append(f"{row['subject']}, an earlier one of the same name" if again else row["subject"])
+        g.subjects.append(row["subject"])
     return sorted(groups.values(), key=lambda g: (-len(g.subjects), SEVERITY_RANK.get(g.severity, 9), g.title))
 
 
@@ -509,7 +518,7 @@ def build(
             counts[f.severity] += 1
             new_count += f.new
 
-    resolved = list(resolved_since(conn, tenant["id"], since))
+    resolved = told_apart(resolved_since(conn, tenant["id"], since), results)
     graded = grades.of(conn, results, accepted=[(r.key, f) for r, f, _ in accepted])
     portal = client_portal.for_tenant(conn, tenant["id"])
     return Report(
