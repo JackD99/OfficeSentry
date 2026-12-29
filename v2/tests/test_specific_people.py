@@ -6,6 +6,7 @@ from officesentry import store
 from officesentry.reports import data_reports
 from officesentry.reports.specific.judge import judge
 from tests import exchangedata as xd
+from tests import test_said_once as said_once
 from tests.library_rows import entry_of
 from tests.seed import seed_tenant
 from tests.test_collectors import USERS
@@ -101,3 +102,26 @@ def test_nothing_read_is_said_and_not_shown_as_nobody(db, two_tenants):
     alpha, _ = two_tenants
     for key in ("admin-people", "admin-roles-held", "people-by-group"):
         assert "hasn't been collected" in str(_build(db, alpha, key).unavailable)
+
+
+def test_people_whose_last_sign_in_isnt_known_arent_counted_as_away(db, two_tenants):
+    alpha, _ = two_tenants
+    known = {"signInActivityAvailable": True, "lastSignInDateTime": "2020-01-01T00:00:00Z"}
+    people = {"ann": ("Sales", known), "bob": ("Sales", {"signInActivityAvailable": False}), "cat": ("IT", {})}
+    users = [
+        {"_id": uid, "id": uid, "userPrincipalName": f"{uid}@x.com", "accountEnabled": True, "userType": "Member"}
+        | more
+        for uid, (_, more) in people.items()
+    ]
+    said_once.collect(db, alpha, "users", 0, user=users)
+    details = [{"_id": uid, "id": uid, "department": team} for uid, (team, _) in people.items()]
+    said_once.collect(db, alpha, "user_details", 0, person=details)
+    away = {
+        name: row["Not signed in for 90 days"] for name, row in _named(_build(db, alpha, "people-by-group")).items()
+    }
+    assert away["Sales"] == 1 and away["IT"] == "Unknown"
+
+
+def _named(report):
+    section = report.sections[0]
+    return {r[1]: dict(zip(section.columns, r, strict=True)) for r in section.rows if r[0] == "Department"}

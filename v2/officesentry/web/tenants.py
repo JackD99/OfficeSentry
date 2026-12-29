@@ -28,11 +28,12 @@ from .. import (
     tenant_health,
 )
 from ..collectors import REGISTRY, core, for_tenant
-from ..db import audit, transaction, utcnow
+from ..db import audit, transaction, try_write, utcnow
 from ..discovery import tenant_id_for_domain
 from ..entra import admin_consent_url
 from ..reports import benchmark, said_once
 from ..reports.month_changes import CHANGE_REPORTS
+from ..snapshot import TenantSnapshot
 from ..text import listed, one_line, plural
 from . import client_list, outages, shared_faults
 from .access import (
@@ -152,14 +153,15 @@ def data_health(tenant, latest: dict, shared=tenant_health.NOTHING_SHARED) -> tu
 
 
 def data_state(tenant) -> dict:
-    """A client's data for the header of its pages: ``data_health`` and when the latest collection finished. Worked
-    out once a request."""
+    """A client's data for the header of its pages: ``data_health``, and when something was last read. A collection
+    that failed read nothing, so it doesn't make the data any newer. Worked out once a request."""
     known = g.setdefault("data_states", {})
     if tenant["id"] not in known:
         latest = _latest_runs(tenant["id"])
         tone, label, detail = data_health(tenant, latest, shared_faults.everywhere())
-        ends = [r["finished_at"] for k, r in latest.items() if r["finished_at"] and k in core()]
-        known[tenant["id"]] = {"tone": tone, "label": label, "detail": detail, "last": max(ends, default=None)}
+        held = TenantSnapshot(g.db, tenant).runs  # each source's latest run that read something
+        last = max((r["finished_at"] for k, r in held.items() if r["finished_at"] and k in core()), default=None)
+        known[tenant["id"]] = {"tone": tone, "label": label, "detail": detail, "last": last}
     return known[tenant["id"]]
 
 
@@ -202,7 +204,7 @@ def dashboard():
     if one_company() and (own := visible_tenants(g.db, g.user)):
         return redirect(url_for("tenants.tenant", tenant_id=own[0]["id"]))  # nothing to compare it with
     tenants = scoped_tenants()
-    allowance = precomputed.Allowance(precomputed.ROWS_WAIT)
+    allowance = precomputed.Allowance(precomputed.ROWS_WAIT, g.db if len(tenants) > 1 else None)
     built = {
         t["id"]: stored_row(g.db, t) or allowance.build(t, lambda t=t: rollup_row(g.db, t, cached=True))
         for t in tenants
@@ -318,6 +320,7 @@ def _consent_link(t, connection, run: list[int] | None = None):
     within the hour, from this admin's signed-in browser (see ``consent_requests``).
     With ``run`` (the clients on Onboarding's Approve page, ``onboarding.approve``), the
     state names them too, and the callback goes back to that page rather than the client's.
+    While something else holds the database there's no link either: the page still opens without it.
     """
     if not can("clients.manage") or not connection or not connection["client_id"] or g.get("session_row") is None:
         return None
@@ -325,8 +328,9 @@ def _consent_link(t, connection, run: list[int] | None = None):
         return None  # that app can't be consented to in this tenant's cloud
     nonce = secrets.token_urlsafe(24)
     now = datetime.now(UTC)
-    g.db.execute("DELETE FROM consent_requests WHERE expires_at < ?", (_iso(now),))
-    g.db.execute(
+    try_write(g.db, "DELETE FROM consent_requests WHERE expires_at < ?", (_iso(now),))
+    if not try_write(
+        g.db,
         "INSERT INTO consent_requests (nonce_hash, tenant_id, user_id, session_hash, created_at, expires_at)"
         " VALUES (?, ?, ?, ?, ?, ?)",
         (
@@ -337,7 +341,8 @@ def _consent_link(t, connection, run: list[int] | None = None):
             _iso(now),
             _iso(now + CONSENT_LINK_LIFETIME),
         ),
-    )
+    ):
+        return None
     data = {"t": t["id"], "n": nonce}
     if run:
         data["r"] = [int(i) for i in run]

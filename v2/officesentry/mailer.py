@@ -279,11 +279,6 @@ class _Handover:
             log.warning("The database was busy, so a refused email will read as not confirmed")
 
 
-def is_patient() -> bool:
-    """Whether this is background work, which may wait."""
-    return _patience.get() > 0
-
-
 def send(conn, vault, email: Email, *, once_key: str | None = None, tenant_id: int | None = None) -> str:
     """Send ``email`` with the configured transport. Returns the transport used.
 

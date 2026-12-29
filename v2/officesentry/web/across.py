@@ -42,6 +42,7 @@ from ..reports import (
     workbook,
 )
 from ..reports import client_backups as backups_report
+from ..reports.monthly_review import ISO, STALE_AFTER
 from ..reports.registry import DECLARED
 from . import as_of, changes_bar, client_review, first_rows, follow, lending, row_details, row_extras, story
 from .access import (
@@ -206,6 +207,13 @@ def last_read(tenants, key: str = "") -> dict[int, str]:
     return read
 
 
+def behind(tenants) -> dict[int, str]:
+    """When each client's data was last read, for those where nothing has been for over ``STALE_AFTER``: {tenant id:
+    time}. A list over all clients says it under the client's name, so old figures don't pass for today's."""
+    cutoff = (datetime.now(UTC) - STALE_AFTER).strftime(ISO)
+    return {tenant_id: at for tenant_id, at in last_read(tenants).items() if at < cutoff}
+
+
 def column_capability(rollup: rollups.Rollup, column: rollups.Column) -> str:
     """The capability a column's figures need on a client: the monthly review's figures each belong to the
     report they open (findings and changes to the security area), so on the Clients page someone sees a
@@ -275,6 +283,7 @@ def rollup_page(data: rollups.Rollup, since=None, template="clients.html", **ext
         since=since,
         shown=first_rows.take("clients", data.rows, first_rows.CLIENTS, first_rows.client_words),
         last_read=read,
+        behind=behind([r.tenant for r in data.rows]),
         read_dates=sorted(read[r.tenant["id"]] for r in data.rows if not r.note and r.tenant["id"] in read),
         key=data.key,
         columns=columns,
@@ -291,7 +300,7 @@ def rollup_page(data: rollups.Rollup, since=None, template="clients.html", **ext
 def rollup(key: str):
     if key == "review":  # the Clients page
         return redirect(url_for("tenants.dashboard"))
-    allowance = precomputed.Allowance(precomputed.ROWS_WAIT)
+    allowance = precomputed.Allowance(precomputed.ROWS_WAIT, g.db)
     data = _rollup_or_404(key, allowance)
     precomputed.queue_missing(g.db, allowance.late)
     return rollup_page(data, since=since.line(data, request.args.get("show", "")))
@@ -494,6 +503,7 @@ def checks():
         chosen=_chosen_category(matrix),
         slugs={c[0]: views.slug(c[0]) for c in categories},
         read_dates=sorted(last_read([r.tenant for r in matrix.rows if not r.note]).values()),
+        behind=behind([r.tenant for r in matrix.rows]),
         **_picker(),
     )
 
@@ -525,6 +535,7 @@ def _problems(matrix: rollups.CheckMatrix):
         most=None if only else CLIENTS_EACH,
         categories=[(name, views.slug(name), n) for name, n in counts.items() if n],
         asked=[r for r in matrix.rows if not r.note],
+        behind=behind([r.tenant for r in matrix.rows if not r.note]),
         read_dates=sorted(last_read([r.tenant for r in matrix.rows if not r.note]).values()),
         **_picker(),
     )

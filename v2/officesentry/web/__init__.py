@@ -44,8 +44,8 @@ from .. import sso as staff_sign_in
 from ..auditlog import addon as addon_switch
 from ..config import Config, cant_start, load_config, setup_token
 from ..crypto import Vault
-from ..db import audit_counted, connect, is_locked, migrate
-from ..reports import evidence_base, export
+from ..db import audit_counted, connect, is_full, is_locked, migrate
+from ..reports import evidence_base, export, precomputed
 from ..updates import available as release_available
 from . import (
     access,
@@ -356,6 +356,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     @app.before_request
     def _open_db():
         g.db = connect(cfg.db_path, busy_timeout_ms=WEB_BUSY_TIMEOUT_MS)
+        precomputed.share_facts(request.method == "GET")
         access.load_user()
         # The worker can't report that it has stopped, so the portal watches it (system_alerts.py). The public
         # demo has no worker, and never sends anything.
@@ -401,6 +402,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         db = g.pop("db", None)
         if db is not None:
             db.close()
+        precomputed.share_facts(False)
         logs.pop(g.pop("log_token", None))
         if (token := g.pop("display_token", None)) is not None:
             formatting.reset_display(token)
@@ -512,6 +514,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # A client's grade as last stored (grades.py), for the badge in the client header: never built there.
         # How a client's data collection stands and when it last finished, for the same header.
         client_data=lambda tenant: tenants.data_state(tenant) if g.get("db") is not None else None,
+        # Which of these clients haven't been read lately, for a list of clients (across.behind).
+        clients_behind=across.behind,
         period_name=issued.period_label,
         client_grade=lambda tenant_id: grades.stored_letter(g.db, tenant_id) if g.get("db") is not None else None,
         # Which page is this person's home page (Today, To propose or Helpdesk), for the menu's cue.
@@ -595,6 +599,13 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     def _busy(exc):
         # A write that waited WEB_BUSY_TIMEOUT_MS for the lock and still found it held (a restore, a backup,
         # an erase's VACUUM): a page that says so and asks for another go, not a 500. Other errors stay errors.
+        if is_full(exc):
+            return _error(
+                503,
+                "The server's disk is full.",
+                "Nothing can be saved until somebody frees some space on the server. "
+                "What was collected before is safe.",
+            )
         if not is_locked(exc):
             raise exc
         log.warning("The database was locked for %s %s; asked the person to try again", request.method, request.path)

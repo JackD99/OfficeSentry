@@ -33,6 +33,8 @@ part in the virtual environment.
 - [Consent was granted but Office Sentry didn't record it](#consent-was-granted-but-office-sentry-didnt-record-it)
 - [Mailboxes fail: Global Reader is missing](#mailboxes-fail-global-reader-is-missing)
 - [The background worker isn't running](#the-background-worker-isnt-running)
+- [The server's disk is full](#the-servers-disk-is-full) <!-- since 2.32 -->
+- [The server stopped in the middle of the night](#the-server-stopped-in-the-middle-of-the-night) <!-- since 2.32 -->
 - [An email says Not confirmed](#an-email-says-not-confirmed)
 - [Other sign-in errors (AADSTS codes)](#other-sign-in-errors-aadsts-codes)
 - [The Update button isn't offered, or an update didn't happen](#the-update-button-isnt-offered-or-an-update-didnt-happen)
@@ -244,6 +246,31 @@ so nothing new arrives until it's back.
 
 Run one worker only. Without Docker, run `python -m officesentry worker` as a
 service (DEPLOY.md shows how on Windows), so it starts again after a reboot.
+
+<!-- since 2.32 -->
+## The server's disk is full
+
+With less than 200 MB left, Office Sentry stops reading your clients, so there's room to sign in, record what was sent
+and email you about it. Pages still open, with the last figures read. *Settings → System status* says reading has
+stopped.
+
+1. Free some space: `docker image prune` for old images, old copies in the backups folder, or shorter periods under
+   *Settings → Data retention*. Or give the server a bigger disk ([What size server?](server-size.md)).
+2. Nothing else. Clients wait in the queue and are read once there's room.
+
+If something else on the server fills the disk to the last byte, Office Sentry may not be able to start or tell you.
+Keep an eye on the disk from outside too.
+
+## The server stopped in the middle of the night
+
+You don't need to do anything. When the worker starts again, it carries on with what was left: clients not read yet, new
+findings, reports, emails and the backup. A client being read as it stopped is read again, after about five minutes.
+
+The one thing it leaves to you is an email that was being handed over at that moment:
+[An email says Not confirmed](#an-email-says-not-confirmed).
+
+If a client still couldn't be read, lists show the day it was last read under its name, and its figures are from that day.
+<!-- /since -->
 
 ## An email says Not confirmed
 

@@ -614,3 +614,33 @@ def test_an_alert_email_that_failed_is_retried_and_a_stopped_retry_isnt_lost(
     last = db.execute("SELECT * FROM email_deliveries ORDER BY id DESC").fetchone()
     assert mailer.not_confirmed(last["error"]) and last["retry_at"] is None
     assert _row(db, "email_deliveries", failed)["retry_at"] is None
+
+
+def test_an_alert_the_locked_database_held_up_is_still_owed(app, db, two_tenants, vault, cfg, monkeypatch):
+    """The email couldn't go while the database was locked, and neither could the note that it hadn't: the finding was
+    marked as told, and nobody ever was."""
+    alpha, _ = two_tenants
+    _smtp_ready(db)
+    seed_tenant(db, alpha)
+    worker._sync(db, store.get_tenant(db, alpha), 1, None)
+    found = [r["id"] for r in db.execute("SELECT id FROM findings WHERE severity IN ('critical', 'high')")]
+    # A client's very first findings aren't emailed, so it has had one before.
+    db.execute(
+        "INSERT INTO findings (tenant_id, rule_key, object_id, severity, subject, detail, first_seen, last_seen,"
+        " resolved_at) VALUES (?, 'old_check', 'o', 'low', 'Old', '', ?, ?, ?)",
+        (alpha, LONG_AGO, LONG_AGO, LONG_AGO),
+    )
+    alert = db.execute(
+        "INSERT INTO email_alerts (tenant_id, min_severity, created_at) VALUES (?, 'high', ?)", (alpha, LONG_AGO)
+    ).lastrowid
+    delivery.set_recipients(db, "alert", alert, [delivery.add_contact(db, None, "", "team@msp.com")])
+    db.execute("PRAGMA busy_timeout = 20")
+    other = connect(cfg.db_path)
+    other.execute("BEGIN IMMEDIATE")
+    # The first wait for the lock is the one that writes down how the email went.
+    monkeypatch.setattr(database, "time", SimpleNamespace(sleep=lambda _: other.rollback(), monotonic=time.monotonic))
+    delivery.after_sync(app, db, vault, store.get_tenant(db, alpha), found, once_key="findings:1")
+    other.close()
+    assert not sends()
+    delivery.tick(app, db, vault, cfg, datetime.now(UTC) + timedelta(hours=1))
+    assert len(sends()) == 1

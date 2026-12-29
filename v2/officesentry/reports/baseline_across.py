@@ -119,7 +119,7 @@ def build(conn, tenants, now: datetime | None = None, rebuild: bool = False, wai
     """Every client of ``tenants``, the fewest met first. With ``wait``, clients whose rows aren't built within that
     many seconds are left for the worker and say so."""
     live, now = precomputed.stored_rows(conn, KIND, tenants, now, rebuild), now or datetime.now(UTC)
-    allowance = precomputed.Allowance(wait) if wait is not None else None
+    allowance = precomputed.Allowance(wait, conn) if wait is not None else None
     rows = []
     for tenant in tenants:
         fingerprint = live.fingerprint(tenant) if live else ""

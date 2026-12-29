@@ -27,8 +27,9 @@ import zlib
 from base64 import b64decode, b64encode
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
+from functools import cached_property
 from time import monotonic
 
 from .. import usage
@@ -36,7 +37,7 @@ from ..changes import Change, all_changes
 from ..checks import PROBLEM_NAMES
 from ..checks.apps import app_risks
 from ..collectors import REGISTRY
-from ..findings import CLOSED, ENDED, IS_NEWS, OPENED, resolved_since, said_fixed
+from ..findings import CLOSED, ENDED, IS_NEWS, OPENED, count_resolved, resolved_since, said_fixed
 from ..snapshot import TenantSnapshot
 from ..text import listed, plural, verb
 from . import data_reports, said_once
@@ -495,15 +496,23 @@ def _figures(conn, tenant_id: int, since: str, until: str | None = None, apps: b
     return out
 
 
+STILL_NEW = f"tenant_id = ? AND resolved_at IS NULL AND {IS_NEWS} AND (first_seen >= ? OR reopened_at >= ?)"
+
+
+def _count_new(conn, tenant_id: int, since: str) -> tuple[int, int]:
+    """How many ``_new_findings`` there are, and how many of them are critical or high."""
+    row = conn.execute(
+        f"SELECT COUNT(*), IFNULL(SUM(severity IN ('critical', 'high')), 0) FROM findings WHERE {STILL_NEW}",
+        (tenant_id, since, since),
+    ).fetchone()
+    return row[0], row[1]
+
+
 def _new_findings(conn, tenant_id: int, since: str, until: str | None = None) -> list:
     """Findings opened or reopened since ``since`` that are still open (or, with ``until``, that were opened
     or reopened between the two and still open at ``until``)."""
     if until is None:
-        return conn.execute(
-            f"SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL AND {IS_NEWS}"
-            " AND (first_seen >= ? OR reopened_at >= ?)",
-            (tenant_id, since, since),
-        ).fetchall()
+        return conn.execute(f"SELECT * FROM findings WHERE {STILL_NEW}", (tenant_id, since, since)).fetchall()
     return conn.execute(
         f"SELECT * FROM findings WHERE tenant_id = ? AND (resolved_at IS NULL OR resolved_at > ?) AND {IS_NEWS}"
         " AND ((first_seen >= ? AND first_seen <= ?) OR (reopened_at >= ? AND reopened_at <= ?))",
@@ -580,7 +589,8 @@ def build(
     new_snap = TenantSnapshot(conn, tenant, as_of=until, whole=True)
     latest = shared.snap if shared else TenantSnapshot(conn, tenant, as_of=until)
     ids = {collector: run["id"] for collector, run in latest.runs.items()}
-    if part := sorted(c for c, run in new_snap.runs.items() if run["id"] != ids[c]):
+    # A data source read for the first time between the two looks isn't in ``ids`` yet.
+    if part := sorted(c for c, run in new_snap.runs.items() if run["id"] != ids.get(c, run["id"])):
         if shared:  # what it built is from what was read in part
             shared.whole = shared.whole or Current(new_snap)
             shared = shared.whole
@@ -886,12 +896,12 @@ class Summary:
     key: list[Change] = field(default_factory=list)  # its key changes, to say in a sentence (``said_once``)
     review: dict[str, tuple[int, int]] = field(default_factory=dict)  # ``ReportChanges.review`` by report
 
-    @property
+    @cached_property
     def said(self) -> list[list[said_once.Said]]:
         """What changed there, in words. Empty when only the detail reports have anything."""
         return said_once.sentences(self.key)
 
-    @property
+    @cached_property
     def lines(self) -> list:
         return said_once.parts(self.said)
 
@@ -967,7 +977,7 @@ class Current:
     whole: Current | None = None  # the same with the last data read in full, when some of it was only read in part
 
 
-BIG = 1_000  # accounts
+BIG = 500  # accounts
 
 
 def _accounts(conn, tenant_id: int) -> int:
@@ -978,6 +988,11 @@ def _accounts(conn, tenant_id: int) -> int:
         (tenant_id,),
     ).fetchone()
     return row["object_count"] if row else 0
+
+
+def is_big(conn, tenant_id: int) -> bool:
+    """Whether working out this client's figures takes minutes rather than seconds."""
+    return _accounts(conn, tenant_id) > BIG
 
 
 def across(
@@ -994,7 +1009,7 @@ def across(
 
     Without ``now`` (the pages, which show the present), each tenant's change count and areas come
     from its stored row (``precomputed``) while that's current, and are built and stored when it
-    isn't (always, with ``rebuild``). New and fixed findings and the key figures are read live.
+    isn't (always, with ``rebuild``), with the key figures. New and fixed findings are read live.
     ``opens(tenant id)`` says what the person opens on each client (``narrowed``); stored rows hold every
     area's counts, never one person's.
 
@@ -1009,7 +1024,7 @@ def across(
     out = []
     for t in tenants:
         try:
-            late = stop is not None and (monotonic() > stop or _accounts(conn, t["id"]) > BIG)
+            late = stop is not None and (monotonic() > stop or is_big(conn, t["id"]))
             summary = _summary(conn, t, days, now, stored, current if len(tenants) == 1 else None, late)
         except Exception as exc:
             logging.getLogger(__name__).exception("Change report failed for tenant %s", t["id"])
@@ -1065,18 +1080,21 @@ def _summary(
                 "has_baseline": summary.has_baseline,
                 "key": _pack(said_once.pack(summary.key)),
                 "review": summary.review,
+                "figures": [asdict(f) for f in summary.figures.values()],
             },
         )
         return summary
     since_iso = since.strftime(ISO)
-    new = _new_findings(conn, tenant["id"], since_iso) if data["has_baseline"] else []
+    new, severe = _count_new(conn, tenant["id"], since_iso) if data["has_baseline"] else (0, 0)
     return Summary(
         dict(tenant),
         data["changes"],
-        len(new),
-        sum(1 for r in new if r["severity"] in ("critical", "high")),
-        len(resolved_since(conn, tenant["id"], since_iso)),
-        {f.key: f for f in _figures(conn, tenant["id"], since_iso, apps=False)},
+        new,
+        severe,
+        count_resolved(conn, tenant["id"], since_iso),
+        {f["key"]: Figure(**f) for f in data["figures"]}
+        if "figures" in data
+        else {f.key: f for f in _figures(conn, tenant["id"], since_iso, apps=False)},
         data["has_baseline"],
         data["areas"],
         area_reports=data.get("area_reports", []),

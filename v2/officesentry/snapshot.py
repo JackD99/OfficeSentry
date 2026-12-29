@@ -54,6 +54,7 @@ class TenantSnapshot:
         self.memo: dict = {}
         # The snapshot this one is compared with: a list that holds the same things in both is given in its order.
         self.beside: TenantSnapshot | None = None
+        self._groups_read = None  # what ``_first_counted`` has unpacked, for the next group
         self.asked: set[str] = set()  # the collectors something asked about, read or not (``new_rows``)
 
     @cached_property
@@ -73,7 +74,9 @@ class TenantSnapshot:
             return None
         other = TenantSnapshot(self.conn, self.tenant, whole=True)
         other.as_of = self.as_of
-        same = all(run["id"] == self.runs[collector]["id"] for collector, run in other.runs.items())
+        held = {collector: run["id"] for collector, run in self.runs.items()}
+        # A data source this one doesn't have finished since, so it's no older copy of what's here.
+        same = all(run["id"] == held.get(collector, run["id"]) for collector, run in other.runs.items())
         return None if same else other
 
     def _latest_runs(self) -> dict:
@@ -206,8 +209,12 @@ class TenantSnapshot:
             return None
         from . import state_history
 
-        copies = state_history.object_copies(self.conn, self.tenant["id"], "groups", "group", group_id)
-        return next((g for _, g in copies if g.get("examined") and "outsideMemberCount" in g), None)
+        if self._groups_read is None:
+            self._groups_read = state_history._Reader(self.conn)
+        counted = lambda g: bool(g.get("examined")) and "outsideMemberCount" in g  # noqa: E731
+        return state_history.first_like(
+            self.conn, self.tenant["id"], "groups", "group", group_id, counted, self._groups_read
+        )
 
     def metric(self, key: str) -> float | None:
         """The value written by the same collector run the objects come from. Missing is not zero, and a

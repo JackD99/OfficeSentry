@@ -615,6 +615,7 @@ def snapshots_to_keep(
     keep: set[int] = set()
     days: dict[tuple, list] = {}
     months: dict[tuple, list] = {}
+    labels: dict[str, tuple] = {}  # (day, month) by the minute: thousands of runs finish in the same few hundred
     # Runs already pruned can't be kept again, so they're skipped: after a year
     # nearly every run has been pruned and reading them all took seconds.
     rows = conn.execute(
@@ -626,11 +627,14 @@ def snapshots_to_keep(
     )
     for r in rows:
         group = (r["tenant_id"], r["collector"])
-        local = datetime.fromisoformat(r["finished_at"].replace("Z", "+00:00")).astimezone(zone)
+        if (minute := r["finished_at"][:16]) not in labels:
+            local = datetime.fromisoformat(f"{minute}+00:00").astimezone(zone)
+            labels[minute] = (local.date(), (local.year, local.month))
+        day, month = labels[minute]
         # Rows arrive newest first, so the first run seen in a day/month is its last.
         for buckets, label, limit in (
-            (days, local.date(), keep_daily),
-            (months, (local.year, local.month), keep_monthly),
+            (days, day, keep_daily),
+            (months, month, keep_monthly),
         ):
             seen = buckets.setdefault(group, [])
             if len(seen) < limit and (not seen or seen[-1] != label):

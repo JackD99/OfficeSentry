@@ -55,12 +55,12 @@ def collecting(conn, tenant_id: int) -> tuple[int, int] | None:
     counts as finished, whatever came of it: its retry, or a Refresh, isn't a first collection."""
     from .collectors import core
 
-    keys = list(core())
+    # Whether each source has a run and one that finished, not a count of them all: a client has thousands.
     row = conn.execute(
-        "SELECT COUNT(DISTINCT collector) AS every,"
-        " COUNT(DISTINCT CASE WHEN status NOT IN ('queued', 'running') THEN collector END) AS tried"
-        f" FROM runs WHERE tenant_id = ? AND collector IN ({','.join('?' * len(keys))})",
-        (tenant_id, *keys),
+        "SELECT SUM(EXISTS (SELECT 1 FROM runs WHERE tenant_id = :tenant AND collector = c.value)) AS every,"
+        " SUM(EXISTS (SELECT 1 FROM runs WHERE tenant_id = :tenant AND collector = c.value"
+        " AND status NOT IN ('queued', 'running'))) AS tried FROM json_each(:sources) c",
+        {"tenant": tenant_id, "sources": json.dumps(list(core()))},
     ).fetchone()
     return None if row["tried"] == row["every"] else (row["tried"], row["every"])
 

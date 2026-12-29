@@ -40,6 +40,8 @@ or scheme its client's set leaves out (``needs``, ``tenant_or_404``, ``can_open`
 
 from __future__ import annotations
 
+import logging
+import sqlite3
 from collections.abc import Callable
 from contextlib import contextmanager
 from functools import cache, wraps
@@ -51,7 +53,7 @@ from werkzeug.routing import RequestRedirect
 
 from .. import client_portal, permissions, roles, secret_tokens, sso, store
 from ..api import assistants, connections
-from ..db import audit_counted
+from ..db import audit_counted, is_full, is_locked
 from ..report_access import (  # noqa: F401  (pages use the second)
     report_capabilities,
     report_capability,
@@ -60,6 +62,8 @@ from ..report_access import (  # noqa: F401  (pages use the second)
 from ..reports import registry
 from ..reports.registry import DECLARED
 from . import bearer, public_demo, sessions
+
+log = logging.getLogger(__name__)
 
 ROLES = ("admin", "analyst", "client")  # what users.role may say (permissions.ROLE_COLUMN)
 
@@ -586,7 +590,12 @@ def refused(what: str = "") -> None:
         return
     g.refusal_counted = True  # once per request, however many layers refuse it
     detail = f"{request.method} {secret_tokens.redact(request.path)}" + (f" ({what})" if what else "")
-    audit_counted(g.db, "access_refused", (request.remote_addr or "")[:64], user["username"], detail)
+    try:
+        audit_counted(g.db, "access_refused", (request.remote_addr or "")[:64], user["username"], detail)
+    except sqlite3.OperationalError as exc:  # refused all the same, and the log says so instead
+        if not is_locked(exc) and not is_full(exc):
+            raise
+        log.warning("The database was busy, so this refusal isn't in the activity log: %s", detail)
 
 
 def safe_next(target: str | None, fallback: str | None = None) -> str:

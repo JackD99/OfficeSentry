@@ -37,6 +37,8 @@ from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
+from flask import has_request_context
+
 from . import (
     alerts,
     changes,
@@ -62,6 +64,7 @@ from . import (
     upcoming,
 )
 from .checks import PROBLEM_NAMES
+from .collectors import core
 from .db import utcnow, while_locked
 from .findings import IS_FIXED, IS_NEWS
 from .formatting import current as display
@@ -1342,6 +1345,7 @@ def digest_data(conn, frequency: str, now: datetime, group_id: int | None = None
         row["first_read"] = day(began) if first else ""
         row["fixed"] = counts["fixed"] or 0
         row["said"] = _digest_changes(conn, t["id"], since)
+        row["unread"] = _last_reading_failed(conn, t["id"])
         rows.append(row)
     rows.sort(
         key=lambda r: (-r["counts"]["critical"], -r["counts"]["high"], -r["new_severe"], r["tenant"]["name"].lower())
@@ -1360,11 +1364,19 @@ def digest_data(conn, frequency: str, now: datetime, group_id: int | None = None
         "fixed": sum(r["fixed"] for r in rows),
         "avg_score": round(sum(scores) / len(scores), 1) if scores else None,
         "stale": sum(r["stale_data"] for r in rows),
+        "unread": sum(r["unread"] and not r["stale_data"] for r in rows),
         "new_findings": new_findings[:DIGEST_FINDINGS],
         "first_reads": first_reads,
         **_digest_first(conn, rows, new_findings[:DIGEST_FINDINGS], since),
         "currency": monthly_review.setting(conn, "currency", "GBP"),
     }
+
+
+def _last_reading_failed(conn, tenant_id: int) -> bool:
+    """Whether anything couldn't be read the last time it was tried. After one bad night the data isn't old enough to
+    be out of date yet, but nobody can say that nothing changed."""
+    rows = conn.execute(store.latest_runs_sql("finished_at IS NOT NULL"), {"tenant": tenant_id})
+    return any(r["status"] == "failed" and r["collector"] in core() for r in rows)
 
 
 def _digest_changes(conn, tenant_id: int, since: str) -> list:
@@ -1390,7 +1402,12 @@ def _digest_first(conn, rows: list[dict], findings: list[dict], since: str) -> d
             small.append(row["tenant"]["name"])
         elif row["new_severe"] or row["said"]:
             first.append({"row": row, "findings": mine.get(tenant_id, []), "said": said_once.text(row["said"])})
-        elif not row["stale_data"] and not row["first_read"] and _read_before(conn, tenant_id, since):
+        elif (
+            not row["stale_data"]
+            and not row["unread"]
+            and not row["first_read"]
+            and _read_before(conn, tenant_id, since)
+        ):
             quiet.append(row["tenant"]["name"])
 
     def pressing(entry: dict) -> tuple:
@@ -1452,7 +1469,7 @@ def digest_xlsx(data: dict, brand=None, now: datetime | None = None) -> bytes:
                 score.delta,
                 None if mfa.value is None else f"{mfa.value:g}%",
                 waste.value,
-                "No" if r["stale_data"] else "Yes",
+                "No" if r["stale_data"] or r["unread"] else "Yes",
                 said_once.text(r["said"]),
             ]
         )
@@ -2100,7 +2117,7 @@ def _recorded(conn, step) -> None:
         with store.atomic(conn):
             step()
 
-    while_locked(conn, write, **({} if mailer.is_patient() else {"tries": 1}))
+    while_locked(conn, write, **({"tries": 1} if has_request_context() else {}))
 
 
 def send_team(

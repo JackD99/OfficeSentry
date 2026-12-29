@@ -308,6 +308,7 @@ def people_by_group(snap: TenantSnapshot, now: datetime, report: DataReport) -> 
         for name, people in _split(staff, lambda u, key=key: by_id.get(u["_id"], {}).get(key)):
             known = [reg.registered(u["_id"]) for u in people]
             have, bare = known.count(True), known.count(False)
+            away = [is_stale(u, read) for u in people]  # None for a person whose last sign-in wasn't given
             section.add(
                 [
                     label,
@@ -316,7 +317,7 @@ def people_by_group(snap: TenantSnapshot, now: datetime, report: DataReport) -> 
                     have if have or bare else "Unknown",
                     f"{round(100 * have / (have + bare))}%" if have or bare else "Unknown",
                     bare if have or bare else "Unknown",
-                    sum(is_stale(u, read) for u in people) if dated else "Not checked",
+                    "Not checked" if not dated else "Unknown" if away.count(None) == len(away) else away.count(True),
                 ],
                 key=f"{label}|{name}",
             )

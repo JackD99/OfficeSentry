@@ -66,9 +66,11 @@
       <th class="num" aria-sort="none"><button class="sort" type="button">Licence waste / month</button></th>
     </tr></thead>
     <tbody>
+    {% set behind = clients_behind(rows|map(attribute='tenant')|list) %}
     {% for r in rows %}{% set t = r.tenant %}
     <tr data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }}">
-      <td class="name" data-sort="{{ t.name|lower }}"><a class="strong" href="{{ url_for('tenants.tenant', tenant_id=t.id) }}">{{ t.name }}</a></td>
+      <td class="name" data-sort="{{ t.name|lower }}"><a class="strong" href="{{ url_for('tenants.tenant', tenant_id=t.id) }}">{{ t.name }}</a>
+        {%- if behind.get(t.id) %}<span class="sub warn-text">Last read {{ behind[t.id]|day }}</span>{% endif %}</td>
       <td class="say">{{ raise(r) }}</td>
       {% if plans %}<td class="wide">{% if t.id in plans %}<a href="{{ url_for('year_plan.client', tenant_id=t.id) }}">Open<span class="sr-only"> the year plan for {{ t.name }}</span></a>{% endif %}</td>{% endif %}
       <td class="num fig" data-sort="{{ r.waste if r.waste is not none else '' }}">{% if r.waste is none %}<span class="muted" title="Not known: it needs licence prices and this client's licences">–</span>{% else %}{{ page_link(url_for('reports.data_report', tenant_id=t.id, key='licences'), r.waste|money(data.currency, 2)) }}{% endif %}</td>

@@ -544,6 +544,13 @@ def resolved_since(conn, tenant_id: int, since: str) -> list:
     ).fetchall()
 
 
+def count_resolved(conn, tenant_id: int, since: str) -> int:
+    """How many ``resolved_since`` there are, without reading each."""
+    return conn.execute(
+        f"SELECT COUNT(*) FROM findings WHERE tenant_id = ? AND resolved_at >= ? AND {IS_FIXED}", (tenant_id, since)
+    ).fetchone()[0]
+
+
 NEEDS_OWNER = ("critical", "high")  # an accepted risk this severe needs somebody to look after it, and a review date
 
 

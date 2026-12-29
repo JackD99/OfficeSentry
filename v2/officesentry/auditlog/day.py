@@ -70,7 +70,7 @@ class Day:
             ledger.hold(conn)
         elif self._send(conn, now):
             return True
-        if not gate.collecting(self.cfg.data_dir):
+        if not gate.collecting(self.cfg.data_dir) or gate.room(conn) is None:
             return False
         for tenant_id in self._due(conn, now):
             with reading.only_one(conn, tenant_id, wait=False) as free:

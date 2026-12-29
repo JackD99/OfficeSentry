@@ -39,10 +39,7 @@ If there's a report you miss, now is the time to
 
 ## Before 3.0
 
-What's left to make Office Sentry dependable enough to stay on:
-
-- **Better recovery** of findings and emails after a crash.
-- **A smoother first setup.**
+What's left to make Office Sentry dependable enough to stay on is **a smoother first setup**.
 
 ## 3.0: the long-term support version
 

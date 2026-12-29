@@ -20,7 +20,7 @@ sends scheduled emails and tidies old data. Everything they store is in Docker v
 ## What you need
 
 - A Linux server or VM with at least 2 CPUs and 4 GB of RAM. That was enough for 250 clients with eight people using it
-  while the night's collection ran. Disk use grows with the number of clients and users (see
+  while the night's collection ran, though with more than 100 clients 4 CPUs keep pages quicker. Disk use grows with the number of clients and users (see
   [How much disk](#how-much-disk)); page times grow mostly with the size of your biggest clients ([How fast](#how-fast)).
 - A domain name for the portal, such as `sentry.yourmsp.com`. Add an A record
   for it now, pointing at the server's public address: it can take a while to
@@ -34,15 +34,15 @@ No server or domain yet? [Try it on your own computer](#try-it-on-your-own-compu
 
 ### How much disk
 
-Plan for **20 GB** for 25 clients (2,500 accounts), **60 GB** for 100 clients (19,000 accounts) and **150 GB** for 250
+Plan for **30 GB** for 32 clients (5,900 accounts), **60 GB** for 100 clients (19,000 accounts) and **180 GB** for 250
 clients (83,000 accounts), with 7 nightly backups. For the audit log, add 1 GB for every 1,000 accounts it covers.
 The number of accounts matters more than the number of clients. [What size server?](docs/server-size.md) has the full
 figures.
 
 ### How fast
 
-With 100 clients, most pages open in under a second on 4 cores. The slowest are a very large client's own pages, and lists
-of every row for every client. [How fast](docs/server-size.md#how-fast) has every page's time.
+On 4 cores, pages open in well under a second with 32 clients, and the main pages in about two seconds or less with 250. The
+slowest are a very large client's own pages, *Reviews* and *Old findings*. [How fast](docs/server-size.md#how-fast) has every page's time.
 
 ## First start
 
