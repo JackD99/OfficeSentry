@@ -11,6 +11,7 @@ latest value is worse than its first in the months shown.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 
@@ -222,11 +223,23 @@ def _open_severe(conn, ids: list[int], ends: list[str]) -> dict[int, list]:
         ).fetchall()
     )
     accepted = acceptances(conn, ids)
+    severe = f"severity IN ({','.join('?' * len(SEVERE))}) AND {WAS_OPEN}"
+    # Those never accepted are counted where they are, and the few that were are looked at one by one.
+    count = ", ".join("SUM(first_seen < ? AND (IFNULL(resolved_at, '') = '' OR resolved_at >= ?))" for _ in ends)
+    never = {
+        r[0]: r[1:]
+        for r in conn.execute(
+            f"SELECT tenant_id, {count} FROM (SELECT tenant_id, {OPEN_FROM}, resolved_at FROM findings"
+            f" WHERE tenant_id IN ({marks}) AND {severe} AND id NOT IN (SELECT value FROM json_each(?)))"
+            " GROUP BY tenant_id",
+            (*(end for end in ends for _ in "ab"), *ids, *SEVERE, json.dumps(list(accepted))),
+        )
+    }
     rows: dict[int, list] = {i: [] for i in ids}
     for r in conn.execute(
         f"SELECT id, tenant_id, {OPEN_FROM}, resolved_at FROM findings"
-        f" WHERE tenant_id IN ({marks}) AND severity IN ({','.join('?' * len(SEVERE))}) AND {WAS_OPEN}",
-        (*ids, *SEVERE),
+        f" WHERE id IN (SELECT value FROM json_each(?)) AND {severe}",
+        (json.dumps(list(accepted)), *SEVERE),
     ):
         rows[r["tenant_id"]].append(r)
     for tid in ids:
@@ -234,7 +247,7 @@ def _open_severe(conn, ids: list[int], ends: list[str]) -> dict[int, list]:
         for i, end in enumerate(ends):
             if not start or start >= end:
                 continue
-            found[tid][i] = sum(
+            found[tid][i] = (never[tid][i] if tid in never else 0) + sum(
                 1
                 for r in rows[tid]
                 if r["first_seen"] < end

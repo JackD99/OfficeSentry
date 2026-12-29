@@ -29,6 +29,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
+from functools import cached_property
 from time import monotonic
 
 from .. import usage
@@ -36,7 +37,7 @@ from ..changes import Change, all_changes
 from ..checks import PROBLEM_NAMES
 from ..checks.apps import app_risks
 from ..collectors import REGISTRY
-from ..findings import CLOSED, ENDED, IS_NEWS, OPENED, resolved_since, said_fixed
+from ..findings import CLOSED, ENDED, IS_NEWS, OPENED, count_resolved, resolved_since, said_fixed
 from ..snapshot import TenantSnapshot
 from ..text import listed, plural, verb
 from . import data_reports, said_once
@@ -495,15 +496,23 @@ def _figures(conn, tenant_id: int, since: str, until: str | None = None, apps: b
     return out
 
 
+STILL_NEW = f"tenant_id = ? AND resolved_at IS NULL AND {IS_NEWS} AND (first_seen >= ? OR reopened_at >= ?)"
+
+
+def _count_new(conn, tenant_id: int, since: str) -> tuple[int, int]:
+    """How many ``_new_findings`` there are, and how many of them are critical or high."""
+    row = conn.execute(
+        f"SELECT COUNT(*), IFNULL(SUM(severity IN ('critical', 'high')), 0) FROM findings WHERE {STILL_NEW}",
+        (tenant_id, since, since),
+    ).fetchone()
+    return row[0], row[1]
+
+
 def _new_findings(conn, tenant_id: int, since: str, until: str | None = None) -> list:
     """Findings opened or reopened since ``since`` that are still open (or, with ``until``, that were opened
     or reopened between the two and still open at ``until``)."""
     if until is None:
-        return conn.execute(
-            f"SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL AND {IS_NEWS}"
-            " AND (first_seen >= ? OR reopened_at >= ?)",
-            (tenant_id, since, since),
-        ).fetchall()
+        return conn.execute(f"SELECT * FROM findings WHERE {STILL_NEW}", (tenant_id, since, since)).fetchall()
     return conn.execute(
         f"SELECT * FROM findings WHERE tenant_id = ? AND (resolved_at IS NULL OR resolved_at > ?) AND {IS_NEWS}"
         " AND ((first_seen >= ? AND first_seen <= ?) OR (reopened_at >= ? AND reopened_at <= ?))",
@@ -886,12 +895,12 @@ class Summary:
     key: list[Change] = field(default_factory=list)  # its key changes, to say in a sentence (``said_once``)
     review: dict[str, tuple[int, int]] = field(default_factory=dict)  # ``ReportChanges.review`` by report
 
-    @property
+    @cached_property
     def said(self) -> list[list[said_once.Said]]:
         """What changed there, in words. Empty when only the detail reports have anything."""
         return said_once.sentences(self.key)
 
-    @property
+    @cached_property
     def lines(self) -> list:
         return said_once.parts(self.said)
 
@@ -1075,13 +1084,13 @@ def _summary(
         )
         return summary
     since_iso = since.strftime(ISO)
-    new = _new_findings(conn, tenant["id"], since_iso) if data["has_baseline"] else []
+    new, severe = _count_new(conn, tenant["id"], since_iso) if data["has_baseline"] else (0, 0)
     return Summary(
         dict(tenant),
         data["changes"],
-        len(new),
-        sum(1 for r in new if r["severity"] in ("critical", "high")),
-        len(resolved_since(conn, tenant["id"], since_iso)),
+        new,
+        severe,
+        count_resolved(conn, tenant["id"], since_iso),
         {f["key"]: Figure(**f) for f in data["figures"]}
         if "figures" in data
         else {f.key: f for f in _figures(conn, tenant["id"], since_iso, apps=False)},

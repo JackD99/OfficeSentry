@@ -45,7 +45,7 @@ from ..auditlog import addon as addon_switch
 from ..config import Config, cant_start, load_config, setup_token
 from ..crypto import Vault
 from ..db import audit_counted, connect, is_full, is_locked, migrate
-from ..reports import evidence_base, export
+from ..reports import evidence_base, export, precomputed
 from ..updates import available as release_available
 from . import (
     access,
@@ -354,6 +354,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     @app.before_request
     def _open_db():
         g.db = connect(cfg.db_path, busy_timeout_ms=WEB_BUSY_TIMEOUT_MS)
+        precomputed.share_facts(request.method == "GET")
         access.load_user()
         # The worker can't report that it has stopped, so the portal watches it (system_alerts.py). The public
         # demo has no worker, and never sends anything.
@@ -399,6 +400,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         db = g.pop("db", None)
         if db is not None:
             db.close()
+        precomputed.share_facts(False)
         logs.pop(g.pop("log_token", None))
         if (token := g.pop("display_token", None)) is not None:
             formatting.reset_display(token)

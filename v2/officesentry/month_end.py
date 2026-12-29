@@ -595,9 +595,11 @@ def _incomplete(report) -> tuple[str, ...]:
     return tuple(flags)
 
 
-def flags_for(conn, tenant, facts: ReviewFacts, period: str, now: datetime) -> tuple[int, list[str]]:
+def flags_for(
+    conn, tenant, facts: ReviewFacts, period: str, now: datetime, waiting: int | None = None
+) -> tuple[int, list[str]]:
     """New critical/high findings since the last report, and what needs a reviewer's eyes. What the client's first read
-    found isn't new, as in the review itself."""
+    found isn't new, as in the review itself. ``waiting`` is how many are ``undecided``, when the caller knows."""
     since = _last_report_at(conn, tenant["id"], period)
     counts = conn.execute(
         "SELECT SUM(severity IN ('critical', 'high')) AS severe, SUM(severity = 'critical') AS critical"
@@ -621,7 +623,9 @@ def flags_for(conn, tenant, facts: ReviewFacts, period: str, now: datetime) -> t
         flags.append(f"{facts.missing[0]} not collected")
     elif facts.missing:
         flags.append(f"{len(facts.missing)} data sources not collected")
-    if waiting := len(undecided(conn, tenant["id"], period)):
+    if waiting is None:
+        waiting = len(undecided(conn, tenant["id"], period))
+    if waiting:
         flags.append(f"{plural(waiting, 'serious problem')} the client won't see")
     if facts.not_run:
         flags.append(f"{plural(facts.not_run, 'check')} couldn't run")
@@ -671,8 +675,10 @@ def queue(
         state = state_of(conn, t["id"], period, r)
         known = facts.get(t["id"])
         # What the page shows is read after this, so anything that comes in meanwhile isn't taken as seen.
-        seen = looked_at(conn, t, period) if whats_new else ""
-        severe, flags = flags_for(conn, t, known, period, now) if known else (0, [])
+        # One that has been sent can't be approved from the page.
+        seen = looked_at(conn, t, period) if whats_new and state != "sent" else ""
+        waiting = len(undecided(conn, t["id"], period)) if known else 0
+        severe, flags = flags_for(conn, t, known, period, now, waiting) if known else (0, [])
         rows.append(
             QueueRow(
                 dict(t),
@@ -691,7 +697,7 @@ def queue(
                 pending=known is None,
                 news=news_for(conn, t, known, period, now) if whats_new and known else None,
                 first=not states_only and first_reports.is_first(conn, t["id"]),
-                undecided=len(undecided(conn, t["id"], period)) if known else 0,
+                undecided=waiting,
                 seen=seen,
             )
         )

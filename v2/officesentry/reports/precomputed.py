@@ -79,6 +79,7 @@ import logging
 import sqlite3
 import uuid
 from collections.abc import Callable
+from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
 from time import monotonic
 
@@ -264,7 +265,8 @@ def ready(conn, tenants, kinds: tuple[str, ...], wait: float, ask: bool = True) 
     page that needs several kinds has some clients to show and not half of each. Without ``ask`` the worker isn't
     asked: for a page that can do without them."""
     behind: dict[int, list[str]] = {}
-    now, facts = datetime.now(UTC), {}
+    now, facts = datetime.now(UTC), _shared.get()
+    facts = {} if facts is None else facts
     for kind in kinds:
         stored = Rows(conn, kind, tenants, now, facts=facts)
         for t in tenants:
@@ -297,6 +299,16 @@ def _build(conn, tenant, kind: str) -> None:
     make[kind](conn, [tenant])
 
 
+# What the ``Rows`` of one page have read about each client. A page over every client looks at several kinds of row, and
+# its menu at more. The portal sets it while it answers a GET: a row is only ever stored as older than it is.
+_shared: ContextVar[dict | None] = ContextVar("facts", default=None)
+
+
+def share_facts(on: bool) -> None:
+    """Have the ``Rows`` made from here on read each client's last run and findings once between them, or stop."""
+    _shared.set({} if on else None)
+
+
 class Rows:
     """One kind's stored rows for a list of tenants, read in one query.
 
@@ -307,7 +319,8 @@ class Rows:
     """
 
     def __init__(self, conn, kind: str, tenants, now: datetime, rebuild: bool = False, facts: dict | None = None):
-        self.conn, self.kind, self.now, self.facts = conn, kind, now, facts
+        self.conn, self.kind, self.now = conn, kind, now
+        self.facts = _shared.get() if facts is None else facts
         self.like = f"rollup:{kind.removeprefix(SPECIFIC)}" if kind.startswith(SPECIFIC) else kind  # reads the same
         self.busy = False  # a write waited its turn and didn't get it
         prices = licences.price_fingerprint(conn)

@@ -6,9 +6,10 @@ from datetime import UTC, datetime
 
 import pytest
 
-from officesentry import state_history, store, tasks
-from officesentry.reports import data_reports, precomputed
+from officesentry import findings, state_history, store, tasks
+from officesentry.reports import data_reports, month_changes, over_time, precomputed
 from officesentry.snapshot import TenantSnapshot
+from tests.conftest import login, make_user
 from tests.test_state_history import _collect
 
 
@@ -79,3 +80,68 @@ def test_a_very_large_clients_figures_wait_for_everybody_elses(db, two_tenants):
         order.append(task["tenant_id"])
         db.execute("UPDATE tasks SET status = 'succeeded' WHERE id = ?", (task["id"],))
     assert order == [small, large]
+
+
+def test_a_page_reads_each_clients_findings_once(client, db, two_tenants, monkeypatch):
+    make_user(db, "boss", "admin")
+    login(client, "boss")
+    asked = []
+    real = precomputed._open_findings
+
+    def counted(conn, tenant_id, now):
+        asked.append(tenant_id)
+        return real(conn, tenant_id, now)
+
+    monkeypatch.setattr(precomputed, "_open_findings", counted)
+    for path in ("/clients", f"/reporting/{datetime.now(UTC):%Y-%m}", "/today"):
+        asked.clear()
+        assert client.get(path).status_code == 200
+        assert sorted(asked) == sorted(set(asked)), path
+    asked.clear()  # and what one page read isn't kept for the next, or for the worker
+    assert client.get("/clients").status_code == 200
+    assert asked
+    assert precomputed.Rows(db, "review", [], datetime.now(UTC)).facts is None
+
+
+def test_over_time_counts_accepted_risks_by_when_they_were_accepted(db, two_tenants):
+    first, second = two_tenants
+    for t in two_tenants:
+        _collect(db, t, {"user": [("u1", {"displayName": "Ann"})]}, days_ago=200)
+
+    def finding(tenant_id, name, seen, resolved=None, accepted=None, until=None, severity="high"):
+        db.execute(
+            "INSERT INTO findings (tenant_id, rule_key, object_id, severity, subject, detail, first_seen, last_seen,"
+            " resolved_at, accepted_at, accepted_until) VALUES (?, 'admin_mfa', ?, ?, ?, '', ?, ?, ?, ?, ?)",
+            (tenant_id, name, severity, name, seen, seen, resolved, accepted, until),
+        )
+
+    finding(first, "open", "2026-10-10T00:00:00Z")
+    finding(first, "fixed", "2026-10-10T00:00:00Z", resolved="2026-12-05T00:00:00Z")
+    finding(first, "low", "2026-10-10T00:00:00Z", severity="low")
+    finding(first, "accepted", "2026-10-10T00:00:00Z", accepted="2026-11-10T00:00:00Z")
+    finding(second, "ran out", "2026-10-10T00:00:00Z", accepted="2026-11-10T00:00:00Z", until="2026-12-10T00:00:00Z")
+    ends = ["2026-11-01T00:00:00Z", "2026-12-01T00:00:00Z", "2027-01-01T00:00:00Z"]
+    counted = over_time._open_severe(db, [first, second], ends)
+    assert counted == {first: [3, 2, 1], second: [1, 0, 1]}
+
+
+def test_what_changed_counts_the_findings_it_would_list(db, two_tenants):
+    tenant_id = two_tenants[0]
+    for n, (severity, seen, resolved) in enumerate(
+        [
+            ("critical", "2026-12-10", None),
+            ("low", "2026-12-10", None),
+            ("high", "2026-10-10", None),
+            ("high", "2026-10-10", "2026-12-12"),
+            ("high", "2026-10-10", "2026-11-12"),
+        ]
+    ):
+        db.execute(
+            "INSERT INTO findings (tenant_id, rule_key, object_id, severity, subject, detail, first_seen, last_seen,"
+            " resolved_at) VALUES (?, 'admin_mfa', ?, ?, '', '', ?, ?, ?)",
+            (tenant_id, str(n), severity, seen, seen, resolved),
+        )
+    since = "2026-12-01T00:00:00Z"
+    assert month_changes._count_new(db, tenant_id, since) == (2, 1)
+    assert len(month_changes._new_findings(db, tenant_id, since)) == 2
+    assert findings.count_resolved(db, tenant_id, since) == len(findings.resolved_since(db, tenant_id, since)) == 1
