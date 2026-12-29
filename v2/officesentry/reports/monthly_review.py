@@ -37,9 +37,9 @@ from ..findings import (
 )
 from ..licences import (
     LicenceSummary,
+    chosen_margin,
     licence_summary,
     load_prices,
-    own_margin,
     price_fingerprint,
     shared_needing_licence,
     trials_readable,
@@ -397,6 +397,18 @@ def found_and_fixed(conn, tenant_id: int, now: datetime, baseline_end: str, mont
     return out
 
 
+def told_apart(resolved, results: list[RuleResult]) -> list[dict]:
+    """The period's resolved findings, saying which share their name with one that's still open: a folder or a person of
+    the same name can have been put right since."""
+    still = {(r.key, f.subject) for r in results for f in getattr(r, "findings", ())}
+    return [
+        {**row, "subject": f"{row['subject']}, an earlier one of the same name"}
+        if (row["rule_key"], row["subject"]) in still
+        else dict(row)
+        for row in resolved
+    ]
+
+
 def fixed_groups(resolved, results: list[RuleResult]) -> list[FixedGroup]:
     """The period's resolved findings by check, most fixed first, then most severe."""
     names = {r.key: r.problem for r in results}
@@ -451,7 +463,7 @@ def build(
             active.append(f)
         if r.status == "fail" and not active:
             r.status = "accepted"
-        r.findings = active
+        r.summary, r.findings = r.summary_of(active), active
 
     skus = snap.objects("tenant_profile", "subscribed_sku") or []
     users = snap.objects("users", "user")
@@ -506,7 +518,7 @@ def build(
             counts[f.severity] += 1
             new_count += f.new
 
-    resolved = list(resolved_since(conn, tenant["id"], since))
+    resolved = told_apart(resolved_since(conn, tenant["id"], since), results)
     graded = grades.of(conn, results, accepted=[(r.key, f) for r, f, _ in accepted])
     portal = client_portal.for_tenant(conn, tenant["id"])
     return Report(
@@ -736,7 +748,7 @@ def _fingerprint(conn, tenant, now: datetime) -> str:
         " MAX(accepted_at), MAX(accepted_until) FROM findings WHERE tenant_id = ?",
         (tenant["id"],),
     ).fetchone()
-    prices = [*price_fingerprint(conn), own_margin(tenant)]
+    prices = [*price_fingerprint(conn), chosen_margin(conn, tenant)]
     apps = conn.execute("SELECT GROUP_CONCAT(client_id) FROM app_connections").fetchone()[0]
     return json.dumps(
         [

@@ -65,6 +65,7 @@ from .client_portal import for_tenant
 from .db import transaction, utcnow
 from .delivery import period_done
 from .desks import DESKS
+from .documentation import settings as documentation
 from .events import LAST_KEY, last_key
 from .store import LAST_TENANT_ID
 from .text import plural
@@ -312,6 +313,11 @@ def onto_new_server(conn, by: str, why: str) -> None:
         if _columns(conn, "client_settings"):
             shown = "DELETE FROM main.client_settings WHERE key = ? AND value = '1'"
             conn.execute(shown, (phone_numbers.FULL_KEY,))
+        if _columns(conn, "group_settings"):
+            conn.execute(
+                "DELETE FROM main.group_settings WHERE key = ? AND value = '1'",
+                (phone_numbers.FULL_KEY,),
+            )
         _watch(conn, asked)
         conn.execute("DELETE FROM main.held_run_alerts")  # the old server may have told of them since
         _store(conn, own_app.RESTORED, utcnow())  # so each client's sign-ins are read as far back as there are any
@@ -672,13 +678,33 @@ def _hidden_numbers(conn) -> None:
         " ON CONFLICT (tenant_id, key) DO UPDATE SET value = excluded.value",
         (key,),
     )
+    # Its groups may say otherwise than they do today, or it's in others.
+    now, was = _given(conn, "today", key), _given(conn, "main", key)
+    for_all = {
+        db: bool(conn.execute(f"SELECT 1 FROM {db}.settings WHERE key = ? AND value = '1'", (key,)).fetchone())
+        for db in ("main", "today")
+    }
+    for (tenant_id,) in conn.execute("SELECT id FROM main.tenants").fetchall():
+        shows = was[tenant_id] == "1" if tenant_id in was else for_all["main"]
+        may = now[tenant_id] == "1" if tenant_id in now else for_all["today"]
+        if shows and not may:
+            client_settings.save(conn, tenant_id, key, "0", "a restore")
+
+
+def _given(conn, db: str, key: str) -> dict[int, str]:
+    """What was chosen for each client about one setting, by it or by its groups. A copy from before groups had
+    settings only has the first."""
+    there = conn.execute(f"SELECT 1 FROM {db}.sqlite_master WHERE name = 'group_settings'").fetchone()
+    source = client_settings.given_sql(db) if there else f"SELECT tenant_id, key, value FROM {db}.client_settings"
+    return dict(conn.execute(f"SELECT tenant_id, value FROM ({source}) WHERE key = ?", (key,)).fetchall())
 
 
 def _documentation(conn) -> None:
     """Today's connection to Hudu or IT Glue, and which record there is each client's: made since the copy, one would
     be made a second time."""
     _take_settings(conn, ("documentation.",))
-    _clients_own(conn, (client_settings.PARTS_KEY,))  # what was left out of a record since isn't sent again
+    # What was left out of a record since isn't sent again.
+    _clients_own(conn, (client_settings.PARTS_KEY,), documentation.DEFAULTS)
     _replace(conn, "documentation_companies", "1")
     _replace(conn, "documentation_clients", "tenant_id IN (SELECT id FROM main.tenants)")
     _replace(conn, "documentation_leftovers", "1")
@@ -741,7 +767,7 @@ def _tickets(conn, asked: Asked) -> None:
             _take_settings(conn, (f"{desk.key}.",))
             _replace(conn, f"{desk.key}_company_list", "1")
             _replace(conn, f"{desk.key}_companies", here)
-            _clients_own(conn, desk.client_keys)  # the copy's can hold another account's IDs
+            _clients_own(conn, desk.client_keys, desk.defaults)  # the copy's can hold another account's IDs
             continue
         # Today's may be the intruder's, so it's the copy's, but only where both say the same. The others' tickets go to
         # the MSP's own company, or aren't made, until somebody matches them again.
@@ -761,8 +787,9 @@ def _tickets(conn, asked: Asked) -> None:
         )
 
 
-def _clients_own(conn, keys) -> None:
-    """Today's choices for one client of ``keys``, and none where today has none: they go with a connection's."""
+def _clients_own(conn, keys, defaults: dict) -> None:
+    """Today's choices of ``keys`` for one client or a group, and none where today has none: they go with a
+    connection's. ``defaults`` is what each comes to for all clients until somebody saves it."""
     if not _columns(conn, "client_settings"):
         return
     marks = ",".join("?" * len(keys))
@@ -772,6 +799,34 @@ def _clients_own(conn, keys) -> None:
         " SELECT tenant_id, key, value, updated_by, updated_at FROM today.client_settings"
         f" WHERE key IN ({marks}) AND tenant_id IN (SELECT id FROM main.tenants)",
         keys,
+    )
+    if _columns(conn, "group_settings"):
+        conn.execute(f"DELETE FROM main.group_settings WHERE key IN ({marks})", keys)
+        conn.execute(
+            "INSERT INTO main.group_settings (group_id, key, value, updated_by, updated_at)"
+            " SELECT group_id, key, value, updated_by, updated_at FROM today.group_settings"
+            f" WHERE key IN ({marks}) AND group_id IN ({SAME_GROUPS})",
+            keys,
+        )
+        _rank_groups(conn)
+    # A client in other groups than today still gets what it gets today, as its own.
+    both = [r[0] for r in conn.execute("SELECT id FROM main.tenants WHERE id IN (SELECT id FROM today.tenants)")]
+    for key in keys:
+        now, was = _given(conn, "today", key), _given(conn, "main", key)
+        row = conn.execute("SELECT value FROM today.settings WHERE key = ?", (key,)).fetchone()
+        for_all = row["value"] if row else defaults[key]
+        for tenant_id in both:
+            if now.get(tenant_id) != was.get(tenant_id):
+                client_settings.save(conn, tenant_id, key, now.get(tenant_id, for_all), "a restore")
+
+
+def _rank_groups(conn) -> None:
+    """Today's order for the groups both have, and the copy's others after them."""
+    conn.execute(
+        "UPDATE main.tenant_groups SET settings_rank = COALESCE((SELECT t.settings_rank FROM today.tenant_groups t"
+        " WHERE t.id = main.tenant_groups.id AND t.created_at = main.tenant_groups.created_at),"
+        " settings_rank + (SELECT IFNULL(MAX(settings_rank), 0) FROM today.tenant_groups))"
+        " WHERE EXISTS (SELECT 1 FROM main.group_settings s WHERE s.group_id = main.tenant_groups.id)"
     )
 
 
@@ -849,9 +904,15 @@ def _domain_lookups(conn) -> None:
             "INSERT INTO main.client_settings (tenant_id, key, value, updated_by, updated_at)"
             " SELECT tenant_id, key, value, updated_by, updated_at FROM today.client_settings"
             " WHERE key IN (?, ?) AND value = ? AND tenant_id IN (SELECT id FROM main.tenants)"
-            " ON CONFLICT (tenant_id, key) DO NOTHING",
-            (client_settings.LOOKUP_KEY, client_settings.SHARE_KEY, domain_lookups.OUT),
+            " ON CONFLICT (tenant_id, key) DO UPDATE SET value = excluded.value",
+            (client_settings.LOOKUP_KEY, client_settings.SHARE_KEY, client_settings.OUT),
         )
+        here = {r[0] for r in conn.execute("SELECT id FROM main.tenants")}
+        for key in (client_settings.LOOKUP_KEY, client_settings.SHARE_KEY):  # or by a group it's in today
+            was = _given(conn, "main", key)
+            for tenant_id, value in _given(conn, "today", key).items():
+                if tenant_id in here and value == client_settings.OUT != was.get(tenant_id):
+                    client_settings.save(conn, tenant_id, key, value, "a restore")
 
 
 def _team_connections(conn, asked: Asked) -> None:
@@ -1052,14 +1113,20 @@ class KeptFor:
 
 
 def kept_for(conn, cfg) -> KeptFor:
-    plan = retention.plan(conn, cfg) if _has_own_times(conn) else retention.Plan(retention.load(conn, cfg))
+    if not _has(conn, "client_settings"):
+        plan = retention.Plan(retention.load(conn, cfg))
+    elif not _has(conn, "group_settings"):
+        plan = retention.plan(conn, cfg, stored=client_settings.every(conn, client_settings.RETENTION_KEYS))
+    else:
+        plan = retention.plan(conn, cfg)
     clients = frozenset(r[0] for r in conn.execute("SELECT id FROM tenants"))
     return KeptFor(plan, clients, backup_copies.keep(conn, cfg))
 
 
-def _has_own_times(conn) -> bool:
-    """Not before 2.10. On the server's command line, a restored database isn't upgraded yet."""
-    return conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'client_settings'").fetchone() is not None
+def _has(conn, table: str) -> bool:
+    """Clients have times of their own since 2.10, and groups since 2.32. On the server's command line, a restored
+    database isn't upgraded yet."""
+    return conn.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (table,)).fetchone() is not None
 
 
 @dataclass(frozen=True)
@@ -1081,14 +1148,14 @@ def keep_longer(copy, cfg, today: KeptFor) -> Longer:
     both = [t for t in names if t in today.clients]
     theirs = {t: retention.longest(was.plan.policy(t), today.plan.policy(t)) for t in both}
     default = retention.longest(was.plan.default, today.plan.default)
-    per_client = _has_own_times(copy)
+    per_client = _has(copy, "client_settings")
     if not per_client:  # nowhere to say it for one, so as long for all as for the longest
         for policy in theirs.values():
             default = retention.longest(default, policy)
         theirs = dict.fromkeys(theirs, default)
     retention.save(copy, default, was.plan.default)
     if per_client:
-        now = retention.plan(copy, cfg)
+        now = kept_for(copy, cfg).plan
         for t, policy in theirs.items():
             for key in client_settings.RETENTION_KEYS:
                 name = key.removeprefix(client_settings.RETENTION)

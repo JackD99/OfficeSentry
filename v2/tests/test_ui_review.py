@@ -93,7 +93,7 @@ def test_findings_can_be_searched_and_downloaded(client, db, two_tenants):
     seed_tenant(db, alpha)
     make_user(db, "admin")
     login(client, "admin")
-    page = client.get(f"/tenants/{alpha}/findings").get_data(as_text=True)
+    page = client.get(f"/tenants/{alpha}/findings?list=1").get_data(as_text=True)
     assert 'data-filter="tbl-open-findings"' in page and 'id="tbl-open-findings"' in page
     assert f'action="/tenants/{alpha}/findings.pdf"' in page
     # Each check's heading carries only its own words: they count for its rows, and a row's words only for that row.

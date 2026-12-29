@@ -1,7 +1,7 @@
 # Contributing to Office Sentry
 
-All code lives in `v2/`. Its [README](v2/README.md) covers what the product
-does and [CLAUDE.md](v2/CLAUDE.md) covers the conventions (adding
+All code lives in `v2/`. Its [README](v2/README.md) lists the guides to what
+the product does and [CLAUDE.md](v2/CLAUDE.md) covers the conventions (adding
 collectors, checks, reports and migrations). New here? Start with the
 [developer guide](DEVELOPING.md): running it locally, how it fits together,
 tests and simulated Microsoft responses. What's planned is in
@@ -49,6 +49,15 @@ or put `COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml` in `.env`.
 The local image is called `officesentry:local`, so it is never mistaken for
 a release.
 
+The Python package comes out the same, byte for byte, each time it's built from
+the same commit with the same tools (`pip install build`, then from `v2/`):
+
+```bash
+SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) python -m build --wheel
+```
+
+The Docker image doesn't: its layers hold the time they were made.
+
 ### Dependencies
 
 `pyproject.toml` lists what Office Sentry needs. What it actually installs
@@ -63,6 +72,11 @@ tests', the website's and CI's own locks. The tools CI installs for itself
 (`.github/requirements-ci.txt`) are locked the same way, from
 `.github/requirements-ci.in`: from `.github/`, `pip-compile --generate-hashes
 --strip-extras --output-file requirements-ci.txt requirements-ci.in`.
+
+Add a dependency only when Python itself, or one that's already here, can't do
+the job well. It has to be maintained, come from PyPI and have a licence that
+fits the AGPL-3.0. The lock files record every package, version and hash, and
+the image's SBOM lists what a release really holds.
 
 Dependabot refreshes both every Monday. To change a dependency yourself, edit
 `pyproject.toml`, then from `v2/` with Python 3.12 (the image's):
@@ -99,6 +113,11 @@ ruff check .
 pytest -n auto      # plain `pytest` runs one test at a time, easier for debugging
 ```
 
+Python follows [PEP 8](https://peps.python.org/pep-0008/), as Ruff's formatter and
+the rules chosen in `v2/pyproject.toml` apply it (mistakes, import order, likely
+bugs, security and outdated syntax). JavaScript has no linter: match the file
+you're in.
+
 A change to a shell script (`v2/deploy/`, `.github/scripts/`) is also checked
 with [ShellCheck](https://www.shellcheck.net) at its strictest level:
 `shellcheck --severity=style <file>` (`tests/test_deploy_hardening.py` runs it
@@ -125,12 +144,16 @@ can't be sure). A branch built on the last release's own may lack the commit tha
 merged it, as that one changed no file.
 
 - Keep changes small and finished end to end. When behaviour changes, update
-  the docs it affects in the same pull request (`README.md`, `v2/README.md`,
-  `v2/docs/`, the website's pages and `v2/CLAUDE.md`), and add a line to
+  the docs it affects in the same pull request (`README.md`, `v2/docs/`, the
+  website's pages and `v2/CLAUDE.md`; a new guide also goes in `v2/README.md`
+  and in `SECTIONS` in `website/build.py`), and add a line to
   [CHANGELOG.md](CHANGELOG.md) under the Unreleased heading: Added, Changed,
   Fixed or Security, written for the people who run it, plus **Action
   required**, **New Microsoft permissions** or **Database upgrade** when they
   have to do something.
+- `tests/test_guides.py` fails when a guide names a page, setting or command
+  that doesn't exist, or a link leads nowhere. `scripts/fill_counts.py` writes
+  how many reports and checks there are into the docs, so nobody types it.
 - The website shows the docs from `main`, but only what's released. Mark
   what the next release adds with `<!-- since 2.4.0 -->` (a block up to
   `<!-- /since -->`, or one line), and the site leaves it out until that
@@ -254,7 +277,8 @@ The same gates apply to every change, whoever wrote it:
   page at four widths to catch layouts that break.
 
 The project's direction, scope and releases are decided by its maintainer,
-[@JackD99](https://github.com/JackD99).
+[@JackD99](https://github.com/JackD99). [GOVERNANCE.md](GOVERNANCE.md) says how,
+and who can reach what.
 
 ## Issues, labels and conduct
 
@@ -289,8 +313,8 @@ does the work. To make a release:
    `v2/deploy/kubernetes/` (`newTag` and `maintenance.yaml`) and in the
    examples in `v2/docs/deploy/` on to it as well
    (`tests/test_deploy_platforms.py` fails until they match). For a feature release, the
-   website's What's new band (`WHATS_NEW` in `website/build.py`, see
-   [website/README.md](website/README.md#whats-new)) should list its headlines
+   website's line about it (`WHATS_NEW` in `website/build.py`, see
+   [website/README.md](website/README.md#whats-new)) should be written
    by now. The `<!-- since x.y.z -->` markers for this version can go, and
    text on the website that the release changes (rather than adds) is changed
    here. Check Microsoft's
@@ -312,7 +336,7 @@ does the work. To make a release:
    signs their provenance, publishes `ghcr.io/jackd99/officesentry:2.1.0` (and `2.1`,
    `2` and `latest`) and signs that published image's provenance too (what
    `gh attestation verify` checks; SECURITY.md, "Checking a release"),
-   creates the `v2.1.0` tag and the GitHub release with
+   signs the install files the same way, creates the `v2.1.0` tag and the GitHub release with
    the notes and install files, and removes images older than the last three
    releases. Nothing is published until the checks and the scan have passed.
    A run takes about 5 Actions minutes, which are free for a public repository.

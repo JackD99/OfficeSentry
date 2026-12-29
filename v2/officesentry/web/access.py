@@ -40,6 +40,8 @@ or scheme its client's set leaves out (``needs``, ``tenant_or_404``, ``can_open`
 
 from __future__ import annotations
 
+import logging
+import sqlite3
 from collections.abc import Callable
 from contextlib import contextmanager
 from functools import cache, wraps
@@ -51,7 +53,7 @@ from werkzeug.routing import RequestRedirect
 
 from .. import client_portal, permissions, roles, secret_tokens, sso, store
 from ..api import assistants, connections
-from ..db import audit_counted
+from ..db import audit_counted, is_full, is_locked
 from ..report_access import (  # noqa: F401  (pages use the second)
     report_capabilities,
     report_capability,
@@ -61,8 +63,9 @@ from ..reports import registry
 from ..reports.registry import DECLARED
 from . import bearer, public_demo, sessions
 
+log = logging.getLogger(__name__)
+
 ROLES = ("admin", "analyst", "client")  # what users.role may say (permissions.ROLE_COLUMN)
-STAFF_KINDS = (permissions.ADMIN, permissions.STAFF)
 
 
 def load_user() -> None:
@@ -336,10 +339,6 @@ def access_of(user, conn=None) -> roles.Access:
     return roles.access_for(conn if conn is not None else g.db, user)
 
 
-def sees_all_tenants(user, conn=None) -> bool:
-    return access_of(user, conn).sees_all
-
-
 # Tenant ids granted to user :uid. Staff also get every tenant in a group they were granted;
 # clients never do, so a tenant added to a group can't reach a client account by accident.
 _GRANTED = roles.GRANTED
@@ -446,11 +445,12 @@ def _on_no_client_of_theirs(hidden: frozenset[str]) -> frozenset[str]:
 
 def manages_groups() -> bool:
     """May the signed-in person create, change, fill or delete tenant groups? Groups span every client, and
-    a group granted to an analyst gives them its clients, so only someone who manages clients and sees
-    every client does (a person limited to some clients could otherwise add one they can't see to a group
-    they were granted, or hand a client to someone else's group)."""
+    a group granted to an analyst gives them its clients, so only someone who sees and manages every client
+    does (a person limited to some clients could otherwise add one they can't see to a group they were
+    granted, or hand a client to someone else's group). Managing clients that was given on one client, or
+    taken away on one, isn't managing every client."""
     a = current()
-    return a is not None and a.sees_all and a.can("clients.manage")
+    return a is not None and a.sees_all and "clients.manage" in a.everywhere()
 
 
 def out_of_reach(user) -> str | None:
@@ -590,7 +590,12 @@ def refused(what: str = "") -> None:
         return
     g.refusal_counted = True  # once per request, however many layers refuse it
     detail = f"{request.method} {secret_tokens.redact(request.path)}" + (f" ({what})" if what else "")
-    audit_counted(g.db, "access_refused", (request.remote_addr or "")[:64], user["username"], detail)
+    try:
+        audit_counted(g.db, "access_refused", (request.remote_addr or "")[:64], user["username"], detail)
+    except sqlite3.OperationalError as exc:  # refused all the same, and the log says so instead
+        if not is_locked(exc) and not is_full(exc):
+            raise
+        log.warning("The database was busy, so this refusal isn't in the activity log: %s", detail)
 
 
 def safe_next(target: str | None, fallback: str | None = None) -> str:

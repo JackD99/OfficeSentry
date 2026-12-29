@@ -336,7 +336,8 @@ def note_refusal(conn, address: str, now: datetime | None = None) -> None:
 
 def spend(conn, token_id: int, per_minute: int = PER_MINUTE, now: datetime | None = None) -> int | None:
     """Count one request for this token in this minute: seconds until the next minute when the token is past
-    ``per_minute``, else None. When the database is too busy to count, the request goes ahead."""
+    ``per_minute``, else None. When the database is too busy to count, the request goes ahead. On a full disk
+    it doesn't."""
     now = now or datetime.now(UTC)
     minute = now.strftime("%Y-%m-%dT%H:%M")
     if not try_write(
@@ -344,6 +345,7 @@ def spend(conn, token_id: int, per_minute: int = PER_MINUTE, now: datetime | Non
         "INSERT INTO api_usage (token_id, minute, requests) VALUES (?, ?, 1)"
         " ON CONFLICT(token_id, minute) DO UPDATE SET requests = requests + 1",
         (token_id, minute),
+        must_fit=True,
     ):
         return None
     used = conn.execute(
@@ -375,7 +377,7 @@ def count_use(conn, token, username: str, address: str, what: str, now: datetime
     """Count a request in the activity log: one ``api_used`` row per token, address and hour, saying how many
     and the latest (``what``: its method and path, never its query). ``more=0`` only says what the request just
     counted turned out to be (an MCP call's tool). Best effort: a request never waits for the write lock for it,
-    as with ``touch``."""
+    as with ``touch``, but on a full disk it fails."""
     now = now or datetime.now(UTC)
     tag = f" with token #{token['id']} ("
     row = conn.execute(
@@ -386,12 +388,13 @@ def count_use(conn, token, username: str, address: str, what: str, now: datetime
     count = max(1, (int((row["detail"] or "0").split(" ", 1)[0] or 0) if row else 0) + more)
     detail = f"{count} request{'' if count == 1 else 's'}{tag}{token['name'][:NAME_MAX]}), last {what[:200]}"
     if row:
-        try_write(conn, "UPDATE audit_log SET detail = ? WHERE id = ?", (detail, row["id"]))
+        try_write(conn, "UPDATE audit_log SET detail = ? WHERE id = ?", (detail, row["id"]), must_fit=True)
     else:
         try_write(
             conn,
             "INSERT INTO audit_log (ts, username, action, detail, ip) VALUES (?, ?, 'api_used', ?, ?)",
             (iso(now), username, detail, address),
+            must_fit=True,
         )
 
 

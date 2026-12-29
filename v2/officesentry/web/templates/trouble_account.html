@@ -3,7 +3,7 @@
 {% block title %}{{ user.username }} · Something's wrong{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('trouble.index') }}#account">&larr; Something's wrong</a></div>
-<div class="page-head"><div><h2 class="page-title">{{ user.username }}</h2>
+<div class="page-head"><div><h1 class="page-title">{{ user.username }}</h1>
   <div class="sub">What this account did in the last {{ days }} days, and what it left behind.</div></div>
   {% if user.disabled %}<span class="pill ok">Can't sign in</span>{% else %}<span class="pill warn">Can sign in</span>{% endif %}</div>
 

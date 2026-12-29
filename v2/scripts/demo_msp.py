@@ -21,7 +21,8 @@ import json
 import random
 import re
 import secrets
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from functools import partial
 from unittest.mock import patch
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
@@ -65,6 +66,7 @@ from officesentry.defender_api import DefenderAccessDenied
 from officesentry.exchange import ExchangeClient
 from officesentry.graph import GraphClient
 from officesentry.reports import monthly_review, precomputed
+from officesentry.snapshot import TenantSnapshot
 from officesentry.worker import execute_run
 from tests import auditdata, seed
 
@@ -367,15 +369,23 @@ def collect(db, tenant_id: int, client: Client, age: int, until: int = 0, waitin
             before = db.execute("SELECT MAX(id) FROM runs").fetchone()[0]
             with dd.Swapped({phone_calls: {"_now": lambda day=day: world.now - timedelta(days=day)}}):
                 store.enqueue_run(db, tenant_id, phone_calls.PhoneCalls.key)
-                worker._collect(db, store.claim_next_run(db), graph, exchange, None)
+                collect_only(db, graph, exchange)
             _date_back(db, tenant_id, day, before, began)
         for day in range(min(age, DAILY) - 1, until, -1) if client.p1 else ():
             before = db.execute("SELECT MAX(id) FROM runs").fetchone()[0]
             session.instead(CA_POLICIES, World(client, day).policies)
             store.enqueue_run(db, tenant_id, "conditional_access")
             # Only the collection: the checks are looked at again with everything else, on ``until``.
-            worker._collect(db, store.claim_next_run(db), graph, exchange, None)
+            collect_only(db, graph, exchange)
             _date_back(db, tenant_id, day, before, began)
+
+
+def collect_only(db, graph, exchange) -> None:
+    """Read the next queued run and nothing that follows one, and say so, or a worker started on this data would first
+    catch up on thousands of them."""
+    run = store.claim_next_run(db)
+    worker._collect(db, run, graph, exchange, None)
+    store.followed_up(db, run["id"])
 
 
 def _date_back(db, tenant_id: int, age: int, before: int, began: str) -> None:
@@ -772,6 +782,23 @@ def issued_reports(db, cfg, ids: dict[str, int]) -> None:
         )
 
 
+class Then(TenantSnapshot):
+    """What had been read by ``day``. The made-up answers give when things last happened by today's date, whichever day
+    they're read for, so a date between then and now goes back by as long."""
+
+    def __init__(self, conn, tenant, day: datetime):
+        super().__init__(conn, tenant, as_of=day)
+        self.day, self.now = day, datetime.now(UTC)
+
+    def objects(self, collector: str, kind: str) -> list[dict] | None:
+        rows = super().objects(collector, kind)
+        return rows and json.loads(re.sub(r"\b\d{4}-\d\d-\d\d(?=[T\"])", self._moved, json.dumps(rows)))
+
+    def _moved(self, found: re.Match) -> str:
+        on, first, last = date.fromisoformat(found[0]), self.day.date(), self.now.date()
+        return (on - (last - first)).isoformat() if first < on <= last else found[0]
+
+
 def last_months(db, app, ids: dict[str, int], now: datetime) -> None:
     """Last month's report for every client taken on before it, for this month's reviews to compare with."""
     period = month_end.shift_period(month_end.current_period("Europe/London"), -1)
@@ -780,8 +807,10 @@ def last_months(db, app, ids: dict[str, int], now: datetime) -> None:
         if c.since < days + 5:
             continue
         at, to = datetime.now(UTC) - timedelta(days=days), [p.address for p in contacts(c)]
-        decided(db, tid, period, at)
-        files = month_end.freeze(app, db, store.get_tenant(db, tid), period, "sam.lead", now=at)
+        # From what had been read by then, or the client's page would say that November's review has today's figures.
+        with dd.Swapped({monthly_review: {"TenantSnapshot": partial(Then, day=at)}}):
+            decided(db, tid, period, at)
+            files = month_end.freeze(app, db, store.get_tenant(db, tid), period, "sam.lead", now=at)
         marks = ", ".join("?" * len(files))
         db.execute(f"UPDATE issued_reports SET recipients = ? WHERE id IN ({marks})", (", ".join(to), *files))
         month_end.update_review(db, tid, period, "sam.lead", state="sent", sent_at=iso(days))

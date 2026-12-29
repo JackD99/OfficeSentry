@@ -9,6 +9,155 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
+## [2.32.0] - 2026-12-30
+
+**A deep tidy-up before 3.0: less on every page, and the answer first.** Findings opens as jobs with what to do. Planning is four tabs,
+with one list of everything that gets sent. Settings shows how each thing is set, and there's one place to look for a report.
+
+**What a client sees is what you approved.** Their review, its files and their home page stay as they were when you approved them.
+
+**It's quicker with many clients, and carries on by itself** after a full disk, a busy database or a stop.
+
+### Action required
+
+- **If you approve reviews before they go out, clients now see the last review you approved, not today's.** Clients whose month you've already approved or sent keep seeing what they see now. The others see *Your next review is on its way* until you approve one, with the reports you've sent them before. Approve anything that's waiting if you'd like them to see it straight away.
+
+### New Microsoft permissions
+
+None. Nobody has to approve anything again.
+
+### Database upgrade
+
+Yes, migrations 135, 136 and 139, applied on start as usual after a copy of the database is made. There is no 137 or 138. 2.31.0 refuses the
+upgraded database, so going back means restoring that copy. They add tables for the settings of client groups and their order, for what
+was stopped and by whom, for questions about reviews, and for each client's last approved review. No setting you have changes.
+
+### Added
+
+- Office Sentry holds the [OpenSSF Best Practices Passing badge](https://www.bestpractices.dev/en/projects/18997/passing) and Baseline Level 1, for how the project is built, tested and kept secure.
+- [Why you can trust Office Sentry with your clients' data](v2/docs/assurance-case.md): what it promises, who might attack it, what stops them and which test checks each one.
+- [Governance](GOVERNANCE.md): who decides what, who can reach what, and what happens if the maintainer can't carry on.
+- **Settings for a client group.** When several clients need the same exception, set it once for their group instead of on each client: open **Settings → Client groups**, choose the group, then **Settings for this group**. A client's own value comes first, then its group's, then the setting for all clients. Each client's **Defaults and overrides** page names the group a value comes from.
+- **Which group comes first.** When a client is in two groups that set the same thing, it follows the group higher in an order you keep under **Settings → Client groups**. A group joins that order at the bottom, so giving a new group settings never overrules one you already use.
+- **See what would change before it saves.** Adding a client to a group with settings, taking one out, deleting the group or changing the order lists each setting that would change, for which clients, and any history that would be deleted.
+- **A row's details say who, where and when.** Open a row on *Conditional Access in practice* or *Sign-in activity* and it lists the newest sign-ins it counts, with the person, app, place, device, address and whose network it is. For people who can open *Activity history*.
+- **Who or what a row is about.** When a row names a person, device, mailbox, group or site, its details show the top of that page, with what needs attention first.
+- **What a policy is set to.** Rows that count what a Conditional Access policy did now show who it applies to, who it leaves out, what it asks for and how long it has been that way. A report-only policy also says what to do before you switch it on.
+- **The other rows about the same thing**, such as each person a policy would stop, are listed in the details, not only counted. Select one to open it there.
+- **Copy for a ticket** on every row's details copies the whole row as text with a link.
+- **Previous and next.** Arrows in the details, or `j` and `k`, go from row to row without closing them.
+- **Open in Microsoft** is on the details of more reports, and goes to the closest admin centre page.
+- **For clients** on the Reports page lists only the reports worth sending to a client.
+- **The search finds people first.** A surname opens the person, not the computer named after them, and short names work: "Liz" finds Elizabeth. Type a computer's whole name to open the computer.
+- **Clients by the kind of business in their name**, such as "dentist" or "solicitors".
+- **Everything that gets sent is on one list**, *Planning → To send*: who gets what and when, for every client and your team. *Stop* holds a client's reports or alerts until somebody starts them again, even if its report plan is saved meanwhile. A client's *Emails* tab has the same list for that client.
+- **Ask an engineer** from a client's review. The question waits on a colleague's *My work*, and the answer comes back to the review. Only somebody who can open that review can be asked, and clients never see it.
+- **Change several projects at once.** Tick them on *To propose → By project* and pick what to mark them as.
+- *Hand to* lists the colleagues who can't be picked, and why. *Work by person* says what somebody can be handed when it isn't everything.
+- **Settings shows how everything is set.** The first page lists what needs attention, then each subject with its current state, so you can check a setting without opening it.
+- **Find a setting by what it does.** Type "lost phone", "stop alert emails" or "who can sign in" in the box on **Settings**, and it opens the right part of the right page.
+- **A warning before you lose changes.** Every settings form counts what you've changed but not saved, and asks before you leave.
+- **Settings → Ticketing** opens the ticketing system you use, or lets you choose one.
+- **Who does it, what we need from you, and the cost** are beside every suggestion in the monthly review, the client's home page and the report email. No price is ever guessed: it reads *Ask us about the cost*.
+- **A review page that says which one the client sees**, at the top of your team's copy.
+- Clients who have nothing to open yet get a page that says so and who to ask, instead of an empty review.
+- **An account that may be stolen says so first.** When the signs point to it, a person's page opens with a warning, the signs, and what to do in Microsoft, in order. If your role can't open a report the signs come from, the page says which. Office Sentry still only reads: the steps are yours to take. A client who can open the page is told to get in touch with you instead, with your support contact or their own.
+- The public demo has three longer tours that each follow a real job: an engineer's Monday morning, getting ready for a client meeting, and a month end from the reviews to the seats to bill. They replace two of the short ones. The one for checking that Office Sentry is safe stays.
+- In the demo, a visitor can see what a client's own people see when they sign in, at the end of the client meeting tour. It's read-only, like the rest of the demo.
+
+### Changed
+
+- Updated urllib3 to 2.8.1.
+- Client groups, standards and your own checks need *Manage clients* on every client.
+- On *MFA coverage*, the card for the person you pick has **More details**, which opens the full details. Columns with nothing in them are left out.
+- **Distributors' bills has been removed.** Checking a supplier's invoice is billing work, and Office Sentry is for reports. *Seats to bill*, licence costs, renewals and the year plan work as before and show the same figures. A bookmark to the old page opens *Seats to bill*.
+- **Bills you'd saved are kept.** If you have any, an Administrator can download them all as a spreadsheet under **Settings → Data retention**, in **Saved distributors' bills**. The spreadsheet has the lines of each bill, not the comparison with your clients' licences. The bills go after the period set there, 25 months unless you changed it, and you can now set it as short as 1 month. Deleting a client still deletes its lines.
+- The *Distributor's bills* permission is gone from **Settings → Roles**. A role that had it keeps everything else it could do.
+- **One Reports page and one search.** The report library is now part of *Reports*: the main reports first, each group with a way to its detailed ones. The Reports page, a client's *Reports* tab and the box at the top of every page use the same search over the same reports.
+- **What are you doing?** starts from a job, such as *Someone is leaving*, with the reports to open first and then the detailed ones to go through. It replaces *By question* and the library's own list of jobs. A client's own people still see *By question*.
+- **107 detailed reports are now a filter on a wider one**, which leaves about 1,400. Old links, favourites and scheduled emails open the same rows as before.
+- **The number of reports is the same everywhere.** *Everything* on a client's *Reports* tab is now *All reports*, and it no longer counts the planning pages.
+- *Pin* on a detailed report is now *Favourite*, and what you pinned is with your other favourites.
+- The website's front page is shorter and shows more of the app: every client, one client, a report search and two of the PDFs. The pages comparing Office Sentry with AdminDroid and CIPP were checked again on 29 December.
+- The website shows the OpenSSF Best Practices badge, on the front page and the security page, with a link to the answers.
+- **The *Not encrypted* figure on *Devices* counts company computers only**, as the encryption check always has. Personal ones are in the table as *Personal computer, not encrypted*, at low importance. Its trend starts again from the first night after the update.
+- Pages have about a quarter less to download before they first draw: the style files a browser keeps went from 84 KB to 60 KB as they're sent.
+- In Compact on a phone, buttons are as tall as in Modern, so they're easier to press.
+- Updated Caddy, restic to 0.20.0 (the optional off-site backups) and cloudflared to 2026.12.2. An existing off-site backup carries on as it is.
+- **Planning is four tabs:** *Coming up*, *To propose*, *To send* and *Seats to bill*. *Coming up* shows everything, only renewals, or only Microsoft's changes. *To propose* shows what to raise with each client, or every project. Old links, shortcuts and chosen home pages still work, and search finds each page by the name it used to have.
+- **The *More* menu is gone.** What was in it is under Planning, and Settings stays in the menu.
+- **A review is approved from one short page:** what's changed, what the client will read, what they won't see, and who gets it. *Evidence and wording* is a press away. It also says what the client sees until it's approved.
+- **Leaving a serious problem out of a review takes a reason each month, one problem at a time.** Last month's reason is no longer filled in. The review shows it, with how many months running the problem has been left out.
+- **Changes save as you choose them**, with *Undo*: a project's status, who a job is handed to, and a review's reviewer.
+- *Old findings* counts the decisions to make, one for each check, instead of every finding.
+- Long lists on a phone take two lines a row, so the first one is on the first screen.
+- **Settings is grouped into 21 subjects** instead of a list of 40 pages. Nothing was removed, no value changes, and old links and bookmarks open the same pages.
+- **Shorter pages, above all on a phone.** Everyday choices come first. Rarely used ones are folded away, with a line that says what's inside. *Alerts* went from ten phone screens to four, and *Data retention* from eight to two.
+- **A client's Settings tab has four subjects**: Collection, Manage, Portal and sign-in, and Own settings.
+- *Confirm with Microsoft* and signing in with a code now say to use Edge or Chrome if your organisation asks for a passkey.
+- **A review a client opens is one you've approved.** Their home page, the review, its PDFs, spreadsheet and CSV stay as you approved them until you approve the next. A scheduled email with the review in it waits for the approval too, and goes by itself afterwards. That includes a custom report.
+- **The monthly review on the web reads like the Summary PDF.** The answer, what was put right and what to decide fit on a page or two. Everything else is underneath, to open when it's wanted.
+- **A client's home page answers "are we all right?" first**, then shows what you've put right, even in a month when the grade didn't move.
+- **Report emails open with the one thing that matters**, in the subject as well: "Contoso: 2 things for you to decide". A subject you wrote yourself stays. A plan still using the old standard subject gets the new one. They also say how many serious problems are open in all.
+- **"Critical or high" always counts findings, and "Serious problems" always counts checks.** The Findings page says both.
+- **Evidence packs for the client's country come first.** HIPAA and the Essential Eight are behind a link for a client in the UK, for example. If you've picked which packs a client sees, they see exactly those.
+- Plainer words where clients read them: MFA is explained the first time it's mentioned, and no advice tells a client to accept a risk.
+- A copy that leaves something out now says "This copy doesn't list everything we found. Ask us, and we'll go through the rest with you."
+- **Findings opens as jobs.** One line for each problem, worst first, with how many it affects and who has it. Open one for what to do, where in Microsoft to do it, and the people or devices. *Full list* is the table you had before, and saved views still open it.
+- **One page for what happened at a client.** What changed, the timeline (now *Day by day*) and the activity history (now *Sign-in and admin logs*) share one set of dates and one row of choices. Old links still work.
+- The admin changes to review on *Sign-in and admin logs* now cover the dates you chose, as the figures above them do. They always covered 90 days before, so the list can be shorter or longer than it was.
+- **Checks starts with the most common problems**, and which clients have each. The grid of squares is one click away.
+- **Reports, Data collection, Year plan and Recommended projects start with the list.** When the data was read, graphs and connection details are below it. Each project is one line until you open it.
+- On a phone, people, mailboxes, groups, sites and collection runs are mostly two lines each. Ordinary values are left for the page behind the row. Anything marked, or that couldn't be read, always shows.
+- Matching a client to your own tools ("Agreed seats: to do") moved below the client's problems.
+- **The guides are shorter and easier to find.** `v2/README.md` is now one page that lists every guide by what you want to do. What it used to hold is in the guide it belongs to.
+- **One guide per subject.** Fourteen guides are now part of six, named like the Settings pages: [Ticketing](v2/docs/ticketing.md), [Prices, seats, renewals and the year plan](v2/docs/seats-and-renewals.md), [Checks and our own standard](v2/docs/standards-and-checks.md), [Evidence](v2/docs/evidence.md), [Finding and reading reports](v2/docs/reports.md) and [Reading Microsoft 365](v2/docs/reading-microsoft-365.md). Old links to them still work.
+- **The install guide covers what was missing**: what *Confirm it's you* asks for, the three apps Office Sentry makes at Microsoft, and setting your company's name before you send the first review.
+- **Quicker with many clients.** With 250 clients and 83,000 accounts, *To propose* (*Costs by client* until now) opens in 2 seconds instead of 5.4, *What changed* in 1 instead of 3.3, and *Reviews* and *Old findings* in about half the time. While the night's reading runs, half the pages open in under 0.7 seconds instead of 1.2, and the slowest took 22 seconds instead of 83.
+- **A very large client's *Groups* report opens in a few seconds** instead of several minutes. Its nightly figures no longer keep every other client's waiting: clients of over 500 accounts are worked out last, and a page that covers every client leaves them to the worker.
+- **A client that hasn't been read for a day and a half says so in every list of clients**, with the day it was last read under its name. *Checks* names those clients at the end of the page.
+- **[What size server?](v2/docs/server-size.md)** has new measurements at 32 and 250 clients. It plans more disk than before: 30 GB for 32 clients and 180 GB for 250.
+
+### Security
+
+- The files attached to a release, `install.sh` included, are signed. Check one with `gh attestation verify install.sh --repo JackD99/OfficeSentry` ([Checking a release](SECURITY.md#checking-a-release)).
+
+### Fixed
+
+- A webhook that answers slowly or at length no longer holds up other alerts.
+- A long value no longer splits a label in the middle of a word in the card beside *MFA coverage*.
+- "New in" on the Reports page no longer shows when none of the new reports are there to open.
+- **The most urgent finding names the right account.** When an administrator got in with only a password, that now comes first, ahead of an emergency account that isn't covered by MFA. The heading and the text count the same accounts, and accounts you've accepted the risk for are left out of both.
+- **MFA coverage's Summary PDF counts who has no second step correctly.** People who have MFA of a kind their policy doesn't accept are counted by themselves, and told to use a passkey, a security key or Windows Hello. Service accounts are no longer told to set up MFA.
+- **A check that couldn't look at everything again says so.** When earlier findings are still open, the headline counts them, and says if one is more serious.
+- *Email policies* no longer says *Partial* for a client that has no app access policies.
+- *Exchange admin groups* no longer lists the Helpdesk Administrator group that Microsoft puts inside View-Only Organization Management.
+- A suspended subscription has the same importance in *Coming up* as in *Subscriptions*: high only when somebody has lost a licence.
+- *Coming up* counts "since" in calendar days.
+- *What they run* lists a Windows computer whose version isn't known as *Windows, version not known*, and says how many of the devices aren't enrolled in Intune.
+- Client PDFs no longer say "accept the risk if so" about an emergency account, or "the rest" about a table they show no rows of.
+- The "…" menu on Checks and the other all-client pages opened off the edge of a phone's screen in Modern. In Compact its links ran together on one line.
+- A long figure at the top of a page wraps in Compact rather than run out of its place, as it already did in Modern.
+- When a Conditional Access policy blocks signing in with a code, the message no longer assumes the code itself is what's blocked. It says to look up which policy it was, and what else can cause it.
+- Something put right no longer reads as still open when a file or folder of the same name is found again.
+- Evidence packs count how many company computers are encrypted, without people's own, as the check does.
+- The Summary PDF's cover says when Microsoft didn't say whether more administrators have a second sign-in step.
+- *Retry* on a failed email or alert no longer sends it when somebody has stopped it.
+- Messages about testing a restore point to a *Restore drill* part of `v2/DEPLOY.md`, which was missing.
+- Emails sent through a mail server no longer show a `>` in front of a line that starts with "From".
+- On Helpdesk, pressing Enter on a name nobody has searches everything instead of opening a report.
+- My work, when it's empty, only points to pages you can open.
+- A client's Recommended projects counts the projects still to propose, the same number as Planning.
+- In a review, the list under What changed tells something put right from a later one of the same name.
+- A long address under What was fixed in a custom report wraps on a phone instead of running off the page.
+- **A full disk no longer takes Office Sentry down with it.** With less than 200 MB left it stops reading clients, says so under *System status* and by email, keeps its pages open, and carries on by itself once there's room.
+- **Findings and alerts are no longer lost when the worker stops, or the database is busy, between reading a client and updating its findings.** The work is picked up again when it can be, and an alert email that couldn't go is tried again.
+- Background work that met a busy database is tried again, instead of failing with a technical message.
+- A client whose last reading failed no longer looks up to date in its header, or in the summary email, which now counts it with the clients whose data is old and never lists it under *Nothing new*.
+- A client's page opens while the database is busy, instead of asking you to try again.
+- *Clients* and *What changed* no longer fail for a client whose new kind of data is being read for the first time.
+- *People by department and more* no longer fails when Microsoft gives no sign-in dates.
+
 ## [2.31.0] - 2026-12-29
 
 **One product instead of a set of add-ons.** Nothing waits to be switched on: from the first night after updating, Office Sentry keeps
@@ -1109,7 +1258,7 @@ restoring that copy. All of these are quick, and what you have is kept:
   it asks. It understands part-month charges, credits, a year paid ahead, different currencies and clients who buy from two
   distributors, and it refuses the same bill twice. Only administrators have it until you give it to another role, and clients
   never see it. Bills are kept for 25 months, and you can delete one at any time ([Distributors'
-  bills](v2/docs/distributor-bills.md)).
+  bills](https://github.com/JackD99/OfficeSentry/blob/v2.31.0/v2/docs/distributor-bills.md)).
 
 **What reports say**
 
@@ -5192,6 +5341,8 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
+[2.32.0]: https://github.com/JackD99/OfficeSentry/compare/v2.31.0...v2.32.0
+[2.32.0]: https://github.com/JackD99/OfficeSentry/compare/v2.31.0...v2.32.0
 [2.31.0]: https://github.com/JackD99/OfficeSentry/compare/v2.30.0...v2.31.0
 [2.30.0]: https://github.com/JackD99/OfficeSentry/compare/v2.29.0...v2.30.0
 [2.29.0]: https://github.com/JackD99/OfficeSentry/compare/v2.27.0...v2.29.0

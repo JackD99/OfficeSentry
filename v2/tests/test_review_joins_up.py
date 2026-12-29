@@ -31,7 +31,7 @@ def _words(html: str) -> str:
 
 
 def _section(html: str, name: str) -> str:
-    return re.search(rf'id="{name}".*?</section>', html, re.S)[0]
+    return re.search(rf'id="{name}".*?</(?:section|details)>\n', html, re.S)[0]
 
 
 # -- Exceptions before instructions --------------------------------------------------------------------------------
@@ -113,9 +113,9 @@ def test_the_team_sees_which_fixes_the_copy_leaves_out(client, db, alpha, nothin
     make_user(db, "admin")
     login(client, "admin")
     _plan(client, [alpha])
-    assert 'id="fixes-left-out"' not in client.get(f"/reporting/{period}/{alpha}").text
+    assert 'id="fixes-left-out"' not in client.get(f"/reporting/{period}/{alpha}/evidence").text
     month_end.leave_out(db, alpha, period, "check:admin_mfa", "admin")
-    page = _words(client.get(f"/reporting/{period}/{alpha}").text)
+    page = _words(client.get(f"/reporting/{period}/{alpha}/evidence").text)
     assert re.search(r"2 fixes since .* aren't in Alpha Ltd's copy, because its check is left out of it", page)
     preview = _words(client.get(f"/reporting/{period}/{alpha}/preview").text)
     assert "aren't in" not in preview and "left out of it" not in preview
@@ -266,26 +266,26 @@ def test_the_timeline_counts_the_same_days_as_what_changed(client, db, alpha):
     link = f"/tenants/{alpha}/timeline?days=7"
     assert link in unescape(client.get(f"/tenants/{alpha}/changes?days=7").text)
     page = client.get(link).text
-    assert "The last 7 days, newest first." in page
+    assert "<span>Last 7 days</span>" in page
     fixed = [r["rule_key"] for r in db.execute("SELECT rule_key FROM findings WHERE object_id LIKE 'fixed-%'")]
     assert len(fixed) == 2 and _fixes(page) == 1
     for kept in ("show=findings", "timeline.csv?days=7", 'timeline.pdf" method="get"', 'name="days" value="7"'):
         assert kept in unescape(page)
     assert client.get(f"/tenants/{alpha}/timeline.csv?days=7").status_code == 200
     month = client.get(f"/tenants/{alpha}/timeline").text
-    assert "Last 12 months, newest first." in month and _fixes(month) >= 1
+    assert "<span>Last 12 months</span>" in month and _fixes(month) >= 1
     # A period of the page's own takes over, and days nobody offers are no dates at all.
-    assert "Last 24 months, newest first." in client.get(f"{link}&months=24").text
-    assert "Last 12 months, newest first." in client.get(f"/tenants/{alpha}/timeline?days=5").text
+    assert "<span>Last 24 months</span>" in client.get(f"{link}&months=24").text
+    assert "<span>Last 12 months</span>" in client.get(f"/tenants/{alpha}/timeline?days=5").text
 
 
 def test_activity_history_counts_the_chosen_days(client, db, alpha):
     make_user(db, "admin")
     login(client, "admin")
     page = client.get(f"/tenants/{alpha}/activity").text
-    assert ">Last 30 days<" in page and "You chose these dates" not in page
+    assert "<span>Last 30 days</span>" in page
     page = client.get(f"/tenants/{alpha}/activity?days=7").text
-    assert ">The last 7 days<" in page and "in the last 7 days" in page and "in the last 30 days" not in page
-    day = (date.today() - timedelta(days=1)).isoformat()
+    assert "<span>Last 7 days</span>" in page and "in the last 30 days" not in page
+    day = date.today().isoformat()  # the first day there's data for
     page = client.get(f"/tenants/{alpha}/activity?from={day}&to={day}").text
-    assert "You chose these dates on What changed:" in page
+    assert f'name="from" value="{day}"' in page and f'name="to" value="{day}"' in page

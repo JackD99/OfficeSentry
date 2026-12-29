@@ -10,7 +10,7 @@ import pytest
 
 from officesentry import grades, store
 from officesentry.checks import evaluate
-from officesentry.checks.base import RuleResult
+from officesentry.checks.base import Finding, RuleResult
 from officesentry.licences import SHARED_FREE_BYTES, why_licensed
 from officesentry.reports import data_reports, findings_report, monthly_review, summary, views
 from officesentry.reports.sharepoint import storage_points
@@ -149,7 +149,8 @@ def test_an_a_says_what_it_rests_on():
 
 
 def test_a_check_with_more_to_fix_says_so_beside_what_was_fixed():
-    result = RuleResult("stale_users", "No inactive accounts", "Identity", "fail", "2 accounts", "", [1, 2])
+    still = [Finding("medium", "b@x.com", ""), Finding("medium", "c@x.com", "")]
+    result = RuleResult("stale_users", "No inactive accounts", "Identity", "fail", "2 accounts", "", still)
     rows = [{"rule_key": "stale_users", "subject": "a@x.com", "severity": "medium"}]
     (group,) = monthly_review.fixed_groups(rows, [result])
     assert len(group.subjects) == 1 and group.still_open == 2
@@ -181,7 +182,7 @@ def test_a_client_nothing_was_read_for_has_no_starting_point(staff, two_tenants)
     assert "Collection for your organisation started" not in review
     changes = staff.get(f"/tenants/{alpha}/changes").text
     assert "Nothing has been collected for this client yet" in changes and "Try a shorter period" not in changes
-    assert re.search(r'<div class="value">–</div><div class="foot">Not compared', changes)
+    assert "Nothing to compare yet." in changes and "Nothing changed" not in changes
 
 
 # -- A count and what it opens ----------------------------------------------------------------------------
@@ -205,13 +206,13 @@ def test_to_review_counts_the_rows_a_filter_leaves(staff, db, two_tenants):
     seed_tenant(db, alpha)
 
     def counts(query=""):
-        page = staff.get(f"/tenants/{alpha}/findings{query}").text.split('id="t-open-findings"')[1]
+        page = staff.get(f"/tenants/{alpha}/findings?list=1{query}").text.split('id="t-open-findings"')[1]
         page = page.split("</section>")[0]
         rows, review = re.search(r'count-badge" title="[^"]*">(\d+)', page), re.search(r"(\d+) to review", page)
         return int(rows[1]), int(review[1]) if review else 0
 
     rows, review = counts()
-    cut, left = counts("?f=open-findings/flag:critical")
+    cut, left = counts("&f=open-findings/flag:critical")
     assert 0 < cut < rows and left in (0, cut) and cut < review  # all of them to review: the rows say so
 
 

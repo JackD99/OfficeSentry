@@ -3,7 +3,7 @@
 {% from "_restore.html" import people %}
 {% block title %}Look things over · Office Sentry{% endblock %}
 {% block content %}
-<div class="page-head"><div><h2 class="page-title">{% if not outcome %}Look things over{% elif not worked %}The restore didn't work{% elif undone %}The restore is undone{% else %}Restored to {{ outcome.made_at|when('%d %B, %H:%M') }}{% endif %}</h2>
+<div class="page-head"><div><h1 class="page-title">{% if not outcome %}Look things over{% elif not worked %}The restore didn't work{% elif undone %}The restore is undone{% else %}Restored to {{ outcome.made_at|when('%d %B, %H:%M') }}{% endif %}</h1>
   <div class="sub">{% if not outcome %}A backup was restored on this server.{% elif worked %}Finished {{ ts(outcome.finished_at) }}.{% if safety %} The data from before is kept as a safety copy until {{ safety.until|when('%d %B') }}.{% endif %}{% else %}Tried {{ ts(outcome.finished_at) }}.{% endif %}</div></div>
   {% if worked and safety and not undone %}<a class="btn" href="{{ url_for('restore.choose', name=safety.name) }}">Undo this restore</a>{% else %}<a class="btn" href="{{ url_for('backups.index') }}">Backups</a>{% endif %}</div>
 

@@ -94,9 +94,8 @@ def test_the_client_home_and_findings_pages_say_not_checked_yet(client, db, two_
     make_user(db, "reader", role="client", tenants=[bravo])
     login(client, "reader")
     home = client.get("/").get_data(as_text=True)
-    assert "Checks needing attention" in home and "none critical or high" not in home
-    assert "collected never" not in home
-    assert home.count("Not checked yet") >= 2  # the verdict and the tile
+    assert "We haven't read your Microsoft 365 yet" in home.replace("&#39;", "'")
+    assert "smaller thing" not in home and "Serious problems" not in home and "collected never" not in home
 
 
 def test_licence_waste_has_no_figure_until_the_users_are_collected(db, two_tenants):
@@ -264,7 +263,7 @@ def test_old_and_partial_data_is_said_on_the_review_and_in_the_workbook(client, 
     old = (NOW - timedelta(days=4)).strftime("%Y-%m-%dT%H:%M:%SZ")
     db.execute("UPDATE runs SET finished_at = ? WHERE tenant_id = ? AND collector = 'users'", (old, alpha))
     page = client.get(f"/tenants/{alpha}/report").get_data(as_text=True)
-    assert page.count("Out of date:") == 1 and page.index("Out of date:") < page.index("At a glance</h2>")
+    assert page.count("Out of date:") == 1 and page.index("Out of date:") < page.index("What we found</h2>")
     assert "Mailboxes was only partly collected" in page
     book = load_workbook(BytesIO(export.to_xlsx(monthly_review.build(db, store.get_tenant(db, alpha), NOW))))
     status = {r[0]: r[2] for r in book["Data freshness"].iter_rows(values_only=True) if len(r) > 2}

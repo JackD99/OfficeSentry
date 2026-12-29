@@ -25,6 +25,10 @@ CLIENT_APPS = {
 }
 
 
+# Reports whose tables name Conditional Access policies in a column called "Policy".
+POLICY_REPORTS = frozenset({"conditional-access", "ca-sessions", "ca-in-practice", "ca-history"})
+
+
 @dataclass
 class Directory:
     """What policies are matched against."""
@@ -264,7 +268,7 @@ CARE = {
     "emergency": {
         "inactive": "Looks like an emergency account, so don't block it: check it still signs in",
         "mfa": "Looks like an emergency account: give it a security key kept somewhere safe, not an app on a phone",
-        "excluded": "Looks like an emergency account, which is usually left out on purpose: accept the risk if so",
+        "excluded": "Looks like an emergency account, which is usually left out on purpose",
     },
     "sync": {
         "inactive": "Looks like the account directory sync uses, so don't block it while sync is on",

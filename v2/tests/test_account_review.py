@@ -119,6 +119,9 @@ def test_a_change_to_one_clients_own_settings_leads_to_that_client(boss, intrude
     intruder.post(url, data={"key": "retention.findings_days", "action": "save", "findings_days": "30"})
     changed = "Setting it changed"
     assert _left(db) >= {(changed, "A client's own settings", alpha), (changed, "Data retention", alpha)}
+    for action, tenant in (("tenant_groups_changed", alpha), ("tenant_group_updated", None)):
+        audit(db, "alex", action, tenant)  # a group's settings are its clients' too
+    assert _left(db) >= {(changed, "Which groups a client is in", alpha), (changed, "Who is in a client group", None)}
     page = boss.get(f"/admin/trouble/account?user={_id(db, 'alex')}").get_data(as_text=True)
     assert url in page
     audit(db, "alex", "client_setting_cleared")  # that client has been deleted since

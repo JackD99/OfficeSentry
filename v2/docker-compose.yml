@@ -67,7 +67,7 @@ services:
   # Optional automatic HTTPS: set OFFICESENTRY_DOMAIN in .env, point the
   # domain's DNS at this server, then: docker compose --profile https up -d
   caddy:
-    image: caddy:2@sha256:f2a1290d0463aad60660d4ec134943f183ee2a5f6c3eb7bf32dd984f2f020772
+    image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
     profiles: ["https"]
     environment:
       SITE_ADDRESS: ${OFFICESENTRY_DOMAIN:-localhost}
@@ -114,7 +114,7 @@ services:
   # backups"). It reads the backups folder only; its password and storage keys
   # are in .env.backup alone, not in the portal's settings or volumes.
   offsite:
-    image: restic/restic:0.18.1@sha256:39d9072fb5651c80d75c7a811612eb60b4c06b32ffe87c2e9f3c7222e1797e76
+    image: restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
     profiles: ["offsite"]
     env_file: .env.backup
     environment:

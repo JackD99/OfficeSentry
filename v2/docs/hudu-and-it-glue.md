@@ -13,12 +13,12 @@ their record will say.
 
 ## Setting it up
 
-You connect one of the two, not both. Everything here is under *Settings › Hudu and IT Glue*.
+You connect one of the two, not both. Everything here is under *Settings → Hudu and IT Glue*.
 
 1. **Make an API key for Office Sentry**, and use it for nothing else.
-   - **Hudu:** under *Admin › Basic Information › API Keys*. Leave password access, destructive actions and exports **off**,
+   - **Hudu:** under *Admin → Basic Information → API Keys*. Leave password access, destructive actions and exports **off**,
      and allow only your Office Sentry server's IP address.
-   - **IT Glue:** under *Admin › Settings › API Keys*, with **Password Access off**. IT Glue can't narrow a key any further, so
+   - **IT Glue:** under *Admin → Settings → API Keys*, with **Password Access off**. IT Glue can't narrow a key any further, so
      this one could read and change the rest of your account. Office Sentry doesn't, but keep the key as safe as an
      administrator's password.
 2. **Connect it.** Choose the tool, enter Hudu's address or where your IT Glue account is, paste the key and press *Save and
@@ -33,7 +33,7 @@ You connect one of the two, not both. Everything here is under *Settings › Hud
 5. **Match clients to companies.** Where one company has the client's name, it's offered: tick it. Otherwise pick one
    from the list. If something looks odd, such as another name or a company another client uses, you're asked again. Matching
    sends nothing.
-6. **Switch on one client.** Press *Preview* beside it, or open the client's *Settings › Hudu* (or *IT Glue*) page. It shows
+6. **Switch on one client.** Press *Preview* beside it, or open the client's *Settings → Documentation* page. It shows
    every row that will be sent. Read it, then press *Switch on*. It's written in the next few minutes.
 
 **Hudu on your own network?** Office Sentry only calls public addresses unless the server's settings name the host:

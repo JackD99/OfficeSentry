@@ -178,7 +178,7 @@ def problem(new: list[Address], nobody: list[str]) -> system_alerts.Problem:
         text = "Everybody on it lost their access." if len(nobody) == 1 else "Everybody on them lost their access."
     if new and nobody:
         text += f" {plural(len(nobody), 'email')} {'goes' if len(nobody) == 1 else 'go'} to nobody now."
-    fix = "On Email reports, give them access, remove the address or keep sending."
+    fix = "Under Planning, To send, give them access, remove the address or keep sending."
     return system_alerts.Problem("emails", said, text, fix)
 
 
@@ -210,9 +210,7 @@ def tell(app, conn, vault, cfg, now) -> bool:
     if new or nobody:
         link = cfg.base_url.rstrip("/") + "/emails#left-out"
         sent = (
-            system_alerts.tell_once(
-                app, conn, vault, cfg, problem(new, list(nobody.values())), link, "Open Email reports"
-            )
+            system_alerts.tell_once(app, conn, vault, cfg, problem(new, list(nobody.values())), link, "Open To send")
             is True
         )
     # Somebody who gets their emails again and loses them later is told about again.

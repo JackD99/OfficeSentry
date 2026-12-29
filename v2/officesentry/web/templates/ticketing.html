@@ -2,6 +2,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon %}
 {% from "_overrides.html" import differing as differing_list with context %}
+{% from "_fold.html" import fold_head %}
 {% from "_progress.html" import progress_script with context %}
 {% from "_scope.html" import scope_here, sends with context %}
 {% from "_signin_check.html" import signin_check with context %}
@@ -32,8 +33,7 @@
 {% set Company = desk.company|capitalize %}
 {% set companies_word = 'companies' if desk.company == 'company' else desk.company ~ 's' %}
 {% if companies %}<datalist id="{{ desk.key }}-companies">{% for c in companies %}<option value="{{ listed_name(c.name, c.company_id) }}">{% endfor %}</datalist>{% endif %}
-<div class="page-head"><div><h2 class="page-title">{{ desk.title }}</h2><div class="sub">Create a ticket in your {{ desk.name }} for the alerts you choose: new findings, risky changes in a client's tenant, a collection that starts failing and problems with Office Sentry itself. Each goes to {{ "the client's company" if desk.company == 'company' else 'the right client there' }}, with a link back here.</div></div>
-  {% if s.enabled == '1' %}<span class="pill ok">On</span>{% else %}<span class="pill warn">Off</span>{% endif %}</div>
+<div class="page-head"><div><h1 class="page-title">{{ desk.title }}</h1><div class="sub">Create a ticket in your {{ desk.name }} for the alerts you choose: new findings, risky changes in a client's tenant, a collection that starts failing and problems with Office Sentry itself. Each goes to {{ "the client's company" if desk.company == 'company' else 'the right client there' }}, with a link back here.</div></div></div>
 {{ scope_here() }}
 {% if desk.untried %}<div class="callout">{{ icon('alert') }}<span class="grow"><strong>New, and not yet tried on a real {{ desk.name }} account.</strong> It's built from {{ desk.name }}'s documentation. Create a test ticket first, and check that your clients can't see what's in it.</span></div>{% endif %}
 {{ signin_check(work, url_for(desk.key ~ '.progress', work_id=work.id) if work else '') }}
@@ -59,7 +59,6 @@
 </form>
 {% endif %}
 <section class="card" id="now">
-  <h2>Now</h2>
   <dl class="kv">
     <dt>Connection</dt><dd>{% if connected %}Connected to <span class="mono">{{ address }}</span>, checked <time title="{{ s.checked_at|when }}">{{ s.checked_at|ago }}</time>{% elif saved %}Saved but not checked yet{% else %}Not set up{% endif %}</dd>
     <dt>Tickets for</dt><dd>{% if s.enabled != '1' %}Nothing: tickets are off{% elif not chosen %}Nothing chosen{% else %}{% for key, label in events.items() if key in chosen %}{{ label if loop.first else label[0]|lower ~ label[1:] }}{{ ', ' if not loop.last }}{% endfor %}{% endif %}</dd>
@@ -69,7 +68,7 @@
 <div class="grid-main">
 <form method="post" action="{{ url_for(desk.key ~ '.save') }}" class="card" data-changes>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <h2>Connection</h2>
+  <details class="fold" id="connection"{% if not connected %} open{% endif %}>{{ fold_head('Connection', desk.name ~ ' at ' ~ address if connected else 'Not checked yet' if saved else 'Not set up') }}<div class="fold-body">
   {% if desk.key == 'autotask' %}
   <p class="muted small">In Autotask, add an API user (<em>Admin › Account Settings &amp; Users › Resources/Users › New API User</em>) with the API User (system) security level, and choose <em>Custom (Internal Integration)</em> for its tracking identifier. Office Sentry only reads companies and the ticket fields' choices, and creates tickets and notes.</p>
   {% elif desk.key == 'connectwise' %}
@@ -86,8 +85,8 @@
   {% endif %}
   {% endfor %}
   {% if saved or address or s.checked_at %}<label class="check"><input type="checkbox" name="disconnect" value="1"> Remove the connection</label>{% endif %}
-
-  <h2>Which alerts make a ticket</h2>
+  </div></details>
+  <h2 id="which">Which alerts make a ticket</h2>
   {% for key, label in events.items() %}<label class="check"><input type="checkbox" name="events" value="{{ key }}" {% if key in chosen %}checked{% endif %}> {{ label|ours }}</label>
   {% endfor %}
   <label>New findings rated <select name="min_severity">
@@ -96,7 +95,7 @@
     <span class="hint">All of a client's new findings from one collection go in one ticket. Accepted risks are left out.</span></label>
   <p class="footnote">A failing collection or a problem with Office Sentry makes one ticket, however long it lasts. When it clears, Office Sentry adds a note to the ticket and leaves closing it to you (for a collection, when <em>A failing collection works again</em> is ticked under <a href="{{ url_for('alerts.settings') }}">Alerts</a>).</p>
 
-  <h2>New tickets</h2>
+  <details class="fold" id="new-tickets"{% if missing and connected %} open{% endif %}>{{ fold_head('New tickets', 'Choose ' ~ missing|join(' and ') if missing and connected else 'Where they go, their priority and what they say', missing and connected) }}<div class="fold-body">
   {% if choices %}
   {% for f in desk.fields if f.required %}{{ field_select(f.setting, f.choices, f.label, optional=false, hint='Best one your clients can\'t see. Save after changing it, to read its statuses, types and teams.' if f.setting == 'board' else '') }}
   {% endfor %}
@@ -122,19 +121,18 @@
     <label class="check"><input type="radio" name="unmapped" value="own" {% if s.unmapped != 'skip' %}checked{% endif %}> Create its tickets in your own company</label>
     <label class="check"><input type="radio" name="unmapped" value="skip" {% if s.unmapped == 'skip' %}checked{% endif %}> Don't create tickets for it</label>
   </fieldset>
+  </div></details>
   <label class="check"><input type="checkbox" name="enabled" value="1" {% if s.enabled == '1' %}checked{% endif %}> Create tickets</label>
   {% if missing %}<p class="footnote">To turn tickets on, choose {{ missing|join(' and ') }}.</p>{% endif %}
   <div class="form-actions"><button class="primary">Save</button></div>
 </form>
 <div class="stack">
-<section class="card">
-  <h2>Check the connection</h2>
+<details class="card fold" id="test">{{ fold_head('Check and test', 'Read ' ~ desk.name ~ ' again, or create one test ticket') }}
+  <h3>Check the connection</h3>
   <p class="muted small">Reads your active {{ companies_word }} and the ticket fields' choices again. It creates nothing.</p>
   <form method="post" action="{{ url_for(desk.key ~ '.check') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="form-actions"><button {% if not saved %}disabled{% endif %}>{{ icon('refresh') }} Check connection</button></div></form>
-</section>
-<section class="card" id="test">
-  <h2>Create a test ticket</h2>
+  <h3>Create a test ticket</h3>
   {{ sends('Creates one real ticket', 'in your own company in ' ~ desk.name ~ ', not a client\'s. Close it when you\'ve seen it.') }}
   {% if missing %}<p class="small">First choose {{ missing|join(' and ') }}, and save.</p>
   {% else %}
@@ -144,10 +142,10 @@
   {% endif %}
   <form method="post" action="{{ url_for(desk.key ~ '.test') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="form-actions"><button {% if missing %}disabled{% endif %}>{{ icon('send') }} Create test ticket</button></div></form>
-</section>
+</details>
 {{ differing_list(differing, 'tickets', desk.key ~ '.min_severity') }}
-<section class="card flush" id="tickets">
-  <div class="card-head"><h2>Recent tickets</h2></div>
+{% set stuck = tickets|selectattr('state', 'in', ('failed', 'held', 'unfinished'))|list|length %}
+<details class="card flush fold" id="tickets"{% if stuck %} open{% endif %}>{{ fold_head('Recent tickets', 'None created yet' if not tickets else stuck|plural('ticket') ~ ' to look at' if stuck else 'Last one ' ~ tickets[0].row.created_at|ago, stuck) }}
   {% if tickets %}
   <table class="stack-sm">
     <thead><tr><th>When</th><th>Client</th><th>Ticket</th></tr></thead>
@@ -158,7 +156,7 @@
   {% else %}
   <div class="empty compact"><p>No tickets created yet.</p></div>
   {% endif %}
-</section>
+</details>
 </div>
 </div>
 
@@ -172,9 +170,10 @@
   <p class="footnote pad">Each of these is under {{ desk.a_company }} that isn't the client's match any more. If the match was wrong, somebody else may be able to read what the ticket says about the client. Open each one and remove it: Office Sentry never changes them.</p>
 </section>
 {% endif %}
-<form method="post" action="{{ url_for(desk.key ~ '.companies') }}" class="card" id="clients">
+<details class="card fold" id="clients">{{ fold_head('Clients and their companies' if desk.company == 'company' else 'Your clients in ' ~ desk.name,
+  unlike|length|plural('match', 'matches') ~ ' to look at' if unlike else '%d of %d matched'|format(tenants|length - unmapped, tenants|length), unlike) }}
+<form method="post" action="{{ url_for(desk.key ~ '.companies') }}" data-changes>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <h2>{{ 'Clients and their companies' if desk.company == 'company' else 'Your clients in ' ~ desk.name }}</h2>
   {% if not companies %}
   <p class="muted small">Check the connection to read your {{ desk.name }} {{ companies_word }}, then match each client to one here.</p>
   {% elif not tenants %}
@@ -200,5 +199,6 @@
   <div class="form-actions sticky-actions"><button class="primary">Save matches</button></div>
   {% endif %}
 </form>
+</details>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>{{ progress_script() }}{% endblock %}

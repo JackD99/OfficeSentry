@@ -7,6 +7,7 @@ import re
 
 import pytest
 
+from officesentry.web import appearance
 from officesentry.web.filters import figure_parts, is_said
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
@@ -48,7 +49,7 @@ def alpha(client, db, two_tenants):
 def test_the_reports_name_is_the_page_title(client, alpha, design):
     client.set_cookie("officesentry_design", design)
     page = client.get(f"/tenants/{alpha}/data/mfa").get_data(as_text=True)
-    assert f'data-design="{design}"' in page
+    assert f'data-design="{appearance.Look("", "", design).layout}"' in page
     assert re.findall(r"<h1[^>]*>(.*?)</h1>", page) == ["MFA coverage"]
     assert re.search(r'<span class="client-name"[^>]*>Alpha Ltd</span>', page)  # whose report it is
     assert re.search(r'<div class="report-scope"><span>Last read <time ', page)

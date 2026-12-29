@@ -106,7 +106,8 @@
     <h2>What counts</h2>
     {% if record %}<p class="muted small">By the rules as they were when this was recorded.</p>{% endif %}
     <dl class="kv stacked">{% for line, text in (shown.rules if record else rules_now).items() %}<dt>{{ titles[line] }}</dt><dd>{{ text }}</dd>{% endfor %}</dl>
-    {% if own %}<p class="small"><strong>Set for {{ tenant.name }} only:</strong> {% for label, words in own %}{{ label }}: {{ words }}{{ '; ' if not loop.last }}{% endfor %}.</p>{% else %}<p class="muted small">The same as for all your clients.</p>{% endif %}
+    {% if own %}<p class="small"><strong>Set for {{ tenant.name }} only:</strong> {% for label, words in own %}{{ label }}: {{ words }}{{ '; ' if not loop.last }}{% endfor %}.</p>{% elif not groups_own %}<p class="muted small">The same as for all your clients.</p>{% endif %}
+    {% for label, group, words in groups_own %}<p class="small"><strong>From {{ group }}:</strong> {{ label }}: {{ words }}.</p>{% endfor %}
     {% if manage %}<p><a class="btn sm" href="{{ url_for('seats.client_rules', tenant_id=tenant.id) }}">Change the rules for this client</a></p>{% endif %}
   </section>
 </div>

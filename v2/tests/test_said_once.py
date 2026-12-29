@@ -414,7 +414,7 @@ def test_the_review_offers_the_clients_words_and_leaves_out_what_theirs_does(cli
     make_user(db, "boss", all_tenants=True)
     login(client, "boss")
     period = NOW.strftime("%Y-%m")
-    page = client.get(f"/reporting/{period}/{busy['id']}").text
+    page = client.get(f"/reporting/{period}/{busy['id']}/evidence").text
     assert 'data-add-sentence="One account was added."' in page
     assert "One security issue was fixed, and it was urgent." in page
     shown = page[page.index('id="happened"') : page.index("data-added")]
@@ -438,9 +438,9 @@ def test_leaving_an_mfa_check_out_of_a_review_leaves_out_who_changed_theirs(clie
     login(client, "boss")
     period = NOW.strftime("%Y-%m")
     lost = "no longer has a second step"
-    assert lost in client.get(f"/reporting/{period}/{tenant['id']}").text
+    assert lost in client.get(f"/reporting/{period}/{tenant['id']}/evidence").text
     db.execute(
         "INSERT INTO report_hidden (tenant_id, period, item, created_at) VALUES (?, ?, ?, ?)",
         (tenant["id"], period, "check:users_mfa_registered", iso(0)),
     )
-    assert lost not in client.get(f"/reporting/{period}/{tenant['id']}").text
+    assert lost not in client.get(f"/reporting/{period}/{tenant['id']}/evidence").text

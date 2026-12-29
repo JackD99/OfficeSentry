@@ -6,7 +6,8 @@
 
 The product page is templates/home.html. The docs are the repository's own Markdown files, listed in
 SECTIONS below, so a doc is edited where it lives (on GitHub or in a pull request) and the site shows the
-change at the next deploy. A new file in v2/docs/ appears under "Guides" by itself. Links between docs
+change at the next deploy. A new file in v2/docs/ appears under "Guides" by itself, and one that only says where its
+guide went (MOVED below) becomes a page that sends people there. Links between docs
 become links between pages, links to anything else in the repository go to GitHub, and headings keep
 GitHub's anchors, so the same Markdown links work on GitHub and on the site. README.md explains the rest.
 
@@ -60,12 +61,20 @@ class Doc:
     slug: str  # the page is /docs/<slug>/
     title: str = ""  # default: the file's first heading
     search_title: str = ""  # for search results and browser tabs, where the title alone doesn't say enough
-    section: str = ""  # only this "## " section of the file (for the root README's Quick start)
+    section: str = (
+        ""  # only this "## " section of the file (for the root README's Quick start)
+    )
     blurb: str = ""  # one line for the docs home page
     lead: str = ""  # a template shown above the page's own words, for what only the site's readers need
-    own_words: bool = False  # `lead` replaces the file's words instead of going above them
-    fold: bool = False  # fold the long sections, on a page too long to scroll (fold_sections)
-    text: str = ""  # the Markdown the site shows: the file without what's not released yet
+    own_words: bool = (
+        False  # `lead` replaces the file's words instead of going above them
+    )
+    fold: bool = (
+        False  # fold the long sections, on a page too long to scroll (fold_sections)
+    )
+    text: str = (
+        ""  # the Markdown the site shows: the file without what's not released yet
+    )
     html: str = ""
     toc: list = field(default_factory=list)
     search: list = field(default_factory=list)
@@ -79,6 +88,13 @@ SECTIONS = [
     (
         "Get started",
         [
+            Doc(
+                "v2/README.md",
+                "guides",
+                "All the guides",
+                search_title="Office Sentry guides",
+                blurb="Every guide, by what you want to do.",
+            ),
             Doc(
                 "README.md",
                 "quick-start",
@@ -117,6 +133,83 @@ SECTIONS = [
         ],
     ),
     (
+        "Every day",
+        [
+            Doc(
+                "v2/docs/daily-work.md",
+                "daily-work",
+                blurb="Today, My work, what's coming up, findings and search.",
+            ),
+            Doc(
+                "v2/docs/reports.md",
+                "reports",
+                search_title="Finding and reading Microsoft 365 reports",
+                blurb="Find a report, filter it, save it and see what changed.",
+            ),
+            Doc(
+                "v2/docs/people-and-devices.md",
+                "people-and-devices",
+                blurb="A page for each person, device, mailbox, group and site, and closing a leaver's account.",
+            ),
+            Doc(
+                "v2/docs/comparing-clients.md",
+                "comparing-clients",
+                blurb="Any report, check or measure for every client, side by side.",
+            ),
+            Doc(
+                "v2/docs/standards-and-checks.md",
+                "standards-and-checks",
+                blurb="How checks work, the ones you promise at each service level, and checks of your own.",
+            ),
+            Doc(
+                "v2/docs/client-grades.md",
+                "client-grades",
+                blurb="How a client's A to E grade is worked out, and how clients of the same size compare.",
+            ),
+            Doc(
+                "v2/docs/seats-and-renewals.md",
+                "seats-and-renewals",
+                blurb="What licences cost, how many seats to bill, what to renew and what to plan for.",
+            ),
+        ],
+    ),
+    (
+        "Send to clients",
+        [
+            Doc(
+                "v2/docs/sending-reports.md",
+                "sending-reports",
+                blurb="The monthly review, checking it before it goes, and everything that's emailed.",
+            ),
+            Doc(
+                "v2/docs/custom-reports.md",
+                "custom-reports",
+                blurb="Build a client report of your own from blocks.",
+            ),
+            Doc(
+                "v2/docs/report-covers.md",
+                "report-covers",
+                blurb="Send a Summary or a Detailed PDF, with your own letter, legal wording and company details.",
+            ),
+            Doc(
+                "v2/docs/evidence.md",
+                "evidence",
+                search_title="Evidence for Cyber Essentials, insurers and auditors",
+                blurb="Cyber Essentials, insurance and supplier forms, standard answers and links for auditors.",
+            ),
+            Doc(
+                "v2/docs/client-portal.md",
+                "client-portal",
+                blurb="Choose what your clients see, check it as they see it, and answer their replies.",
+            ),
+            Doc(
+                "v2/docs/client-sign-in.md",
+                "client-sign-in",
+                blurb="Let your clients' people sign in with their own work account, from their own tenant.",
+            ),
+        ],
+    ),
+    (
         "Manage clients",
         [
             Doc(
@@ -130,54 +223,27 @@ SECTIONS = [
                 blurb="What each warning and error on a client means, and how to fix it.",
             ),
             Doc(
-                "v2/docs/client-portal.md",
-                "client-portal",
-                blurb="Choose what your clients see, check it as they see it, and answer their replies.",
-            ),
-            Doc(
-                "v2/docs/seats-to-bill.md",
-                "seats-to-bill",
-                blurb="Count the people and computers at each client, beside the number you agreed.",
-            ),
-            Doc(
-                "v2/docs/distributor-bills.md",
-                "distributor-bills",
-                blurb="Compare your distributor's bill with the licences each client really has.",
-            ),
-            Doc(
-                "v2/docs/our-standard.md",
-                "our-standard",
-                blurb="Choose the checks you promise at each service level, and see which clients are below them.",
-            ),
-            Doc(
-                "v2/docs/own-checks.md",
-                "own-checks",
-                blurb="Turn a filtered report into a check of your own, and see which clients fail it.",
-            ),
-            Doc(
-                "v2/docs/renewals.md",
-                "renewals",
-                blurb="Decide how many licences to renew, see what that costs, and get the client's approval.",
-            ),
-            Doc(
-                "v2/docs/year-plan.md",
-                "year-plan",
-                blurb="Show a client what they'll need to spend next year, by quarter, on one page.",
-            ),
-            Doc(
-                "v2/docs/report-covers.md",
-                "report-covers",
-                blurb="Send a Summary or a Detailed PDF, with your own letter, legal wording and company details.",
-            ),
-            Doc(
                 "v2/docs/client-overrides.md",
                 "client-overrides",
                 blurb="Give one client its own value for a setting that applies to all clients, and see who differs.",
             ),
             Doc(
-                "v2/docs/client-sign-in.md",
-                "client-sign-in",
-                blurb="Let your clients' people sign in with their own work account, from their own tenant.",
+                "v2/docs/reading-microsoft-365.md",
+                "reading-microsoft-365",
+                blurb="How often clients are read, Defender, domain names, and GCC High, DoD and China.",
+            ),
+            Doc(
+                "v2/docs/audit-log-addon.md",
+                "audit-log-addon",
+                search_title="Keep the Microsoft 365 audit log for every client",
+                blurb="An optional second app that keeps who deleted, downloaded or shared files and who opened "
+                "someone else's mailbox.",
+            ),
+            Doc(
+                "v2/docs/azure.md",
+                "azure",
+                search_title="Azure reports for MSPs: servers, backups and access",
+                blurb="Report on a client's Azure: what's there, whether servers are backed up, and who has access.",
             ),
             Doc(
                 "v2/docs/offboarding-a-client.md",
@@ -187,8 +253,53 @@ SECTIONS = [
         ],
     ),
     (
+        "Connect your tools",
+        [
+            Doc(
+                "v2/docs/alerts.md",
+                "alerts",
+                search_title="Alerts in Teams, Slack, email or by webhook",
+                blurb="Hear about problems in Teams, Slack, email or by webhook.",
+            ),
+            Doc(
+                "v2/docs/ticketing.md",
+                "ticketing",
+                search_title="Tickets in Autotask, ConnectWise PSA and HaloPSA",
+                blurb="A ticket in Autotask, ConnectWise PSA or HaloPSA for the alerts you choose.",
+            ),
+            Doc(
+                "v2/docs/hudu-and-it-glue.md",
+                "hudu-and-it-glue",
+                search_title="Microsoft 365 documentation in Hudu and IT Glue",
+                blurb="Keep a record of each client's Microsoft 365 up to date in your documentation tool.",
+            ),
+            Doc(
+                "v2/docs/api.md",
+                "api",
+                search_title="Microsoft 365 reporting API, read-only",
+                blurb="Read collected reports from your own scripts: turning it on, tokens and every address.",
+            ),
+            Doc(
+                "v2/docs/mcp.md",
+                "mcp",
+                search_title="Ask an AI assistant about your Microsoft 365 clients (MCP)",
+                blurb="Let your team ask an assistant about their clients, over a read-only connection.",
+            ),
+        ],
+    ),
+    (
         "Run your server",
         [
+            Doc(
+                "v2/docs/users-and-roles.md",
+                "users-and-roles",
+                blurb="Who can sign in, what they can open, and two-step sign-in.",
+            ),
+            Doc(
+                "v2/docs/staff-sign-in.md",
+                "staff-sign-in",
+                blurb="Let your team sign in with their Microsoft account, with roles assigned in Entra.",
+            ),
             Doc(
                 "v2/docs/updating.md",
                 "updating",
@@ -224,92 +335,6 @@ SECTIONS = [
                 "v2/docs/if-someone-gets-in.md",
                 "if-someone-gets-in",
                 blurb="What to do about a compromised account, client or server, and what to set up before it happens.",
-            ),
-        ],
-    ),
-    (
-        "Set up more",
-        [
-            Doc(
-                "v2/docs/staff-sign-in.md",
-                "staff-sign-in",
-                blurb="Let your team sign in with their Microsoft account, with roles assigned in Entra.",
-            ),
-            Doc(
-                "v2/docs/audit-log-addon.md",
-                "audit-log-addon",
-                search_title="Keep the Microsoft 365 audit log for every client",
-                blurb="An optional second app that keeps who deleted, downloaded or shared files and who opened "
-                "someone else's mailbox.",
-            ),
-            Doc(
-                "v2/docs/defender-app.md",
-                "defender-app",
-                blurb="A second app that reads the software on devices and its known weaknesses, for clients with "
-                "Defender for Endpoint.",
-            ),
-            Doc(
-                "v2/docs/azure.md",
-                "azure",
-                search_title="Azure reports for MSPs: servers, backups and access",
-                blurb="Report on a client's Azure: what's there, whether servers are backed up, and who has access.",
-            ),
-            Doc(
-                "v2/docs/domain-names.md",
-                "domain-names",
-                search_title="Track when clients' domain names expire",
-                blurb="Know when each client's domain names run out, before their email and website stop.",
-            ),
-            Doc(
-                "v2/docs/how-often-clients-are-read.md",
-                "how-often-clients-are-read",
-                blurb="What's read through the day and what waits for the night, and how to change it.",
-            ),
-            Doc(
-                "v2/docs/autotask.md",
-                "autotask",
-                search_title="Autotask tickets from Microsoft 365 alerts",
-                blurb="A ticket in your Autotask, in the client's company, for the alerts you choose.",
-            ),
-            Doc(
-                "v2/docs/connectwise.md",
-                "connectwise",
-                search_title="ConnectWise PSA tickets from Microsoft 365 alerts",
-                blurb="A ticket in your ConnectWise PSA, in the client's company, for the alerts you choose.",
-            ),
-            Doc(
-                "v2/docs/halopsa.md",
-                "halopsa",
-                search_title="HaloPSA tickets from Microsoft 365 alerts",
-                blurb="A ticket in your HaloPSA, for the right client, for the alerts you choose.",
-            ),
-            Doc(
-                "v2/docs/hudu-and-it-glue.md",
-                "hudu-and-it-glue",
-                search_title="Microsoft 365 documentation in Hudu and IT Glue",
-                blurb="Keep a record of each client's Microsoft 365 up to date in your documentation tool.",
-            ),
-            Doc(
-                "v2/docs/standard-answers.md",
-                "standard-answers",
-                blurb="Write what forms ask about your own service once, for the clients you choose.",
-            ),
-            Doc(
-                "v2/docs/report-library.md",
-                "report-library",
-                search_title="Over a thousand specific Microsoft 365 reports",
-                blurb="Find the one answer you need: by search, by category or by the job in front of you.",
-            ),
-            Doc(
-                "v2/docs/auditor-links.md",
-                "auditor-links",
-                blurb="Give an auditor or insurer one client's evidence pack, without an account.",
-            ),
-            Doc(
-                "v2/docs/mcp.md",
-                "mcp",
-                search_title="Ask an AI assistant about your Microsoft 365 clients (MCP)",
-                blurb="Let your team ask an assistant about their clients, over a read-only connection.",
             ),
         ],
     ),
@@ -382,28 +407,16 @@ SECTIONS = [
         "Reference",
         [
             Doc(
-                "v2/README.md",
-                "reference",
-                "Reports and features",
-                search_title="Microsoft 365 reports and features for MSPs",
-                blurb="Every report and check, Exchange data, sign-in security, national clouds.",
+                "v2/docs/report-list.md",
+                "report-list",
+                search_title="Every Microsoft 365 report in Office Sentry",
+                blurb="What each report shows, group by group.",
             ),
             Doc(
                 "v2/docs/checks.md",
                 "checks",
                 search_title="Microsoft 365 security checks and reports: the full list",
                 blurb="Every check with its data source, detail report and permission.",
-            ),
-            Doc(
-                "v2/docs/client-grades.md",
-                "client-grades",
-                blurb="How a client's A to E grade is worked out, and how clients of the same size compare.",
-            ),
-            Doc(
-                "v2/docs/api.md",
-                "api",
-                search_title="Microsoft 365 reporting API, read-only",
-                blurb="Read collected reports from your own scripts: turning it on, tokens and every address.",
             ),
             Doc(
                 "v2/docs/what-office-sentry-reads.md",
@@ -536,8 +549,18 @@ SECTIONS = [
                 lead="_security_lead.html",
                 fold=True,
             ),
-            Doc("CHANGELOG.md", "changelog", "What's new", blurb="What changed in each release."),
-            Doc("ROADMAP.md", "roadmap", "Roadmap", blurb="What's planned next, and what's out of scope."),
+            Doc(
+                "CHANGELOG.md",
+                "changelog",
+                "What's new",
+                blurb="What changed in each release.",
+            ),
+            Doc(
+                "ROADMAP.md",
+                "roadmap",
+                "Roadmap",
+                blurb="What's planned next, and what's out of scope.",
+            ),
             Doc(
                 "DEVELOPING.md",
                 "developing",
@@ -559,109 +582,25 @@ SECTIONS = [
         ],
     ),
 ]
+# A guide that's now part of another keeps its file, so links to it on GitHub still work. Its first line is this, with
+# the new place: "<!-- moved: ticketing.md#autotask-psa -->".
+MOVED = re.compile(r"<!-- moved: (\S+) -->")
+# Addresses the site had that aren't a guide's own file name.
+RENAMED = {"reference": "/docs/guides/"}
+
 GUIDES = "Guides"  # v2/docs/*.md not listed above
 
-# The front page's "What's new" band: a feature release's headline changes, in words for the people who'd use
-# them, each linking to where it's explained. Newest release first: the site shows the newest one CHANGELOG.md
-# gives a date ("New in 2.3"), so the next release's list can grow on main, an item as each change merges,
-# without showing before the release is out. A preview build (SITE_PREVIEW) shows it as "Coming in 2.4".
-# `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
-WHATS_NEW = [
-    {
-        "version": "2.31.0",
-        "title": "One product, everything on",  # the band's heading
-        # a sentence under it
-        "summary": "No more add-ons to find and switch on. One page shows how each client stands, and the main app needs no new "
-        "permissions.",
-        "chip": "Everything on, in one product",  # a few words for the link at the top of the page
-        "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
-            {
-                "icon": "review",
-                "title": "Every PDF is new",
-                "text": "A Summary for the client's owner, or a Detailed PDF for whoever does the work. Add your own cover letter "
-                "and legal wording.",
-                "href": "/docs/report-covers/",
-                "link": "Report PDFs",
-            },
-            {
-                "icon": "search",
-                "title": "What's collected",
-                "text": "One page shows how each client stands: the main reports, the extra detail, the audit log and "
-                "Defender for Endpoint.",
-                "href": "/docs/what-it-reads/",
-                "link": "What it reads",
-            },
-            {
-                "icon": "shield",
-                "title": "One link to approve",
-                "text": "Send a client one link. It takes their administrator through each read-only app, one after the other.",
-                "href": "/docs/onboarding-many-clients/",
-                "link": "Onboarding clients",
-            },
-            {
-                "icon": "review",
-                "title": "Off when you say so",
-                "text": "Switch the extra detail off for one client or several, and delete what was kept. It stays off until "
-                "you switch it on.",
-                "href": "/docs/what-it-reads/",
-                "link": "What clients read",
-            },
-            {
-                "icon": "review",
-                "title": "One client can differ",
-                "text": "Give one client its own alerts, tickets, laptop price or form answers, and leave the rest as they are.",
-                "href": "/docs/client-overrides/",
-                "link": "Clients that differ",
-            },
-        ],
-        "also": [  # smaller changes, a few words each
-            "One sign-in creates every app",
-            "119 more reports on by default",
-            "Audit logs start once approved",
-            "Tables that fit a tablet",
-        ],
-    },
-    {
-        "version": "2.30.0",
-        "title": "The answer first, on every page",  # the band's heading
-        # a sentence under it
-        "summary": "A clearer look on every page, and custom reports that show exactly what you want. No new "
-        "permissions to approve.",
-        "chip": "A new look on every page",  # a few words for the link at the top of the page
-        "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
-            {
-                "icon": "search",
-                "title": "What every report found",
-                "text": "A client's Reports page has a sentence and a figure for each report, and one press leaves only the "
-                "ones that need somebody.",
-                "href": "/docs/reference/#reports",
-                "link": "Every report",
-            },
-            {
-                "icon": "review",
-                "title": "Custom reports, your way",
-                "text": "Point at any figure and hide it, mix figures from different reports, turn the page sideways, and go "
-                "back to an earlier version.",
-                "href": "/docs/reference/#custom-reports-your-own-client-reports",
-                "link": "Custom reports",
-            },
-            {
-                "icon": "shield",
-                "title": "Every client on one row",
-                "text": "Findings, Secure Score, MFA, admins and licence waste for each client. The counts above the list are "
-                "its filters.",
-                "href": "/docs/reference/#reports",
-                "link": "Clients",
-            },
-        ],
-        "also": [  # smaller changes, a few words each
-            "Rows as tall as you like",
-            "Folders for custom reports",
-            "A library search that forgives typos",
-            "One list on Today",
-        ],
-    },
-]
+# The front page's line about the newest release: a sentence for each feature release, newest first. The site shows
+# the newest one CHANGELOG.md gives a date ("New in 2.3"), so the next release's can be written on main before the
+# release is out. A preview build (SITE_PREVIEW) shows it as "Coming in 2.4". Drop the oldest once a newer one is out.
+WHATS_NEW = {
+    "2.32.0": "every page starts with the answer, and a client sees the review you approved.",
+    "2.31.0": "every PDF is redesigned, and what used to be add-ons is part of the one product.",
+}
+
+# The project's OpenSSF Best Practices badge, on the front page and the security page (_badge.html). It's the project's
+# own answers, which anyone can read, not an audit. Change `level` when the badge's page says a higher one.
+BADGE = {"level": "passing", "href": "https://www.bestpractices.dev/en/projects/18997"}
 
 # The docs home page's way in: the four jobs in order, each with the pages for it as (slug, anchor, words). A page
 # that isn't released yet is left out.
@@ -749,24 +688,33 @@ def lower_host(url: str) -> str:
 
 
 def settings() -> dict:
-    site = lower_host(os.environ.get("SITE_URL", "").strip().rstrip("/") or "https://officesentry.co.uk")
+    site = lower_host(
+        os.environ.get("SITE_URL", "").strip().rstrip("/")
+        or "https://officesentry.co.uk"
+    )
     parts = urlsplit(site)
     if parts.scheme not in ("http", "https") or not parts.netloc:
-        sys.exit(f"SITE_URL must be a web address such as https://officesentry.co.uk, not {site!r}")
+        sys.exit(
+            f"SITE_URL must be a web address such as https://officesentry.co.uk, not {site!r}"
+        )
     demo = lower_host(
-        os.environ.get("SITE_DEMO_URL", "").strip().rstrip("/") or f"{parts.scheme}://demo.{parts.netloc}"
+        os.environ.get("SITE_DEMO_URL", "").strip().rstrip("/")
+        or f"{parts.scheme}://demo.{parts.netloc}"
     )
     contact = os.environ.get("SITE_CONTACT", "").strip()
     if contact and not contact.startswith("https://"):
         if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", contact):
-            sys.exit(f"SITE_CONTACT must be an email address or an https:// link, not {contact!r}")
+            sys.exit(
+                f"SITE_CONTACT must be an email address or an https:// link, not {contact!r}"
+            )
         contact = f"mailto:{contact}?subject=Office%20Sentry%20early%20access"
     return {
         "site_url": site,
         "demo_url": demo,
         "github": GITHUB,
         "contact": contact,
-        "source_public": os.environ.get("SITE_SOURCE_PUBLIC", "").strip().lower() == "true",
+        "source_public": os.environ.get("SITE_SOURCE_PUBLIC", "").strip().lower()
+        == "true",
         "preview": os.environ.get("SITE_PREVIEW", "").strip().lower() == "true",
     }
 
@@ -781,7 +729,9 @@ def shown_sections(sections: list, releases: Releases) -> list[tuple[str, list[D
         shown = []
         for doc in docs:
             try:
-                text = released_only((ROOT / doc.path).read_text(encoding="utf-8"), doc.path, releases)
+                text = released_only(
+                    (ROOT / doc.path).read_text(encoding="utf-8"), doc.path, releases
+                )
             except MarkerError as error:
                 sys.exit(str(error))
             if doc.path == "CHANGELOG.md":
@@ -802,7 +752,9 @@ def shown_sections(sections: list, releases: Releases) -> list[tuple[str, list[D
 def github_slug(text: str) -> str:
     """The anchor GitHub gives a heading: lower case, punctuation dropped, spaces to hyphens."""
     text = text.strip().lower()
-    text = "".join(ch for ch in text if ch in " -_" or unicodedata.category(ch)[0] in "LNM")
+    text = "".join(
+        ch for ch in text if ch in " -_" or unicodedata.category(ch)[0] in "LNM"
+    )
     return text.replace(" ", "-")
 
 
@@ -815,9 +767,17 @@ def _highlight(code: str, lang: str, _attrs) -> str:
 
 
 def markdown() -> MarkdownIt:
-    md = MarkdownIt("commonmark", {"html": True, "highlight": _highlight}).enable(["table", "strikethrough"])
+    md = MarkdownIt("commonmark", {"html": True, "highlight": _highlight}).enable(
+        ["table", "strikethrough"]
+    )
     anchors_plugin(
-        md, min_level=1, max_level=6, slug_func=github_slug, permalink=True, permalinkSymbol="#", permalinkBefore=False
+        md,
+        min_level=1,
+        max_level=6,
+        slug_func=github_slug,
+        permalink=True,
+        permalinkSymbol="#",
+        permalinkBefore=False,
     )
     return md
 
@@ -846,15 +806,24 @@ class Links:
     def __init__(self, docs: list[Doc]):
         self.pages = {d.path: d for d in docs if not d.section}
         self.sections = {(d.path, github_slug(d.section)): d for d in docs if d.section}
+        self.moved = moved_guides()
 
     def resolve(self, base: str, target: str) -> str:
         parts = urlsplit(target)
-        if parts.scheme or parts.netloc or target.startswith(("#", "mailto:", "/")) or not parts.path:
+        if (
+            parts.scheme
+            or parts.netloc
+            or target.startswith(("#", "mailto:", "/"))
+            or not parts.path
+        ):
             return target
         path = posixpath.normpath(posixpath.join(posixpath.dirname(base), parts.path))
         anchor = f"#{parts.fragment}" if parts.fragment else ""
         if (path, parts.fragment) in self.sections:
             return self.sections[(path, parts.fragment)].url
+        if path in self.moved:  # an old release's note, say, that links to it
+            path, _, fragment = self.moved[path].partition("#")
+            anchor = f"#{fragment}" if fragment else ""
         if path in self.pages:
             return self.pages[path].url + anchor
         if path == "README.md":
@@ -880,22 +849,39 @@ def render(md: MarkdownIt, doc: Doc, links: Links) -> None:
         if tok.type == "inline":
             for child in tok.children or []:
                 if child.type == "link_open":
-                    child.attrSet("href", links.resolve(doc.path, child.attrGet("href") or ""))
+                    child.attrSet(
+                        "href", links.resolve(doc.path, child.attrGet("href") or "")
+                    )
                 elif child.type == "image":
-                    child.attrSet("src", links.resolve(doc.path, child.attrGet("src") or ""))
+                    child.attrSet(
+                        "src", links.resolve(doc.path, child.attrGet("src") or "")
+                    )
                 elif child.type == "html_inline":
-                    child.content = _HTML_URL.sub(lambda m: f'{m[1]}="{links.resolve(doc.path, m[2])}"', child.content)
+                    child.content = _HTML_URL.sub(
+                        lambda m: f'{m[1]}="{links.resolve(doc.path, m[2])}"',
+                        child.content,
+                    )
         elif tok.type == "html_block":
-            tok.content = _HTML_URL.sub(lambda m: f'{m[1]}="{links.resolve(doc.path, m[2])}"', tok.content)
+            tok.content = _HTML_URL.sub(
+                lambda m: f'{m[1]}="{links.resolve(doc.path, m[2])}"', tok.content
+            )
         elif tok.type == "heading_open" and tok.tag in ("h2", "h3"):
-            doc.toc.append({"level": int(tok.tag[1]), "id": tok.attrGet("id"), "text": _plain(tokens[i + 1])})
+            doc.toc.append(
+                {
+                    "level": int(tok.tag[1]),
+                    "id": tok.attrGet("id"),
+                    "text": _plain(tokens[i + 1]),
+                }
+            )
     if doc.path.startswith(("website/pages/compare/", "website/pages/how-to/")):
         name_cells(tokens)
     if doc.fold:
         tokens = fold_sections(tokens)
     body = md.renderer.render(tokens, md.options, {})
     # Wide tables scroll inside the page rather than widening it on a phone.
-    body = re.sub(r"<table\b", r'<div class="table-wrap">\g<0>', body).replace("</table>", "</table></div>")
+    body = re.sub(r"<table\b", r'<div class="table-wrap">\g<0>', body).replace(
+        "</table>", "</table></div>"
+    )
     doc.html = body
     doc.search = search_entries(doc, tokens)
 
@@ -903,7 +889,13 @@ def render(md: MarkdownIt, doc: Doc, links: Links) -> None:
 def name_cells(tokens) -> None:
     """Gives each cell of a table its column's name, so on a phone a row can be a block that repeats the names
     (site.css, ``.by-name``). The roles keep it a table to a screen reader when the styles stop drawing it as one."""
-    roles = {"table": "table", "thead": "rowgroup", "tbody": "rowgroup", "tr": "row", "th": "columnheader"}
+    roles = {
+        "table": "table",
+        "thead": "rowgroup",
+        "tbody": "rowgroup",
+        "tr": "row",
+        "th": "columnheader",
+    }
     columns, at = [], 0
     for i, tok in enumerate(tokens):
         if tok.nesting != 1:
@@ -930,7 +922,11 @@ FOLD_OVER = 700  # characters: a section with more words than this folds
 def fold_sections(tokens) -> list:
     """Folds each long section after the page's first: the heading stays in view and opens the rest. A section is a
     heading and what follows it up to the next one, of either level. site.js opens the one a link points into."""
-    starts = [i for i, t in enumerate(tokens) if t.type == "heading_open" and t.level == 0 and t.tag in ("h2", "h3")]
+    starts = [
+        i
+        for i, t in enumerate(tokens)
+        if t.type == "heading_open" and t.level == 0 and t.tag in ("h2", "h3")
+    ]
     out = tokens[: starts[1]] if len(starts) > 1 else list(tokens)
     for start, end in zip(starts[1:], [*starts[2:], len(tokens)], strict=True):
         heading, rest = tokens[start : start + 3], tokens[start + 3 : end]
@@ -940,13 +936,22 @@ def fold_sections(tokens) -> list:
             continue
         # A link inside a summary can't be told apart from the summary by keyboard, so the "#" link goes.
         heading[1].children = heading[1].children[: _anchor_at(heading[1].children)]
-        out += [_html('<details class="fold"><summary>'), *heading, _html('</summary><div class="folded">'), *rest]
+        out += [
+            _html('<details class="fold"><summary>'),
+            *heading,
+            _html('</summary><div class="folded">'),
+            *rest,
+        ]
         out.append(_html("</div></details>"))
     return out
 
 
 def _anchor_at(children) -> int:
-    links = (i for i, c in enumerate(children) if "header-anchor" in (c.attrGet("class") or ""))
+    links = (
+        i
+        for i, c in enumerate(children)
+        if "header-anchor" in (c.attrGet("class") or "")
+    )
     return next(links, len(children))
 
 
@@ -974,7 +979,14 @@ def search_entries(doc: Doc, tokens) -> list[dict]:
     entries = [{"t": doc.title, "h": "", "u": doc.url, "x": []}]
     for i, tok in enumerate(tokens):
         if tok.type == "heading_open":
-            entries.append({"t": doc.title, "h": _plain(tokens[i + 1]), "u": f"{doc.url}#{tok.attrGet('id')}", "x": []})
+            entries.append(
+                {
+                    "t": doc.title,
+                    "h": _plain(tokens[i + 1]),
+                    "u": f"{doc.url}#{tok.attrGet('id')}",
+                    "x": [],
+                }
+            )
         elif tok.type == "inline" and (i == 0 or tokens[i - 1].type != "heading_open"):
             entries[-1]["x"].append(_plain(tok))
     for e in entries:
@@ -996,7 +1008,9 @@ def png_size(path: Path) -> tuple[int, int]:
 def examples() -> list[dict]:
     """The example exports, from the table in examples/README.md (file and what it is)."""
     rows = re.findall(
-        r"^\| \[([^\]]+)\]\(([^)]+)\) \| (.+?) \|$", (ROOT / "examples/README.md").read_text("utf-8"), re.M
+        r"^\| \[([^\]]+)\]\(([^)]+)\) \| (.+?) \|$",
+        (ROOT / "examples/README.md").read_text("utf-8"),
+        re.M,
     )
     return [
         {
@@ -1037,10 +1051,19 @@ def example_questions(found: list[dict]) -> dict[str, list[dict]]:
     by_file = {e["file"]: e for e in found}
     missing = by_file.keys() - CLIENT_EXAMPLES.keys() - ENGINEER_EXAMPLES.keys()
     if missing:
-        sys.exit(f"Give {', '.join(sorted(missing))} a question in CLIENT_EXAMPLES or ENGINEER_EXAMPLES")
+        sys.exit(
+            f"Give {', '.join(sorted(missing))} a question in CLIENT_EXAMPLES or ENGINEER_EXAMPLES"
+        )
     return {
-        side: [{**by_file[f], "question": question} for f, question in listed.items() if f in by_file]
-        for side, listed in (("client", CLIENT_EXAMPLES), ("engineer", ENGINEER_EXAMPLES))
+        side: [
+            {**by_file[f], "question": question}
+            for f, question in listed.items()
+            if f in by_file
+        ]
+        for side, listed in (
+            ("client", CLIENT_EXAMPLES),
+            ("engineer", ENGINEER_EXAMPLES),
+        )
     }
 
 
@@ -1057,8 +1080,15 @@ def start_here(docs: list[Doc]) -> list[dict]:
             if slug not in pages:
                 continue  # not released yet
             if anchor and anchor not in {h["id"] for h in pages[slug].toc}:
-                sys.exit(f"START links to #{anchor} on {pages[slug].path}, which has no such heading")
-            links.append({"href": pages[slug].url + (f"#{anchor}" if anchor else ""), "words": words})
+                sys.exit(
+                    f"START links to #{anchor} on {pages[slug].path}, which has no such heading"
+                )
+            links.append(
+                {
+                    "href": pages[slug].url + (f"#{anchor}" if anchor else ""),
+                    "words": words,
+                }
+            )
         steps.append({"name": name, "text": text, "links": links})
     return steps
 
@@ -1067,13 +1097,10 @@ def example() -> dict:
     """The finding and figures the front page shows, which v2/scripts/website_example.py writes from the demo's
     data whenever the example reports are made, so the page, the PDFs and the public demo agree."""
     text = (HERE / "example.json").read_text(encoding="utf-8")
-    shown = json.loads(text.replace("'", "’").replace("Microsoft 365", "Microsoft\u00a0365"))
-    return {
-        **shown,
-        "date": long_date(shown["date"]),
-        # The clients with the most severe findings first, as the page asks who needs attention first
-        "clients": sorted(shown["clients"], key=lambda c: c["open"], reverse=True),
-    }
+    shown = json.loads(
+        text.replace("'", "’").replace("Microsoft 365", "Microsoft\u00a0365")
+    )
+    return {**shown, "date": long_date(shown["date"])}
 
 
 def long_date(day: str) -> str:
@@ -1086,22 +1113,20 @@ _MONTHS = "January February March April May June July August September October N
 
 
 def whats_new(releases: Releases) -> dict | None:
-    """The newest "What's new" list the site shows, with what CHANGELOG.md says of its version, or None."""
-    for release in WHATS_NEW:
-        if release["version"] not in releases.dates:
+    """The newest release in WHATS_NEW that the site shows, with what CHANGELOG.md says of it, or None."""
+    for wanted in WHATS_NEW:
+        if wanted not in releases.dates:
             sys.exit(
-                f"WHATS_NEW has {release['version']}, which has no '## [{release['version']}] - ...' heading "
-                "in CHANGELOG.md"
+                f"WHATS_NEW has {wanted}, which has no '## [{wanted}] - ...' heading in CHANGELOG.md"
             )
-    for release in WHATS_NEW:
-        wanted = release["version"]
-        if not release["items"] or not releases.shown(wanted):
+    for wanted, summary in WHATS_NEW.items():
+        if not releases.shown(wanted):
             continue
         when = releases.dates[wanted]
         dated = re.fullmatch(r"\d{4}-\d{2}-\d{2}", when)
         return {
-            **release,
-            "short": wanted.removesuffix(".0"),  # "2.3" reads better than "2.3.0" in a heading
+            "summary": summary,
+            "short": wanted.removesuffix(".0"),  # "2.3" reads better than "2.3.0"
             "released": bool(dated),
             "date": long_date(when) if dated else "",
             # The version's heading on the changelog page, with GitHub's anchor as render() gives it
@@ -1152,7 +1177,9 @@ def check_titles(docs: list[Doc]) -> None:
     for doc in docs:
         title = doc.search_title or doc.title
         if title in seen:
-            sys.exit(f"{doc.path} and {seen[title]} are both called {title!r}: give one a search_title in SECTIONS")
+            sys.exit(
+                f"{doc.path} and {seen[title]} are both called {title!r}: give one a search_title in SECTIONS"
+            )
         seen[title] = doc.path
 
 
@@ -1163,7 +1190,12 @@ def breadcrumbs(cfg: dict, doc: Doc) -> dict:
         "@context": "https://schema.org",
         "@type": "BreadcrumbList",
         "itemListElement": [
-            {"@type": "ListItem", "position": i, "name": name, "item": cfg["site_url"] + url}
+            {
+                "@type": "ListItem",
+                "position": i,
+                "name": name,
+                "item": cfg["site_url"] + url,
+            }
             for i, (name, url) in enumerate(trail, 1)
         ],
     }
@@ -1172,8 +1204,27 @@ def breadcrumbs(cfg: dict, doc: Doc) -> dict:
 # -- Build ----------------------------------------------------------------------------------------------------
 
 
+def moved_guides() -> dict[str, str]:
+    """Each guide that's part of another now: its path, and the path and heading it's at."""
+    found = {}
+    for path in sorted((ROOT / "v2/docs").glob("*.md")):
+        if m := MOVED.match(path.read_text(encoding="utf-8")):
+            found[f"v2/docs/{path.name}"] = f"v2/docs/{m[1]}"
+    return found
+
+
+def redirects(links: Links) -> dict[str, str]:
+    """Every old address under /docs/ that sends people on, and where to."""
+    found = dict(RENAMED)
+    for old, new in links.moved.items():
+        if new.partition("#")[0] not in links.pages:
+            sys.exit(f"{old} says it moved to {new}, which isn't a page")
+        found[Path(old).stem] = links.resolve("", new)
+    return found
+
+
 def all_sections() -> list[tuple[str, list[Doc]]]:
-    listed = {d.path for _, docs in SECTIONS for d in docs}
+    listed = {d.path for _, docs in SECTIONS for d in docs} | set(moved_guides())
     guides = [
         Doc(f"v2/docs/{p.name}", p.stem)
         for p in sorted((ROOT / "v2/docs").glob("*.md"))
@@ -1184,7 +1235,9 @@ def all_sections() -> list[tuple[str, list[Doc]]]:
 
 def build() -> Path:
     cfg = settings()
-    releases = Releases.parse((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), preview=cfg["preview"])
+    releases = Releases.parse(
+        (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), preview=cfg["preview"]
+    )
     sections = shown_sections(all_sections(), releases)
     docs = [d for _, ds in sections for d in ds]
     md, links = markdown(), Links(docs)
@@ -1199,7 +1252,9 @@ def build() -> Path:
     for name in ROOT_ASSETS:
         shutil.copy(HERE / "assets" / name, OUT / name)
     for source, published in COPIED.items():
-        shutil.copytree(ROOT / source, OUT / published, ignore=shutil.ignore_patterns("*.md"))
+        shutil.copytree(
+            ROOT / source, OUT / published, ignore=shutil.ignore_patterns("*.md")
+        )
     (OUT / "assets/code.css").write_text(code_css(), encoding="utf-8")
     # Pages ask for the styles and script by their contents, so a browser or Cloudflare still holding the
     # last deploy's copy fetches the new one rather than drawing new pages with old styles.
@@ -1209,7 +1264,11 @@ def build() -> Path:
     }
 
     shots = {
-        p.stem: {"src": f"/screenshots/{p.name}", "w": png_size(p)[0], "h": png_size(p)[1]}
+        p.stem: {
+            "src": f"/screenshots/{p.name}",
+            "w": png_size(p)[0],
+            "h": png_size(p)[1],
+        }
         for p in sorted((ROOT / "docs/screenshots").glob("*.png"))
     }
     env = Environment(
@@ -1226,13 +1285,17 @@ def build() -> Path:
         version=releases.newest(),
         example=example(),
         examples=example_questions(examples()),
+        badge=BADGE,
     )
 
     def page(template: str, path: str, **ctx) -> None:
         target = OUT / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(
-            env.get_template(template).render(path="/" + path.removesuffix("index.html"), **ctx), encoding="utf-8"
+            env.get_template(template).render(
+                path="/" + path.removesuffix("index.html"), **ctx
+            ),
+            encoding="utf-8",
         )
 
     page(
@@ -1241,7 +1304,12 @@ def build() -> Path:
         whats_new=whats_new(releases),
         structured_data=home_data(cfg, releases.newest()),
     )
-    page("docs_index.html", "docs/index.html", title="Documentation", start=start_here(docs))
+    page(
+        "docs_index.html",
+        "docs/index.html",
+        title="Documentation",
+        start=start_here(docs),
+    )
     section_names = {d.slug: name for name, ds in sections for d in ds}
     for doc in docs:
         page(
@@ -1255,23 +1323,38 @@ def build() -> Path:
             structured_data=breadcrumbs(cfg, doc),
         )
     page("404.html", "404.html", title="Page not found")
+    for slug, to in redirects(links).items():
+        page("moved.html", f"docs/{slug}/index.html", to=to, url=cfg["site_url"] + to)
 
     (OUT / "assets/search.json").write_text(
-        json.dumps([e for d in docs for e in d.search], ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+        json.dumps(
+            [e for d in docs for e in d.search],
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ),
+        encoding="utf-8",
     )
     urls = ["/", "/docs/"] + [d.url for d in docs]
     (OUT / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-        + "".join(f"  <url><loc>{html.escape(cfg['site_url'] + u)}</loc></url>\n" for u in urls)
+        + "".join(
+            f"  <url><loc>{html.escape(cfg['site_url'] + u)}</loc></url>\n"
+            for u in urls
+        )
         + "</urlset>\n",
         encoding="utf-8",
     )
     (OUT / "robots.txt").write_text(
-        f"User-agent: *\nAllow: /\nSitemap: {cfg['site_url']}/sitemap.xml\n", encoding="utf-8"
+        f"User-agent: *\nAllow: /\nSitemap: {cfg['site_url']}/sitemap.xml\n",
+        encoding="utf-8",
     )
     (OUT / SECURITY_TXT).parent.mkdir(parents=True, exist_ok=True)
     (OUT / SECURITY_TXT).write_text(
-        security_txt(cfg["site_url"], (ROOT / "SECURITY.md").read_text(encoding="utf-8"), form=cfg["source_public"]),
+        security_txt(
+            cfg["site_url"],
+            (ROOT / "SECURITY.md").read_text(encoding="utf-8"),
+            form=cfg["source_public"],
+        ),
         encoding="utf-8",
     )
     return OUT
@@ -1281,8 +1364,15 @@ def code_css() -> str:
     """Code colours for light and dark, from Pygments' own styles."""
     light = HtmlFormatter(style="default").get_style_defs(".prose pre")
     dark = HtmlFormatter(style="github-dark").get_style_defs(".prose pre")
-    strip = re.compile(r"^.*\{ (?:background|line-height)[^}]*\}\n?", re.M)  # the page sets those
-    return strip.sub("", light) + "\n@media (prefers-color-scheme: dark) {\n" + strip.sub("", dark) + "\n}\n"
+    strip = re.compile(
+        r"^.*\{ (?:background|line-height)[^}]*\}\n?", re.M
+    )  # the page sets those
+    return (
+        strip.sub("", light)
+        + "\n@media (prefers-color-scheme: dark) {\n"
+        + strip.sub("", dark)
+        + "\n}\n"
+    )
 
 
 if __name__ == "__main__":

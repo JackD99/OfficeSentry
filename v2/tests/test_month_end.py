@@ -109,7 +109,7 @@ def test_plan_creates_schedules_and_coverage_counts_gaps(client, db, two_tenants
     assert "Monthly" in plans_page and "Send on approval" in plans_page and "2 of 3 clients" in plans_page
     form = client.get(f"/reporting/plans/new?tenant={charlie}").get_data(as_text=True)
     assert f'value="{charlie}" checked' in form and "No contacts yet" in form
-    assert "Sends on approval" in client.get(f"/tenants/{alpha}/schedules").get_data(as_text=True)
+    assert "To approve" in client.get(f"/tenants/{alpha}/schedules").get_data(as_text=True)
 
     # Re-applying with one tenant removes the other's plan schedule; editing re-times the rest.
     plan_id = db.execute("SELECT id FROM report_plans").fetchone()[0]
@@ -351,7 +351,7 @@ def test_review_suggests_projects_then_quick_fixes(client, db, two_tenants):
     quick = [s for s in offered if s["kind"] == "quick"]
     assert quick[0]["rule_key"] == "admin_mfa" and quick[0]["severity"] == "critical"
     assert "legacy_auth_blocked" not in {s["rule_key"] for s in quick}  # part of the identity project
-    review = client.get(f"/reporting/{PERIOD}/{alpha}").get_data(as_text=True)
+    review = client.get(f"/reporting/{PERIOD}/{alpha}/evidence").get_data(as_text=True)
     assert (
         review.index("Projects to propose")
         < review.index("Project: Identity and Conditional Access")
@@ -362,7 +362,7 @@ def test_review_suggests_projects_then_quick_fixes(client, db, two_tenants):
     action = month_end.actions(db, alpha)[0]
     assert action["title"] == "Project: Identity and Conditional Access"
     assert action["detail"] == projects.PROJECTS["identity"].pitch and action["rule_key"] == "project:identity"
-    review = client.get(f"/reporting/{PERIOD}/{alpha}").get_data(as_text=True)
+    review = client.get(f"/reporting/{PERIOD}/{alpha}/evidence").get_data(as_text=True)
     assert 'value="project:identity"' not in review and 'value="project:email_security"' in review
     # A declined project isn't offered.
     projects.set_status(db, alpha, "email_security", "declined", "", "ann")
@@ -381,7 +381,7 @@ def test_commentary_actions_and_notes_on_report(client, db, two_tenants):
     login(client, "analyst")
     client.post(f"/reporting/{PERIOD}/{alpha}/commentary", data={"commentary": "A quiet month overall."})
     assert month_end.state_of(db, alpha, PERIOD) == "in_review"
-    review = client.get(f"/reporting/{PERIOD}/{alpha}").get_data(as_text=True)
+    review = client.get(f"/reporting/{PERIOD}/{alpha}/evidence").get_data(as_text=True)
     report = month_end.monthly_review.build(db, store.get_tenant(db, alpha))
     rule = report.failing[0]
     assert rule.action in review  # suggestions use the check's action wording
@@ -405,13 +405,13 @@ def test_commentary_actions_and_notes_on_report(client, db, two_tenants):
     )
 
     # Each note sits under a heading that says who reads it, in words.
-    page = client.get(f"/reporting/{PERIOD}/{alpha}").get_data(as_text=True)
+    page = client.get(f"/reporting/{PERIOD}/{alpha}/evidence").get_data(as_text=True)
     staff, commentary = page.index("<h3>Staff discussion"), page.index("<h3>Commentary for the client")
     assert staff < page.index("Chase Dave internally") < commentary < page.index("Client is buying P1")
     assert "Staff only</span>" in page[staff:commentary] and "Visible to client" not in page[staff:commentary]
     assert "Visible to client</span>" in page[commentary:]
     page = client.get(f"/tenants/{alpha}/report").get_data(as_text=True)
-    assert "A quiet month overall." in page and "Book a licence review" in page and "Waiting on you" in page
+    assert "A quiet month overall." in page and "Book a licence review" in page and "once you&#39;ve decided" in page
     assert "Client is buying P1" in page and "Chase Dave internally" in page and "Review and annotate" in page
     client.post("/logout")
 
@@ -667,7 +667,7 @@ def test_issuing_an_earlier_month_never_moves_the_schedule_back(app, db, two_ten
         assert month_end.deliver(app, db, vault, tenant, "2026-09", "admin", now=oct5) is None
     assert len(sends()) == 1
     # Approved in October, but it's September's report and says so.
-    assert sends()[0][2]["Subject"] == "Alpha Ltd security report · September 2026"
+    assert sends()[0][2]["Subject"] == "Alpha Ltd: 3 things for you to decide · September 2026"
     assert [r[0] for r in db.execute("SELECT last_period FROM email_schedules ORDER BY tenant_id")] == [
         "2026-10",
         "2026-10",

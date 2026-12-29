@@ -144,6 +144,8 @@ def person(conn, profile: Profile, link: str = "", leaver: bool = True) -> str:
     now = profile.generated_at
     lines = [_title(profile.tenant["name"], profile.name, profile.attention, _open(profile, now))]
     lines.append(_fact("Account", profile.upn or profile.name))
+    if profile.stolen:
+        lines += profile.stolen.lines()
     last = last_sign_in(profile.user)
     for tile in profile.tiles:
         if tile.part == "attention":
@@ -167,6 +169,32 @@ def thing(conn, page: ObjectPage, link: str = "") -> str:
     lines += [_fact(tile.label, tile.value) for tile in page.tiles if tile.part != "attention"]
     lines += _wrong(conn, page, now)
     lines += _ends(page, (at for _, at in page.sources), link)
+    return "\n".join(lines)
+
+
+def row(tenant, report, details, link: str, sign_ins=None) -> str:
+    """One row of a report, opened (``rows.Details``): everything its table says, the newest sign-ins behind it
+    (``row_sign_ins.SignIns``) and where to find it."""
+    lines = [
+        f"{one_line(tenant['name'])}: {one_line(str(details.name))}",
+        _fact("From", f"{report.title}, {details.table}"),
+    ]
+    if details.flag:
+        lines.append(_fact("Severity", details.flag.capitalize()))
+    for label, value in details.facts:
+        if str(value).strip() not in ("", str(details.name)):
+            lines.append(_fact(label, value))
+    lines += [f"{label}: {_sentence(str(value))}" for label, value in details.notes]
+    if sign_ins:
+        more = (
+            f", the newest {len(sign_ins.newest)} of {sign_ins.count:,}"
+            if sign_ins.count > len(sign_ins.newest)
+            else ""
+        )
+        lines.append(f"{sign_ins.title}{more}:")
+        for s in sign_ins.newest:
+            lines.append("- " + one_line(", ".join(filter(None, (s.when, s.who, s.app, *s.details, s.result)))))
+    lines += [_read(at for _, at in report.sources), f"Link: {link}"]
     return "\n".join(lines)
 
 

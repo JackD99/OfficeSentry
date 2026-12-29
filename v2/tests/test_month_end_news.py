@@ -129,7 +129,7 @@ def test_without_an_earlier_report_a_client_never_counts_as_nothing_new(client, 
     row = _rows(db)[alpha]
     assert not row.news.compared and not row.quiet
     assert "No earlier report to compare with" in client.get(f"/reporting/{PERIOD}").get_data(as_text=True)
-    page = client.get(f"/reporting/{PERIOD}/{alpha}").get_data(as_text=True)
+    page = client.get(f"/reporting/{PERIOD}/{alpha}/evidence").get_data(as_text=True)
     assert "no earlier report to compare with" in page
     assert 'id="same"' not in page and 'id="check-admin_mfa"' in page
 
@@ -187,7 +187,7 @@ def test_a_review_opens_with_what_is_new_and_folds_the_rest(client, db, clients)
     alpha, _ = clients
     row = _one(db, alpha)
     db.execute("UPDATE findings SET first_seen = ? WHERE id = ?", (LATER, row["id"]))
-    page = client.get(f"/reporting/{PERIOD}/{alpha}").get_data(as_text=True)
+    page = client.get(f"/reporting/{PERIOD}/{alpha}/evidence").get_data(as_text=True)
     new, commentary = page.index('id="check-admin_mfa"'), page.index('id="commentary"')
     fold = page.index('id="same"')
     assert new < fold < commentary and "New or worse since the last report" in page
@@ -225,7 +225,7 @@ def test_next_client_keeps_to_the_filter_and_stops_at_the_end(client, db, client
     page = client.get(f"/reporting/{PERIOD}/{alpha}?show=mine").get_data(as_text=True)
     assert "Next client" not in page and "No more clients to review under" in page
     where = client.post(f"/reporting/{PERIOD}/{alpha}/commentary", data={"commentary": "x", "show": "mine"})
-    assert where.headers["Location"].endswith(f"/reporting/{PERIOD}/{alpha}?show=mine#commentary")
+    assert where.headers["Location"].endswith(f"/reporting/{PERIOD}/{alpha}/evidence?show=mine#commentary")
     assert f"/reporting/{PERIOD}/{bravo}" in client.get(f"/reporting/{PERIOD}/{alpha}").get_data(as_text=True)
     month_end.update_review(db, bravo, PERIOD, "admin", state="sent")
     assert "Next client" not in client.get(f"/reporting/{PERIOD}/{alpha}").get_data(as_text=True)

@@ -11,7 +11,7 @@ One whose report couldn't be read isn't gone: the plan says what couldn't be rea
 
 **Money.** A cost is worked out from *Licence prices* or the laptop price, or it's the client's price somebody typed
 here. The first may be what the MSP itself pays, so it never leaves the pages for staff. No price is "not priced",
-never 0, and every ``Total`` says how many lines it leaves out. The distributor's bill isn't read here.
+never 0, and every ``Total`` says how many lines it leaves out.
 
 **What reaches the client** is ``ClientPlan``: the lines ticked, and of their prices only typed ones that were ticked
 too. It has no field for a cost that was worked out, who holds a line, or a note for staff.

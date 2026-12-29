@@ -1,11 +1,11 @@
 /* The menu: every signed-in page, both layouts, staff and clients. One order of places at every width.
    - up to 640px: the brand (or the client that's open) and Menu, which opens every place over the page;
-   - from 641px: labels across the top, with the rest under More and search and your account at the right;
+   - from 641px: labels across the top, with search, Settings and your account at the right;
    - Compact from 961px: the same places down the side, which fold to their icons.
    The widths are in em, so larger text in the browser moves to the roomier menu sooner.
    Where you are has a line (under a label at the top, beside it in a list); what's open has a fill. */
 :root { --bar-h: 57px; --page-x: 24px; } /* the bar's height, and the space each side of a page */
-@media (max-width: 1279px) { :root:not([data-design="previous"]) { --page-x: var(--space-4); } }
+@media (max-width: 1279px) { :root:not([data-design="compact"]) { --page-x: var(--space-4); } }
 @media (max-width: 960px) { :root { --page-x: var(--space-4); } }
 .app { min-height: 100vh; background: var(--bg); }
 .content { min-width: 0; }
@@ -29,15 +29,15 @@ body.branded .brand .logo { background: var(--brand); color: var(--on-brand); }
 .topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: var(--space-2); min-height: var(--bar-h); padding: 0 var(--page-x);
   background: var(--sidebar); color: var(--sidebar-text); border-bottom: 1px solid var(--sidebar-line); }
 .bar-nav { display: flex; flex: 1; align-items: stretch; min-width: 0; margin-left: var(--space-2); }
-.topbar :is(.bar-nav > a, .bar-end > a, .more-nav > summary, .account-menu > summary) {
+.topbar :is(.bar-nav > a, .bar-end > a, .account-menu > summary) {
   display: inline-flex; align-items: center; gap: var(--space-1-5); min-height: 40px; padding: 0 var(--space-2-5); border-radius: var(--radius-sm);
   color: var(--sidebar-text); font-weight: 500; white-space: nowrap; }
-.topbar :is(.more-nav, .account-menu) > summary { cursor: pointer; }
+.topbar .account-menu > summary { cursor: pointer; }
 .topbar .account-menu > summary > span { max-width: 13em; overflow: hidden; text-overflow: ellipsis; } /* the rest is in its title and its menu */
 .topbar summary::-webkit-details-marker { display: none; }
 .topbar .icon, .sidebar .icon { flex: none; width: 16px; height: 16px; }
 .bar-nav > a > .icon { display: none; }
-.topbar :is(.bar-nav > a, .bar-end > a, .more-nav > summary, .account-menu > summary):hover { background: var(--sidebar-active); color: var(--sidebar-strong); text-decoration: none; }
+.topbar :is(.bar-nav > a, .bar-end > a, .account-menu > summary):hover { background: var(--sidebar-active); color: var(--sidebar-strong); text-decoration: none; }
 .topbar :is(a, summary).active { color: var(--sidebar-strong); font-weight: 600; }
 .topbar :is(.bar-nav > a, .bar-end > a, .bar-nav summary, .account-menu > summary).active { border-radius: var(--radius-sm) var(--radius-sm) 0 0; box-shadow: inset 0 -2px var(--sidebar-marker); }
 .topbar details.menu[open] > summary { background: var(--sidebar-active); color: var(--sidebar-strong); }
@@ -51,17 +51,15 @@ body.branded .brand .logo { background: var(--brand); color: var(--on-brand); }
    already shows, so reaching it by keyboard doesn't scroll the page to clear them. */
 :is(.topbar, .tenant-head.pinned .tabs) :is(a, button, summary, input) { scroll-margin-top: calc(-1 * var(--pin-h, var(--bar-h)) - var(--space-3)); }
 
-/* What opens from the bar or the side menu: More and your account. */
-:is(.more-nav, .account-menu) .menu-panel { width: 300px; max-height: calc(100vh - var(--bar-h) - var(--space-4)); padding: var(--space-2); color: var(--text); }
-.more-nav .menu-panel { right: auto; left: 0; }
-:is(.more-nav .menu-panel, .account .links) :is(a, button.link) { display: grid; grid-template-columns: 16px 1fr auto; align-items: center; column-gap: var(--space-2-5); width: 100%; min-height: 40px;
+/* What opens from the bar or the side menu: your account. */
+.account-menu .menu-panel { width: 300px; max-height: calc(100vh - var(--bar-h) - var(--space-4)); padding: var(--space-2); color: var(--text); }
+.account .links :is(a, button.link) { display: grid; grid-template-columns: 16px 1fr auto; align-items: center; column-gap: var(--space-2-5); width: 100%; min-height: 40px;
   padding: var(--space-1-5) var(--space-2-5); border-radius: var(--radius-sm); color: var(--text); font-size: var(--fs-base); font-weight: 500; text-align: left; text-decoration: none; }
-:is(.more-nav .menu-panel, .account .links) .icon { width: 16px; height: 16px; color: var(--muted); }
-:is(.more-nav .menu-panel, .account .links) .about { grid-column: 2 / -1; color: var(--text-2); font-size: var(--fs-sm); font-weight: 400; line-height: 1.35; }
-:is(.more-nav .menu-panel, .account .links) :is(a, button.link):hover { background: var(--surface-2); color: var(--text); }
-:is(.more-nav .menu-panel, .account .links) a.active { background: var(--accent-soft); color: var(--text); font-weight: 600; box-shadow: inset 3px 0 var(--accent); }
-:is(.more-nav .menu-panel, .account .links) :is(a, button):focus-visible { outline-color: var(--accent); }
-.more-nav .menu-panel a + .narrow-only { margin-top: var(--space-2); }
+.account .links .icon { width: 16px; height: 16px; color: var(--muted); }
+.account .links .about { grid-column: 2 / -1; color: var(--text-2); font-size: var(--fs-sm); font-weight: 400; line-height: 1.35; }
+.account .links :is(a, button.link):hover { background: var(--surface-2); color: var(--text); }
+.account .links a.active { background: var(--accent-soft); color: var(--text); font-weight: 600; box-shadow: inset 3px 0 var(--accent); }
+.account .links :is(a, button):focus-visible { outline-color: var(--accent); }
 
 .account { display: grid; }
 .account .name { padding: var(--space-1) var(--space-2-5) 0; color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
@@ -98,7 +96,6 @@ body.branded .brand .logo { background: var(--brand); color: var(--on-brand); }
 :is(.sidebar, .phone-panel) .nav a.nav-client { min-height: 30px; padding-left: calc(var(--space-2-5) + 26px); font-size: var(--fs-sm); }
 .nav-client .icon { display: none; }
 .nav-client > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav-more { display: flex; flex-direction: column; gap: var(--space-0-5); margin: var(--space-2) 0; padding: var(--space-2) 0; border-block: 1px solid var(--sidebar-line); }
 
 /* -- Which of them shows ------------------------------------------------------------------------------- */
 .mobile-bar, .bar-client, .bar-find, .topbar .bar-grade { display: none; }
@@ -107,28 +104,23 @@ body.branded .brand .logo { background: var(--brand); color: var(--on-brand); }
   .bar-nav .home-mark { display: none; }
   .topbar .account-menu > summary > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
-@media (min-width: 60.01em) {
-  .topbar :is(.narrow-only, .only-narrow) { display: none !important; }
-}
 @media (min-width: 80em) {
   .bar-end .nav-search-btn { width: 190px; }
 }
 @media (max-width: 60em) {
-  /* Room for the labels: the shield stands in for the name, search is its icon and Settings is under More. */
-  .topbar .wide-only { display: none !important; }
-  .more-nav > summary.holds-settings { color: var(--sidebar-strong); font-weight: 600; border-radius: var(--radius-sm) var(--radius-sm) 0 0; box-shadow: inset 0 -2px var(--sidebar-marker); }
+  /* Room for the labels: the shield stands in for the name, search and Settings are their icons. */
   .topbar .brand .logo-chip { display: none; }
   .topbar .brand .small-logo { display: grid; }
-  :is(.topbar .brand-name, .bar-end .nav-search-btn > span, .bar-end .nav-search-link > span) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  :is(.topbar .brand-name, .bar-end .to-settings > span, .bar-end .nav-search-btn > span, .bar-end .nav-search-link > span) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .bar-end .nav-search-btn { justify-content: center; width: 40px; padding: 0; }
   .bar-end .nav-search-btn kbd { display: none; }
-  .topbar :is(.bar-nav > a, .more-nav > summary, .account-menu > summary) { padding-inline: var(--space-2); }
+  .topbar :is(.bar-nav > a, .account-menu > summary) { padding-inline: var(--space-2); }
 }
 @media (min-width: 40.01em) and (max-width: 50em) {
-  .topbar :is(.bar-nav > a, .more-nav > summary, .account-menu > summary) { padding-inline: var(--space-1); }
+  .topbar :is(.bar-nav > a, .account-menu > summary) { padding-inline: var(--space-1); }
 }
 @media (min-width: 40.01em) and (max-width: 44em) {
-  .topbar :is(.bar-nav > a, .more-nav > summary) { font-size: var(--fs-sm); }
+  .topbar .bar-nav > a { font-size: var(--fs-sm); }
 }
 
 @media (max-width: 40em) {
@@ -171,11 +163,11 @@ body.branded .brand .logo { background: var(--brand); color: var(--on-brand); }
 }
 
 /* -- Compact's side menu ---------------------------------------------------------------------------------- */
-@media (max-width: 60em) { [data-design="previous"] { --sidebar-w: 0px; } }
+@media (max-width: 60em) { [data-design="compact"] { --sidebar-w: 0px; } }
 @media (min-width: 60.01em) {
-  [data-design="previous"] { --bar-h: 0px; }
-  [data-design="previous"] .app { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); }
-  [data-design="previous"] .topbar { display: none; }
+  [data-design="compact"] { --bar-h: 0px; }
+  [data-design="compact"] .app { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); }
+  [data-design="compact"] .topbar { display: none; }
   .sidebar { position: sticky; top: 0; z-index: 20; display: flex; flex-direction: column; height: 100vh; padding: var(--space-3) var(--space-2-5) var(--space-2); background: var(--sidebar); color: var(--sidebar-text); border-right: 1px solid var(--sidebar-line); }
   .sidebar .brand { padding: var(--space-1) var(--space-2-5) var(--space-3-5); }
   .sidebar .nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--sidebar-line) transparent; }

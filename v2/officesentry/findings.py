@@ -455,14 +455,29 @@ def standing(snap: TenantSnapshot, now: datetime | None = None) -> list[RuleResu
         late -= set(found)
         r.findings = sorted(
             [*found.values(), *waiting],
-            key=lambda f, late=late: (SEVERITY_RANK.get(f.severity, 9), f.object_id in late, f.subject.lower()),
+            key=lambda f, late=late: (
+                SEVERITY_RANK.get(f.severity, 9),
+                f.object_id in late,
+                not f.seen,
+                f.subject.lower(),
+            ),
         )
         r.unconfirmed = bool(waiting) and not found and all(f.object_id in late for f in waiting)
-        if waiting and r.status == "pass":
+        if not waiting:
+            continue
+        n = len(waiting)
+        again = f"{verb(n, 'it', 'they')} couldn't be checked again"
+        if r.status == "pass":
             r.status = "fail"
-            n = len(waiting)
-            again = f"{verb(n, 'it', 'they')} couldn't be checked again"
             r.summary = f"{plural(n, 'earlier finding')} still open, since {again}"
+        elif r.status == "fail" and found:  # its summary counts tonight's alone, and the list has both
+            shown = min(SEVERITY_RANK.get(f.severity, 9) for f in found.values())
+            if worse := sum(SEVERITY_RANK.get(f.severity, 9) < shown for f in waiting):
+                which = "more serious" if worse == n else f"{worse} more serious"
+                earlier = f"{plural(n, 'earlier finding')}, {which}, {verb(n, 'is', 'are')} still open, since {again}"
+                r.summary = f"{earlier}. {r.summary}"
+            else:
+                r.summary = f"{r.summary}, and {plural(n, 'earlier finding')} still open, since {again}"
     return results
 
 
@@ -527,6 +542,13 @@ def resolved_since(conn, tenant_id: int, since: str) -> list:
         f"SELECT * FROM findings WHERE tenant_id = ? AND resolved_at >= ? AND {IS_FIXED} ORDER BY resolved_at DESC",
         (tenant_id, since),
     ).fetchall()
+
+
+def count_resolved(conn, tenant_id: int, since: str) -> int:
+    """How many ``resolved_since`` there are, without reading each."""
+    return conn.execute(
+        f"SELECT COUNT(*) FROM findings WHERE tenant_id = ? AND resolved_at >= ? AND {IS_FIXED}", (tenant_id, since)
+    ).fetchone()[0]
 
 
 NEEDS_OWNER = ("critical", "high")  # an accepted risk this severe needs somebody to look after it, and a review date

@@ -35,15 +35,13 @@
   </div>
 </div>
 
-{{ answer(glance, profile.sources[0][1]) }}
+{% call answer(glance, profile.sources[0][1]) %}{% if current_user.role != 'client' %}<p class="m0">{{ open_in_microsoft(tenant, profile) }}</p>{% endif %}{% endcall %}
 {{ outages_here(outages, tenant, brief=true) }}
 {% if leaving and leaving.row %}{{ leaving_here(tenant, profile.user_id, leaving) }}{% endif %}
 
 <div class="grid-main glance">
   {% set where = 'reports you can open' if profile.closed or profile.cut or (profile.followed and profile.followed.closed) else 'data collected' %}
-  {% call problems(profile, tenant, 'Nothing stands out for this account in the ' ~ where ~ '.', checked) %}
-  {% if profile.left_out %}<p class="footnote">{{ profile.left_out }}</p>{% endif %}
-  {% endcall %}
+  {{ problems(profile, tenant, 'Nothing stands out for this account in the ' ~ where ~ '.', checked) }}
   <aside aria-label="At hand">
     {{ uses(glance) }}
     {{ lately(glance, 'part-timeline' if profile.parts|selectattr('key', 'equalto', 'timeline')|list else 'history') }}

@@ -19,11 +19,6 @@ sites.add(
     least={"30-day-change": "1 MB"}, sort="-30-day-change", top=25, words="growth storage increase bigger",
     also=("storage",),
 )  # fmt: skip
-sites.add(
-    "sites-shrinking", "Shrinking", "Sites that got smaller this month",
-    "Tidying up, or something deleted by mistake? Files stay in the recycle bin for 93 days.",
-    most={"30-day-change": "-1 MB"}, sort="30-day-change", words="deleted smaller decrease loss",
-)  # fmt: skip
 
 unused = topic("sites").family(
     "Unused sites", "Sites nobody has opened or changed for a while.", "sharepoint", "inactive-sites"
@@ -117,10 +112,6 @@ grants.add(
     words="permissions access",
 )  # fmt: skip
 grants.add(
-    "site-grants-links", "By link", "Sites opened by a sharing link", "Whoever has the link gets in this way.",
-    only={"how": "Sharing link"}, words="share", also=("open-links",),
-)  # fmt: skip
-grants.add(
     "site-grants-outside", "Outside", "Access each site gives to people outside",
     "Guests, links and groups with guests in them.", only={"outside-the-organisation": "Yes"},
     words="external guests", also=("guest-access",),
@@ -132,10 +123,6 @@ inside = topic("site-access").family(
 inside.add(
     "site-people", "All", "Everyone in each site's groups", "One line for each person or group.",
     words="sharepoint permissions members",
-)  # fmt: skip
-inside.add(
-    "site-people-owners", "Owners", "Who is in each site's Owners group", "They decide who else gets in.",
-    only={"role-on-the-site": "Owners"}, words="sharepoint full control", also=("site-owners",),
 )  # fmt: skip
 inside.add(
     "site-people-outside-owners", "Outside owners", "People outside who own a site",
@@ -312,10 +299,6 @@ drives = topic("onedrive").family(
     "All OneDrives", "Every OneDrive, its size and last use.", "onedrive", "all-onedrives"
 )
 drives.add("onedrives", "All", "All OneDrives", "Largest first.", words="personal storage files")
-drives.add(
-    "onedrives-empty", "Empty", "OneDrives with no files", "Are they saving everything on their computer?",
-    most={"files": 0}, words="unused adoption",
-)  # fmt: skip
 drives.add(
     "onedrives-quiet", "90 days", "OneDrives not used for 90 days",
     "The person may have left, or save files somewhere else.",

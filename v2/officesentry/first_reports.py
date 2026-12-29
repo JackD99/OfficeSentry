@@ -24,10 +24,11 @@ SENT, HAND, SAID = "sent", "hand", "said"  # first_reports.source, and "before" 
 
 HELD = "Held back: "  # starts the email history's line about one that waits
 NAME, EMPTY, COLLECTING = "name", "empty", "collecting"
+APPROVAL = "approval"  # any report with a review in it that nobody has approved (``delivery.review_waits``)
 
 
 def held_back(error: str | None) -> bool:
-    """Whether an email history's line is about a first report that waits, rather than one that failed."""
+    """Whether an email history's line is about a report that waits, rather than one that failed."""
     return bool(error) and error.startswith(HELD)
 
 
@@ -36,12 +37,13 @@ def held_back(error: str | None) -> bool:
 
 @dataclass(frozen=True)
 class Held:
-    """Why a client's first report can't go out yet."""
+    """Why a client's report can't go out yet."""
 
-    why: str  # NAME | EMPTY | COLLECTING
+    why: str  # NAME | EMPTY | COLLECTING | APPROVAL
     text: str  # for the team; stays the same while it waits
     done: int = 0  # data sources tried so far, of ``every``
     every: int = 0
+    month: str = ""  # the review that has to be approved, for APPROVAL
 
     @property
     def so_far(self) -> str:
@@ -53,12 +55,12 @@ def collecting(conn, tenant_id: int) -> tuple[int, int] | None:
     counts as finished, whatever came of it: its retry, or a Refresh, isn't a first collection."""
     from .collectors import core
 
-    keys = list(core())
+    # Whether each source has a run and one that finished, not a count of them all: a client has thousands.
     row = conn.execute(
-        "SELECT COUNT(DISTINCT collector) AS every,"
-        " COUNT(DISTINCT CASE WHEN status NOT IN ('queued', 'running') THEN collector END) AS tried"
-        f" FROM runs WHERE tenant_id = ? AND collector IN ({','.join('?' * len(keys))})",
-        (tenant_id, *keys),
+        "SELECT SUM(EXISTS (SELECT 1 FROM runs WHERE tenant_id = :tenant AND collector = c.value)) AS every,"
+        " SUM(EXISTS (SELECT 1 FROM runs WHERE tenant_id = :tenant AND collector = c.value"
+        " AND status NOT IN ('queued', 'running'))) AS tried FROM json_each(:sources) c",
+        {"tenant": tenant_id, "sources": json.dumps(list(core()))},
     ).fetchone()
     return None if row["tried"] == row["every"] else (row["tried"], row["every"])
 

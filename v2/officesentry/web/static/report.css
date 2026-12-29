@@ -50,7 +50,7 @@ article { max-width: 920px; margin: 0 auto 56px; background: var(--surface); bor
 .cover-meta dt { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
 .cover-meta dd { margin: var(--space-0-5) 0 0; font-weight: 500; overflow-wrap: break-word; }
 .cover-status { padding: 22px 48px 4px; }
-.cover-foot, .toc { display: none; }
+.toc { display: none; }
 h1, h2, h3 { font-family: var(--heading); }
 h1, h2 { font-weight: var(--heading-weight); }
 
@@ -207,7 +207,7 @@ ul.changes li { padding: 7px 0; border-bottom: 1px solid var(--border); }
 ul.changes li:last-child { border-bottom: 0; }
 /* Change subjects include long site URLs and identifiers. Keep them on the page on small screens. */
 ul.did + .table-wrap { margin-top: var(--space-4); } /* the figures since the starting point */
-@media screen { ul.changes li { overflow-wrap: anywhere; } }
+@media screen { :is(ul.changes, ul.did) li { overflow-wrap: anywhere; } }
 .changes-head { margin: var(--space-5) 0 var(--space-2); }
 .changes-head:first-of-type { margin-top: var(--space-2); }
 ul.passing { columns: 2; column-gap: 28px; }
@@ -216,7 +216,6 @@ ul.passing li::before { content: "\2713"; position: absolute; left: 0; top: 4px;
 ul.unavailable li { padding: var(--space-1-5) 0; border-bottom: 1px solid var(--border); }
 ul.unavailable li:last-child { border-bottom: 0; }
 #standard h3 { margin-top: var(--space-4); }
-.ok-mark { display: none; }
 .stale { color: var(--sev-high); font-weight: 600; font-size: .8rem; }
 .callout { border-radius: var(--radius); background: var(--brand-soft); padding: 14px 18px; margin: var(--space-3-5) 0; }
 .callout .big { font-size: 1.35rem; font-weight: 700; letter-spacing: -.01em; }
@@ -426,11 +425,6 @@ td .sub { display: block; color: var(--muted); font-size: .86em; }
   .staff-bar a { font-weight: 600; text-decoration: underline; }
   .staff-note a { color: inherit; font-weight: 600; text-decoration: underline; }
   /* Links to each part of a long review, after what it opens with. */
-  .on-page { margin: var(--space-6) 0 0; padding: var(--space-3) 0; border-block: 1px solid var(--border); font-size: var(--fs-sm); }
-  .on-page .who { font-weight: 600; color: var(--muted); }
-  .on-page ol { list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: var(--space-1) 0 0; padding: 0; }
-  .on-page :is(.toc-group, li:has(a[href="#decide"])) { display: none; } /* the part just above */
-  .on-page a { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
   /* A check opens and closes from its heading; the arrow says so. */
   :is(details.check, details.tidy-item) > summary { list-style: none; cursor: pointer; }
   :is(details.check, details.tidy-item) > summary::-webkit-details-marker { display: none; }
@@ -453,7 +447,6 @@ td .sub { display: block; color: var(--muted); font-size: .86em; }
   .more-formats .formats { left: var(--space-3); right: var(--space-3); width: auto; }
   .formats a { padding-block: var(--space-2-5); }
   .staff-bar { margin-inline: var(--space-3); }
-  .on-page li { padding: var(--space-1) 0; }
   /* A closed check is one line with its rating: easy to run down, and big enough to press. */
   :is(details.check, details.tidy-item) > summary { position: relative; padding-right: var(--space-6); }
   :is(details.check, details.tidy-item) > summary::after { position: absolute; right: 4px; top: 6px; }
@@ -662,11 +655,6 @@ body.pdf .chart-card svg.chart { height: 36mm; }
 .kpis.cols-6 { grid-template-columns: repeat(6, 1fr); }
 .kpis.cols-7 { grid-template-columns: repeat(7, 1fr); }
 .brief { columns: 2; column-gap: 8mm; }
-.brief-part { margin-bottom: 5mm; }
-.brief-part h3, .tight h3 { margin: 0 0 1.5mm; }
-.brief-part h4 { margin: 2.5mm 0 1mm; font-size: .92em; font-weight: 600; color: var(--text-2); }
-.brief-part .pill, .tight .pill { vertical-align: 1px; margin-left: 1mm; white-space: normal; }
-.brief-part table.kv { border-top: 1px solid var(--border); }
 .pictures { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8mm; }
 table.people td:nth-child(2) { width: 24%; }
 table.people td:nth-child(3) { width: 15%; }
@@ -677,13 +665,6 @@ table.lines tr.off td { color: var(--muted); }
 .lately table.data td:nth-child(2) { white-space: nowrap; }
 .cut { margin: 1mm 0 0; color: var(--muted); font-size: .84em; }
 table.todo td.found { font-weight: 600; width: 50%; }
-body.pdf .brief-part h3, body.pdf .tight h3 { font-size: 10.5pt; }
-body.pdf .brief-part h4 { break-after: avoid; }
-body.pdf .brief-part table.kv th, body.pdf .brief-part table.kv td { padding: .7mm 1.5mm; font-size: 8pt; }
-body.pdf .wide .brief-part table.data td:first-child { min-width: 0; }
-body.pdf .wide .brief-part table.data { font-size: 7.6pt; }
-body.pdf .wide .brief-part table.data th, body.pdf .wide .brief-part table.data td { padding: .8mm 1.5mm; }
-body.pdf .tight { margin-top: 4mm; }
 body.pdf .kpis.one-row + .doc-section { margin-top: 5mm; }
 body.pdf .cut { break-before: avoid; }
 body.pdf .wide .cols-6 .kpi, body.pdf .wide .cols-7 .kpi { padding: 2mm 2.5mm; }
@@ -714,7 +695,6 @@ body.pdf .table-wrap tbody tr:nth-last-child(2) { break-after: avoid; }
 /* The small print follows a table report's last rows rather than taking a page to itself: the last table
    carries at least two rows onto its last page, and a short one splits to do it. */
 body.pdf section.doc-section:last-of-type + footer.about,
-body.pdf section.doc-section:last-of-type .legend-note { break-before: avoid; }
 body.pdf section.doc-section:last-of-type tbody tr:last-child { break-before: avoid; }
 /* A total comes once, under the last rows, rather than at the foot of every page. */
 body.pdf tfoot { display: table-row-group; break-before: avoid; }
@@ -723,7 +703,6 @@ body.pdf tfoot { display: table-row-group; break-before: avoid; }
 body.pdf .check { break-inside: auto; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 body.pdf .check .recommendation, body.pdf .check .check-summary { break-inside: avoid; break-after: avoid; }
 body.pdf .check .table-wrap { break-before: avoid; }
-body.pdf .legend-note { font-size: 7.5pt; color: var(--muted); margin-top: 2mm; }
 
 /* -- Browser-made PDF (no WeasyPrint): the same page, printed by the browser --- */
 body.print-view { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -908,3 +887,35 @@ table.upcoming td:first-child { width: 22%; white-space: nowrap; }
 /* A long contents list (more than 12 entries, _layout.html) in two columns, so it ends above the cover's foot. */
 body.pdf .toc.long ol { columns: 2; column-gap: 8mm; }
 body.pdf .toc.long li { break-inside: avoid; }
+
+/* -- The monthly review on a screen (reports/monthly_review.html): the answer, then the detail in closed parts ---- */
+.verdict .explained { margin: var(--space-0-5) 0 0; color: var(--muted); font-size: .86em; }
+.done-list, .owed-list { list-style: none; margin: 0 0 var(--space-2); padding: 0; }
+.done-list li, .owed-list li { position: relative; padding: var(--space-1) 0 var(--space-1) var(--space-6); }
+.done-list li::before, .owed-list li::before { position: absolute; left: 0; font-weight: 700; }
+.done-list li::before { content: "\2713"; color: var(--ok); }
+.owed-list li::before { content: "\2013"; color: var(--sev-high); }
+dl.terms { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-0-5) var(--space-4); margin: var(--space-2) 0 0; }
+dl.terms > div { display: contents; }
+dl.terms dt { color: var(--muted); }
+dl.terms dd { margin: 0; }
+.reply-line { margin: var(--space-4) 0 0; }
+details.part { border-bottom: 1px solid var(--border); }
+details.part > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); padding: var(--space-3) var(--space-8) var(--space-3) 0; position: relative; list-style: none; cursor: pointer; }
+details.part > summary::-webkit-details-marker { display: none; }
+details.part > summary::after { content: ""; position: absolute; right: 8px; top: 20px; width: 8px; height: 8px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+details.part[open] > summary::after { transform: rotate(-135deg); top: 24px; }
+details.part > summary h2 { margin: 0; padding: 0; border: 0; font-size: var(--fs-lg); }
+details.part > summary:hover h2 { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+details.part > .section-intro { margin-top: 0; }
+details.part[open] { padding-bottom: var(--space-5); }
+.part-why { color: var(--muted); font-size: var(--fs-sm); }
+@media (max-width: 720px) {
+  dl.terms { grid-template-columns: 1fr; }
+  dl.terms dd { margin-bottom: var(--space-1-5); }
+}
+/* A cover with two facts: the period stays on one line, on a phone above who prepared it. */
+body.report:not(.pdf) .cover-meta:not(:has(> :nth-child(3))) { grid-template-columns: max-content 1fr; gap: var(--space-3) var(--space-10); }
+@media (max-width: 640px) {
+  body.report:not(.pdf) .cover-meta:not(:has(> :nth-child(3))) { grid-template-columns: 1fr; }
+}

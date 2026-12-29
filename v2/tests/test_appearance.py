@@ -87,7 +87,7 @@ def test_the_portal_draws_the_choice_and_reports_keep_their_own(client, db):
     make_user(db, "ana", role="analyst", all_tenants=True)
     login(client, "ana")
     page = client.get("/account").get_data(as_text=True)
-    assert '<html lang="en" data-design="compare">' in page  # nothing chosen: the device decides, in ink
+    assert '<html lang="en" data-design="modern">' in page  # nothing chosen: the device decides, in ink
     assert 'data-accent="navy"' in page  # the swatches
 
     response = client.post("/account/appearance", data={"theme": "dark", "accent": "navy"})
@@ -95,7 +95,7 @@ def test_the_portal_draws_the_choice_and_reports_keep_their_own(client, db):
     row = db.execute("SELECT theme, accent FROM users WHERE username = 'ana'").fetchone()
     assert (row["theme"], row["accent"]) == ("dark", "navy")
     page = client.get("/account").get_data(as_text=True)
-    assert '<html lang="en" data-design="compare" data-theme="dark" data-accent="navy">' in page
+    assert '<html lang="en" data-design="modern" data-theme="dark" data-accent="navy">' in page
     assert re.search(r'value="navy" checked', page) and re.search(r'value="dark" checked', page)
     assert "themes.css" in page
 
@@ -105,26 +105,26 @@ def test_the_portal_draws_the_choice_and_reports_keep_their_own(client, db):
 
     client.post("/account/appearance", data={"theme": "light", "accent": "ink"})
     page = client.get("/account").get_data(as_text=True)
-    assert '<html lang="en" data-design="compare" data-theme="light" data-accent="ink">' in page
+    assert '<html lang="en" data-design="modern" data-theme="light" data-accent="ink">' in page
 
     client.post("/account/appearance", data={"theme": "light", "accent": "bottle"})
     page = client.get("/account").get_data(as_text=True)
-    assert '<html lang="en" data-design="compare" data-theme="light" data-accent="bottle">' in page
+    assert '<html lang="en" data-design="modern" data-theme="light" data-accent="bottle">' in page
 
     client.post("/account/appearance", data={"theme": "light", "accent": "bottle", "design": "previous"})
     page = client.get("/").get_data(as_text=True)
-    assert 'data-design="previous"' in page and 'data-theme="light"' in page and 'data-accent="bottle"' in page
-    assert "Fold the menu" in page and "app-previous.css" in page and "Compare clients" not in page
+    assert 'data-design="compact"' in page and 'data-theme="light"' in page and 'data-accent="bottle"' in page
+    assert "Fold the menu" in page and "Compare clients" not in page
     account = client.get("/account").get_data(as_text=True)
     assert 'value="previous" checked' in account and 'value="bottle" checked' in account
     assert "Compact" in account and "Modern" in account and "Previous UI" not in account
     other = client.application.test_client()
     other.set_cookie(appearance.COOKIE, "compare")  # The saved account preference takes priority.
     login(other, "ana")
-    assert 'data-design="previous"' in other.get("/").get_data(as_text=True)
+    assert 'data-design="compact"' in other.get("/").get_data(as_text=True)
     switched = client.post("/design", data={"to": "compare", "next": "/"})
     assert switched.status_code == 302 and switched.headers["Location"] == "/"
-    assert 'data-design="compare"' in client.get("/").get_data(as_text=True)
+    assert 'data-design="modern"' in client.get("/").get_data(as_text=True)
     for nxt in ("https://evil.example/", "//evil.example/x", "/\\evil.example", "javascript:alert(1)"):
         offsite = client.post("/design", data={"to": "compare", "next": nxt})
         assert offsite.status_code == 302
@@ -207,9 +207,9 @@ def test_a_client_chooses_light_or_dark_only(client, db, two_tenants):
     row = db.execute("SELECT theme, accent, row_height FROM users WHERE username = 'client'").fetchone()
     assert (row["theme"], row["accent"], row["row_height"]) == ("dark", "harbour", None)
     assert client.post("/design", data={"to": "previous", "next": "/"}).status_code == 302
-    assert 'data-design="compare"' in client.get("/").get_data(as_text=True)
+    assert 'data-design="modern"' in client.get("/").get_data(as_text=True)
     page = client.get("/account").get_data(as_text=True)
-    assert 'data-theme="dark"' in page and 'data-accent="plum"' not in page and 'data-design="compare"' in page
+    assert 'data-theme="dark"' in page and 'data-accent="plum"' not in page and 'data-design="modern"' in page
 
 
 def test_look_for_nobody_and_for_old_rows():
@@ -233,9 +233,10 @@ def test_each_layout_has_every_macro():
     templates = STATIC.parent / "templates"
 
     def macros(path: Path) -> set[str]:
-        return set(re.findall(r"{%-? macro (\w+)", path.read_text(encoding="utf-8")))
+        # At the start of a line: one inside another macro is that macro's own, and can't be imported.
+        return set(re.findall(r"^{%-? macro (\w+)", path.read_text(encoding="utf-8"), re.M))
 
-    for own in (templates / "previous").glob("_*.html"):
+    for own in (templates / "compact").glob("_*.html"):
         assert macros(own) == macros(templates / own.name) != set(), own.name
 
 

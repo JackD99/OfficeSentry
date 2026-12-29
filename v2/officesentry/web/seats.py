@@ -15,14 +15,15 @@ from datetime import UTC, datetime
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import client_settings, licences, seat_records, seats
+from .. import bills, client_settings, licences, seat_records, seats
 from ..db import audit, transaction
 from ..reports import branding, data_reports, precomputed, seat_tables, tables, views, workbook
 from ..seat_records import Figure, Names, Recorded, Row
 from ..text import one_line, plural
 from . import client_overrides
-from .access import can, needs, tenant_or_404
+from .access import can, can_open, needs, tenant_or_404
 from .groups import group_aware, scope, scoped_tenants
+from .home import home_url
 from .printing import file_response, pdf_response
 
 bp = Blueprint("seats", __name__)
@@ -294,6 +295,7 @@ def client(tenant_id: int):
         rules=seats.rules(g.db, tenant_id),
         rules_now=seats.in_words(seats.rules(g.db, tenant_id)),
         own=[(seats.LABELS[k], v) for k, v in _own_words(own)],
+        groups_own=list(_groups_words(tenant_id, own)),
         choices=[(c, _still_there(shown, key)) for key, c in chosen.items()],
         lead=seat_tables.client_lead(shown.figures),
         currency=licences.currency(g.db),
@@ -317,6 +319,13 @@ def _own_words(own: dict[str, str]):
         value = seats.parse(name, own[key]) if key in own else None
         if value is not None:
             yield name, seats.words(name, value)
+
+
+def _groups_words(tenant_id: int, own: dict[str, str]):
+    """The rules the client gets from its groups: (rule, group, value)."""
+    for key, said in client_settings.from_groups(g.db, tenant_id, client_settings.SEAT_KEYS).items():
+        for name, words in _own_words({key: said[0].value}) if key not in own else ():
+            yield seats.LABELS[name], said[0].name, words
 
 
 @bp.get("/tenants/<int:tenant_id>/seats.pdf", defaults={"ext": "pdf"})
@@ -456,21 +465,6 @@ def item(tenant_id: int):
 # -- The rules ------------------------------------------------------------------------------------------
 
 SAME = "same"  # a client's form: this rule follows the one for all clients
-OPTIONS: dict[str, list[tuple[str, str]]] = {
-    "lines": [
-        ("people,computers", "People and computers"),
-        ("people", "People"),
-        ("computers", "Computers"),
-        ("people,mailboxes", "People and shared mailboxes"),
-        ("people,computers,mailboxes", "People, computers and shared mailboxes"),
-        ("computers,mailboxes", "Computers and shared mailboxes"),
-        ("mailboxes", "Shared mailboxes"),
-    ],
-    "people": [("licensed", "Anyone with a paid licence"), ("enabled", "Anyone who can sign in, licence or not")],
-    "computers": [("all", "Every one in Entra ID or Intune"), ("intune", "Only those enrolled in Intune")],
-    "stale_days": [(str(n), f"Leave out after {n} days") for n in seats.STALE_CHOICES],
-    **{name: [("0", "Leave them out"), ("1", "Count them")] for name in seats.FLAGS},
-}
 HINTS = {
     "lines": "Each is counted, agreed and priced on its own.",
     "people": "Free licences, such as Power Automate Free, don't make anyone count.",
@@ -538,7 +532,7 @@ def settings():
         "seats_rules.html",
         tenant=None,
         groups=GROUPS,
-        options=OPTIONS,
+        options=seats.OPTIONS,
         hints=HINTS,
         labels=seats.LABELS,
         values={n: seats.stored(n, getattr(now, n)) for n in seats.NAMES},
@@ -562,7 +556,8 @@ def _rules_words(changed: list[str], typed: dict[str, str | None]) -> str:
 def client_rules(tenant_id: int):
     """One client's own rules, each of them its own or the same as for all clients."""
     tenant = tenant_or_404(tenant_id)
-    default = seats.rules(g.db)
+    default = seats.rules(g.db, client_settings.Inherits(tenant_id))
+    groups_say = client_settings.from_groups(g.db, tenant_id, client_settings.SEAT_KEYS)
     own = client_settings.own(g.db, tenant_id, client_settings.SEAT_KEYS)
     if request.method == "POST":
         typed, wrong = _typed()
@@ -584,13 +579,26 @@ def client_rules(tenant_id: int):
         "seats_rules.html",
         tenant=tenant,
         groups=GROUPS,
-        options=OPTIONS,
+        options=seats.OPTIONS,
         hints=HINTS,
         labels=seats.LABELS,
         values={n: own.get(seats.PREFIX + n, SAME) for n in seats.NAMES},
         defaults={n: seats.words(n, getattr(default, n)) for n in seats.NAMES},
+        follows={n: s[0].name if (s := groups_say.get(seats.PREFIX + n)) else None for n in seats.NAMES},
         in_words=seats.in_words(seats.rules(g.db, tenant_id)),
         differing=[],
         names_max=seats.NAMES_MAX,
         **_WORDS,
     )
+
+
+@bp.get("/bills")
+@bp.get("/bills/<path:rest>")
+@needs(kind="staff")
+def bills_page(rest: str = ""):
+    """Where distributors' bills were until 2.32, for a bookmark."""
+    said = "The distributors' bills page has gone."
+    if bills.any_saved(g.db):
+        said += " An Administrator can download the bills saved here from Data retention."
+    flash(said, "info")
+    return redirect(url_for("seats.index") if can_open("seats.index") else home_url(g.user))

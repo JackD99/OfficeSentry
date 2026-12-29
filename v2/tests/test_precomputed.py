@@ -775,6 +775,8 @@ def test_a_page_over_every_client_leaves_the_rows_it_has_no_time_for_to_the_work
     late = client.get(path).text
     assert f"1 {'review' if 'reporting' in page else 'client'} still being worked out." in late
     assert "Alpha Ltd" in late
+    if page == "/across/checks":  # which lists problems, and the clients in its squares
+        late = client.get(f"{path}?view=squares").text
     if page != "/projects":  # which lists projects, not clients
         assert "Bravo Inc" in late and "Not ready yet" in late
     queued = db.execute("SELECT tenant_id FROM tasks WHERE kind = 'precompute'").fetchall()

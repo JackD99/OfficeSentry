@@ -1,55 +1,66 @@
-/* Settings: the directory (settings.html), and the pages list beside each settings page (base.html). Both layouts. */
+/* Settings: the front page (settings.html), and what goes round each settings page (_settings_frame.html). Both layouts. */
 
-/* -- The directory ----------------------------------------------------------------------------------------- */
+/* -- The front page ---------------------------------------------------------------------------------------- */
 .settings-find { max-width: 560px; margin: 0 0 var(--space-5); }
 .settings-find label { display: block; margin-bottom: var(--space-1-5); font-weight: 600; }
 .settings-find .search { width: 100%; max-width: none; min-height: 44px; }
+#settings-found, .settings-needs { max-width: 760px; }
+.settings-needs { margin-bottom: var(--space-5); }
 .settings-list section { margin-bottom: var(--space-5); break-inside: avoid; }
-.settings-list h2 { margin: 0 0 var(--space-2); font-size: var(--fs-md); }
-.settings-list ul { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
-.settings-list li + li { border-top: 1px solid var(--border); }
-.settings-list li a { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 var(--space-3); padding: var(--space-2) var(--space-4); color: var(--text); text-decoration: none; }
-.settings-list li a:hover { background: var(--surface-2); }
-.settings-list li a:focus-visible { outline-offset: -2px; }
+:is(.settings-list, .settings-needs) h2 { margin: 0 0 var(--space-2); font-size: var(--fs-md); }
+.settings-rows { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.settings-needs .settings-rows { border-left: 3px solid var(--warn); }
+.settings-rows li:not([hidden]) ~ li { border-top: 1px solid var(--border); }
+.settings-rows li > a { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 0 var(--space-3); min-height: 44px; align-content: center; padding: var(--space-2) var(--space-4); color: var(--text); text-decoration: none; }
+.settings-rows li > a:hover { background: var(--surface-2); }
+.settings-rows a:focus-visible { outline-offset: -2px; }
 .setting-name { font-weight: 600; }
-.settings-list li a:hover .setting-name { color: var(--accent); }
-.setting-question { grid-column: 1; color: var(--text-2); font-size: var(--fs-sm); }
-.setting-who { grid-column: 2; grid-row: 1 / span 2; align-self: center; color: var(--text-2); font-size: var(--fs-sm); white-space: nowrap; }
+.settings-rows li > a:hover .setting-name { color: var(--accent); }
+.setting-now { text-align: right; font-size: var(--fs-sm); }
+.setting-now.needs-you { color: var(--warn); font-weight: 600; }
+.setting-question { grid-column: 1 / -1; color: var(--text-2); font-size: var(--fs-sm); }
+.setting-parts { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin: calc(-1 * var(--space-1)) 0 0; padding: 0 var(--space-4) var(--space-2); }
+.setting-parts a { display: inline-flex; align-items: center; min-height: 28px; font-size: var(--fs-sm); }
 @media (min-width: 60.01em) { .settings-list { columns: 2; column-gap: var(--space-6); max-width: 1240px; } }
-@media (max-width: 40em) { .setting-who { grid-row: 1; font-size: var(--fs-xs); } .setting-question { grid-column: 1 / -1; } }
-.settings-head h1 .back { width: 16px; height: 16px; transform: rotate(180deg); }
 
-/* -- Beside a settings page -------------------------------------------------------------------------------- */
+/* -- Round a settings page --------------------------------------------------------------------------------- */
 .settings-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 36px; margin-bottom: var(--space-3); }
-.settings-head h1 { margin: 0; font-size: var(--fs-base); font-weight: 600; }
-.settings-head h1 a { display: inline-flex; align-items: center; gap: var(--space-1-5); min-height: 36px; color: var(--text-2); }
-.settings-head h1 a:hover { color: var(--accent); }
+.settings-back { display: inline-flex; align-items: center; gap: var(--space-1-5); min-height: 36px; color: var(--text-2); font-weight: 600; }
+.settings-back:hover { color: var(--accent); }
+.settings-back .back { width: 16px; height: 16px; transform: rotate(180deg); }
 .settings-group .menu-panel { padding: var(--space-2); }
 .settings-group .menu-panel a { display: flex; align-items: center; min-height: 44px; padding: var(--space-1) var(--space-2-5); border-radius: var(--radius-sm); color: var(--text); }
 .settings-group .menu-panel a.active { background: var(--accent-soft); font-weight: 600; box-shadow: inset 3px 0 var(--accent); }
 .settings-nav { display: none; }
 .settings-body { min-width: 0; }
+.settings-body > .tab-pages { margin: 0 0 var(--space-3) calc(-1 * var(--space-2-5)); }
+h1.page-title { font-size: var(--fs-xl); }
+.scope:has(+ .set-now) { margin-bottom: var(--space-1); }
+.set-now { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0 0 var(--space-4); font-size: var(--fs-sm); font-weight: 600; }
+.set-now .muted { font-weight: 400; }
+.set-now .icon { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--ok); }
+.set-now.needs-you .icon { color: var(--warn); }
+@media (max-width: 40em) { .settings-body > .tab-pages { margin-inline: calc(-1 * var(--space-4)); } .settings-body > .tab-pages a { min-height: 36px; display: inline-flex; align-items: center; white-space: nowrap; } }
 
 /* Room for the list beside the page: Modern from a small laptop up, Compact once its own menu leaves as much. */
 @media (min-width: 62em) {
-  [data-design="compare"] .settings { display: grid; grid-template-columns: 188px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: var(--space-6); }
-  [data-design="compare"] .settings-head { grid-column: 1; margin-bottom: var(--space-1); }
-  [data-design="compare"] .settings-group { display: none; }
-  [data-design="compare"] .settings-nav { display: block; grid-column: 1; }
-  [data-design="compare"] .settings-body { grid-column: 2; grid-row: 1 / span 2; }
+  [data-design="modern"] .settings { display: grid; grid-template-columns: 188px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: var(--space-6); }
+  [data-design="modern"] .settings-head { grid-column: 1; margin-bottom: var(--space-1); }
+  [data-design="modern"] .settings-group { display: none; }
+  [data-design="modern"] .settings-nav { display: block; grid-column: 1; }
+  [data-design="modern"] .settings-body { grid-column: 2; grid-row: 1 / span 2; }
 }
 @media (min-width: 78em) {
-  [data-design="previous"] .settings { display: grid; grid-template-columns: 180px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: var(--space-5); }
-  [data-design="previous"] .settings-head { grid-column: 1; margin-bottom: var(--space-1); }
-  [data-design="previous"] .settings-group { display: none; }
-  [data-design="previous"] .settings-nav { display: block; grid-column: 1; }
-  [data-design="previous"] .settings-body { grid-column: 2; grid-row: 1 / span 2; }
+  [data-design="compact"] .settings { display: grid; grid-template-columns: 180px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: var(--space-5); }
+  [data-design="compact"] .settings-head { grid-column: 1; margin-bottom: var(--space-1); }
+  [data-design="compact"] .settings-group { display: none; }
+  [data-design="compact"] .settings-nav { display: block; grid-column: 1; }
+  [data-design="compact"] .settings-body { grid-column: 2; grid-row: 1 / span 2; }
 }
 .settings-nav p { margin: var(--space-3) 0 var(--space-0-5); padding-inline: var(--space-2-5); color: var(--text-2); font-size: var(--fs-xs); font-weight: 600; }
 .settings-nav p:first-child { margin-top: 0; }
 .settings-nav ul { margin: 0; padding: 0; list-style: none; }
 .settings-nav a { display: block; padding: 5px var(--space-2-5); border-radius: var(--radius-sm); color: var(--text); font-size: var(--fs-sm); line-height: 1.4; }
-.settings-nav .under a { padding-left: var(--space-5); }
 .settings-nav a:hover { background: var(--surface-2); text-decoration: none; }
 .settings-nav a.active { background: var(--accent-soft); font-weight: 600; box-shadow: inset 3px 0 var(--accent); }
 
@@ -151,3 +162,30 @@ form > .form-actions + .card, form > .card + .form-actions { margin-block: var(-
 .settings-body form + .card { margin-top: var(--space-4); }
 .settings-body .grid-main > form + .card { margin-top: 0; }
 .inside { margin-bottom: var(--space-3); }
+
+/* -- A part that's folded away (_fold.html) ----------------------------------------------------------------- */
+.fold-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); min-height: 44px; padding: var(--space-2-5) 0; cursor: pointer; list-style: none; }
+.fold-head::-webkit-details-marker { display: none; }
+.fold-head h2 { margin: 0; color: var(--text); font-size: var(--fs-base); }
+.fold-head h2::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 var(--space-2-5) 2px 2px; border: solid var(--text-2); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.fold[open] > .fold-head h2::before { transform: rotate(45deg) translate(-1px, -1px); }
+.fold-head:hover h2 { color: var(--accent); }
+.fold-holds { min-width: 0; color: var(--text-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.fold-holds.needs-you { color: var(--warn); font-weight: 600; }
+.fold { scroll-margin-top: calc(var(--bar-h) + var(--space-4)); }
+form > input:first-child + .fold:not(.card) { border-top: 0; }
+form .fold:not(.card) { margin: 0; border-top: 1px solid var(--border); }
+form .fold:not(.card) + :not(.fold) { border-top: 1px solid var(--border); padding-top: var(--space-3); }
+.card.fold { padding-block: 0; }
+.card.fold[open] { padding-bottom: var(--space-4); }
+.card.flush.fold > .fold-head { padding-inline: var(--space-5); }
+.card.flush.fold[open] { padding-bottom: 0; }
+.card.fold:has(+ .card.fold) { margin-bottom: 0; }
+.card.fold + .card.fold { margin-top: var(--space-2); }
+.fold-body { padding-bottom: var(--space-3); }
+/* A link among other words, where only its color would tell it apart (app.css does this inside a <p>). */
+main :is(label, .callout-body, td .sub) a:not([class]), main td .pill + a:not([class]) { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
+@media (max-width: 40em) {
+  .fold-holds { flex-basis: 100%; padding-left: 21px; }
+  .card.flush.fold > .fold-head { padding-inline: var(--space-4); }
+}

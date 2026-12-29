@@ -173,11 +173,6 @@ gone.add(
     "deleted-accounts-week", "Last week to restore", "Deleted accounts gone for good within 7 days",
     "Restore now, or lose the mailbox and files.", most={"days-left": 7}, sort="days-left", words="restore recover",
 )  # fmt: skip
-gone.add(
-    "deleted-guests", "Guests", "Deleted guests", "Guests removed in the last 30 days.",
-    only={"type": "Guest"}, sort="-deleted-on", words="external restore",
-    also=("guests",),
-)  # fmt: skip
 
 # -- Guests --------------------------------------------------------------------------------------
 
@@ -210,10 +205,6 @@ visitors.add(
 visitors.add(
     "guests-new", "Invited this month", "Guests invited in the last 30 days", "Who was let in lately.",
     age={"invited": "lt30"}, sort="-invited", words="external new recent",
-)  # fmt: skip
-visitors.add(
-    "guests-blocked", "Blocked", "Guests blocked from signing in", "Turned off, but never removed.",
-    only={"sign-in-allowed": "No"}, words="external disabled",
 )  # fmt: skip
 guest_access = topic("guest-access").family(
     "What guests can get to", "Teams, groups and roles that guests are in.", "groups", "guests-in-teams-and-groups"
@@ -463,29 +454,12 @@ scoped.add(
 every = topic("groups").family("All groups", "Every group of every kind.", "group-structure", "every-group")
 every.add("groups", "All", "All groups", "Security, Microsoft 365, mail-enabled and lists.", words="list of all groups")
 every.add(
-    "groups-security",
-    "Security",
-    "Security groups",
-    "Used to give access.",
-    only={"kind": "Security group"},
-    words="access permissions",
-)
-every.add(
     "groups-dynamic",
     "Kept by a rule",
     "Dynamic groups that fill themselves by a rule",
     "Nobody adds people by hand.",
     only={"membership": "Dynamic"},
     words="dynamic membership automatic groups",
-)
-every.add(
-    "groups-synced",
-    "From Active Directory",
-    "Groups synced from Active Directory",
-    "Changed on your own server.",
-    only={"membership": "Synced from AD"},
-    words="on-premises hybrid ad",
-    also=("directory-sync",),
 )
 every.add(
     "groups-empty",
@@ -557,14 +531,6 @@ members.add(
     "Everyone in every team and group",
     "One line for each person in each group.",
     words="members membership access who is in what group team export",
-)
-members.add(
-    "memberships-owners",
-    "Owners",
-    "Who owns each team and group",
-    "One line for each owner.",
-    only={"owner": "Yes"},
-    words="ownership who owns this group owner of",
 )
 members.add(
     "memberships-blocked",

@@ -13,7 +13,7 @@ from .. import coverage, first_reports
 from ..checks.base import SEVERITY_RANK
 from ..formatting import date_text, money
 from ..text import listed, plural, subject_label
-from . import review_words, stories, summary
+from . import paper_names, review_words, stories, summary
 from .charts import line_chart
 from .detailed import Detailed, Grid, Group, Piece, Row, Shaded, Sheet, shade
 from .paper_links import Links
@@ -173,7 +173,7 @@ def owner(report, me: dict | None, msp: str) -> Owner:
     table = Table(
         "Also on the list",
         ("What we found", "How many"),
-        [(_plainly(r), _many(r) or "–") for r in left],
+        [(plainly(r), how_many(r) or "–") for r in left],
         "{shown} of {all}. The detailed report has them all.",
         most=8,
     )
@@ -195,7 +195,7 @@ def owner(report, me: dict | None, msp: str) -> Owner:
         in_order = all(d.severity for d in month.lead)  # what somebody typed is in the order they chose
         foot = "In order, the most serious first" if in_order else "What we recommend"
         feet.append((f"{number(len(asks))} to {'decide' if asked else 'do next'}", foot))
-    many = number(len(asks))
+    many = f"{number(len(asks))} {'thing' if len(asks) == 1 else 'things'}" if asks else "Nothing"
     return Owner(
         story,
         es.verdict.headline if story.deck != es.verdict.headline else es.verdict.left_out,
@@ -204,12 +204,66 @@ def owner(report, me: dict | None, msp: str) -> Owner:
         [(label, str(n), n / whole, c) for label, n, c in counts if n] if whole else [],
         asks,
         table if left else None,
-        asking=f"{many} {'thing' if len(asks) == 1 else 'things'} to decide" if asked else month.asked.heading,
+        asking=f"{many} to decide" if asked else month.asked.heading,
         asking_for=month.asked.intro,
         feet=feet,
         lists=[x for x in (_did(month), _owed(month)) if x],
         then=(month.ours_heading, [Ask(d.title, d.found, d.request) for d in month.ours]) if month.ours else None,
         typed=len(month.commentary),
+    )
+
+
+@dataclass
+class Suggestion:
+    """One thing the review suggests, for a client's page: the Summary's words (``Ask``) with what goes beside them."""
+
+    ask: Ask
+    decision: summary.Decision
+    terms: list[tuple[str, str]]  # who does it, what's needed from the client and what it costs
+
+
+@dataclass
+class Page:
+    """The top of the review as a client reads it on a screen: the Summary PDF's own text (``owner``), in the order a
+    page is read."""
+
+    paper: Owner
+    found: list[str]  # how things stand
+    better: list[str]
+    did: tuple[str, list[str], str] | None
+    owed: tuple[str, list[str], str] | None
+    first: list[Suggestion]
+    then: list[Suggestion]
+    then_heading: str
+    month: Month
+
+    @property
+    def bar(self) -> list[tuple[str, int, str]]:
+        """``Owner.blocks`` for a bar on a page: (label, how many, colour)."""
+        tones = {"red": "high", "amber": "medium", "teal": "ok"}
+        return [(label, int(value), tones[colour]) for label, value, _, colour in self.paper.blocks]
+
+
+def page(report, me: dict | None, msp: str, names: dict[str, str]) -> Page:
+    """``names``: the client's people by address (``paper_names.of``), as the Summary has them."""
+    month = Month(report, me, msp)
+    made = paper_names.say(owner(report, me, msp), names)
+    serious = [r for r in report.failing if r.severity in SERIOUS]
+    beside = lambda asks, ds: [Suggestion(a, d, summary.terms(d, msp)) for a, d in zip(asks, ds, strict=True)]  # noqa: E731
+    # The Summary has room for these only in a month that opens with what's serious. The Detailed one lists them all.
+    first = month.asked.heading == summary.FIRST_STEPS
+    next_ones = month.ours or (month.asked.rest[: summary.LEAD] if month.on("next") else [])
+    after = made.then[1] if made.then else [Ask(d.title, d.found, d.request) for d in next_ones]
+    return Page(
+        made,
+        [*_open(month, serious), *_costs(month)] if month.on("summary") else [],
+        _better(month) if month.on("summary") else [],
+        _did(month),
+        _owed(month),
+        beside(made.asks, month.lead),
+        beside(after, next_ones),
+        month.ours_heading if month.ours else summary.PLANNED if first else summary.RECOMMENDED,
+        month,
     )
 
 
@@ -239,12 +293,12 @@ def _owed(month: Month) -> tuple[str, list[str], str] | None:
     return "Promised, and not right yet", lines, f"And {more:,} more, in the detailed report." if more > 0 else ""
 
 
-def _plainly(r) -> str:
+def plainly(r) -> str:
     words = review_words.CHECKS.get(r.key)
     return words.owner if words else r.name
 
 
-def _many(r) -> str:
+def how_many(r) -> str:
     """How many things a check found, in the owner's words; "" when it's one setting for everybody."""
     named = [f for f in r.findings if f.subject.lower() not in WHOLE]
     words = review_words.CHECKS.get(r.key)
@@ -255,12 +309,20 @@ def _why(d, r) -> str:
     """Why it matters, with what was found in the owner's words. What an MSP wrote stays as it is."""
     if r is None or r.key not in review_words.CHECKS:
         return " ".join(x for x in (d.found, d.matters) if x)
-    many = _many(r)
-    return " ".join(x for x in (f"{_plainly(r)}{f': {many}' if many else ''}.", d.matters) if x)
+    many = how_many(r)
+    return " ".join(x for x in (f"{plainly(r)}{f': {many}' if many else ''}.", d.matters) if x)
 
 
 def _so_far(month: Month, serious: list) -> list[str]:
     """What got better, what's left and what it costs, in that order: a paragraph each, for those there are."""
+    out = _better(month) + _open(month, serious)
+    if n := month.deciding:
+        out.append(f"{number(n)} {'needs' if n == 1 else 'need'} a decision from you, on the next page.")
+    return out + _costs(month)
+
+
+def _better(month: Month) -> list[str]:
+    """What has got better since the client's first report and since the start of the period."""
     report, out = month.report, []
     better = []
     if first := month.since_first:
@@ -279,10 +341,18 @@ def _so_far(month: Month, serious: list) -> list[str]:
     if better:
         said = better[0] if len(better) == 1 else f"{', '.join(better[:-1])} and {better[-1]}"
         out.append(f"Since {month.since}, {said}.")
+    return out
+
+
+def _open(month: Month, serious: list) -> list[str]:
+    """How much is still open, and what it's about. A copy that leaves something out counts only what's in it, never
+    says that nothing serious is open, and names no area for what was left out."""
+    report, out = month.report, []
+    here = " in this report" if report.withheld else ""
     if serious:
-        areas = []
+        areas, keys = [], {r.key for r in serious}
         for p in report.graded.parts if report.graded else []:
-            if any(x.severity in SERIOUS for x in p.pulls) and p.key in AREAS:
+            if any(x.key in keys for x in p.pulls) and p.key in AREAS:
                 areas.append(AREAS[p.key])
         about = (
             f" They're about {', '.join(areas[:-1]) + ' and ' + areas[-1] if len(areas) > 1 else areas[0]}."
@@ -291,13 +361,19 @@ def _so_far(month: Month, serious: list) -> list[str]:
         )
         one = len(serious) == 1
         out.append(
-            f"{number(len(serious))} serious {'problem is' if one else 'problems are'} still open."
-            + ("" if one else about)
+            f"{number(len(serious))} serious {'problem' if one else 'problems'}{here}"
+            f" {'is' if one else 'are'} still open." + ("" if one else about)
         )
     elif report.failing:
-        out.append("Nothing serious is open. " + counted(len(report.failing), "smaller thing") + " could be tidied up.")
-    if n := month.deciding:
-        out.append(f"{number(n)} {'needs' if n == 1 else 'need'} a decision from you, on the next page.")
+        less = counted(len(report.failing), "smaller thing")
+        out.append(
+            f"{less}{here} could be tidied up." if here else f"Nothing serious is open. {less} could be tidied up."
+        )
+    return out
+
+
+def _costs(month: Month) -> list[str]:
+    report, out = month.report, []
     waste = report.licences.monthly_waste if report.licences and month.on("licences") else None
     if waste:
         out.append(f"About {money(waste, report.currency, 2)} a month goes on licences nobody uses.")

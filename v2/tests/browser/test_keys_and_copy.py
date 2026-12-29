@@ -20,7 +20,7 @@ def findings(browser, site):
     context.grant_permissions(["clipboard-read", "clipboard-write"], origin=server.url)
     screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
     page = context.new_page()
-    page.goto(f"{server.url}/tenants/{ids[0]}/findings")
+    page.goto(f"{server.url}/tenants/{ids[0]}/findings?list=1")
     yield page
     context.close()
 
@@ -102,4 +102,4 @@ def test_question_mark_lists_the_shortcuts_and_g_opens_the_menu(findings):
 
     findings.keyboard.press("g")
     findings.keyboard.press("r")
-    findings.wait_for_url("**/reports")
+    findings.wait_for_url("**/reports?tenant=*")  # the reports of the client whose page this is

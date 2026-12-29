@@ -16,6 +16,7 @@ from officesentry.reports.specific import ENTRIES, RETIRED
 from officesentry.reports.specific.judge import judge
 from tests import auditdata, extradata
 from tests.auditdata import _ex, _params, _sp
+from tests.library_rows import entry_of
 from tests.test_admin_logs import everything_on_disk, report
 
 NOW = datetime.now(UTC).replace(microsecond=0)
@@ -320,7 +321,7 @@ def read_all(db, client):
 
 def test_every_report_here_has_a_case_and_every_part_a_report():
     ours = [e for e in ENTRIES.values() if e.report in MINE]
-    assert set(CASES) == {e.key for e in ours} and all(e.staff_only for e in ours)
+    assert set(CASES) - RETIRED.keys() == {e.key for e in ours} and all(e.staff_only for e in ours)
     queries = [*(e.query for e in ours), *(old.query for old in RETIRED.values() if ENTRIES[old.into] in ours)]
     asked = {v.rpartition(":")[2] for q in queries for v in q.replace("+", " ").split("&") if "part" in v}
     assert len(asked) >= len({op.part for op in ar.OPERATIONS.values()} - {ar.REPLIES})
@@ -329,7 +330,7 @@ def test_every_report_here_has_a_case_and_every_part_a_report():
 def test_each_report_finds_its_own(db, read_all):
     wrong = {}
     for key, wanted in CASES.items():
-        found = judge(report(db, read_all, ENTRIES[key].report), ENTRIES[key])
+        found = judge(report(db, read_all, entry_of(key).report), entry_of(key))
         assert not found.problem, (key, found.problem)
         at = next(
             i for i, c in enumerate(found.section.columns) if c in ("On", "Mailbox", "Site or item", "File or site")

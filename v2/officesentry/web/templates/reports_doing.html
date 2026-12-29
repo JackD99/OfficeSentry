@@ -1,0 +1,19 @@
+{#- What somebody might be doing (reports/library.py's USES), each with the reports for it. -#}
+{% extends "base.html" %}
+{% from "_list_row.html" import list_row with context %}
+{% from "_specific.html" import finder, reports_head, reports_tabs with context %}
+{% block title %}{{ 'What are you doing?' if staff else 'By question' }} · Reports · Office Sentry{% endblock %}
+{% block content %}
+{{ reports_head() }}
+{% if tenants %}
+{{ finder(tenant, tenants, compares, here=request.path) }}
+<div id="report-results" class="library">
+  {{ reports_tabs('doing') }}
+  <div class="card flush lib-doing"><ul class="row-list">
+    {% for u, n in jobs %}{{ list_row((u.title if staff else u.question)|ours, url_for('reports.doing', key=u.key, tenant=tenant.id if tenant else none), (u.question if staff else u.description)|ours, n, 'report' if n == 1 else 'reports') }}
+    {% endfor %}
+  </ul></div>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='find-reports.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}

@@ -186,8 +186,8 @@ def parts():
         flash("Choose at least one part, or switch clients off instead.", "error")
         return _back("sends")
     added = [k for k in chosen if k not in saved.chosen_parts(saved.load(g.db))]
-    # Nobody sends what they couldn't look at first. A client with parts of its own keeps them.
-    own = client_settings.every(g.db, (client_settings.PARTS_KEY,))
+    # Nobody sends what they couldn't look at first. A client with parts of its own, or its groups', keeps them.
+    own = client_settings.given_every(g.db, (client_settings.PARTS_KEY,))
     closed = [
         t["name"]
         for t in visible_tenants(g.db, g.user)
@@ -347,7 +347,7 @@ def client(tenant_id: int):
         left=sync.left_by(g.db, t),
         choices=sync.CHOICES.get(row["stopped"], ()) if row else (),
         rows_left_out=content.MORE,
-        own_parts=client_settings.PARTS_KEY in client_settings.own(g.db, t["id"], (client_settings.PARTS_KEY,)),
+        own_parts=client_settings.PARTS_KEY in client_settings.given(g.db, t["id"], (client_settings.PARTS_KEY,)),
     )
 
 

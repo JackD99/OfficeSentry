@@ -1,9 +1,23 @@
-/* A long settings form (form[data-changes]). Nothing shows until something is edited: then its own Save button
-   follows the window as a bar that says how much has changed, with Undo beside it. A form the server refused keeps
-   what was typed (passwords, files and web addresses aside). On Data retention each period also says the date it keeps back to. */
+/* Every settings form saves the same way (form[data-changes], or every form in [data-changes-forms]). Nothing shows
+   until something is edited: then its own Save button follows the window as a bar that says how much has changed, with
+   Undo beside it, and the browser asks before the page is left. A form the server refused keeps what was typed
+   (passwords, files and web addresses aside). On Data retention each period also says the date it keeps back to. */
 (function () {
-  var forms = document.querySelectorAll('form[data-changes]');
+  var forms = document.querySelectorAll('form[data-changes], [data-changes-forms] form');
   if (!forms.length) return;
+  var unsaved = new Set(), again = [], leaving = false;  // the forms with something not saved yet, and whether that was chosen
+  window.addEventListener('beforeunload', function (e) {
+    if (!unsaved.size || leaving) return;
+    e.preventDefault();
+    e.returnValue = '';
+    // Still here after the question: a button that was sending something works again (app.js), and so does this.
+    setTimeout(function () {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}));
+      again.forEach(function (show) { show(); });
+    }, 0);
+  });
+  // On the window, so after everything that may still stop it (a question first). Other forms are still asked about.
+  window.addEventListener('submit', function (e) { if (!e.defaultPrevented) unsaved.delete(e.target); });
   var KEPT = 'settings-typed', refused = document.querySelector('.flash.error');
 
   function fields(form) {
@@ -22,6 +36,7 @@
 
   forms.forEach(function (form) {
     var actions = form.querySelector('.form-actions[data-bar]') || Array.from(form.querySelectorAll('.form-actions')).pop();
+    if (!actions) return;
     var said = document.createElement('span'), undo = document.createElement('button');
     said.className = 'change-count'; said.setAttribute('role', 'status');
     undo.type = 'button'; undo.className = 'ghost'; undo.textContent = 'Undo changes'; undo.hidden = true;
@@ -41,8 +56,10 @@
       actions.classList.toggle('sticky-actions', any);
       actions.classList.toggle('change-bar', any);
       undo.hidden = !any;
+      unsaved[any ? 'add' : 'delete'](form);
       said.textContent = n ? n + (n === 1 ? ' change' : ' changes') + ' not saved' : any ? 'Not saved' : '';
     }
+    again.push(show);
     form.addEventListener('input', function (e) {
       if (e.target.type === 'password' || e.target.type === 'file') typed[e.target.value ? 'add' : 'delete'](e.target.name);
       show();
@@ -52,10 +69,15 @@
       setTimeout(function () { typed.clear(); show(); form.dispatchEvent(new Event('restored')); });
     });
     undo.addEventListener('click', function () {
-      if (form.hasAttribute('data-unsaved')) { location.assign(location.pathname + location.search); return; }
+      if (form.hasAttribute('data-unsaved')) { leaving = true; location.assign(location.pathname + location.search); return; }
       form.reset();
       form.querySelector('input:not([type=hidden]), select, textarea').focus({preventScroll: true});
     });
+
+    // What the browser won't send may be in a part that's folded away: open it, so it can say why.
+    form.addEventListener('invalid', function (e) {
+      for (var d = e.target.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+    }, true);
 
     /* Kept in this tab until the next page: put back only when that page is this one saying no. Not web addresses:
        a webhook's works like a password. */

@@ -260,7 +260,7 @@ SHOTS = [
     Shot("auth-methods", "/tenants/{t}/data/auth-methods", height=950),
     Shot("subscriptions", "/tenants/{t}/data/subscriptions", height=950),
     Shot("reports-library", "/reports", height=1000),
-    Shot("report-library", "/library", height=1000),
+    Shot("report-library", "/reports?q=laptops", height=1000),
     Shot("person", "/tenants/{t}/users/u1", height=1100),
     # Pages for things that aren't people (the demo's ids are seeded, so they stay the same).
     Shot("mailboxes", "/tenants/{t}/mailboxes", height=950),
@@ -296,9 +296,13 @@ SHOTS = [
     Shot("client-tenants", "/admin/tenants", height=700),
     Shot("manage-tenant", "/tenants/{t}/manage", height=1000),
     Shot("onboarding", "/tenants/{o}", height=900),
-    Shot("client-view", "/", height=420, user=CLIENT),
+    Shot("client-view", "/", height=720, user=CLIENT),
     Shot("phone-review", "/tenants/{t}/report", width=390, height=844, phone=True),
     Shot("phone-overview", "/tenants/{t}", width=390, height=844, phone=True),
+    # The website's front page: every client on one row, and what a search of the reports finds
+    Shot("clients", "/", height=1000),
+    Shot("phone-clients", "/", width=390, height=844, phone=True),
+    Shot("phone-report-library", "/reports?q=laptops", width=390, height=844, phone=True),
     Shot("dark-sharepoint-storage", "/tenants/{t}/data/sharepoint-storage", height=900, dark=True),
 ]
 
@@ -328,6 +332,9 @@ PUBLIC = {
     "mailbox-permissions",
     "reports-library",
     "report-library",
+    "clients",
+    "phone-clients",
+    "phone-report-library",
     *PDF_SHOTS,
 }
 SAVER = (

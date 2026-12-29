@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from officesentry import client_portal, dnscheck, findings, grades, store
-from officesentry.checks import RuleResult
+from officesentry.checks import Finding, RuleResult
 from officesentry.reports import findings_report, monthly_review, rollups
 from officesentry.snapshot import TenantSnapshot
 from tests.conftest import login, make_user
@@ -97,7 +97,7 @@ def test_the_pages_say_the_same_number(client, db, two_tenants):
     assert f'>All {total}<span class="wide-words"> open findings</span></a>' in overview
     split = re.search(r'aria-label="(\d+) critical, (\d+) high, (\d+) medium, (\d+) low"', overview)
     assert sum(map(int, split.groups())) == total
-    listed = client.get(f"/tenants/{alpha}/findings").get_data(as_text=True)
+    listed = client.get(f"/tenants/{alpha}/findings?list=1").get_data(as_text=True)
     assert (
         f'Open <span class="n">{total}</span>' in listed
         and f'<span class="count-badge" title="Rows">{total}<' in listed
@@ -157,3 +157,36 @@ def test_a_site_whose_owners_cant_be_read_isnt_fixed(client, db, two_tenants):
     now_open = _table(db, store.get_tenant(db, alpha), NOW)
     assert ("site_owners", "site-old", "high") in now_open
     _say_the_same(client, db, alpha, now_open)
+
+
+@pytest.mark.parametrize(
+    "tonight, earlier, said",
+    [
+        (
+            "low",
+            "high",
+            "1 earlier finding, more serious, is still open, since it couldn't be checked again. 1 site with one owner",
+        ),
+        ("low", "low", "1 site with one owner, and 1 earlier finding still open, since it couldn't be checked again"),
+    ],
+)
+def test_a_headline_counts_an_earlier_finding_its_list_has(db, two_tenants, monkeypatch, tonight, earlier, said):
+    """A site nobody could count the owners of tonight had none before: a headline about the others hid it."""
+    alpha, stamp = two_tenants[0], NOW.strftime(findings.ISO)
+    db.execute(
+        "INSERT INTO findings (tenant_id, rule_key, object_id, severity, subject, detail, first_seen, last_seen)"
+        " VALUES (?, 'site_owners', 'kept', ?, 'Finance', 'No enabled owner', ?, ?)",
+        (alpha, earlier, stamp, stamp),
+    )
+    failing = lambda: RuleResult(  # noqa: E731
+        "site_owners",
+        "Owners",
+        "Sharing",
+        "fail",
+        "1 site with one owner",
+        findings=[Finding(tonight, "Sales", "One owner", "s1")],
+        keep=["kept"],
+    )
+    monkeypatch.setattr(findings, "evaluate", lambda snap, now, only=None: [failing()])
+    [owners] = findings.standing(TenantSnapshot(db, store.get_tenant(db, alpha)))
+    assert owners.summary == said and len(owners.findings) == 2

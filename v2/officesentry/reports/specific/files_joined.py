@@ -38,10 +38,6 @@ admins.add(
     "site-admins-outside", "From outside", "Site administrators from outside", "They have full control of the site.",
     only={"account": ["From outside", "No account here"]}, words="guest external", also=("guest-access",),
 )  # fmt: skip
-admins.add(
-    "site-admins-groups", "Groups", "Groups that administer a site", "Everyone in the group has full control.",
-    only={"kind": "Group or role"}, words="security group role nested",
-)  # fmt: skip
 
 protection = topic("sharing-settings").family(
     "How each site is protected", "Labels, sharing, and what personal computers can do.", "site-protection",
@@ -83,10 +79,6 @@ drives.add(
     "onedrive-no-licence", "No licence", "OneDrives with no licence behind them",
     "Microsoft normally archives these after 93 days. Move what's needed first.",
     only={"onedrive": "Yes", "licence-for-it": "No"}, sort="-storage-used", words="unlicensed archive",
-)  # fmt: skip
-drives.add(
-    "onedrive-own-limit", "Different limit", "OneDrives with more or less space than most", "Check each is on purpose.",
-    only={"limit-differs": "Yes"}, sort="-limit", words="quota size",
 )  # fmt: skip
 drives.add(
     "onedrive-leavers-shared", "Left, still shared", "Leavers' OneDrives still shared outside",

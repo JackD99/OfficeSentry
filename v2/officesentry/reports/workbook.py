@@ -26,7 +26,6 @@ from .safe_xlsx import cell as safe_cell
 DEFAULT_ACCENT = "1F2937"
 INK = "111827"
 MUTED = "6B7280"
-BAND = "F3F4F6"
 DATE_FORMAT = "d mmm yyyy"
 DATETIME_FORMAT = "d mmm yyyy hh:mm"
 MIN_WIDTH, MAX_WIDTH = 8, 60

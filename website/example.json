@@ -49,42 +49,5 @@
     "unknown": [],
     "demo": "/tenants/2/data/mfa?f=accounts-with-a-gap%2Fflag%3Acritical#t-accounts-with-a-gap"
   },
-  "clients": [
-    {
-      "name": "Northwind Traders",
-      "id": 1,
-      "secure_score": "67.9%",
-      "mfa": "88.9%",
-      "open": [
-        0,
-        5,
-        32,
-        28
-      ]
-    },
-    {
-      "name": "Fabrikam Dental Group",
-      "id": 2,
-      "secure_score": "50.6%",
-      "mfa": "75.9%",
-      "open": [
-        1,
-        27,
-        91,
-        60
-      ]
-    },
-    {
-      "name": "Contoso Legal LLP",
-      "id": 3,
-      "secure_score": "83%",
-      "mfa": "100%",
-      "open": [
-        0,
-        4,
-        8,
-        5
-      ]
-    }
-  ]
+  "detailed_reports": 1400
 }

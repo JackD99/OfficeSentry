@@ -18,13 +18,14 @@ first answer can be the useful one.
 | Choose what your clients see when they sign in, and answer their replies | [Client portal](v2/docs/client-portal.md) |
 | Put a cover letter, legal wording or company details on reports | [Report covers and wording](v2/docs/report-covers.md) |
 | Give one client its own value for a setting that applies to all clients | [Defaults and overrides](v2/docs/client-overrides.md) |
+| Give a group of clients its own value for a setting | [Settings for a group of clients](v2/docs/client-overrides.md#settings-for-a-group-of-clients) |
 | Read reports from your own scripts and tools | [Read-only API](v2/docs/api.md) |
 | Add a client and get consent | [Onboarding a client](v2/docs/onboarding-a-client.md) |
 | See who deleted, downloaded or shared a client's files, or opened someone else's mailbox | [The audit log](v2/docs/audit-log-addon.md) |
-| Turn alerts into tickets in Autotask PSA | [Autotask PSA](v2/docs/autotask.md) |
-| Turn alerts into tickets in ConnectWise PSA or HaloPSA | [ConnectWise PSA](v2/docs/connectwise.md), [HaloPSA](v2/docs/halopsa.md) |
-| Know what a report or check does, or what it reads | [Reports and features](v2/README.md), the [check catalogue](v2/docs/checks.md) and [What Office Sentry reads](v2/docs/what-office-sentry-reads.md) |
+| Turn alerts into tickets in Autotask, ConnectWise PSA or HaloPSA | [Ticketing](v2/docs/ticketing.md) |
+| Know what a report or check does, or what it reads | [Every report](v2/docs/report-list.md), the [check catalogue](v2/docs/checks.md) and [What Office Sentry reads](v2/docs/what-office-sentry-reads.md) |
 | See whether a problem is already known, when something stops at most of your clients at once | [Known problems](v2/docs/known-problems.md) |
+| Find any other guide | [All the guides](v2/README.md) |
 | Ask "how do I...?" or "is it possible to...?" | [Discussions, Q&A](https://github.com/JackD99/OfficeSentry/discussions/categories/q-a) |
 | Report something that doesn't work | [Open a bug report](https://github.com/JackD99/OfficeSentry/issues/new?template=bug.yml) |
 | Ask for a new report, check or feature | [The request forms](https://github.com/JackD99/OfficeSentry/issues/new/choose) |

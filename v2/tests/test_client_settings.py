@@ -699,7 +699,9 @@ FOR_ALL_CLIENTS = {
     ("web/client_overrides.py", "*"),  # shows both
     ("web/data_retention.py", "*"),
     ("web/reports.py", "prices"),  # the all-clients page
+    ("web/settings_now.py", "*"),  # how the page for all clients is set
     ("web/settings_pages.py", "_connected"),  # whether the install has the desk at all
+    ("web/settings_pages.py", "_parts"),
     ("web/ticketing.py", "*"),
 }
 

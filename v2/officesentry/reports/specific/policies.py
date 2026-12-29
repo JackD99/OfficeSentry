@@ -62,11 +62,6 @@ asked.add(
     "On the kinds of device you have. A device can fail at these and still pass.",
     only={"asked-for": "No"}, least={"devices": 1}, words="gaps missing requirements",
 )  # fmt: skip
-asked.add(
-    "compliance-asks-some", "Only some", "What only some compliance policies ask for",
-    "The same kind of device is held to two standards.", only={"asked-for": "By some policies"},
-    words="inconsistent different",
-)  # fmt: skip
 twice = topic("policies").family(
     "Settings that clash", "The same setting in more than one profile.", REPORT, "settings-set-more-than-once"
 )

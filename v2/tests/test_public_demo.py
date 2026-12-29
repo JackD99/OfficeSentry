@@ -206,7 +206,7 @@ def test_visitors_choose_a_layout_on_the_account_page_for_their_own_browser(demo
     client = demo_app.test_client()
     before = _visitor_look(db)
     page = client.get("/").get_data(as_text=True)
-    assert 'data-design="previous"' in page and "app-previous.css" in page and "public-demo.css" in page
+    assert 'data-design="compact"' in page and "public-demo.css" in page
     assert "/account#appearance" in page and "Change layout" in page  # easy to find from any page
     assert "Back to website" in page and "Fictional data" in page
 
@@ -218,13 +218,13 @@ def test_visitors_choose_a_layout_on_the_account_page_for_their_own_browser(demo
     chosen = client.post("/account/appearance", data={"design": "compare", "theme": "dark", "accent": "plum"})
     assert chosen.status_code == 302 and "/account" in chosen.headers["Location"]
     page = client.get("/").get_data(as_text=True)
-    assert 'data-design="compare"' in page and "public-demo.css" in page
+    assert 'data-design="modern"' in page and "public-demo.css" in page
     assert 'data-theme="dark"' in page and 'data-accent="plum"' in page
 
     # Only that browser: the shared account and the next visitor are as they were.
     assert _visitor_look(db) == before
     assert db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 0
-    assert 'data-design="previous"' in demo_app.test_client().get("/").get_data(as_text=True)
+    assert 'data-design="compact"' in demo_app.test_client().get("/").get_data(as_text=True)
 
 
 def test_tours_are_offered_first_and_easy_to_leave(demo_app, db):
@@ -239,7 +239,7 @@ def test_tours_are_offered_first_and_easy_to_leave(demo_app, db):
     resp = client.get("/demo/tours/owner/2")
     assert resp.status_code == 302 and "HttpOnly" in resp.headers["Set-Cookie"]
     page = client.get(resp.headers["Location"]).get_data(as_text=True)  # a client's report has a layout of its own
-    assert "2 of 4" in page and "/demo/tours/owner/3" in page and "/demo/tours/owner/1" in page
+    assert "2 of 8" in page and "/demo/tours/owner/3" in page and "/demo/tours/owner/1" in page
     assert "/demo/tours/leave" in page
     # A page that isn't the stop's keeps the way back to it, and says nothing about the page.
     page = client.get("/upcoming").get_data(as_text=True)
@@ -247,7 +247,7 @@ def test_tours_are_offered_first_and_easy_to_leave(demo_app, db):
     assert "tour-picker" in demo_app.test_client().get("/").get_data(as_text=True)  # nobody else is on it
 
     assert "https://officesentry.example/docs/quick-start/" in client.get(
-        "/demo/tours/owner/4", follow_redirects=True
+        "/demo/tours/owner/8", follow_redirects=True
     ).get_data(as_text=True)
     page = client.get("/demo/tours/leave", follow_redirects=True).get_data(as_text=True)
     assert "tour-picker" in page and "tour-bar" not in page
@@ -265,14 +265,61 @@ def test_a_tour_cookie_can_only_name_a_stop_there_is(demo_app):
         client.set_cookie(demo_tours.COOKIE, value)
         resp = client.get("/")
         assert resp.status_code == 200 and "tour-bar" not in resp.get_data(as_text=True), value
-    for url in ("/demo/tours/owner/0", "/demo/tours/owner/5", "/demo/tours/nobody/1"):
+    for url in ("/demo/tours/owner/0", "/demo/tours/owner/9", "/demo/tours/nobody/1"):
         assert client.get(url).status_code == 404, url
+
+
+def _client_stop():
+    return next((k, n) for k, tour in demo_tours.TOURS.items() for n, s in enumerate(tour.stops, 1) if s.as_client)
+
+
+def test_a_tour_shows_what_a_client_sees_and_only_that(demo_app, db):
+    client = demo_app.test_client()
+    ours, other = (r["id"] for r in db.execute("SELECT id FROM tenants ORDER BY id LIMIT 2"))
+    assert client.get(f"/tenants/{other}").status_code == 200  # a visitor is staff everywhere else
+    before = _tables(db)
+    key, number = _client_stop()
+    resp = client.get(f"/demo/tours/{key}/{number}")
+    assert resp.headers["Location"] == f"/tenants/{ours}"
+    page = client.get(f"/tenants/{ours}").get_data(as_text=True)
+    assert "Client viewer" in page and "tour-bar" in page
+    assert "Back to staff" not in page and "Change layout" not in page  # neither works here
+
+    # Wandering off keeps it: no other client, and none of the staff's or the settings pages.
+    assert client.get(f"/tenants/{other}").status_code == 404
+    shut = ("/today", "/changes", "/seats", "/my-work", "/admin/connections", "/admin/roles", "/admin/activity")
+    for url in shut:
+        assert client.get(url).status_code == 404, url
+    assert "Bravo Inc" not in client.get("/").get_data(as_text=True)
+    for url in (f"/tenants/{ours}", "/account/appearance", f"/tenants/{ours}/client-portal/preview"):
+        assert client.post(url, data={}).status_code in (302, 403, 405), url
+    assert _tables(db)["sessions"] == before["sessions"]
+
+    # Another visitor isn't in it, and moving on or leaving ends it.
+    assert demo_app.test_client().get("/today").status_code == 200
+    client.get(f"/demo/tours/{key}/{number - 1}")
+    assert client.get("/today").status_code == 200
+    client.get(f"/demo/tours/{key}/{number}")
+    assert client.get("/today").status_code == 404
+    client.get("/demo/tours/leave")
+    assert client.get("/today").status_code == client.get(f"/tenants/{other}").status_code == 200
+
+
+def test_the_client_a_visitor_looks_as_needs_the_visitor_to_be_staff(demo_app, db):
+    """The stop only narrows: an account that is a client's own already gets nothing from the cookie."""
+    db.execute("UPDATE users SET role = 'client' WHERE username = 'demo'")
+    db.commit()
+    client = demo_app.test_client()
+    before = [client.get(u).status_code for u in ("/", "/tenants/1", "/tenants/2", "/today")]
+    client.set_cookie(demo_tours.COOKIE, "{}.{}".format(*_client_stop()))
+    assert [client.get(u).status_code for u in ("/", "/tenants/1", "/tenants/2", "/today")] == before
 
 
 def test_there_are_no_tours_on_a_real_portal(app, client, db):
     make_user(db, "admin")
     login(client, "admin")
-    client.set_cookie(demo_tours.COOKIE, "owner.1")
+    client.set_cookie(demo_tours.COOKIE, "{}.{}".format(*_client_stop()))
+    assert client.get("/today").status_code == 200  # still staff
     page = client.get("/").get_data(as_text=True)
     assert "tour-bar" not in page and "tour-picker" not in page and "demo-tour.css" not in page
     assert client.get("/demo/tours/owner/1").status_code == client.get("/demo/tours/leave").status_code == 404
@@ -420,7 +467,7 @@ def test_the_newest_settings_pages_make_up_what_they_say_about_the_server(demo_a
     lockdown = page.split('id="lockdown"', 1)[1].split("</section>", 1)[0]
     assert "real.owner" not in lockdown
     page = client.get("/admin/assistants").get_data(as_text=True)
-    assert "AI assistants are off" in page or ">Off<" in page
+    assert "AI assistants are off" in page or "Now:</span> Off" in page
     assert "Who can reach this server" not in page and ".77" not in page
     for url in ("/admin/trouble/account?user=1", "/admin/backups/cloud", "/admin/backups/recovery-key"):
         assert client.get(url).status_code == 302, url
@@ -487,7 +534,7 @@ def test_real_portals_are_unaffected(app, client, db, two_tenants):
     assert client.post("/tenants/1/pause").status_code == 302
     page = client.get("/").get_data(as_text=True)
     assert "Read-only demo" not in page and "public-demo.css" not in page and "demo-intro" not in page
-    assert 'data-design="compare"' in page
+    assert 'data-design="modern"' in page
 
 
 def test_demo_container_has_no_way_out():

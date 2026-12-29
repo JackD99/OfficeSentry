@@ -7,12 +7,13 @@ from datetime import UTC, datetime
 
 from officesentry import store
 from officesentry.reports import data_reports, views
-from officesentry.reports.specific import ENTRIES, Family, licences
+from officesentry.reports.specific import Family, licences
 from officesentry.reports.specific.judge import judge
 from tests import azuredata as az
 from tests import licencedata as ld
 from tests import phonedata as pnd
 from tests import usagedata as ud
+from tests.library_rows import entry_of
 from tests.seed import seed_tenant
 from tests.test_copilot import COPILOT_SKU
 from tests.test_copilot_charges import _bought
@@ -283,7 +284,7 @@ def _found(db, tenant_id, keys, column=0):
     """What each entry lists for a client: one cell of each of its rows, or why it can't say."""
     tenant, now, made, out = store.get_tenant(db, tenant_id), datetime.now(UTC), {}, {}
     for key in keys:
-        e = ENTRIES[key]
+        e = entry_of(key)
         if e.report not in made:
             made[e.report] = data_reports.build(db, tenant, e.report, now, opens=data_reports.everything)
         found = judge(made[e.report], e)
@@ -374,7 +375,7 @@ def test_one_report_with_a_filter_stands_for_one_for_each_licence_or_service(db,
     _everything(db, two_tenants[0], monkeypatch)
     tenant, now = store.get_tenant(db, two_tenants[0]), datetime.now(UTC)
     for key, (column, value) in FILTERED.items():
-        e = ENTRIES[key]
+        e = entry_of(key)
         section = judge(data_reports.build(db, tenant, e.report, now, opens=data_reports.everything), e).section
         at = views.column_slugs(section).index(column)
         values = {v for row in section.rows for v in views.values_of(row[at])}

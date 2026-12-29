@@ -4,15 +4,15 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, g, redirect, render_template, request, url_for
 
 from .. import projects
-from ..db import audit
+from ..db import audit, transaction
 from ..reports import precomputed, tables
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from . import first_rows
-from .access import needs, tenant_or_404
+from . import first_rows, saving
+from .access import can, needs, tenant_or_404, visible_tenants
 from .across import _across_name, _cover
 from .groups import as_page, group_aware, scope, scoped_tenants
 from .printing import file_response, pdf_response
@@ -153,9 +153,45 @@ def set_status(tenant_id: int, key: str):
     note = request.form.get("note", "").strip()[:500]
     projects.set_status(g.db, t["id"], key, status, note, g.user["username"])
     audit(g.db, g.user["username"], "project_status_changed", t["id"], f"{key}: {status}")
-    flash(f"{projects.PROJECTS[key].title}: {projects.STATUSES[status]}.", "success")
+    said = f"{projects.PROJECTS[key].title}: {projects.STATUSES[status]}."
     if request.form.get("back") == "all":
         # As much of the list as was open, so the row is still where it was.
         rows = request.form.getlist("rows")[:5]
-        return redirect(url_for("projects.index", project=request.form.get("project") or None, rows=rows))
-    return redirect(url_for("projects.tenant", tenant_id=t["id"]) + f"#project-{key}")
+        back = redirect(url_for("projects.index", project=request.form.get("project") or None, rows=rows))
+        return saving.answer(f"{t['name']}, {said}", back)
+    return saving.answer(said, redirect(url_for("projects.tenant", tenant_id=t["id"]) + f"#project-{key}"))
+
+
+MOST = 500  # projects changed at once
+
+
+@bp.post("/projects/status")
+@needs("projects.manage", kind="staff")
+def set_many():
+    """Give the ticked projects (``pick``: a client's id, the project) one status, at the clients whose projects the
+    person may change. Undo sends each with the status it had (``12:mfa:proposed``). Notes stay as they were."""
+    to = request.form.get("status", "")
+    mine = {t["id"]: t for t in visible_tenants(g.db, g.user) if can("projects.manage", t["id"])}
+    wanted = {}
+    for pick in request.form.getlist("pick")[:MOST]:
+        tenant_id, _, rest = pick.partition(":")
+        key, _, was = rest.partition(":")
+        status = was or to
+        if (
+            tenant_id.isdecimal()
+            and int(tenant_id) in mine
+            and key in projects.PROJECTS
+            and status in projects.STATUSES
+        ):
+            wanted[(int(tenant_id), key)] = status
+    back = redirect(url_for("projects.index", rows=request.form.getlist("rows")[:5]))
+    if not wanted:
+        return saving.answer("Tick the projects to change, and pick what to mark them as.", back, ok=False)
+    with transaction(g.db):
+        kept = projects.notes(g.db, {t for t, _ in wanted})
+        for (tenant_id, key), status in wanted.items():
+            projects.set_status(g.db, tenant_id, key, status, kept.get((tenant_id, key), ""), g.user["username"])
+            audit(g.db, g.user["username"], "project_status_changed", tenant_id, f"{key}: {status}")
+    n, at = len(wanted), len({t for t, _ in wanted})
+    marked = f" marked as {projects.STATUSES[to].lower()}" if set(wanted.values()) == {to} else " put back as they were"
+    return saving.answer(f"{plural(n, 'project')} at {plural(at, 'client')}{marked}.", back)

@@ -2,8 +2,8 @@
 
 **A free, open-source Microsoft 365 reporting tool for MSPs: branded security and licensing reports for every client,
 without gathering anything by hand.** Office Sentry reads each client's Microsoft 365 every night, keeps the history, and turns it into the reports an MSP
-actually sends: a monthly review, evidence for Cyber Essentials and insurance forms, 79 detail reports, a library of
-over a thousand specific ones, a page for every person, device, mailbox, group and site, a view across all clients, and what changed since last month. It never changes
+actually sends: a monthly review, evidence for Cyber Essentials and insurance forms, 88 reports in all, about 1,400
+detailed ones behind them, a page for every person, device, mailbox, group and site, a view across all clients, and what changed since last month. It never changes
 anything in a client's tenant.
 
 - **Free and open source** (AGPL-3.0), every feature included: no editions, no per-client pricing, no telemetry.
@@ -22,12 +22,15 @@ anything in a client's tenant.
 
 [Website](https://officesentry.co.uk) · [Live demo](https://demo.officesentry.co.uk) (fictional clients, no sign-up) · [Example reports (PDF)](examples/) · [Quick start](#quick-start) ·
 [How it compares](website/pages/compare/reporting-tools.md) · [What it reads](v2/docs/what-office-sentry-reads.md) · [Security model](#security-model) · [Getting help](SUPPORT.md) ·
-[Technical reference](v2/README.md)
+[All the guides](v2/README.md)
 
 ![A client's overview: key figures, what needs attention and what changed since last month](docs/screenshots/tenant-overview.png)
 
 <sub>Every screenshot and example report here comes from fictional demo data: made-up companies, people and
 `.example` domains.</sub>
+
+The demo's first page offers tours that follow a real job: an engineer's Monday morning, getting ready for a client meeting, and a
+month end. The client meeting one ends with what a client's own people see.
 
 ## Why
 
@@ -41,7 +44,7 @@ in plain English, with what changed and what to fix first. Review it and send it
 ### Instead of a paid tool?
 
 For reporting, it does the job paid tools are bought for: monthly client reviews, evidence for Cyber Essentials,
-ISO 27001, CIS and insurers, 79 detail reports and 85 checks across every client, with history. What it doesn't do,
+ISO 27001, CIS and insurers, 88 reports and 85 checks across every client, with history. What it doesn't do,
 plainly:
 
 - **It reports; it doesn't manage.** It never creates users, changes settings or fixes findings, so it sits beside
@@ -159,19 +162,19 @@ Every client is also checked for an audit log that's switched off.
 What can't wait, such as mail being forwarded outside or a mass delete, is looked for every 30 minutes, and you
 usually hear within about two hours in Teams, Slack, email or your PSA.
 
-### Over a thousand specific answers
+### Search it in your own words
 
-The **report library** is for the questions that don't need a whole report. Who can search everybody's mail? Which leavers
-still have a licence? Which admins could a fake sign-in page still catch? Search it in your own words, browse 15
-categories, or start from a job such as *Someone is leaving*, *Suspected break-in* or *A renewal is coming*. Every report
-shows its number for one client or all of them, and says so when it can't tell. It's for your team, so what clients see
-stays short. [How it works](v2/docs/report-library.md)
+Type what you want to know, on any page. Who can search everybody's mail? Which leavers
+still have a licence? Which admins could a fake sign-in page still catch? The main reports come first, then about 1,400
+detailed ones, each the answer to one question. *For clients* lists only those worth sending to one, and *What are you
+doing?* starts from a job such as *Someone is leaving* or *Suspected break-in*. Every detailed report shows its number for
+one client or all of them, and says so when it can't tell. They're for your team, so what clients see stays short. [How it works](v2/docs/reports.md)
 
-![The report library: a search box, 15 categories with their topics, and a list of jobs](docs/screenshots/report-library.png)
+![The Reports page searched for laptops: the main reports first, then the detailed ones with their numbers](docs/screenshots/report-library.png)
 
-### Detail reports you can filter, save and export
+### Reports you can filter, save and export
 
-There are 79 detail reports. Filter, sort and hide columns in any table, and the PDF, XLSX and CSV downloads contain exactly
+Filter, sort and hide columns in any table, and the PDF, XLSX and CSV downloads contain exactly
 the rows you see. Every headline figure opens the rows behind it. Save a view to use it on any client, or make it the team's
 default.
 
@@ -190,170 +193,27 @@ people without MFA with their last sign-in.
 | **AI tools** | which AI tools people have connected or installed, what each can reach, who approved it |
 | **Alerts and awareness** | Microsoft Defender's incidents and alerts, service health, the message centre, Secure Score, phishing simulations and training |
 
-New in 2.31:
+New in 2.32:
 
-- **One product instead of add-ons.** Nothing waits to be switched on. More is kept for every client from the first night, and you
-  can switch it off for any of them. The audit log and Defender for Endpoint start once the client has approved them.
-- **What's collected**, one page that shows how each client stands.
-- **One sign-in sets up every Microsoft app**, and one link takes a client through everything they have to approve.
-- **One client can differ** in many more ways: its alerts, tickets, laptop price, phone numbers and the answers on its forms.
-- **Every PDF is new.** Each report comes as a Summary for the client's owner or a Detailed PDF for whoever does the work, with your
-  own cover letter and legal wording.
-- **One count of people without MFA** on every page, report and email.
-- **A shorter menu**, Today, Planning, Clients, Reports and More, and tables, date boxes and reports that fit a tablet.
+- **Findings opens as jobs**, worst first, with what to do, where in Microsoft to do it and who has it.
+- **A client sees the review you approved.** Their review, its files and their home page stay as they were until you approve the next.
+- **One short page to approve a review**, and one list of everything that gets sent, to clients and your team.
+- **One Reports page and one search**, which starts from what you're doing, such as *Someone is leaving*.
+- **Settings shows how everything is set**, finds a setting by what it does, and lets a group of clients share one.
+- **An account that may be stolen says so first**, with the signs and what to do in Microsoft.
+- **Quicker with many clients**, and it carries on by itself after a full disk or a stop.
 
-New in 2.30:
-
-- **A new look on every page**: the answer first, one list on each page, and its counts are its filters. Pick how tall rows are.
-- **Every client on one row**, with every figure in it, and each figure opens what it counts.
-- **A client's Reports page says what every report found**, in a sentence, with the ones that need somebody a press away.
-- **Custom reports show exactly what you want.** Hide any figure, mix figures from different reports, turn the page sideways, and go
-  back to an earlier version.
-- **A report library that's easier to search.** Reports that repeated each other are together, which leaves about 1,500.
-
-New in 2.29:
-
-- **More than 400 new reports in the library**, with ones about email, devices, files, Teams, phones, alerts and licences.
-- **What changed overnight** in mailboxes, forwarding, inbox rules, sharing and mail protection, and who makes the changes.
-- **More read, with nothing new to approve**: what Intune sends out, what kinds of file fill each site, how Defender rates each
-  device, and what each email policy does.
-- **Names behind the figures**, on for every client. You can switch them off for one, and delete what was kept. They cover the
-  apps on each company computer, work apps on phones, what was behind each security alert, and who changed what in Intune, Windows
-  365, Exchange and SharePoint.
-
-New in 2.27:
-
-- **The report library**: specific reports, each the answer to one question, found by search, by category or by the job
-  you're doing.
-- **Install with one command**, or from one form in Azure, down to the link that creates your admin account.
-- **Who's in Exchange's own admin groups**, such as Discovery Management, without holding any role in Entra ID.
-- **Sign-ins from unmanaged devices**, who can use each app and who owns the ones registered in the tenant.
-- **Unused groups, team settings, mailbox limits and libraries without older versions**, and licence cost by department.
-
-New in 2.26:
-
-- **A setup guide for new installs.** It goes with you from the first sign-in to the first reports, and points at the button to
-  press. One path for your own company, and two for an MSP: Microsoft partner access, or each client on its own.
-- **Office Sentry for one company.** Say it's for your own company, and the menu and Settings leave out what's only for several
-  clients. Change it back whenever you like: nothing is deleted.
-
-New in 2.25:
-
-- **Three places for what there is to do**: *Today*, *Coming up*, and *Plans and reviews*. Each page says how much is waiting,
-  and a renewal and the finding about it are one job with one owner.
-- **Old findings.** What's been open for over 90 days, together by problem across every client. Decide once for all of them.
-- **Microsoft's changes** and **Renewals to prepare** turn a date into work you can hand on, with a note or a one-page PDF for the
-  client.
-- **Year plan.** What each client needs to spend, by quarter, with the prices you choose to show.
-- **Checks of your own.** Filter any report down to the rows that shouldn't be there, and see which clients fail it after every
-  collection.
-- **Checks look at what happened**, not only at settings. A policy that blocks old sign-ins fails while somebody still gets past
-  it.
-- **A person's page opens with the answer**: can they sign in, what's wrong and what changed lately. Devices, mailboxes, groups
-  and sites do the same.
-- **Set a leaving date**, and hear about it if the account is still open the morning after.
-- **What changed at each client, in a sentence**, and since when each problem has been there.
-- **Email any report once**, as you see it, after looking at exactly what will be sent.
-- **AI tools, backup products and Microsoft's own security baseline**, for each client and across all of them.
-- **Is it Microsoft, or is it us?** One message when the same thing stops at most of your clients.
-- **Quick with 150 clients.** Long pages open with their first rows, and *Every row* takes about a second.
-
-New in 2.18:
-
-- **My work.** Everything handed to you, at every client, on one page until it's done. Team leaders see the same list for each
-  person, and can hand jobs on together when someone is off.
-- **Our standard.** Choose the checks you promise at each service level, and see which clients are below them.
-- **Distributors' bills.** Upload the bill, and see only where it differs from the licences each client really has.
-- **Nearly every report opens with its answer**: what matters now and what changed, in a sentence or two. "Dylan still has a
-  licence, access to other people's mailboxes and a device." Every number and name opens the rows it's about.
-- **Graphs that say what moved a figure.** Select the small line beside a figure to see what joined the count and what left it,
-  and why.
-- **Follow one person, device, group or site** through the reports that name them, or compare two people, for "it works for them
-  but not for me".
-- **Findings by person, device or item.** Six findings on one account become one job, with one ticket.
-- **One app, every client.** Type an app's name to see who has it and what it can reach, and get an alert when an app is given
-  a new secret or powerful access.
-- **"We expected this"** on Admin activity takes a change off the list to review, with why. Clients see that your company
-  checked it, not who.
-- **Microsoft's outages** where the team works, and new sign-ins through the day for clients with Entra ID P1.
-- **A client's first report is a starting point**, with three things to do first and your plan for each. Clients are asked fewer
-  questions too, and answer yes or no.
-
-New in 2.15:
-
-- **Security data through the day.** Risky users, Defender alerts and risky admin changes show and alert usually within half
-  an hour, not the next morning.
-- **Three reports open with their answer.** *Devices*, *MFA coverage* and *Secure Score trend* say what matters now and what
-  changed in the last 30 days. Every number opens the rows it counts.
-- **Last read and Refresh now** on every report: how old its data is, and a button to read it again.
-- **A fuller Timeline** for each person: risk detections, dangerous links clicked, quarantined phishing, security alerts and
-  phishing tests, oldest first.
-- **A check for device code sign-in**, which attackers use to get past MFA, and a warning about the OneDrives Microsoft puts
-  back to a smaller limit in January 2027.
-
-New in 2.14:
-
-- **A person's page** now has what the newer reports say about them: why they need a look, what a new starter still needs, a
-  route to admin rights, and whether their computers are protected.
-- **A page for each device**, from its name anywhere: who uses it, its encryption, updates, antivirus, known weaknesses and
-  what changed.
-- **Select any row to see what it's about.** A blocked email or a risky sign-in opens its own details, with a button to the
-  person, instead of taking you to the person.
-- **A new client's checklist** carries on after Microsoft's approval, with what's left in your own tools: its ticket company,
-  documentation record and agreed seats. One page shows which clients were missed.
-- **Six new checks**: antivirus on Windows computers, software with a known attack or past its support date, data loss
-  policies left in test mode, and Azure servers without a backup or open to the internet.
-
-New in 2.13:
-
-- **New starters, fully set up** lists everyone who joined in the last 90 days, with what's still missing before they can
-  work and before their account is safe.
-- **Outside organisations** shows which other companies can still reach something here, company by company: guest accounts,
-  files, teams, sites, mail and admin roles.
-- **Routes to admin** shows who could give themselves admin rights, how, and how to close each route.
-- **Conditional Access in practice** shows what each policy did over 30 days, and who a report-only policy would stop if you
-  switched it on.
-- **Domain names** shows when each client's names run out. It's off until you turn it on, as below.
-
-New in 2.11, for the clients you switch [Azure](v2/docs/azure.md) on for. These three are built from Microsoft's
-documentation and haven't been tried on a real Azure account yet:
-
-- **Azure on a page** shows each subscription and what's in it, what's spent against its budget, and the services Microsoft is
-  retiring that the client still uses.
-- **Azure backup and updates** shows which servers have no backup, when each last backed up, and which updates are waiting.
-- **Azure security and access** shows what's open to the internet, and who can change things there.
-
-New in 2.10:
-
-- **People to look at first** shows whose account would worry you most if it were stolen, and why.
-- **Leavers, fully closed** lists everyone who has left, with what's still open on their account.
-- **Laptop replacement plan** shows which laptops to replace now and over the next few years, why, and what to budget.
-- **Laptop protection** shows whether Microsoft Defender Antivirus is on, up to date and scanning on every Windows computer.
-- **Microsoft deadlines** shows which of Microsoft's dated changes affect this client, who and what is affected, and what to
-  do before the day.
-- **What email protection stopped** shows the phishing, malware and spam Microsoft caught over 90 days, and the email settings
-  weaker than Microsoft recommends.
-- **Data protection** shows whether anything stops sensitive data from leaving by email, files or Teams, who can use which
-  sensitivity label, and how long things are kept.
-- **Ready for Copilot** shows what people could suddenly find if Copilot were switched on: sites and files open to everyone,
-  sites nobody looks after, and what keeps sensitive files out of its answers.
-- **Software weaknesses** shows which updates would close the most known weaknesses on a client's devices, which ones already
-  have a published attack, and which software is no longer supported. It needs Defender for Business or Defender for Endpoint
-  Plan 2.
-- **Teams phone numbers** lists every number a client has in Teams, the ones nobody uses, and the people paying for a Calling
-  Plan without a number.
-- **Teams phone calls** shows what calls cost each month, who made them, where they went and which numbers nobody rings. It
-  keeps monthly totals only, and opens only for the roles you choose.
+What came in each earlier release is in the [changelog](CHANGELOG.md).
 
 **Lost the server?** Install Office Sentry on a new one, choose *Restore from a backup instead* on its first page, and
 everything but the clients' certificates comes back from your cloud storage. Backups can also go to **Azure Blob Storage**.
 
 **Domain names** shows when each client's domain names run out, before their email and website stop, and which ones only look
-renewed. It asks the public registries, so it's [off until you turn it on](v2/docs/domain-names.md).
+renewed. It asks the public registries, so it's [off until you turn it on](v2/docs/reading-microsoft-365.md#domain-names-and-renewals).
 
 The **Reports** page finds any report by name or by the question you have, such as "Who can access client data?" or
-"What will the insurer ask for?". The [catalogue](v2/docs/checks.md#detail-reports) lists every one with the data it reads, and the
-[technical reference](v2/README.md#reports) describes them by group.
+"What will the insurer ask for?". [Every report](v2/docs/report-list.md) says what each one shows, and the [catalogue](v2/docs/checks.md#detail-reports) has the data
+it reads.
 
 <table>
   <tr>
@@ -382,7 +242,7 @@ The **Reports** page finds any report by name or by the question you have, such 
   </tr>
 </table>
 
-![The Reports page: every report in short groups, with a search](docs/screenshots/reports-library.png)
+![The Reports page: every report in short groups, with one search over all of them](docs/screenshots/reports-library.png)
 
 ### A page for every person, mailbox, group and site
 
@@ -448,7 +308,8 @@ thing in Microsoft's admin centres, in the right client. It's only a link: you s
 - **What changed** lists new and fixed findings, and changes to admins, accounts, Conditional Access, forwarding, apps,
   devices and groups since last month.
   Each client has a sentence that says what matters first, such as "Sam became a Global Administrator", and each part of
-  it opens those changes. On a client's own page, everything that changed about one person, device or setting is together,
+  it opens those changes. On a client's own page, one set of dates covers what changed, the days it happened on and the
+  sign-in and admin logs, and everything that changed about one person, device or setting is together,
   or you can read it by day.
 - **Every report for all clients** says which few clients have most of what's to review, and has a **Since** column: how
   many more or fewer each client has than 30 days ago.
@@ -488,9 +349,9 @@ thing in Microsoft's admin centres, in the right client. It's only a link: you s
 - **A morning email** for your team every weekday with what happened across your clients, worst first.
 - **Only when there's something new:** email a filtered list, such as guests or files shared outside, only when something is added to it.
 - **Tickets in Autotask PSA** for the alerts you choose, one per problem, with a note added when it clears
-  ([Connecting Autotask](v2/docs/autotask.md)).
+  ([Connecting Autotask](v2/docs/ticketing.md#autotask-psa)).
 - **Tickets in ConnectWise PSA and HaloPSA** too, not yet tried on a real account
-  ([ConnectWise PSA](v2/docs/connectwise.md), [HaloPSA](v2/docs/halopsa.md)).
+  ([ConnectWise PSA](v2/docs/ticketing.md#connectwise-psa), [HaloPSA](v2/docs/ticketing.md#halopsa)).
 - **Each client's Microsoft 365 documentation in Hudu or IT Glue**, kept up to date: domains, licences, mail routing and, if
   you choose, admins and sign-in protection. New, and not yet tried on a real account
   ([Connecting them](v2/docs/hudu-and-it-glue.md)).
@@ -523,7 +384,7 @@ paste. A control is never a Pass while something it rests on couldn't be checked
 An answer you write once fills every pack that asks for it. Download a pack as PDF, Word, text, XLSX or CSV.
 
 Answers about your own service, such as backups, need writing only once: choose the clients each is true for, and their
-forms open with it in place, with who wrote it and when ([Standard answers](v2/docs/standard-answers.md)).
+forms open with it in place, with who wrote it and when ([Standard answers](v2/docs/evidence.md#standard-answers)).
 
 ![The Evidence page: each pack's verdict, grouped by UK certification, insurance and supplier questionnaires, data protection and frameworks](docs/screenshots/evidence.png)
 
@@ -547,10 +408,6 @@ estimate and where it stands, agreed work first, and a branded proposal PDF to s
 **Seats to bill** counts the people and computers at each client for MSPs that charge for them, beside the number agreed. It
 names everyone counted and everyone left out, with the reason, keeps each month as you billed it, and says when a number isn't
 known instead of showing a lower one. Only your team sees it.
-
-**Distributors' bills** compares the bill your distributor sends with the licences each client really has. Upload the CSV and
-see only the differences: licences you pay for that nobody has, ones that were never billed, and prices that aren't what you
-entered. It asks once what a name on the bill means and never guesses. Only the people you choose see it.
 
 **Renewals to prepare** gives each licence renewal in the next 90 days a page of its own: what's renewing, how many aren't
 used, who could move to a cheaper licence, how many to renew and what that costs at your prices. Change the number, say why,
@@ -591,7 +448,7 @@ next letter, so a client that's still a D can see what was done for it.
 
 Give an auditor or insurer one client's evidence pack without an account. The link opens a copy with your branding, lasts 30
 days at most, and you can revoke it at any time and see when it was opened. It's off until an administrator turns it on
-([Auditor links](v2/docs/auditor-links.md)).
+([Auditor links](v2/docs/evidence.md#auditor-links)).
 
 ### A view for clients
 
@@ -766,7 +623,11 @@ through it** opens the guide again.
 
 Under **Get started**, press **Set up the app connection**, then **Sign in to Microsoft**. Enter the
 code it shows on Microsoft's page, and sign in as an admin of **your own** tenant who can create app registrations.
-Office Sentry creates its read-only app for you. You only do this once, for all your clients.
+You only do this once, for all your clients.
+
+Before it gives you the code, Office Sentry asks for your password and a code from your authenticator app (*Confirm it's you*).
+Press **Sign in to Microsoft** again after that. It then creates its read-only app, and one each for the audit log and Defender,
+which clients approve separately.
 
 **You should see** **App created**, with the app marked **Ready**. If the code runs out first, press **Sign in to
 Microsoft** again for a new one: nothing has been created yet, so trying again is safe.
@@ -778,7 +639,8 @@ checklist. A Global Administrator approves the app and gives it one read-only ro
 usually in a few minutes. [Adding a client](v2/docs/onboarding-a-client.md) goes through each step.
 
 **You should see** the count on the client's page reach the end, and the checklist go away once every step is done. Then
-press **Monthly review** for your first report. If some data couldn't be collected, the checklist says how much and
+press **Monthly review** for your first report. Add your company's name under **Settings → Branding** before you download or send it:
+until then you can only read it. If some data couldn't be collected, the checklist says how much and
 whether it's waiting for that role. The rest of the reports work in the meantime.
 
 ### 5. Save your keys
@@ -807,63 +669,14 @@ including [updating](v2/docs/updating.md) and [checking a release's signature](S
 
 ## Documentation
 
-The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), with a menu.
+[All the guides](v2/README.md), by what you want to do. The same ones are on
+[officesentry.co.uk](https://officesentry.co.uk/docs/), with search. To start with:
 
-**Install it**
-
-- [Running it on your own server](v2/DEPLOY.md): a Linux server with Docker
-- [Deploy guides](v2/docs/deploy/README.md): Portainer and other container managers, Unraid, Synology and TrueNAS,
-  Kubernetes, Azure, AWS, other clouds and Cloudflare
-- [Keep it off the internet](v2/docs/deploy/private.md): let only your team open it, and what stops working
-
-**Add your clients**
-
+- [Running it on your own server](v2/DEPLOY.md), or [another platform](v2/docs/deploy/README.md)
 - [Adding a client](v2/docs/onboarding-a-client.md): from a client's name to their first report
-- [Adding many clients](v2/docs/onboarding-many-clients.md): a spreadsheet or Partner Center, and following approvals
-- [Connection health and data collection](v2/docs/client-connection.md): every warning and error, and its fix
-- [Pausing, archiving and offboarding](v2/docs/offboarding-a-client.md)
 - [What Office Sentry reads](v2/docs/what-office-sentry-reads.md): for clients approving access
-
-**Run your server**
-
-- [Updating](v2/docs/updating.md), with the Update button or by hand
-- [Backups](v2/docs/backups.md) and [Restoring a backup](v2/docs/restoring.md)
-- [Keys](v2/docs/keys.md): where they are, and why to save a copy
-- [Server size](v2/docs/server-size.md): how much disk, memory and time
-- [Securing the portal](v2/docs/securing-the-portal.md): what's already done, what you have to do, reverse proxies
-- [If someone gets in](v2/docs/if-someone-gets-in.md): security alerts, lockdown, and what to do about a compromised account, client or server
-
-**Set up more**
-
-- [Staff sign-in with Microsoft](v2/docs/staff-sign-in.md): let your team sign in with their work account
-- [Client sign-in with Microsoft](v2/docs/client-sign-in.md): let your clients' people sign in with theirs
-- [Renewals to prepare](v2/docs/renewals.md): how many licences to renew, what that costs, and a page for the client to approve
-- [Year plan](v2/docs/year-plan.md): what each client needs to spend, by quarter, and a page for their yearly review
-- [Client portal](v2/docs/client-portal.md): what clients see when they sign in
-- [Distributors' bills](v2/docs/distributor-bills.md): compare what you're billed with what each client has
-- [Report PDFs, covers and wording](v2/docs/report-covers.md): Summary and Detailed PDFs, the letter and legal wording
-- [Defaults and overrides](v2/docs/client-overrides.md): settings for one client
-- [How often clients are read](v2/docs/how-often-clients-are-read.md): what's read through the day, and how to change it
-- [Our own standard](v2/docs/our-standard.md): the checks you promise at each service level, and who is below them
-- [Our own checks](v2/docs/own-checks.md): turn a filtered report into a check of your own
-- [Audit log](v2/docs/audit-log-addon.md): who deleted, shared or opened what
-- [Autotask PSA](v2/docs/autotask.md): tickets in your Autotask for the alerts you choose
-- [ConnectWise PSA](v2/docs/connectwise.md) and [HaloPSA](v2/docs/halopsa.md): the same in those
-- [Hudu and IT Glue](v2/docs/hudu-and-it-glue.md): a record of each client's Microsoft 365 in your documentation tool
-- [Standard answers](v2/docs/standard-answers.md): write what forms ask about your own service once
-- [Auditor links](v2/docs/auditor-links.md), the [read-only API](v2/docs/api.md) and
-  [AI assistants](v2/docs/mcp.md)
-
-**Look something up**
-
-- [Troubleshooting](v2/docs/troubleshooting.md): the common setup and collection errors and their fixes
-- [Getting help](v2/docs/getting-help.md): where to look first, and the support package
-- [Known problems](v2/docs/known-problems.md): what's known to be wrong in each version
-- [Client grades](v2/docs/client-grades.md): how a client's A to E grade is worked out
-- [Check catalogue](v2/docs/checks.md): every check, data source, detail report and permission
-- [Technical reference](v2/README.md): every report by group, sign-in security and settings
-- [How it compares](website/pages/compare/reporting-tools.md): Office Sentry next to Microsoft's admin centres,
-  PowerShell, CIPP and AdminDroid
+- [Troubleshooting](v2/docs/troubleshooting.md): the common setup and collection errors, and their fixes
+- [How it compares](website/pages/compare/reporting-tools.md) with Microsoft's admin centres, PowerShell, CIPP and AdminDroid
 - [Roadmap](ROADMAP.md) and [Changelog](CHANGELOG.md)
 
 ## Development

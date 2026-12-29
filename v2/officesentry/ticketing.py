@@ -322,14 +322,15 @@ class Desk:
         return tuple(f"{self.key}.{c.stored}" for c in self.credentials if c.account and not c.secret)
 
     def settings(self, conn, tenant_id: int | None = None) -> dict:
-        """The settings for all clients or, for a ticket about one client, with that client's own over them
-        (``client_settings``)."""
+        """The settings for all clients or, for a ticket about one client, with its own, or its groups',
+        over them (``client_settings``)."""
         defaults = self.defaults
         keys = tuple(defaults)
         rows = conn.execute(f"SELECT key, value FROM settings WHERE key IN ({','.join('?' * len(keys))})", keys)
         found = {**defaults, **{r["key"]: r["value"] for r in rows}}
         if tenant_id is not None:
-            found |= self._usable(client_settings.own(conn, tenant_id, self.client_keys), found)
+            for layer in client_settings.layers(conn, tenant_id, self.client_keys):
+                found |= self._usable(layer, found)
         if self.sealed:  # whether each key is there, never what it is
             there = outside_services.saved(conn, self.key, self.address(found))
             found |= {f"{self.key}.{c.stored}": "saved" for c in self.credentials if c.secret and c.field in there}
@@ -337,7 +338,7 @@ class Desk:
 
     def _usable(self, own: dict[str, str], everyone: dict) -> dict[str, str]:
         """A client's own values that still mean something. A choice the PSA no longer offers would have every ticket
-        refused, so that field follows the one for all clients again."""
+        refused, so that field follows its groups', or the one for all clients, again."""
         found, lists = self.choices(everyone), self.client_choices
         optional = {f"{self.key}.{f.setting}" for f in self.fields if not f.required}
         out = {}
@@ -607,12 +608,13 @@ class Desk:
 
     def forget_account(self, conn) -> None:
         """Another account's companies have other IDs, so a match kept from the last one could file a client's
-        ticket under somebody else: forget the matches, the list, the ticket fields clients have of their own and the
-        tickets still to be sent."""
+        ticket under somebody else: forget the matches, the list, the ticket fields clients and groups have of
+        their own and the tickets still to be sent."""
         conn.execute(f"DELETE FROM {self.key}_companies")
         conn.execute(f"DELETE FROM {self.key}_company_list")
         keys = tuple(self.client_choices)  # an ID from the last account can be something else in this one
-        conn.execute(f"DELETE FROM client_settings WHERE key IN ({','.join('?' * len(keys))})", keys)
+        for table in ("client_settings", "group_settings"):
+            conn.execute(f"DELETE FROM {table} WHERE key IN ({','.join('?' * len(keys))})", keys)
         self.leave_tickets(conn)
 
     def leave_tickets(self, conn) -> None:

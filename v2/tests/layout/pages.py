@@ -75,10 +75,9 @@ DOWNLOAD = re.compile(r"\.(pdf|xlsx|csv|cer|txt|docx|zip|json|svg|ico|<ext>)$|<e
 NOT_WHEN_NEW = {
     "backups.recovery_key": "once cloud storage is connected",
     "restore.restored": "once a backup has been restored",
-    "bills.elsewhere": "once there's a client",
 }
 # Pages about what the address asks for after "?": the first account of Office Sentry's own, or of a client's.
-QUERIES = {"trouble.account": "?user=1", "seats.item": "?line=people&key=d000", "bills.elsewhere": "?client=1"}
+QUERIES = {"trouble.account": "?user=1", "seats.item": "?line=people&key=d000"}
 ARG = re.compile(r"<(?:\w+:)?(\w+)>")
 
 # What a client sees: their home page and their own client's pages.
@@ -123,7 +122,7 @@ def _routes() -> tuple[list, dict[str, list[str]], list[str]]:
 
     from officesentry import change_plan, deadlines
     from officesentry.config import load_config
-    from officesentry.reports import data_reports, registry, rollups, schemes, specific
+    from officesentry.reports import data_reports, library, registry, rollups, schemes, specific
     from officesentry.web import create_app
 
     logging.getLogger("officesentry").setLevel(logging.ERROR)  # "No admin account yet"
@@ -139,6 +138,7 @@ def _routes() -> tuple[list, dict[str, list[str]], list[str]]:
     # across every client one from each category.
     keys["specific.category_page"] = [c.key for c in specific.CATEGORIES]
     keys["specific.job_page"] = [j.key for j in specific.JOBS]
+    keys["reports.doing"] = [u.key for u in library.USES]
     entries = list(specific.ENTRIES.values())
     keys["specific.report"] = sorted({e.report: e.key for e in reversed(entries)}.values())
     keys["specific.everywhere"] = sorted({e.category.key: e.key for e in reversed(entries) if e.across}.values())

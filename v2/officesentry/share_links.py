@@ -65,7 +65,7 @@ def enabled(conn) -> bool:
 def left_out(conn, tenant_id: int) -> bool:
     """Whether this client's evidence is never shared by a link, whatever holds for the rest."""
     key = client_settings.SHARE_KEY
-    return key in client_settings.own(conn, tenant_id, (key,))
+    return client_settings.given(conn, tenant_id, (key,)).get(key) == client_settings.OUT
 
 
 def allowed(conn, tenant_id: int) -> bool:
@@ -271,12 +271,13 @@ def file(conn, link: Link, ext: str):
 def count_open(conn, link: Link, address: str, what: str, now: datetime | None = None) -> None:
     """Count an open on the link and in the activity log: one ``share_link_opened`` row per link, address and hour,
     saying how many and the latest (``what``: the page or a file's extension). Best effort: a page never waits for
-    the write lock for it."""
+    the write lock for it. On a full disk the link doesn't open."""
     now = now or datetime.now(UTC)
     try_write(
         conn,
         "UPDATE share_links SET opens = opens + 1, last_opened_at = ?, last_address = ? WHERE id = ?",
         (iso(now), address, link.id),
+        must_fit=True,
     )
     tag = f" of link #{link.id} ("
     row = conn.execute(
@@ -287,13 +288,14 @@ def count_open(conn, link: Link, address: str, what: str, now: datetime | None =
     count = int((row["detail"] or "0").split(" ", 1)[0] or 0) + 1 if row else 1
     detail = f"{count} open{'' if count == 1 else 's'}{tag}{link.name}), last {what}"
     if row:
-        try_write(conn, "UPDATE audit_log SET detail = ? WHERE id = ?", (detail, row["id"]))
+        try_write(conn, "UPDATE audit_log SET detail = ? WHERE id = ?", (detail, row["id"]), must_fit=True)
     else:
         try_write(
             conn,
             "INSERT INTO audit_log (ts, username, action, tenant_id, detail, ip)"
             " VALUES (?, NULL, 'share_link_opened', ?, ?, ?)",
             (iso(now), link.tenant_id, detail, address),
+            must_fit=True,
         )
 
 

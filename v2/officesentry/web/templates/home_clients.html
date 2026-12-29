@@ -1,28 +1,41 @@
-{#- Accounts (home.clients): the account manager's view, the answer first, then a line per client. -#}
+{#- To propose, by client (home.clients): what to raise with each one, a row each, the most to raise first. The same
+    work by project is /projects, one choice away. -#}
 {% extends "base.html" %}
-{% from "_macros.html" import icon, page_link with context %}
+{% from "_macros.html" import icon, page_link, show_rest with context %}
 {% from "_across.html" import still_working with context %}
 {% from "_groups.html" import group_picker with context %}
 {% from "_home.html" import make_home with context %}
+{% from "_places.html" import tab_choices with context %}
+{% from "_reviews_waiting.html" import reviews_waiting with context %}
 {% from "_get_started.html" import get_started as get_started_card %}
 {% block title %}{{ view_title('home.clients') }} · Office Sentry{% endblock %}
-{% set STATE_TONE = {'draft': '', 'in_review': 'warn', 'approved': 'accent', 'sent': 'ok'} %}
-{% macro held_by(who) %}{{ 'Handed to you' if who[0] == current_user.username else 'Handed to ' ~ who[0] }}{{ who[1] }}{% endmacro %}
+{% macro held_by(who) %}{{ 'handed to you' if who[0] == current_user.username else 'handed to ' ~ who[0] }}{{ who[1] }}{% endmacro %}
+{#- What there is to raise with a client, each part opening the page that has it. -#}
+{% macro raise(r) -%}
+{% set t, said = r.tenant, namespace(any=false) %}
+{%- macro comma() %}{% if said.any %}<span class="sep" aria-hidden="true"> · </span>{% endif %}{% set said.any = true %}{% endmacro %}
+{%- if r.lapsing %}{{ comma() }}<span class="sevtext high">Lapsed</span> {{ page_link(r.lapsing.href or url_for('upcoming.index'), r.lapsing.title) }}{% if r.lapsings > 1 %} and {{ r.lapsings - 1 }} more{% endif %}{% if r.lapsing_holder[0] %}, {{ held_by(r.lapsing_holder) }}{% endif %}{% endif %}
+{%- if r.renewal %}{{ comma() }}{{ page_link(r.renewal.href or url_for('upcoming.index'), r.renewal.title) }} {{ r.renewal.when or r.renewal.type }}{% if r.renewals > 1 %} and {{ r.renewals - 1 }} more{% endif %}{% if r.renewal_holder[0] %}, {{ held_by(r.renewal_holder) }}{% endif %}{% endif %}
+{%- if r.to_propose %}{{ comma() }}<a href="{{ url_for('projects.tenant', tenant_id=t.id) }}">{{ r.to_propose|plural('project') }} to propose</a>{% endif %}
+{%- if r.proposed %}{{ comma() }}<a href="{{ url_for('projects.tenant', tenant_id=t.id) }}">{{ r.proposed|plural('project') }} already proposed</a>{% endif %}
+{%- if r.waste %}{{ comma() }}{{ page_link(url_for('reports.data_report', tenant_id=t.id, key='licences'), 'unused licences') }}{% endif %}
+{%- if not said.any %}<span class="muted">Nothing to raise now{{ '. ' ~ r.note if r.note }}</span>{% endif %}
+{%- endmacro %}
 {% block content %}
 <div class="page-head">
   <div class="head-title">
     <h1>{{ view_title('home.clients') }}</h1>
-    {{ make_home('clients') }}
   </div>
-  <div class="actions">{{ group_picker() }}{% if can_open('renewals.index') %}<a class="btn" href="{{ url_for('renewals.index') }}">Prepare renewals</a>{% endif %}</div>
+  <div class="actions">{{ group_picker() }}</div>
 </div>
+{{ tab_choices() }}
 
 {% include "_real_clients_left.html" %}
 {% if get_started_alone or not (data.rows or data.pending) %}
 {% if get_started %}{{ get_started_card(get_started) }}{% else %}
 <div class="card empty">
   <h2>No clients yet</h2>
-  {% if can('clients.manage') %}<p>Add a client, and its licence waste, renewals and monthly reports show here after its first collection.</p>
+  {% if can('clients.manage') %}<p>Add a client, and what to raise with it shows here after its first collection.</p>
   <a class="btn primary" href="{{ url_for('tenants.new_tenant') }}">Add a client</a>
   {% else %}<p>You haven't been given access to any active clients yet. Ask an admin to grant access.</p>{% endif %}
 </div>
@@ -30,88 +43,54 @@
 {% else %}
 {% if get_started %}{{ get_started_card(get_started) }}{% endif %}
 {{ still_working(data.pending|length) }}
-<div class="callout lead-answer {{ 'bad' if data.lapsing else ('' if data.waste or data.to_approve or data.renewals else 'ok') }}" role="status">{{ icon('alert' if data.lapsing else 'price') }}
-  <div><strong>{{ sentence }}</strong>
-    <div class="small">Waste is at your <a href="{{ url_for('reports.prices') if can('settings.manage') else url_for('across.rollup', key='licences') }}">licence prices</a>; renewals and trial ends come from each client's subscriptions.</div></div>
+<div class="callout lead-answer {{ 'bad' if data.lapsing }}" role="status">{{ icon('alert' if data.lapsing else 'price') }}
+  <div><strong>{{ sentence }}</strong></div>
 </div>
+{{ reviews_waiting(reviews) }}
 
-{% if data.lapsing %}
-{#- What someone is about to lose, each with what happens to it and when. -#}
-<section class="card flush ledger-card" id="lapsing">
-  <div class="card-head"><h2>Lapsed, needs a decision <span class="count-badge">{{ data.lapsing }}</span></h2>
-    <span class="meta small muted">Renew it or let it go <a href="{{ lapsing_href }}">Open in Coming up</a></span></div>
-  <ul class="ledger">
-    {% for r in data.lapsing_rows[:5] %}{% set t = r.tenant %}
-    <li class="ledger-line plain"><div class="what">
-      <div class="line"><a class="client" href="{{ url_for('tenants.tenant', tenant_id=t.id) }}">{{ t.name }}</a> <span class="said">{{ r.lapsing.title }}{% if r.lapsings > 1 %} and {{ r.lapsings - 1 }} more{% endif %}</span>
-        {% if r.lapsing.due %}<span class="muted">{{ r.lapsing.due.isoformat()|day }}, {{ r.lapsing.when }}</span>{% endif %}</div>
-      <div class="detail">{{ r.lapsing.detail }}</div>
-      {% if r.lapsing_holder[0] %}<div class="held small">{{ icon('person') }} {{ held_by(r.lapsing_holder) }}</div>{% endif %}</div>
-      <div class="line-do">{% set href = r.lapsing.href or url_for('upcoming.index') %}{% if can_open(href) %}<a class="btn sm" href="{{ href }}">See subscriptions<span class="sr-only"> for {{ t.name }}</span></a>{% endif %}</div>
-    </li>
-    {% endfor %}
-  </ul>
-  {% if data.lapsing_rows|length > 5 %}<p class="footnote pad">And {{ (data.lapsing_rows|length - 5)|plural('more client') }}, first in the table below.</p>{% endif %}
-</section>
-{% endif %}
-
-<div class="tiles">
-  <a class="tile link" href="{{ renewals_href if data.renewals else url_for('upcoming.index') }}">
-    <div class="label">Renewals in 30 days{{ icon('arrow', 'go') }}</div><div class="value">{{ data.renewals }}</div>
-    <div class="foot">subscriptions and trials</div></a>
-  {% if data.on_plan %}{% set queue = url_for('reporting.queue', period=data.period) if can_open('reporting.queue', period=data.period) %}
-  <{{ 'a' if queue else 'div' }} class="tile{{ ' link' if queue }}{{ ' tone-warn' if data.to_approve }}"{% if queue %} href="{{ queue }}"{% endif %}>
-    <div class="label">Reports to approve{% if queue %}{{ icon('arrow', 'go') }}{% endif %}</div><div class="value">{{ data.to_approve }}</div>
-    <div class="foot">for {{ data.period_label }}, of {{ data.on_plan }}</div></{{ 'a' if queue else 'div' }}>{% endif %}
-  <a class="tile link" href="{{ url_for('across.rollup', key='licences') }}">
-    <div class="label">Licence waste / month{{ icon('arrow', 'go') }}</div>
-    <div class="value">{{ data.waste|money(data.currency, 2) if data.waste is not none else '–' }}</div>
-    <div class="foot">{% if data.waste is none %}set licence prices to count it{% else %}across {{ data.wasting|plural('client') }}{% endif %}</div></a>
-  {% if can('projects.view') %}<a class="tile link" href="{{ url_for('projects.index') }}">
-    <div class="label">Projects to propose{{ icon('arrow', 'go') }}</div><div class="value">{{ data.to_propose }}</div>
-    <div class="foot">recommended, not proposed yet</div></a>{% endif %}
-</div>
-
-<div class="card flush">
+<section class="card flush table-card has-lead">
   <div class="card-head toolbar">
-    <div>
-      <h2>{{ group_scope.group.name if group_scope and group_scope.group else 'By client' }} <span class="count-badge">{{ data.rows|length + data.pending|length }}</span></h2>
-      <p class="muted small m0">{{ 'Lapsed subscriptions first, then the' if data.lapsing else 'The' }} most licence waste.</p>
-    </div>
-    {% if data.rows|length + data.pending|length > 5 %}<input class="search sm" type="search" data-filter="client-table" placeholder="Filter clients…" aria-label="Filter clients">{% endif %}</div>
-  <div class="scroll-x">
-  <table class="stack-sm sortable" id="client-table">
+    <nav class="strip" aria-label="What to show">
+      {% for key, label, n in shows if n or not key or key == show %}<a class="pick-one{{ ' bad' if key == 'lapsed' }}" href="{{ url_for('home.clients', show=key or None) }}"{% if key == show %} aria-current="true"{% endif %}>{{ label|ours }} <span class="n">{{ n }}</span></a>{% endfor %}
+    </nav>
+    <h2 class="sr-only">{{ group_scope.group.name if group_scope and group_scope.group else 'By client' }} <span class="count-badge">{{ rows|length }}</span></h2>
+    {% if rows|length > 8 %}<div class="toolbar-actions"><input class="search sm" type="search" data-filter="client-table" placeholder="Filter clients…" aria-label="Filter clients"></div>{% endif %}
+  </div>
+  {% if rows or pending %}
+  <div class="table-scroll">
+  <table class="brief sortable" id="client-table">
     <thead><tr>
       <th aria-sort="none"><button class="sort" type="button">Client</button></th>
-      <th class="num" aria-sort="{{ 'none' if data.lapsing else 'descending' }}"><button class="sort" type="button">Licence waste / month</button></th>
-      <th aria-sort="none"><button class="sort" type="button">Next renewal</button></th>
-      <th aria-sort="none"><button class="sort" type="button">{{ data.period_label }} report</button></th>
-      <th class="num" aria-sort="none"><button class="sort" type="button">Projects</button></th>
-      <th class="num" aria-sort="none"><button class="sort" type="button">Secure Score</button></th>
+      <th>What to raise</th>
       {% if plans %}<th>Year plan</th>{% endif %}
+      <th class="num" aria-sort="none"><button class="sort" type="button">Licence waste / month</button></th>
     </tr></thead>
     <tbody>
-    {% for r in data.rows %}{% set t = r.tenant %}
+    {% set behind = clients_behind(rows|map(attribute='tenant')|list) %}
+    {% for r in rows %}{% set t = r.tenant %}
     <tr data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }}">
-      <td><a href="{{ url_for('tenants.tenant', tenant_id=t.id) }}">{{ t.name }}</a></td>
-      <td class="num" data-label="Licence waste / month" data-sort="{{ r.waste if r.waste is not none else '' }}">{% if r.waste is none %}<span class="muted">–</span>{% else %}{{ page_link(url_for('reports.data_report', tenant_id=t.id, key='licences'), r.waste|money(data.currency, 2)) }}{% endif %}</td>
-      <td data-label="Next renewal" data-sort="{{ r.renewal.days if r.renewal and r.renewal.days is not none else '' }}">{% if r.lapsing %}<div><span class="sevtext high">Lapsed</span> {{ page_link(r.lapsing.href or url_for('upcoming.index'), r.lapsing.title) }}{% if r.lapsings > 1 %} <span class="small muted">+{{ r.lapsings - 1 }} more</span>{% endif %}{% if r.lapsing_holder[0] %} <span class="small muted">{{ held_by(r.lapsing_holder) }}</span>{% endif %}</div>{% endif %}
-        {% if r.renewal %}{{ page_link(r.renewal.href or url_for('upcoming.index'), r.renewal.title) }} <span class="small muted nowrap">{{ r.renewal.when or r.renewal.type }}</span>{% if r.renewals > 1 %} <span class="small muted">+{{ r.renewals - 1 }} more</span>{% endif %}{% if r.renewal_holder[0] %} <span class="small muted">{{ held_by(r.renewal_holder) }}</span>{% endif %}{% elif not r.lapsing %}<span class="muted">None in 30 days</span>{% endif %}</td>
-      <td data-label="{{ data.period_label }} report">{% if r.report_state %}{{ page_link(url_for('reporting.review', period=data.period, tenant_id=t.id), states[r.report_state], 'pill ' ~ STATE_TONE.get(r.report_state, '')) }}{% if r.report_ready %} <span class="small muted">ready</span>{% endif %}{% else %}<span class="muted">Not on a plan</span>{% endif %}</td>
-      <td class="num" data-label="Projects" data-sort="{{ r.projects }}">{% if r.projects %}<a href="{{ url_for('projects.tenant', tenant_id=t.id) }}">{{ r.projects }}{% if r.proposed %} <span class="small muted">({{ r.proposed }} proposed)</span>{% endif %}</a>{% elif r.note %}<span class="muted" title="{{ r.note }}">–</span>{% else %}0{% endif %}</td>
-      <td class="num" data-label="Secure Score" data-sort="{{ r.score if r.score is not none else '' }}">{{ '%g%%'|format(r.score|round(1)) if r.score is not none else '–' }}</td>
-      {% if plans %}<td data-label="Year plan">{% if t.id in plans %}<a href="{{ url_for('year_plan.client', tenant_id=t.id) }}">Open<span class="sr-only"> the plan for {{ t.name }}</span></a>{% else %}<span class="muted">–</span>{% endif %}</td>{% endif %}
+      <td class="name" data-sort="{{ t.name|lower }}"><a class="strong" href="{{ url_for('tenants.tenant', tenant_id=t.id) }}">{{ t.name }}</a>
+        {%- if behind.get(t.id) %}<span class="sub warn-text">Last read {{ behind[t.id]|day }}</span>{% endif %}</td>
+      <td class="say">{{ raise(r) }}</td>
+      {% if plans %}<td class="wide">{% if t.id in plans %}<a href="{{ url_for('year_plan.client', tenant_id=t.id) }}">Open<span class="sr-only"> the year plan for {{ t.name }}</span></a>{% endif %}</td>{% endif %}
+      <td class="num fig" data-sort="{{ r.waste if r.waste is not none else '' }}">{% if r.waste is none %}<span class="muted" title="Not known: it needs licence prices and this client's licences">–</span>{% else %}{{ page_link(url_for('reports.data_report', tenant_id=t.id, key='licences'), r.waste|money(data.currency, 2)) }}{% endif %}</td>
     </tr>
     {% endfor %}
-    {% for t in data.pending %}
+    {% for t in pending %}
     <tr data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }}">
-      <td><a href="{{ url_for('tenants.tenant', tenant_id=t.id) }}">{{ t.name }}</a></td>
-      <td colspan="{{ 6 if plans else 5 }}" class="muted" data-label="Status">Not ready yet</td>
+      <td class="name"><a class="strong" href="{{ url_for('tenants.tenant', tenant_id=t.id) }}">{{ t.name }}</a></td>
+      <td class="say muted" colspan="{{ 3 if plans else 2 }}">Not ready yet</td>
     </tr>
     {% endfor %}
     </tbody>
   </table>
   </div>
-</div>
+  {% else %}<div class="empty compact"><p>None now. <a href="{{ url_for('home.clients') }}">Show every client</a>.</p></div>{% endif %}
+</section>
+<p class="footnote">{% if data.lapsing %}<a href="{{ lapsing_href }}">The lapsed subscriptions</a>{% if data.renewals %} and {% endif %}{% endif %}{% if data.renewals %}<a href="{{ renewals_href }}">{{ 'the' if data.lapsing else 'The' }} renewals in the next 30 days</a>{% endif %}{% if data.lapsing or data.renewals %} are in Coming up. {% endif %}Licence waste is what unused licences cost a month at your <a href="{{ url_for('reports.prices') if can('settings.manage') else url_for('across.rollup', key='licences') }}">licence prices</a>.</p>
 {% endif %}
+<div class="under-list">{{ make_home('clients') }}</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
 {% endblock %}

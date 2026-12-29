@@ -497,3 +497,40 @@ def test_personal_computers_arent_counted_for_encryption(db, two_tenants, monkey
     result = _results(db, alpha)["device_encryption"]
     assert result.status == "pass"
     assert result.summary.endswith("; 1 computer in Intune marked as personal isn't counted")
+
+
+def test_devices_treats_a_personal_computer_as_the_check_does(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    ann, bob, phone = dd.MANAGED_DEVICES
+    bare = {**ann, "id": "md-bare", "deviceName": "LAPTOP-BARE", "isEncrypted": False}
+    monkeypatch.setattr(dd, "MANAGED_DEVICES", [bare, {**bob, "managedDeviceOwnerType": "personal"}, phone])
+    seed_tenant(db, alpha)
+    report = data_reports.build(db, store.get_tenant(db, alpha), "devices")
+    tile = next(t for t in report.tiles if t.label == "Not encrypted")
+    assert (tile.value, tile.foot) == (1, "Of 1 computer, leaving out 1 personal")
+    every = next(s for s in report.sections if s.title == "Managed devices")
+    rows = [dict(zip(every.columns, r, strict=True)) for r in every.rows]
+    assert tile.rows.where["Encrypted"] == "No"
+    assert [
+        str(r["Device"]) for r in rows if str(r["Encrypted"]) == "No" and r["Owner"] in tile.rows.where["Owner"]
+    ] == ["LAPTOP-BARE"]
+    problems = {str(r[0]): r[3].parts for r in next(s for s in report.sections if s.title == "Needs attention").rows}
+    assert "Not encrypted" in problems["LAPTOP-BARE"]
+    assert "Personal computer, not encrypted" in problems["LAPTOP-BOB"]
+    assert "Not encrypted" not in problems["LAPTOP-BOB"]
+
+
+def test_a_computer_only_entra_knows_isnt_just_called_windows(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    ann = dd.MANAGED_DEVICES[0]
+    other = {**dd.ENTRA_DEVICES[0], "id": "e-other", "deviceId": "e-other", "displayName": "OTHER-PC"}
+    other |= {"operatingSystem": "Windows", "operatingSystemVersion": ""}
+    monkeypatch.setattr(dd, "MANAGED_DEVICES", [ann])
+    monkeypatch.setattr(dd, "ENTRA_DEVICES", [other])
+    seed_tenant(db, alpha)
+    report = data_reports.build(db, store.get_tenant(db, alpha), "devices")
+    systems = next(s for s in report.sections if s.title == "Operating systems")
+    assert "Windows, version not known" in [r[0] for r in systems.rows] and "Windows" not in [
+        r[0] for r in systems.rows
+    ]
+    assert systems.intro.startswith("1 device enrolled in Intune, and 1 other that signed in to Entra ID")

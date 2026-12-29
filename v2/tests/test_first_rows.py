@@ -18,7 +18,7 @@ from tests.conftest import login, make_user
 # Page, the list's name in the address, the rows it opens with, its table, and its download.
 LISTS = [
     ("/", "clients", first_rows.CLIENTS, "clients-table", None),
-    ("/across/checks", "check-matrix", first_rows.CHECKS, "check-matrix", "/across/checks.csv"),
+    ("/across/checks?view=squares", "check-matrix", first_rows.CHECKS, "check-matrix", "/across/checks.csv"),
     ("/across/mfa", "clients", first_rows.CLIENTS, "rollup-table", "/across/mfa.csv"),
     ("/admin/tenants", "clients", first_rows.CLIENTS, "tenant-table", None),
 ]
@@ -33,6 +33,11 @@ def _page(client, address: str) -> str:
     page = client.get(address, follow_redirects=True)
     assert page.status_code == 200, address
     return unescape(page.get_data(as_text=True))
+
+
+def _more(address: str) -> str:
+    """The address, ready for more after it."""
+    return address + ("&" if "?" in address else "?")
 
 
 def _clients(page: str, table: str) -> set[str]:
@@ -57,12 +62,12 @@ def test_the_first_clients_then_as_many_as_asked_for(client, db, ids, layout):
         whole = _page(client, re.search(r'class="show-every" href="([^"]+)"', page)[1])
         assert len(_clients(whole, table)) == 150 and "Showing the first" not in whole, address
         # Searched among all of them, and only this list.
-        found = _page(client, f"{address}?find={name}:150+CLIENT")
+        found = _page(client, f"{_more(address)}find={name}:150+CLIENT")
         assert _clients(found, table) == {"Client 150"}, address
-        assert len(_clients(_page(client, f"{address}?find=other:150"), table)) == size, address
+        assert len(_clients(_page(client, f"{_more(address)}find=other:150"), table)) == size, address
         # Something else after rows= is the same as nothing.
         for junk in ("-1", "0", "1", "x", "", "9" * 40, "²", "<b>"):
-            page = _page(client, f"{address}?rows={name}:{junk}&rows={junk}")
+            page = _page(client, f"{_more(address)}rows={name}:{junk}&rows={junk}")
             assert len(_clients(page, table)) == size, (address, junk)
 
 
@@ -76,8 +81,8 @@ def test_figures_are_the_same_however_much_is_drawn(client, db, ids, monkeypatch
         over = page.split("<main", 1)[1].split("<table", 1)[0]
         return re.findall(r"\d[\d,.]*", re.sub(r"<[^>]+>", " ", over))
 
-    for address in ("/", "/across/checks", "/across/mfa", "/projects", "/upcoming", "/admin/tenants"):
-        first, whole = _page(client, address), _page(client, f"{address}?rows=all")
+    for address in ("/", "/across/checks?view=squares", "/across/mfa", "/projects", "/upcoming", "/admin/tenants"):
+        first, whole = _page(client, address), _page(client, f"{_more(address)}rows=all")
         assert len(first) < len(whole) and len(figures(first)) > 2, address
         assert figures(first) == figures(whole), address
 
@@ -102,14 +107,22 @@ def test_nobody_finds_a_client_they_cannot_open(client, db, ids):
     make_user(db, "ana", role="analyst", tenants=ids[:60])
     login(client, "ana")
     mine = {f"Client {n:03}" for n in range(1, 61)}
-    for address in ("/", "/across/checks", "/across/mfa", "/today", "/upcoming", "/projects", "/across/mfa/rows"):
-        name = {"/": "clients", "/across/checks": "check-matrix", "/across/mfa": "clients"}.get(
+    for address in (
+        "/",
+        "/across/checks?view=squares",
+        "/across/mfa",
+        "/today",
+        "/upcoming",
+        "/projects",
+        "/across/mfa/rows",
+    ):
+        name = {"/": "clients", "/across/checks?view=squares": "check-matrix", "/across/mfa": "clients"}.get(
             address, "projects-table"
         )
         for query in ("", "?rows=all", f"?rows={name}:all", f"?rows={name}:150", f"?find={name}:client+150"):
-            page = _page(client, address + query).split("<main", 1)[1]
+            page = _page(client, address + (query.replace("?", "&") if "?" in address else query)).split("<main", 1)[1]
             assert set(re.findall(r"Client \d{3}", page)) <= mine, (address, query)
-    assert set(re.findall(r"Client \d{3}", _page(client, "/across/checks?rows=all"))) == mine
+    assert set(re.findall(r"Client \d{3}", _page(client, "/across/checks?view=squares&rows=all"))) == mine
 
 
 def test_a_search_in_projects_is_over_all_of_them_and_each_status_keeps_its_count(client, db, ids):

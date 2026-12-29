@@ -34,7 +34,7 @@
 {% set back = url_for('email.tenant_emails', tenant_id=tenant.id) if tenant else url_for('email.overview') %}
 {% if draft %}{{ tenant_header(tenant, 'data', back=(draft.about.title, report_page)) }}
 {% elif tenant %}{{ tenant_header(tenant, 'schedules', back=('Emails', back)) }}
-{% else %}<div class="crumbs"><a href="{{ back }}">Email reports</a><span>/</span><span>Preview</span></div>{% endif %}
+{% else %}<div class="crumbs"><a href="{{ back }}">To send</a><span>/</span><span>Preview</span></div>{% endif %}
 {% set tag = 'h2' if tenant else 'h1' %}
 <div class="page-head">
   <div><{{ tag }}{% if tenant %} class="page-title"{% endif %}>{{ email.subject if email else (s.titles|join(' + ') if s else 'Alert preview') }}</{{ tag }}>
@@ -66,7 +66,7 @@
 {% else %}
 {#- A client's email is looked at, then sent from here: Send now on the lists opens this page. -#}
 {% if s and s.tenant_id and not s.on_approval and not s.client_off %}
-{% if not s.held and not named %}{{ unnamed_note(tenant) }}{% endif %}
+{% if not named and (not s.held or s.held.why == 'approval') %}{{ unnamed_note(tenant) }}{% endif %}
 {% if s.held %}{{ held_note(s.held, tenant) }}
 {% elif can_open('email.send_now', schedule_id=s.id, tenant=s.tenant_id) %}
 <section class="card" id="send">

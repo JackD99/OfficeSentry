@@ -70,7 +70,7 @@ class Day:
             ledger.hold(conn)
         elif self._send(conn, now):
             return True
-        if not gate.collecting(self.cfg.data_dir):
+        if not gate.collecting(self.cfg.data_dir) or gate.room(conn) is None:
             return False
         for tenant_id in self._due(conn, now):
             with reading.only_one(conn, tenant_id, wait=False) as free:
@@ -94,7 +94,7 @@ class Day:
         if not addon.enabled(conn):
             return []
         s = alerts.settings(conn)
-        own = client_settings.every(conn, client_settings.ALERT_KEYS)
+        own = client_settings.given_every(conn, client_settings.ALERT_KEYS)
         goes: dict[str, bool] = {}  # whether an alert has somewhere to go, which a client's own email choice can change
 
         def by_day(tenant_id: int) -> bool:

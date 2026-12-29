@@ -4,13 +4,14 @@
 {% set SEVERITIES = (('critical', 'Critical'), ('high', 'High'), ('medium', 'Medium'), ('low', 'Low')) %}
 
 {# Overall verdict from summary.Verdict #}
-{% macro verdict(v) -%}
+{% macro verdict(v, explained='') -%}
 <div class="verdict tone-{{ v.tone }}">
   {% if v.grade %}<div class="verdict-grade"><b>{{ v.grade }}</b><small>Grade</small></div>{% endif %}
   <div class="verdict-body">
     <span class="status-pill">{{ v.label }}</span>
     <p class="headline">{{ v.headline }}</p>
     {% if v.detail %}<p class="detail">{{ v.detail }}</p>{% endif %}
+    {% if explained %}<p class="explained">{{ explained }}</p>{% endif %}
     {% for line in v.said %}<p class="detail">{{ line }}</p>{% endfor %}
     {% if v.left_out %}<p class="detail">{{ v.left_out }}</p>{% endif %}
   </div>

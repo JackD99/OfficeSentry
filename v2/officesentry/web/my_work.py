@@ -24,7 +24,7 @@ from .. import findings, formatting, home, item_states, my_work, upcoming
 from ..db import audit, transaction
 from ..formatting import parse
 from ..text import plural, verb
-from . import finding, public_demo, reporting
+from . import finding, public_demo, reporting, saving
 from . import home as home_pages
 from .access import (
     access_of,
@@ -118,9 +118,10 @@ def _dress(job: my_work.Job) -> None:
 def _forms(jobs: Iterable[my_work.Job]) -> dict:
     """What the jobs' menus need: who each can be handed to, by client and kind, where the person may hand it on."""
     if public_demo.active(g.db):
-        return {"holders": {}, "acts": False}
+        return {"holders": {}, "cannot": {}, "acts": False}
     places = {(j.tenant["id"], j.need) for j in jobs if can("findings.manage", j.tenant["id"])}
-    return {"holders": home_pages.holders_of(places), "acts": True}
+    holders, cannot = home_pages.hands_of(places)
+    return {"holders": holders, "cannot": cannot, "acts": True}
 
 
 def _date(day: date) -> str:
@@ -135,9 +136,17 @@ def jobs_handed() -> int:
     return g.jobs_handed
 
 
+def questions() -> list[dict]:
+    """What colleagues have asked this person about a client's month, still to answer. Read once a request."""
+    if "questions" not in g:
+        g.questions = reporting.questions_for_me() if can_open("reporting.index") else []
+    return g.questions
+
+
 def waiting() -> tuple[int, str]:
-    n = jobs_handed()
-    return n, f"{plural(n, 'job')} handed to you"
+    n, asked = jobs_handed(), len(questions())
+    said = f"{plural(n, 'job')} handed to you"
+    return n + asked, f"{said} and {plural(asked, 'question')} to answer" if asked else said
 
 
 @bp.get("/my-work")
@@ -149,6 +158,7 @@ def index():
     all_mine = (everyone or _work(g.user["id"])).of(g.user["id"])
     mine = all_mine.at({t["id"] for t in scoped_tenants()}) if scope().group else all_mine
     g.jobs_handed = len(mine.jobs)
+    today = home.TODAY in home_pages.open_to(g.user)  # not for whoever starts on Helpdesk
     # Someone who can hand work on hears of what's stuck where they can.
     stuck = [j for j in everyone.stuck.jobs if can("findings.manage", j.tenant["id"])] if everyone else []
     return render_template(
@@ -158,7 +168,10 @@ def index():
         stuck=len(stuck),
         outside=len(all_mine.jobs) - len(mine.jobs),
         reviews=reporting.handed_to_me() if can_open("reporting.index") else None,
+        questions=questions(),
         opens=open_to(g.user),
+        today_open=today,
+        starts=[name for name, opens in (("Today", today), ("Coming up", can_open("upcoming.index"))) if opens],
         first_day=first_day(),
         **_forms(mine.jobs),
     )
@@ -198,18 +211,44 @@ def team():
     clients = [t for t in scoped_tenants() if t["enabled"] and can("findings.manage", t["id"])]
     kinds = ("finding", "due", home.LEAVER, "collection")
     places = [(t["id"], k) for t in clients for k in kinds if can(home_pages.LINE_NEEDS[k], t["id"])]
-    names = {u["id"]: u["username"] for people in home_pages.holders_of(places).values() for u in people}
+    holders, cannot = home_pages.hands_of(places)
+    names = {u["id"]: u["username"] for people in holders.values() for u in people}
+    nothing = {c["name"] for others in cannot.values() for c in others if c["id"] not in names}
     names |= {j.holder: j.line.holder for j in work.jobs if not j.stuck}
     people = [Person(uid, name, work.of(uid)) for uid, name in names.items()]
     people.sort(key=lambda p: (-len(p.work.jobs), p.name.lower()))
     return render_template(
         "my_work_team.html",
         people=people,
+        takes=_takes(holders),
+        nothing=sorted(nothing, key=str.lower),
         stuck=(_work() if scope().group else work).stuck,
         total=sum(len(p.work.jobs) for p in people),
         paused=work.paused,
         without=work.without,
     )
+
+
+KINDS = {
+    "finding": "findings",
+    "due": "renewals and deadlines",
+    home.LEAVER: "people leaving",
+    "collection": "collections",
+}
+
+
+def _takes(holders: dict[tuple[int, str], list]) -> dict[int, str]:
+    """What somebody can be handed, in words, for whoever can't be handed every kind of job that's handed on here."""
+    kinds: dict[int, set] = {}
+    for (_, kind), people in holders.items():
+        for u in people:
+            kinds.setdefault(u["id"], set()).add(kind)
+    every = {kind for _, kind in holders}
+    return {
+        uid: home.join([KINDS[k] for k in KINDS if k in may]) + (" only" if len(may) == 1 else "")
+        for uid, may in kinds.items()
+        if may != every
+    }
 
 
 def _person(work: my_work.Work, chosen: str) -> Person:
@@ -273,12 +312,10 @@ def hand(tenant_id: int):
         people = finding.holders(tenant_id, home_pages.LINE_NEEDS[line.kind])
         who = next((u for u in people if str(u["id"]) == to), None)
         if who is None or not home_pages.can_take(who, tenant_id, line.items):
-            flash("Pick someone who can open this on the client.", "error")
-            return _back()
+            return saving.answer(home_pages.refused(who), _back(), ok=False)
     with transaction(g.db):
         home_pages.hand_to(line, who)
-    flash(f"Handed to {who['username']}." if who else "Handed back: nobody holds it now.", "success")
-    return _back()
+    return saving.answer(f"Handed to {who['username']}." if who else "Nobody holds it now.", _back())
 
 
 @bp.post("/tenants/<int:tenant_id>/work/date")
@@ -392,7 +429,7 @@ def held_renewals(tenants) -> dict[tuple[int, str], str]:
 def coming_up_forms(items: Iterable[upcoming.Item]) -> dict:
     """What the menu on each row of Coming up needs, by ``Item.place``: the item, its row, and who it can go to."""
     if public_demo.active(g.db):
-        return {"rows": {}, "holders": {}}
+        return {"rows": {}, "holders": {}, "cannot": {}}
     items = [i for i in items if i.tenant]
     states = item_states.load(g.db, {i.tenant["id"] for i in items})
     rows = {}
@@ -401,4 +438,5 @@ def coming_up_forms(items: Iterable[upcoming.Item]) -> dict:
         if can("findings.manage", item.tenant["id"]) or row.get("handed_to") == g.user["id"]:
             rows[item.place] = (item, row)
     places = {(i.tenant["id"], home.need_of(i.key)) for i, _ in rows.values() if can("findings.manage", i.tenant["id"])}
-    return {"rows": rows, "holders": home_pages.holders_of(places)}
+    holders, cannot = home_pages.hands_of(places)
+    return {"rows": rows, "holders": holders, "cannot": cannot}

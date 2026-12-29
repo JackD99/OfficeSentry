@@ -67,6 +67,13 @@ def row(page: str) -> dict[str, tuple[str, str]]:
     return out
 
 
+def choices(page: str) -> dict[str, tuple[str, str]]:
+    """The pages that share the open tab, the same way."""
+    found = re.search(r'<nav class="strip tab-choices"[^>]*>(.*?)</nav>', page, re.S)
+    inside = found[1].replace('<a class="pick-one" href', "<a href") if found else ""
+    return row(f'<nav class="tab-pages places">{inside}</nav>')
+
+
 def links(part: str) -> list[str]:
     return [h for h in re.findall(r'<a [^>]*?href="(/[^"#]*)"', part)]
 
@@ -103,6 +110,10 @@ def test_each_kind_of_work_is_two_presses_from_the_menu(app, client, db, busy, k
             resp = client.get(second, follow_redirects=True)
             assert resp.status_code == 200, f"{key} is shown {second} on {first}, which refuses them"
             reached[second] = resp.get_data(as_text=True)
+            for third in choices(reached[second]):  # the pages that share a tab
+                resp = client.get(third, follow_redirects=True)
+                assert resp.status_code == 200, f"{key} is shown {third} on {second}, which refuses them"
+                reached[third] = resp.get_data(as_text=True)
     for work, (url, shows) in WORK.items():
         may = client.get(url, follow_redirects=True).status_code == 200
         assert (url in reached) == may, f"{key}: {work}"
@@ -116,9 +127,11 @@ def test_the_menu_across_the_top_is_at_most_four_entries_and_client_accounts_non
     for key in STAFF:
         role_user(db, f"u-{key}", key, all_tenants=True)
         login(client, f"u-{key}")
-        first = text(client.get("/home", follow_redirects=True)).split('<details class="menu more-nav">')[0]
-        bar = links(first[first.index('<nav class="nav bar-nav"') :])
-        assert len(set(bar)) <= 4, (key, bar)  # Today, Planning, Clients and Reports
+        first = text(client.get("/home", follow_redirects=True))
+        bar = first[first.index('<nav class="nav bar-nav"') :]
+        bar = links(bar[: bar.index("</nav>")])
+        # Today, Planning, Clients and Reports, with Settings (an icon there) for whoever opens it
+        assert len([b for b in set(bar) if b != "/search" and not b.startswith("/admin")]) <= 4, (key, bar)
     make_user(db, "customer", role="client", tenants=[busy])
     login(client, "customer")
     page = text(client.get("/", follow_redirects=True))
@@ -175,31 +188,30 @@ def test_a_link_says_how_many_as_its_page_does(client, db, busy):
     asked = text(client.get("/across/old-findings"))
     assert today["/across/old-findings"][1] and f"{today['/across/old-findings'][1]} " in asked
     soon = row(text(client.get("/upcoming")))
-    assert soon["/renewals"] == ("Renewals to prepare", "1")
+    assert soon["/upcoming"] == ("Coming up", "1")
+    assert choices(text(client.get("/upcoming")))["/renewals"] == ("Renewals", "1")
     assert ", 1 to prepare." in text(client.get("/renewals"))
     propose = projects.pipeline(db, db.execute("SELECT * FROM tenants").fetchall()).count("", "suggested")
     plans = row(text(client.get("/projects")))
-    assert plans == {
-        "/upcoming": ("Coming up", ""),
-        "/renewals": ("Renewals to prepare", "1"),
-        "/microsoft-changes": ("Microsoft's changes", ""),
-        "/clients": ("Costs by client", ""),
-        "/projects": ("Projects", str(propose)),
-        "/reporting": ("Reviews", "1"),
+    assert {name: n for name, n in plans.values()} == {
+        "Coming up": "1",
+        "To propose": str(propose),
+        "To send": "1",
+        "Seats to bill": "",
     }
     assert propose and f'Suggested <span class="n">{propose}</span>' in text(client.get("/projects"))
 
 
 def test_a_count_waits_for_the_worker_rather_than_say_too_few(app, client, db, busy, two_tenants):
     login(client, "boss")
-    assert row(text(client.get("/clients")))["/projects"][1]
+    assert choices(text(client.get("/clients")))["/projects"][1]
     db.execute("DELETE FROM summary_cache")
     db.execute("DELETE FROM tasks")
     with app.test_request_context("/"):
         g.db = connect(app.extensions["officesentry.config"].db_path)
         g.user = db.execute("SELECT * FROM users WHERE username = 'boss'").fetchone()
         # An old finding is only read against projects somebody has taken up, and nobody has.
-        assert VIEWS["old_findings.index"].waiting() == (1, "1 needs a decision")
+        assert VIEWS["old_findings.index"].waiting() == (1, "1 decision to make about old findings")
         projects.set_status(db, busy, "identity", "agreed", "", "boss")
         g.pop("to_decide")
         for endpoint in ("projects.index", "renewals.index", "old_findings.index"):
@@ -288,15 +300,18 @@ def test_a_count_is_for_the_clients_its_own_page_lists(client, db, busy):
 
     def counts():
         login(client, "ann")
-        pages = [row(text(client.get(url))) for url in ("/today", "/upcoming", "/clients")]
-        return {url: n for page in pages for url, (_, n) in page.items()}
+        shown = [text(client.get(url)) for url in ("/today", "/upcoming", "/clients", "/emails")]
+        pages = [part for page in shown for part in (row(page), choices(page))]
+        counted = {url: n for page in pages for url, (_, n) in page.items()}
+        return {url: counted.get(url, "") for url in listed}  # a tab's own figure is its pages' together
+
+    listed = ("/across/old-findings", "/projects", "/renewals", "/reporting", "/my-work")
 
     def without(*keys):
         roles.set_overrides(db, "boss", person, [roles.Override(key, busy, False) for key in keys])
         return counts()
 
     before = counts()
-    listed = ("/across/old-findings", "/projects", "/renewals", "/reporting", "/my-work")
     assert all(before[url] for url in listed), before
     for key, url in (("projects.view", "/projects"), ("billing.view", "/renewals"), ("month_end.review", "/reporting")):
         assert without(key) == before | {url: ""}, key
@@ -325,7 +340,7 @@ def test_my_work_mentions_the_reviews_given_to_you(client, db, busy):
     assert "is yours" not in text(client.get("/my-work"))
 
 
-def test_new_account_managers_start_on_costs_by_client(client, db, busy):
+def test_new_account_managers_start_on_what_to_propose(client, db, busy):
     login(client, "boss")
     for name, key in (("am", "account_manager"), ("tech", "second_line")):
         role = roles.by_key(db, key)

@@ -80,6 +80,7 @@
   <h2>Confirm it's you first</h2>
   <p>{{ lead }} You sign in with Microsoft, so confirm it's you there. You'll come back to this page.</p>
   <div class="form-actions"><button class="primary">{{ microsoft_logo() }} Confirm with Microsoft</button><a class="btn ghost" href="{{ cancel }}">Cancel</a></div>
+  <p class="footnote">Use Edge or Chrome if your organisation asks for a passkey.</p>
 </form>
 {%- endmacro %}
 
@@ -135,6 +136,12 @@
   'activity': 'changes', 'timeline': 'changes', 'mailboxes': 'users', 'group_pages': 'users', 'site_pages': 'users',
 } %}
 
+{# A client's Settings: four subjects and their pages. One with a single page to open is called what that page is. #}
+{% set CLIENT_SETTINGS = (
+  ('Collection', ('collection', 'extra_data', 'azure')), ('Manage', ('manage',)),
+  ('Portal and sign-in', ('client_portal', 'client_sign_in')), ('Own settings', ('overrides', 'answers', 'documentation')),
+) %}
+
 {# Header shared by every tenant page: whose page it is, its tabs and what can be done, on one line where there's room
    (pages.css). Staff who see more than one client open the switcher from the name: this page for another client
    (web/switcher.py), with a filter box like the report picker's. On a phone the name and grade are in the bar at the
@@ -188,8 +195,9 @@
         {%- if staff and data.tone != 'ok' and tenant.enabled %}{% if can_open('tenants.collection', tenant_id=tid) %}<a class="pill {{ data.tone }}" href="{{ url_for('tenants.collection', tenant_id=tid) }}" title="{{ data.detail }}">{{ data.label }}</a>{% else %}<span class="pill {{ data.tone }}" title="{{ data.detail }}">{{ data.label }}</span>{% endif %} {% endif %}
         {%- if data.last and not says_own %}<span class="data-age">Data from {{ ts(data.last) }}</span>{% endif %}{% endif %}</div>
   </div>
-{# Seven tabs; older page keys map onto the tab that now holds them (TAB_OF). Changes and
-   Settings group several pages, linked from a second row under the bar. #}
+{# Seven tabs; older page keys map onto the tab that now holds them (TAB_OF). People and
+   Settings group several pages, linked from a second row under the bar; Changes has its own row of choices
+   (_changes_bar.html). #}
 {% set tab = TAB_OF.get(active, active) %}
 <nav class="tabs" aria-label="{{ tenant.name }}">
   {% set tabs = [] %}
@@ -218,12 +226,6 @@
   {% if can('reports.email', tid) %}{% set _ = pages.append(('mailboxes', 'Mailboxes', url_for('mailboxes.mailboxes', tenant_id=tenant.id))) %}{% endif %}
   {% if can('reports.people', tid) %}{% set _ = pages.append(('group_pages', 'Groups and teams', url_for('group_pages.groups', tenant_id=tenant.id))) %}{% endif %}
   {% if can('reports.files', tid) %}{% set _ = pages.append(('site_pages', 'Sites', url_for('site_pages.sites', tenant_id=tenant.id))) %}{% endif %}
-{% elif tab == 'changes' and staff %}
-  {#- The dates chosen on What changed stay while its two neighbours are open, so coming back finds them. -#}
-  {% set dates = {} %}{% for k in ('days', 'from', 'to') if request.args.get(k) %}{% set _ = dates.update({k: request.args[k][:10]}) %}{% endfor %}
-  {% if can('reports.changes', tid) %}{% set _ = pages.append(('changes', 'What changed', url_for('across.tenant_changes', tenant_id=tenant.id, **dates))) %}{% endif %}
-  {% if can('reports.activity', tid) %}{% set _ = pages.append(('activity', 'Activity history', url_for('history.activity', tenant_id=tenant.id, **dates))) %}{% endif %}
-  {% if can('reports.changes', tid) %}{% set _ = pages.append(('timeline', 'Timeline', url_for('timeline.page', tenant_id=tenant.id, **dates))) %}{% endif %}
 {% elif tab == 'settings' and staff %}
   {% if can('collect', tid) %}{% set _ = pages.append(('collection', 'Data collection', url_for('tenants.collection', tenant_id=tenant.id))) %}{% endif %}
   {% set _ = pages.append(('manage', 'Manage', url_for('tenant_admin.manage', tenant_id=tenant.id))) %}
@@ -240,13 +242,25 @@
 {% endif %}
 {% if not staff %}{% set opened = [] %}{% for page in pages if can_open(page[2]) %}{% set _ = opened.append(page) %}{% endfor %}{% set pages = opened %}{% endif %}
 {% if pages|length < 2 %}{% set pages = [] %}{% endif %}
+{% set here = 'extra_data' if active in ('audit_addon', 'defender_app') else active %}
+{#- The pages of the open subject are in a row under the subjects. -#}
+{% set beside = [] %}
+{% if tab == 'settings' and pages %}
+  {% set first = [] %}
+  {% for name, keys in CLIENT_SETTINGS %}
+    {% set parts = [] %}{% for key in keys %}{% set _ = parts.extend(pages|selectattr(0, 'equalto', key)) %}{% endfor %}
+    {% if parts %}{% set _ = first.append((parts[0][0], name if parts|length > 1 else parts[0][1], parts[0][2], here in keys)) %}{% if here in keys and parts|length > 1 %}{% set _ = beside.extend(parts) %}{% endif %}{% endif %}
+  {% endfor %}
+<nav class="tab-pages" aria-label="Settings">
+  {% for page in first %}<a href="{{ page[2] }}"{% if page[3] %} class="active" aria-current="{{ 'page' if page[0] == here else 'true' }}"{% endif %}>{{ page[1] }}</a>{% endfor %}
+</nav>
+  {% set pages = beside %}
+{% endif %}
 {% if pages %}
-<nav class="tab-pages" aria-label="{{ {'changes': 'Changes', 'users': 'People'}.get(tab, 'Settings') }}">
-  {% for page in pages %}<a href="{{ page[2] }}"{% if page[0] == ('extra_data' if active in ('audit_addon', 'defender_app') else active) %} class="active" aria-current="page"{% endif %}>{{ page[1] }}{% if page|length > 3 %} <span class="pill {{ page[3].tone }}">{{ page[3].label }}</span>{% endif %}</a>{% endfor %}
+<nav class="tab-pages{{ ' beside' if beside }}" aria-label="{{ {'changes': 'Changes', 'users': 'People'}.get(tab, 'Beside this page') }}">
+  {% for page in pages %}<a href="{{ page[2] }}"{% if page[0] == here %} class="active" aria-current="page"{% endif %}>{{ page[1] }}{% if page|length > 3 %} <span class="pill {{ page[3].tone }}">{{ page[3].label }}</span>{% endif %}</a>{% endfor %}
 </nav>
 {% endif %}
-{#- Its own period, not the chosen dates, so it says so. -#}
-{% if dates is defined and dates and span is defined and span and active in ('activity', 'timeline') and can('reports.changes', tid) %}<p class="muted small">You chose these dates on What changed: {{ span.words }}. <a href="{{ url_for('across.tenant_changes', tenant_id=tenant.id, **dates) }}">Back to What changed on those dates</a></p>{% endif %}
 {#- The client's name is every client page's heading; a page the tabs don't name (Recommended projects,
     Report history, a run) says which page it was opened from (back: (label, href), drawn as "← Data
     collection" the way a person's page shows "← People") and gives its own title under them, as a report
@@ -350,7 +364,7 @@
         <div class="report-group lead">
           <p class="picker-label" id="picker-recent">Recently viewed</p>
           <ul aria-labelledby="picker-recent">
-            {% for r in recents %}<li data-name="{{ r.search }} recent"><a href="{{ r.href if r.kind in ('design', 'specific') else picker_href(tenant, r, on, carry) }}" title="{{ r.description if r.kind == 'design' else r.description|ours }}">{{ r.title }}{% if r.kind == 'specific' %} <span class="n" title="From the report library">Library</span>{% endif %}</a></li>
+            {% for r in recents %}<li data-name="{{ r.search }} recent"><a href="{{ r.href if r.kind in ('design', 'specific') else picker_href(tenant, r, on, carry) }}" title="{{ r.description if r.kind == 'design' else r.description|ours }}">{{ r.title }}{% if r.kind == 'specific' %} <span class="n" title="A detailed report">Detailed</span>{% endif %}</a></li>
             {% endfor %}
           </ul>
         </div>
@@ -403,7 +417,7 @@
   <label for="report-key">Report</label>
   <select id="report-key" name="key">
     {% if favs %}<optgroup label="Your favourites">{% for e in favs %}<option value="{{ e.key }}">{{ e.title }}</option>{% endfor %}</optgroup>{% endif %}
-    {% if recents %}<optgroup label="Recently viewed">{% for r in recents %}<option value="{{ r.key }}">{{ r.title }}{% if r.kind == 'specific' %} (library){% endif %}</option>{% endfor %}</optgroup>{% endif %}
+    {% if recents %}<optgroup label="Recently viewed">{% for r in recents %}<option value="{{ r.key }}">{{ r.title }}{% if r.kind == 'specific' %} (detailed){% endif %}</option>{% endfor %}</optgroup>{% endif %}
     {% for area in areas %}{% set entries = [] %}{% for e in area.entries if e.kind in shown and can(entry_capability(e), tenant.id) %}{% set _ = entries.append(e) %}{% endfor %}{% if entries %}<optgroup label="{{ area.title }}">{% for e in entries %}<option value="{{ e.key }}"{% if e.key == current %} selected{% endif %}>{{ e.title }}{% if e.mark %} ({{ e.mark|lower }}){% endif %}</option>{% endfor %}</optgroup>
     {% if loop.first and staff %}<optgroup label="Custom reports">{% for c in custom %}<option value="{{ c.key }}"{% if current == c.key %} selected{% endif %}>{{ c.name }}{% if c.apart %} ({{ c.apart }}){% endif %}</option>{% endfor %}<option value="designs"{% if current == 'designs' %} selected{% endif %}>{{ 'All custom reports' if custom else 'Custom reports' }}</option></optgroup>{% endif %}
     {% if loop.first and mine %}<optgroup label="Your views">{% for v in mine %}<option value="view:{{ v.id }}">{{ v.name }} · {{ v.report }}</option>{% endfor %}</optgroup>{% endif %}{% endif %}{% endfor %}

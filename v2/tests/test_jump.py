@@ -151,7 +151,7 @@ def test_only_what_the_person_may_open(client, db, two_tenants):
         assert "Alpha" not in body and f"/tenants/{alpha}" not in body and "Zed" not in body, (q, body)
     assert _rows(client, "mfa", tenant=alpha)[0] == ("MFA coverage", "All clients", "/across/mfa")  # no context
     assert _rows(client, "bravo")[0][0] == "Bravo Inc"
-    assert _ask(client, "branding")["rows"] == []  # not theirs to open
+    assert not any(r["href"].startswith("/admin") for r in _ask(client, "branding")["rows"])  # not theirs to open
     assert _ask(client, "users")["rows"][0]["href"] != "/admin/users"
     client.post("/logout")
 

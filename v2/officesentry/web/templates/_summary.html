@@ -15,7 +15,7 @@
 {%- endmacro %}
 
 {#- On its page, for the team: which reports were read and don't name them, which couldn't say, and every one that does. -#}
-{% macro in_reports(found, name) -%}
+{% macro in_reports(found, name, left_out='') -%}
 {% if found %}
 <div class="in-reports">
   {% if found.waiting %}<p>{{ found.lines[0] }}</p>
@@ -27,7 +27,7 @@
     <ul class="named-in">{% for m in found.named %}<li><a href="{{ m.href }}">{{ m.title }}</a> <span class="muted small">{{ m.counted }}</span></li>{% endfor %}</ul>
   </details>
   {% endif %}
-  {% if found.closed %}<p class="muted">Reports you can't open for this client aren't counted here, whatever they hold.</p>{% endif %}
+  {% if left_out %}<p class="muted">{{ left_out }}</p>{% elif found.closed %}<p class="muted">Reports you can't open for this client aren't counted here, whatever they hold.</p>{% endif %}
   {% endif %}
   {% if found.elsewhere %}{% from "_follow.html" import other_clients %}<p>{{ other_clients(found.elsewhere, 'a guest at') }}</p>{% endif %}
 </div>

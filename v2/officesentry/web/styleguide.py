@@ -111,6 +111,15 @@ def groups() -> list[Group]:
     return [g for g in out if g.tokens]
 
 
+def layouts() -> list[tuple[str, str, str]]:
+    """(token, Modern's value, Compact's) for every token the two layouts set differently, in tokens.css order."""
+    css = TOKENS.read_text(encoding="utf-8")
+    start = css.index('\n[data-design="compact"] {')
+    own = _decls(css[start : css.index("}", start)])
+    modern, _ = parse(css)
+    return [(name, value, own[name]) for name, value in modern.items() if name in own]
+
+
 # -- Made-up data for the components --------------------------------------------------------------
 
 
@@ -200,6 +209,7 @@ def index():
     return render_template(
         "styleguide.html",
         groups=groups(),
+        layouts=layouts(),
         tenant=_tenant(),
         report=report,
         tables=views.table_views(report, view, path),

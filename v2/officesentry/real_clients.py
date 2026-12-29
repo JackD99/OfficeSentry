@@ -347,8 +347,8 @@ def _warnings(conn) -> Item:
         "Someone gets the warnings",
         "Office Sentry tells your team when a backup fails, the disk fills up or collection stops.",
         (
-            "Set up Email delivery, then add your team under Email reports. A Teams or Slack webhook under Alerts does "
-            "as well.",
+            "Set up Email delivery, then add your team under Planning, To send. A Teams or Slack webhook "
+            "under Alerts does as well.",
         ),
         links=(link,),
         seen=seen,

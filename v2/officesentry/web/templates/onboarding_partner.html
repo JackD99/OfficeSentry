@@ -9,7 +9,7 @@
 {% set active = status in ('waiting', 'working') %}
 {% set approvable = new|selectattr('can_approve')|list %}
 <div class="crumbs"><a href="{{ url_for('onboarding.index') }}">&larr; Onboarding</a></div>
-<div class="page-head"><div><h2 class="page-title">Add clients from Partner Center</h2>
+<div class="page-head"><div><h1 class="page-title">Add clients from Partner Center</h1>
   <div class="sub">{% if status == 'done' %}{% if customers %}Your partner tenant has {{ customers|length|plural('GDAP customer') }}, {{ new|length }} not in Office Sentry yet. Tick the ones to add.{% else %}No GDAP customers were found.{% endif %}
     {% else %}If you manage clients through Partner Center with GDAP, sign in once and pick them from your customer list instead of typing tenant IDs.{% endif %}</div></div></div>
 

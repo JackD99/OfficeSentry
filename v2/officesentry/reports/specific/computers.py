@@ -167,10 +167,6 @@ apps.add(
     "installed-apps-rare", "On one device", "Apps on only one device", "Often something nobody approved.",
     most={"devices": 1}, show=("publisher",), words="unusual rare software shadow it",
 )  # fmt: skip
-apps.add(
-    "installed-apps-versions", "Many versions", "Apps with three or more versions in use",
-    "The old ones have missed updates.", least={"versions": 3}, sort="-versions", words="outdated patching spread",
-)  # fmt: skip
 every = topic("software").family(
     "Versions of each app", "Every version, and how many devices have it.", "installed-apps", "every-version"
 )

@@ -85,8 +85,8 @@
 
   <section class="card">
     <h2><span class="step-no">3</span> The email</h2>
-    <label>Subject <input type="text" name="subject" value="{{ p.subject }}" maxlength="200">
-      <span class="hint">{client} becomes the client's name and {month} the month, like “October 2026”. Leave it empty for the usual subject.</span></label>
+    <label>Subject <input type="text" name="subject" value="{{ p.subject if p.subject != usual_subject else '' }}" maxlength="200">
+      <span class="hint">{client} becomes the client's name and {month} the month, like “October 2026”. Leave it empty and it says what matters most that month, like “Alpha: 2 things for you to decide · October 2026”.</span></label>
     <label>Message <span class="muted">(optional)</span>
       <textarea name="message" rows="4" maxlength="1000">{{ p.message }}</textarea>
       <span class="hint">Shown at the top of the email. {client} and {month} work here too.</span></label>

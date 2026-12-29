@@ -478,7 +478,7 @@ def test_check_matrix_page_lists_only_visible_tenants(client, db, two_tenants):
     assert "Alpha Ltd" in page and "Bravo" not in page
     assert f"/tenants/{alpha}/findings#check-" in page
     page = client.get("/across/checks?category=email").get_data(as_text=True)
-    assert "Alpha Ltd" in page and "Every category" in page
+    assert "Alpha Ltd" in page and "Category: email" in page and 'id="check-matrix"' in page  # as links have it
     assert 'href="/across/checks.csv?category=email"' in page and "Email checks for every client" in page
     rows = _csv(client.get("/across/checks.csv").data)
     assert [r[0] for r in rows[1:]] == ["Alpha Ltd"]

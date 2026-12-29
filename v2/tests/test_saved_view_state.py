@@ -91,7 +91,8 @@ def test_the_reports_page_says_what_each_view_does_and_where(client, db, two_ten
     for page, where in ((across, "All clients"), (one, "Alpha Ltd")):
         views_part = page.split("Your views", 1)[1].split("</section>", 1)[0]
         assert "Leaving us" in views_part and where in views_part and "Outside the organisation: Yes" in views_part
-    assert "Who can access client data?" in one and "external sharing" in one  # the old name still finds it
+    found = _text(client, f"/reports?q=external+sharing&tenant={alpha}")  # the old name still finds it
+    assert "Guests and sharing" in found.split('id="report-results"')[1]
 
 
 def test_recently_viewed_can_be_cleared(client, db, two_tenants):

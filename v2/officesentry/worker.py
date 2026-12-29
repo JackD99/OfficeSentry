@@ -81,7 +81,7 @@ from .collectors.base import NothingToRead
 from .config import Config
 from .connection_check import explain
 from .crypto import Vault
-from .db import connect, migrate, prune_audit, utcnow, while_locked
+from .db import connect, is_full, is_locked, migrate, prune_audit, utcnow, while_locked
 from .defender_api import DefenderClient, DefenderError
 from .exchange import ExchangeClient, ExchangeError
 from .graph import GraphClient, GraphError, LicenseRequired, PermissionMissing
@@ -106,15 +106,19 @@ def passing(exc: BaseException) -> bool:
     (``store.plan_retry``). A permission, a licence, a sign-in Microsoft refused or a bug needs someone first."""
     if isinstance(exc, GraphError | ExchangeError | FeedError | SharePointError | DefenderError | ArmError):
         return exc.status in PASSING_STATUSES
-    if isinstance(exc, sqlite3.OperationalError):  # the database stayed locked past the busy timeout
-        return any(word in str(exc) for word in ("locked", "busy"))
-    return False
+    return is_locked(exc) or is_full(exc)  # past the busy timeout, or until somebody makes room
 
 
-def _failed(conn, run_id: int, error: str, exc: BaseException, parts: list[dict]) -> None:
-    """Record the failure, and plan the run's retry when waiting may fix it. ``parts`` had failed before it."""
+DISK_FULL = "The server's disk is full, so what was read couldn't be saved. Free some space on the server."
+DATABASE_BUSY = "Office Sentry's own database was busy for too long, so what was read couldn't be saved."
+
+
+def _failed(conn, run_id: int, error: str, exc: BaseException, parts: list[dict], said: str) -> None:
+    """Record the failure, and plan the run's retry when waiting may fix it. ``parts`` had failed before it, and
+    ``said`` goes in the run's log."""
     stopped = [*parts, *filter(None, [faults.of(exc)])]
     with store.atomic(conn):
+        store.log_event(conn, run_id, "error", said)
         store.finish_run(conn, run_id, "failed", error, follow_up=True, faults=faults.packed(stopped))
         when = store.plan_retry(conn, run_id) if passing(exc) else None
         if when:
@@ -361,8 +365,10 @@ def _sync(conn, tenant, run_id: int | None, alerting: alerts.Alerting | None, by
             note("info", said)
         if alerting is not None:
             _send_findings(alerting, conn, tenant, run_id)
-    except Exception:  # a rule bug must not mark a good collection as failed
+    except Exception as exc:  # a rule bug must not mark a good collection as failed
         _rollback(conn)
+        if passing(exc):  # whoever asked does it again (``_resume``, ``daytime``), or it would wait for the next night
+            raise
         note("error", "Updating findings failed:\n" + traceback.format_exc())
     if by_day:  # it read a few sources again, and a report needs all of its own
         return
@@ -372,8 +378,10 @@ def _sync(conn, tenant, run_id: int | None, alerting: alerts.Alerting | None, by
             note("info", "Our own checks: {new} new, {back} back, {fixed} fixed".format_map(stats))
         if alerting is not None:
             _send_own(alerting, conn, tenant, run_id)
-    except Exception:
+    except Exception as exc:
         _rollback(conn)
+        if passing(exc):
+            raise
         note("error", "Running our own checks failed:\n" + traceback.format_exc())
 
 
@@ -415,9 +423,9 @@ def _run_collector(
         return "failed"
 
     connection = store.get_connection(conn, tenant["connection_id"]) if tenant["connection_id"] else None
-    store.log_event(conn, run_id, "info", f"Starting {collector_cls.title} for {tenant['name']}")
     parts: list[dict] = []  # why each part that couldn't be read wasn't
     try:
+        store.log_event(conn, run_id, "info", f"Starting {collector_cls.title} for {tenant['name']}")
         graph = graph_factory(dict(tenant), dict(connection) if connection else None)
         graph.telemetry = telemetry
         ctx = RunContext(
@@ -477,18 +485,22 @@ def _run_collector(
         addon.AddonError,
     ) as exc:
         _rollback(conn)  # whatever the collector left half-written isn't wanted, and mustn't hold the next write
-        store.log_event(conn, run_id, "error", str(exc))
         # Sign-in failures get the plain explanation; the raw message stays in the run log.
         problem = explain(getattr(exc, "message", ""), getattr(exc, "code", ""))
         error = f"Sign-in failed: {problem}" if problem else str(exc)
         log.error("Run failed: %s", error.splitlines()[0][:300] if error else type(exc).__name__)
-        while_locked(conn, partial(_failed, conn, run_id, error, exc, parts))
+        while_locked(conn, partial(_failed, conn, run_id, error, exc, parts, str(exc)))
         return "failed"
     except Exception as exc:  # a collector bug must not kill the worker
         _rollback(conn)
-        store.log_event(conn, run_id, "error", traceback.format_exc())
-        log.exception("Run failed on a bug (%s)", type(exc).__name__)
-        while_locked(conn, partial(_failed, conn, run_id, f"{type(exc).__name__}: {exc}", exc, parts))
+        said = traceback.format_exc()
+        if is_full(exc) or is_locked(exc):
+            error = DISK_FULL if is_full(exc) else DATABASE_BUSY
+            log.error("Run failed: %s", error)
+        else:
+            error = f"{type(exc).__name__}: {exc}"
+            log.exception("Run failed on a bug (%s)", type(exc).__name__)
+        while_locked(conn, partial(_failed, conn, run_id, error, exc, parts, said))
         return "failed"
 
     status = "partial" if ctx.warnings else "succeeded"
@@ -890,6 +902,8 @@ def _claim(conn, cfg: Config):
     if not gate.collecting(cfg.data_dir):
         return None
     try:
+        if gate.room(conn) is None:  # said on System status and in the alert about the disk; runs wait in the queue
+            return None
         return store.claim_next_run(conn)
     except sqlite3.OperationalError:
         log.exception("Could not claim the next run; trying again shortly")

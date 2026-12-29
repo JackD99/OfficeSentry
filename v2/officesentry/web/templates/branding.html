@@ -3,7 +3,7 @@
 {% from "_scope.html" import scope_here with context %}
 {% block title %}Branding · Office Sentry{% endblock %}
 {% block content %}
-<div class="page-head"><div><h2 class="page-title">Branding</h2><div class="sub">Your company name, logo and colour on every report and PDF your clients receive, and on the portal and its sign-in page, and how dates, times and numbers read.</div></div>
+<div class="page-head"><div><h1 class="page-title">Branding</h1><div class="sub">Your company name, logo and colour on every report and PDF your clients receive, and on the portal and its sign-in page, and how dates, times and numbers read.</div></div>
   {% if b.is_default %}<span class="pill warn">Not set up</span>{% else %}<span class="pill ok">Set up</span>{% endif %}</div>
 {{ scope_here() }}
 <div class="grid-main">
@@ -16,13 +16,13 @@
   <p class="footnote">Printed at the bottom of report covers and project proposals, so readers know how to reach you.</p>
   <div class="form-row">
     <label>Accent colour <input type="color" name="accent" value="{{ b.accent }}"></label>
-    <label>Logo <input type="file" name="logo" accept="image/png,image/jpeg"></label>
+    <label id="brand-logo">Logo <input type="file" name="logo" accept="image/png,image/jpeg"></label>
   </div>
   <p class="footnote">Use a PNG or JPEG under 512 KB, ideally wide and with a transparent background. If the colour is too light for text, reports darken it automatically so it stays readable. The default is {{ default_accent }}.</p>
   {% if b.logo %}<label class="check-line"><input type="checkbox" name="remove_logo" value="1"> Remove the current logo</label>{% endif %}
   <p class="footnote">The logo is also the portal's browser tab icon and is shown on the sign-in page.</p>
 
-  <h2>Who clients should contact</h2>
+  <h2 id="contact">Who clients should contact</h2>
   <p class="footnote">Shown on the home page of client users, under their reports. A client can have a contact of its own.</p>
   <label>Contact name <input name="support_name" value="{{ b.support_name }}" maxlength="80" placeholder="e.g. Harbour IT service desk"></label>
   <div class="form-row">
@@ -30,7 +30,7 @@
     <label>Phone <input name="support_phone" value="{{ b.support_phone }}" maxlength="40" placeholder="01234 567890"></label>
   </div>
 
-  <h2>Report footer</h2>
+  <h2 id="footer">Report footer</h2>
   <label>Footer note <textarea name="report_footer" rows="3" maxlength="{{ max_footer }}" placeholder="e.g. This report is provided for information only and doesn't replace a full security audit.">{{ b.report_footer }}</textarea></label>
   <p class="footnote">Printed at the end of every client report and PDF, for anything of your own to add. Up to {{ max_footer }} characters.{% if can_open('stationery.settings') %} Confidentiality, limits on liability and company details are under <a href="{{ url_for('stationery.settings') }}">Report covers and wording</a>.{% endif %}</p>
 

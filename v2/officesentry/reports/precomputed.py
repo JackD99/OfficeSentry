@@ -79,6 +79,7 @@ import logging
 import sqlite3
 import uuid
 from collections.abc import Callable
+from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
 from time import monotonic
 
@@ -108,6 +109,7 @@ log = logging.getLogger(__name__)
 
 KIND = "precompute"  # the task kind
 PRIORITY = tasks.PRIORITY_BACKGROUND - 1  # after approvals and emails, which people wait for
+PRIORITY_BIG = PRIORITY - 1  # one takes minutes, and every other client's figures would wait for it
 ISO = "%Y-%m-%dT%H:%M:%SZ"
 PENDING = "Still being worked out"  # why a client has no figures on a page that ran out of time
 
@@ -158,6 +160,7 @@ def _last_found(conn, tenant_id: int) -> str | None:
 
 
 # Kinds whose rows depend on the tenant's open findings and accepted risks.
+AI_TOOLS = "rollup:ai-tools"
 FINDINGS_KINDS = ("checks", "evidence", "review", "projects", "grade", "lines")
 
 
@@ -197,8 +200,8 @@ def _allowed_ai_tools(conn, tenant_id: int) -> list:
 
 
 def _own_settings(conn, tenant_id: int) -> list:
-    """The client's own values for what reports read from the settings."""
-    return sorted(client_settings.own(conn, tenant_id, client_settings.REPORT_KEYS).items())
+    """The values chosen for the client or its groups for what reports read from the settings."""
+    return sorted(client_settings.given(conn, tenant_id, client_settings.REPORT_KEYS).items())
 
 
 SEATS = "seats:"  # and the month
@@ -207,11 +210,8 @@ SPECIFIC = "specific:"  # and the detail report's key
 
 def _seat_inputs(conn, tenant_id: int, month: str) -> list:
     """What a client's seats are counted by, besides its data (``seats.py``, ``seat_records.py``)."""
-    rules = conn.execute(
-        "SELECT key, value FROM settings WHERE key LIKE 'seats.%' UNION ALL"
-        " SELECT 'own:' || key, value FROM client_settings WHERE tenant_id = ? AND key LIKE 'seats.%' ORDER BY 1",
-        (tenant_id,),
-    ).fetchall()
+    rules = conn.execute("SELECT key, value FROM settings WHERE key LIKE 'seats.%' ORDER BY 1").fetchall()
+    own = sorted(client_settings.given(conn, tenant_id, client_settings.SEAT_KEYS).items())
     chosen = conn.execute(
         "SELECT line, object_id, counts, set_at FROM seat_choices WHERE tenant_id = ? ORDER BY id", (tenant_id,)
     ).fetchall()
@@ -220,7 +220,7 @@ def _seat_inputs(conn, tenant_id: int, month: str) -> list:
         (tenant_id, month),
     ).fetchone()
     shown = formatting.current()
-    return [[list(r) for r in rules], [list(r) for r in chosen], list(before), shown.zone, shown.style]
+    return [[list(r) for r in rules], own, [list(r) for r in chosen], list(before), shown.zone, shown.style]
 
 
 def stored_rows(conn, kind: str, tenants, now: datetime | None, rebuild: bool = False):
@@ -238,15 +238,16 @@ ROWS_WAIT = 3  # the seconds a page over every client may spend building rows th
 class Allowance:
     """How long one page may spend building rows the worker hasn't yet, in seconds. After an update every client's is
     out of date, and building hundreds takes far longer than anyone waits. Only the building counts, so each visit
-    gets some further even where reading the stored rows takes a while."""
+    gets some further even where reading the stored rows takes a while. With ``conn``, a very large client is always
+    left to the worker: one alone can take a minute on a busy night, and nobody else's page is quicker for it."""
 
-    def __init__(self, seconds: float):
-        self.left = seconds
+    def __init__(self, seconds: float, conn=None):
+        self.left, self.conn = seconds, conn
         self.late: list[int] = []  # the clients it didn't get to: the caller queues them for the worker
 
     def build(self, tenant, make: Callable[[], dict]) -> dict | None:
         """What ``make`` builds for ``tenant``, or None when the time has gone."""
-        if self.left <= 0:
+        if self.left <= 0 or (self.conn is not None and _is_big(self.conn, tenant["id"])):
             self.late.append(tenant["id"])
             return None
         started = monotonic()
@@ -262,13 +263,14 @@ def ready(conn, tenants, kinds: tuple[str, ...], wait: float, ask: bool = True) 
     page that needs several kinds has some clients to show and not half of each. Without ``ask`` the worker isn't
     asked: for a page that can do without them."""
     behind: dict[int, list[str]] = {}
-    now, facts = datetime.now(UTC), {}
+    now, facts = datetime.now(UTC), _shared.get()
+    facts = {} if facts is None else facts
     for kind in kinds:
         stored = Rows(conn, kind, tenants, now, facts=facts)
         for t in tenants:
             if not stored.current(t):
                 behind.setdefault(t["id"], []).append(kind)
-    allowance = Allowance(wait)
+    allowance = Allowance(wait, conn if ask and len(tenants) > 1 else None)
     for t in tenants:
         if t["id"] in behind:
             allowance.build(t, lambda t=t: [_build(conn, t, kind) for kind in behind[t["id"]]])
@@ -295,6 +297,16 @@ def _build(conn, tenant, kind: str) -> None:
     make[kind](conn, [tenant])
 
 
+# What the ``Rows`` of one page have read about each client. A page over every client looks at several kinds of row, and
+# its menu at more. The portal sets it while it answers a GET: a row is only ever stored as older than it is.
+_shared: ContextVar[dict | None] = ContextVar("facts", default=None)
+
+
+def share_facts(on: bool) -> None:
+    """Have the ``Rows`` made from here on read each client's last run and findings once between them, or stop."""
+    _shared.set({} if on else None)
+
+
 class Rows:
     """One kind's stored rows for a list of tenants, read in one query.
 
@@ -305,7 +317,8 @@ class Rows:
     """
 
     def __init__(self, conn, kind: str, tenants, now: datetime, rebuild: bool = False, facts: dict | None = None):
-        self.conn, self.kind, self.now, self.facts = conn, kind, now, facts
+        self.conn, self.kind, self.now = conn, kind, now
+        self.facts = _shared.get() if facts is None else facts
         self.like = f"rollup:{kind.removeprefix(SPECIFIC)}" if kind.startswith(SPECIFIC) else kind  # reads the same
         self.busy = False  # a write waited its turn and didn't get it
         prices = licences.price_fingerprint(conn)
@@ -337,8 +350,19 @@ class Rows:
         return self.facts[key]
 
     def fingerprint(self, tenant, since: datetime | None = None) -> str:
+        if self.facts is None or since is not None or not self.kind.startswith(SPECIFIC):
+            return self._fingerprint(tenant, since)
+        # What a detail report's counts are made from is the same for nearly all of them, and the library asks about
+        # hundreds of reports at every client: each answer is worked out once.
+        kinds = (self.like in DAY_KINDS, self.like in CONFIRMED_KINDS, self.like == AI_TOOLS)
+        key = ("counts", tenant["id"], *kinds)
+        if key not in self.facts:
+            self.facts[key] = self._fingerprint(tenant)
+        return self.facts[key]
+
+    def _fingerprint(self, tenant, since: datetime | None = None) -> str:
         parts = [*self.shared, tenant["capabilities"], tenant["cloud"], self._fact(tenant, _last_run)]
-        parts.append(licences.own_margin(tenant))
+        parts.append([licences.own_margin(tenant), self._fact(tenant, licences.groups_margin)])
         parts.append(self._fact(tenant, _own_settings))
         parts.append(self._fact(tenant, day_pictures.stamp))
         parts.append(self._fact(tenant, extra_data.stamp))
@@ -366,7 +390,7 @@ class Rows:
             parts.append(_emergency_accounts(self.conn, tenant["id"]))
         if self.kind == "lines":
             parts.append(_set_aside_findings(self.conn, tenant["id"], self.now))
-        if self.like in ("rollup:ai-tools", "lines"):
+        if self.like in (AI_TOOLS, "lines"):
             parts.append(_allowed_ai_tools(self.conn, tenant["id"]))
         if self.kind.startswith(SEATS):
             parts.append(_seat_inputs(self.conn, tenant["id"], self.kind.removeprefix(SEATS)))
@@ -542,12 +566,18 @@ def warm(conn, tenants) -> None:
             log.exception("Building the precomputed rows of tenant %s failed", tenant["id"])
 
 
+def _is_big(conn, tenant_id: int) -> bool:
+    from . import month_changes  # it imports this module
+
+    return month_changes.is_big(conn, tenant_id)
+
+
 def queue(conn, tenant_id: int, rebuild: bool = False) -> int:
     """Queue a refresh of one tenant's rows (once: a refresh already queued is reused, and made a rebuild if
     this one is). A rebuild asked for while the tenant's refresh is already running is queued behind it under
     its own key, since the running one read its payload when it started and would finish without rebuilding. Every
     one that's running is told as well (``_refresh_task``): it may end last, and would store rows built from what it
-    read before, such as data deleted since."""
+    read before, such as data deleted since. A very large client goes after the others."""
     key = f"{KIND}:{tenant_id}"
     if rebuild:
         conn.execute(
@@ -561,7 +591,7 @@ def queue(conn, tenant_id: int, rebuild: bool = False) -> int:
         KIND,
         key=key,
         tenant_id=tenant_id,
-        priority=PRIORITY,
+        priority=PRIORITY_BIG if _is_big(conn, tenant_id) else PRIORITY,
         payload={"rebuild": True} if rebuild else None,
     )
     if rebuild:
@@ -572,10 +602,14 @@ def queue(conn, tenant_id: int, rebuild: bool = False) -> int:
 
 
 def queue_missing(conn, tenant_ids: list[int]) -> None:
-    """Ask the worker for the rows a page left out. A busy database only means the next page view asks."""
+    """Ask the worker for the rows a page left out, unless the client is being read just now: each data source that
+    finishes puts its rows out of date, and the worker works them out once the last one has. A busy database only
+    means the next page view asks."""
     try:
+        reading = {r["tenant_id"] for r in conn.execute("SELECT tenant_id FROM runs WHERE status = 'running'")}
         for tenant_id in tenant_ids:
-            queue(conn, tenant_id)
+            if tenant_id not in reading:
+                queue(conn, tenant_id)
     except sqlite3.OperationalError:
         log.warning("Couldn't queue the rows a page left out", exc_info=True)
 

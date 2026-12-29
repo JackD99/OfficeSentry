@@ -187,7 +187,7 @@ def _moving_at(conn, series_id: int, run_id: int) -> tuple[dict[str, dict], int]
     """({object id: fast-changing fields} as of a run of the series, rows read since the last full one): the
     latest full row at or before the run, then each change since. A changed object's entry is all its fields,
     or None when it no longer has any."""
-    state: dict[str, dict] = {}
+    state: dict[str, bytes] = {}  # each object's latest line: only that one is worth parsing
     rows = 0
     for row in conn.execute(
         "SELECT full, data FROM state_volatile WHERE series_id = ? AND run_id <= ? AND run_id >= COALESCE("
@@ -198,15 +198,11 @@ def _moving_at(conn, series_id: int, run_id: int) -> tuple[dict[str, dict], int]
         if row["full"]:
             state, rows = {}, 0
         for line in store.pack_lines(row["data"]):
-            if not line:
-                continue  # a full row of nothing: no object has any left
-            oid, moving = json.loads(line)
-            if moving is None:
-                state.pop(oid, None)
-            else:
-                state[oid] = moving
+            if line:  # a full row of nothing has one empty line: no object has any left
+                state[_line_id(line)] = line
         rows += 1
-    return state, rows
+    parsed = (json.loads(line) for line in state.values())
+    return {oid: moving for oid, moving in parsed if moving is not None}, rows
 
 
 def _write_moving(
@@ -507,6 +503,30 @@ def object_copies(conn, tenant_id: int, collector: str, kind: str, object_id: st
         if data is not None:
             out.append((at, data))
     return out
+
+
+def first_like(
+    conn, tenant_id: int, collector: str, kind: str, object_id: str, test: Callable[[dict], bool], reader=None
+) -> dict | None:
+    """One object as the first run that held it like ``test`` stored it, but without its fast-changing fields
+    (``VOLATILE``): it looks at each version once, where ``object_copies`` rebuilds the object for every run there is.
+    Asking about many objects, share a ``_Reader`` between the calls."""
+    series_id = None if kind in _skipped() else _series(conn, tenant_id, collector).get(kind)
+    reader = reader or _Reader(conn)
+    if series_id is not None:
+        for version in conn.execute(
+            "SELECT pack_id FROM state_versions v WHERE series_id = ? AND object_id = ?"
+            " AND EXISTS (SELECT 1 FROM state_runs WHERE tenant_id = ? AND collector = ? AND run_id >= v.from_run"
+            " AND run_id < COALESCE(v.to_run, run_id + 1)) ORDER BY from_run",
+            (series_id, object_id, tenant_id, collector),
+        ).fetchall():
+            data = json.loads(reader._pack(version["pack_id"])[object_id])[1]
+            if test(data):
+                return data
+    for run_id, _at, is_recorded in _runs(conn, tenant_id, collector):
+        if not is_recorded and (data := _stored_object(conn, run_id, kind, object_id)) is not None and test(data):
+            return data
+    return None
 
 
 def first_held(conn, tenant_id: int, collector: str, kind: str, object_id: str) -> tuple[str, bool] | None:

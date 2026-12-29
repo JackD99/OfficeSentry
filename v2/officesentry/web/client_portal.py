@@ -6,7 +6,7 @@ from .. import client_portal as portal
 from .. import permissions, roles, tenant_groups
 from ..db import audit, transaction
 from ..reports import data_reports, library, schemes
-from . import access, client_home, client_overrides, portal_changes, portal_people
+from . import access, client_home, client_overrides, demo_tours, portal_changes, portal_people
 from .access import is_staff, needs, tenant_or_404
 
 bp = Blueprint("client_portal", __name__)
@@ -135,7 +135,6 @@ def _differing() -> list[client_overrides.Differs]:
     own = portal.own_choices(g.db)
     return [
         client_overrides.Differs(
-            t["id"],
             t["name"],
             [("Sees", portal.for_tenant(g.db, t["id"]).summary)],
             url_for(".client", tenant_id=t["id"]),
@@ -269,12 +268,23 @@ def leave():
     return redirect(url_for(".client", tenant_id=tid) if tid else url_for("tenants.dashboard"))
 
 
+def _end_preview() -> None:
+    if not g.get("public_demo"):  # nothing is kept there: leaving the tour ends it
+        _preview(None)
+
+
 def preview_gate():
-    """Recheck staff access first on every request. Never borrow a real client's identity or grants."""
-    if not g.get("session_row") or g.public_demo:
-        return None
-    tid = g.session_row["see_as"]
+    """Recheck staff access first on every request. Never borrow a real client's identity or grants.
+
+    The public demo's visitors share one account and have no session, so there a tour's stop says when they look as
+    a client (``demo_tours.seen_as``). Everything after that is the same."""
+    if g.get("public_demo"):
+        tid = demo_tours.seen_as()
+    else:
+        tid = g.session_row["see_as"] if g.get("session_row") else None
     if not tid or request.endpoint in {
+        "demo_tours.go",
+        "demo_tours.leave",
         "client_portal.leave",
         "auth.logout",
         "static",
@@ -291,11 +301,11 @@ def preview_gate():
         or not tenant
         or not access.can_see_tenant(g.db, g.user, tid)
     ):
-        _preview(None)
+        _end_preview()
         abort(403)
     role = roles.by_key(g.db, "client_viewer")
     if role is None or role.kind != permissions.CLIENT:
-        _preview(None)
+        _end_preview()
         abort(403)
     caps = frozenset(c for c in permissions.allowed_for(permissions.CLIENT, role.capabilities) if staff.can(c, tid))
     g.preview_tenant = tenant

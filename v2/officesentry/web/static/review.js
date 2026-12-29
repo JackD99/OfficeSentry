@@ -1,4 +1,4 @@
-/* The month-end review screen (reporting_review.html). "Leave out", "Put back" and the ticks under "What's in
+/* The evidence and wording of a client's month (reporting_evidence.html). "Leave out", "Put back" and the ticks under "What's in
  * the report" are sent with fetch, so the page stays where it is: every item on the page (data-item) is greyed
  * out or not, its button and tick follow, the count at the top changes and the preview of the client's copy is
  * drawn again at the same place. Without script the forms post and come back to the same spot. */
@@ -61,15 +61,6 @@
     }
   }
 
-  // What the Approve forms say this page is showing (month_end.looked_at): it follows a change made here, but not
-  // one somebody else made meanwhile, which the server then refuses to send.
-  function follow(answer) {
-    document.querySelectorAll('input[name=seen]').forEach(function (input) {
-      var halves = input.value.split('.');
-      if (answer.was && halves[1] === answer.was) input.value = halves[0] + '.' + answer.now;
-    });
-  }
-
   function send(form, submitter) {
     var body = new FormData(form);
     if (submitter && submitter.name) body.set(submitter.name, submitter.value);
@@ -80,14 +71,14 @@
         return r.json();
       })
       .then(function (answer) {
-        // A serious problem that's left out, or back in, changes what has to be decided at the top of the page.
-        var asked = document.getElementById('decide');
+        // A serious problem that's left out, or back in, changes what has to be decided: the page says so at its top.
+        var asked = document.getElementById('unseen');
         if ((answer.unseen || '') !== (asked ? asked.dataset.unseen : '')) {
-          location.hash = answer.unseen ? 'decide' : 'notes';
+          location.hash = 'notes';
           location.reload();
           return;
         }
-        show(answer.left_out || []); follow(answer); redraw();
+        show(answer.left_out || []); redraw();
       })
       .catch(function () {  // the page's own way: post and come back here
         if (submitter && submitter.name) {

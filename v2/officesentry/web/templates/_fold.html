@@ -1,0 +1,9 @@
+{#- Part of a settings page that's folded away until somebody wants it, as a <details class="fold">. Its line says what's
+    inside, or how it's set, so nobody has to open it to know. A link to its id, or to anything in it, opens it (app.js). -#}
+{% macro fold_head(title, holds='', needs=false) -%}
+<summary class="fold-head"><h2>{{ title|ours }}</h2>{% if holds %}<span class="fold-holds{% if needs %} needs-you{% endif %}">{{ holds|ours }}</span>{% endif %}</summary>
+{%- endmacro %}
+{#- "All 7 chosen", "3 of 7 chosen" or "None chosen", for a part that's a list of ticks. -#}
+{% macro ticked(n, of) -%}
+{{ 'None chosen' if not n else 'All %d chosen'|format(of) if n == of else '%d of %d chosen'|format(n, of) }}
+{%- endmacro %}

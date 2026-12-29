@@ -1,12 +1,14 @@
 {#- Our standards: what's promised, and to whom (web/standards.py). -#}
 {% extends "base.html" %}
 {% from "_macros.html" import icon with context %}
+{% from "_scope.html" import scope_here with context %}
 {% block title %}Our standards · Office Sentry{% endblock %}
 {% block content %}
-<div class="page-head"><div><h2 class="page-title">Our standards</h2>
+<div class="page-head"><div><h1 class="page-title">Our standards</h1>
   <div class="sub">The checks you promise to keep passing, for each service level.</div></div>
   {% if standards %}<div class="actions"><a class="btn" href="{{ url_for('across.standard_page') }}">{{ icon('eye') }} See every client</a>
     <a class="btn primary" href="{{ url_for('standards.new') }}">{{ icon('plus') }} New standard</a></div>{% endif %}</div>
+{{ scope_here() }}
 {% if standards %}
 <section class="card flush">
   <table class="stack-sm">

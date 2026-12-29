@@ -65,6 +65,7 @@ from . import (
     formatting,
     gate,
     logs,
+    once,
     ratelimit,
     store,
     token_ids,
@@ -89,6 +90,7 @@ THREADS = 4
 IDLE_WAIT = 5  # seconds between looks when nothing was due
 SHARE = 4  # reads by day take at most a quarter of what Microsoft allows the app across all clients
 HELD_EVERY = timedelta(minutes=1)  # between looks at the alerts held back, once none of them could go
+JUDGE = "day_findings:"  # a step in ``once``, by client
 REBUILD = timedelta(hours=1)  # between rebuilds of a client's stored figures
 
 
@@ -200,8 +202,8 @@ def setting(conn) -> str:
 
 
 def choice(conn, tenant_id: int) -> str:
-    """The choice in force for one client: its own, or the one for all clients."""
-    return client_settings.own(conn, tenant_id, (SETTING,)).get(SETTING) or setting(conn)
+    """The choice in force for one client: its own, its groups', or the one for all clients."""
+    return client_settings.given(conn, tenant_id, (SETTING,)).get(SETTING) or setting(conn)
 
 
 def save_setting(conn, value: str) -> None:
@@ -283,7 +285,7 @@ def _due(conn, now: datetime) -> list[tuple[int, bool]]:
         "SELECT d.tenant_id, d.collector = :followed AS log, MIN(CASE WHEN d.collector = :followed"
         " THEN strftime('%Y-%m-%dT%H:%M:%SZ', d.next_read_at, :behind) ELSE d.next_read_at END)"
         " FROM day_reads d JOIN tenants t ON t.id = d.tenant_id"
-        " LEFT JOIN client_settings own ON own.tenant_id = t.id AND own.key = :key"
+        f" LEFT JOIN ({client_settings.given_sql()}) own ON own.tenant_id = t.id AND own.key = :key"
         " WHERE d.next_read_at <= :now AND t.enabled = 1 AND t.archived_at IS NULL AND t.connection_id IS NOT NULL"
         " AND t.consented_at IS NOT NULL AND IFNULL(own.value, :standing) <> :night"
         " AND NOT EXISTS (SELECT 1 FROM runs INDEXED BY idx_runs_status WHERE status IN ('queued', 'running')"
@@ -423,7 +425,12 @@ class Reader:
                     return True
                 # What most clients share can stay held for weeks, and telling takes a look at every client's reads.
                 self._held_next = now + HELD_EVERY
-        if not gate.collecting(self.cfg.data_dir) or (not first and _night_is_on(conn)):
+        for tenant_id in _owed(conn):
+            with self._mine(tenant_id) as mine:
+                if mine:
+                    self._judge(conn, tenant_id, now)
+                    return True
+        if not gate.collecting(self.cfg.data_dir) or (not first and _night_is_on(conn)) or gate.room(conn) is None:
             return False
         for tenant_id, its_log in _due(conn, now):
             with self._mine(tenant_id) as mine:
@@ -483,10 +490,18 @@ class Reader:
             if self.alerting is not None:  # first, since the rest can take a while for a large client
                 activity_alerts.send(conn, self.alerting, tenant_id)
             if changed:
-                self.sync(conn, tenant)
-                with self._lock:
-                    self._stale.add(tenant_id)
-                self._rebuild_one(conn, now, tenant_id)
+                self._judge(conn, tenant_id, now)
+
+    def _judge(self, conn, tenant_id: int, now: datetime) -> None:
+        """Bring the client's findings up to date after a read that found something changed. What was read is stored by
+        then, so nothing would call it a change again: until this is done it's owed (``_owed``)."""
+        tenant = store.get_tenant(conn, tenant_id)
+        if tenant is not None and tenant["archived_at"] is None:
+            self.sync(conn, tenant)
+            with self._lock:
+                self._stale.add(tenant_id)
+            self._rebuild_one(conn, now, tenant_id)
+        once.forget(conn, f"{JUDGE}{tenant_id}")
 
     def _read(self, conn, tenant, connection, row, graph, now: datetime) -> bool:
         """Read one source. Returns whether what it holds changed."""
@@ -546,6 +561,8 @@ class Reader:
                 # Extra data may have been switched off for the client since the read began.
                 kinds = {k: rows for k, rows in ctx.kinds.items() if not extra_data.withheld(conn, tenant["id"], k)}
                 day_pictures.save(conn, tenant["id"], collector.key, base["id"], now, kinds, ctx.metrics, news=changed)
+            if changed:
+                once.owe(conn, f"{JUDGE}{tenant['id']}", tenant["id"])
             if collector.key == activity_alerts.COLLECTOR:
                 events = [dict(data, _id=i) for i, data in ctx.kinds.get("admin_event", {}).items()]
                 activity_alerts.note_by_day(conn, tenant["id"], base["id"], events, now)
@@ -658,6 +675,13 @@ class _Taken:
                 self.reader._taken.discard(self.tenant_id)
 
 
+def _owed(conn) -> list[int]:
+    """The clients whose findings are still to be brought up to date after a read: a worker is at it, or stopped before
+    it had."""
+    rows = conn.execute("SELECT tenant_id FROM once WHERE key > ? AND key < ? ORDER BY at", (JUDGE, f"{JUDGE}:"))
+    return [r["tenant_id"] for r in rows]
+
+
 def _last_whole(row, base) -> datetime:
     """When a source was last read in full: by day, or by the night the reads by day came after."""
     return parse_iso(row["read_at"] or base["started_at"] or base["finished_at"])
@@ -723,7 +747,8 @@ def status(conn, now: datetime | None = None) -> Status:
         " AS failing, MIN(CASE WHEN d.failures = 0 AND d.collector <> :followed THEN d.next_read_at END) AS due,"
         " MIN(CASE WHEN d.failures = 0 AND d.collector = :followed THEN d.next_read_at END) AS log_due,"
         " TOTAL(d.collector = :followed) AS logs, TOTAL(d.every IS NOT NULL) AS slowed, TOTAL(d.requests) AS requests"
-        " FROM day_reads d JOIN tenants t ON t.id = d.tenant_id LEFT JOIN client_settings own"
+        " FROM day_reads d JOIN tenants t ON t.id = d.tenant_id"
+        f" LEFT JOIN ({client_settings.given_sql()}) own"
         " ON own.tenant_id = t.id AND own.key = :key WHERE t.enabled = 1 AND t.archived_at IS NULL"
         " AND IFNULL(own.value, :standing) <> :night",
         {"followed": FOLLOWED, "key": SETTING, "standing": setting(conn), "night": NIGHT},

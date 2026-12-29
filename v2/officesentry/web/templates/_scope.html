@@ -4,9 +4,14 @@
 {% macro scope(who, text='', ico='tenants') -%}
 <p class="scope">{{ icon(ico) }}<span><strong>{{ who|ours }}</strong>{% if text %} {{ text|ours }}{% endif %}</span></p>
 {%- endmacro %}
-{#- The same for a settings page that says it in web/settings_pages.py. Import it "with context". -#}
-{% macro scope_here() -%}
-{% if setting_here %}{{ scope(*setting_here.scope) }}{% endif %}
+{#- How the settings page that's open is set now (web/settings_now.py). Import it "with context". -#}
+{% macro set_now() -%}
+{% if setting_here and setting_now().text %}<p class="set-now{% if setting_now().needs %} needs-you{% endif %}">{{ icon('alert' if setting_now().needs else 'check') }}<span><span class="muted">Now:</span> {{ setting_now().text|ours }}</span></p>{% endif %}
+{%- endmacro %}
+{#- Whom a settings page affects, as web/settings_pages.py says it, and how it's set now (now=false on a page that's
+    all about that). Import it "with context". -#}
+{% macro scope_here(now=true) -%}
+{% if setting_here %}{{ scope(*setting_here.scope) }}{% if now %}{{ set_now() }}{% endif %}{% endif %}
 {%- endmacro %}
 {#- What pressing a test button does to somebody else, above the button, so it never reads like a preview:
     sends('Sends a real email', 'to the address you type.'). -#}

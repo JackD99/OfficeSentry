@@ -520,8 +520,8 @@ def test_activity_history_page_leads_with_how_far_back_it_goes(client, db, two_t
     page = client.get(f"/tenants/{alpha}/activity")
     assert page.status_code == 200
     html = page.get_data(as_text=True)
-    assert "Every sign-in" in html and "Sign-ins are detailed from" in html and "Up to date as of" in html
-    assert "Sign-ins per day" in html and "Activity history" in html and "180 days" in html
+    assert "Every sign-in" in html and "Sign-ins are kept from" in html and "Up to date as of" in html
+    assert "Sign-ins per day" in html and "Sign-in and admin logs" in html and "180 days" in html
     month = NOW.strftime("%Y-%m")
     assert f"/tenants/{alpha}/activity/sign-ins-{month}.csv" in html
 

@@ -23,6 +23,7 @@ from collections import Counter
 from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import date
+from functools import cached_property
 
 from .. import changes as c
 from .. import closing, state_history
@@ -49,7 +50,7 @@ class Thing:
     name: str
     changes: list[Change] = field(default_factory=list)
 
-    @property
+    @cached_property  # asked for each sentence there could be, once all its changes are in
     def acts(self) -> set[str]:
         return {ch.act for ch in self.changes if ch.act}
 

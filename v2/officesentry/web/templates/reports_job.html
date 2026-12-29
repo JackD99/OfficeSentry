@@ -1,0 +1,22 @@
+{#- The reports for one thing somebody is doing, the ones to start with first, then the detailed ones to go through. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% from "_list_row.html" import row_head with context %}
+{% from "_specific.html" import finder, family_line, crumbs, report_rows with context %}
+{% block title %}{{ (use.title if staff else use.question)|ours }} · Reports · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head"><div>{{ crumbs(tenant.id if tenant else none, doing=true) }}<h1>{{ (use.title if staff else use.question)|ours }}</h1><div class="sub">{{ use.description|ours }}</div></div></div>
+{{ finder(tenant, tenants, compares, here=request.path) }}
+<div id="report-results" class="library">
+  <section class="card flush lib-rows" aria-labelledby="start-with">
+    {{ row_head('Start with these' if rest or steps else 'Reports', none, 'library', id='start-with') }}
+    {{ report_rows(first) }}
+    {% if rest %}<details class="lib-more"><summary>{{ icon('chevron', 'chev') }}{{ rest|length|plural('more report') }}</summary>{{ report_rows(rest) }}</details>{% endif %}
+  </section>
+  {% if steps %}
+  <h2 class="lib-near">Then go through these</h2>
+  <div class="card lib-lines lib-job"><ol>{% for line in steps %}{{ family_line(line, where=true) }}{% endfor %}</ol></div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='find-reports.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}

@@ -11,7 +11,7 @@ from . import client_settings, domain_names, gate
 from .db import audit, transaction
 
 SETTING = "domain_lookups"
-OUT = "off"  # a client's own value: left out
+OUT, IN = client_settings.OUT, client_settings.IN
 
 
 def enabled(conn) -> bool:
@@ -21,7 +21,13 @@ def enabled(conn) -> bool:
 
 def left_out(conn, tenant_id: int) -> bool:
     key = client_settings.LOOKUP_KEY
-    return client_settings.own(conn, tenant_id, (key,)).get(key) == OUT
+    return client_settings.given(conn, tenant_id, (key,)).get(key) == OUT
+
+
+def all_left_out(conn) -> set[int]:
+    """Every client that is left out, by its own value or its groups'."""
+    key = client_settings.LOOKUP_KEY
+    return {t for t, own in client_settings.given_every(conn, (key,)).items() if own[key] == OUT}
 
 
 def shown(conn, tenant=None) -> bool:
@@ -47,10 +53,9 @@ def leave_out(conn, tenant_id: int, out: bool, actor: str) -> bool:
     if out == left_out(conn, tenant_id):
         return False
     with transaction(conn):
-        if out:
-            client_settings.save(conn, tenant_id, client_settings.LOOKUP_KEY, OUT, actor)
-        else:
-            client_settings.clear(conn, tenant_id, client_settings.LOOKUP_KEY)
+        client_settings.clear(conn, tenant_id, client_settings.LOOKUP_KEY)  # follow its groups where they say the same
+        if out != left_out(conn, tenant_id):
+            client_settings.save(conn, tenant_id, client_settings.LOOKUP_KEY, OUT if out else IN, actor)
         stop(conn, tenant_id)
         what = "left out" if out else "back to the default"
         audit(

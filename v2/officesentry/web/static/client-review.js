@@ -1,20 +1,21 @@
-/* The monthly review on a phone (reports/monthly_review.html): each check in the detail starts closed, so the page is
- * a list to pick from, and a link to one opens it. On a laptop, and without script, they all start open. */
+/* The monthly review (reports/monthly_review.html): a link to anything in the detail opens the part it's in. On a phone
+ * each check inside a part starts closed too, so the part is a list to pick from. */
 (function () {
   var folds = document.querySelectorAll('details.check, details.tidy-item');
-  if (!folds.length) return;
 
   function open(id) {
-    var el = id && document.getElementById(id);
-    if (el && el.tagName === 'DETAILS') el.open = true;
+    for (var el = id && document.getElementById(id); el; el = el.parentElement) {
+      if (el.tagName === 'DETAILS') el.open = true;
+    }
   }
 
   if (window.matchMedia('(max-width: 720px)').matches) {
     folds.forEach(function (d) { d.open = false; });
-    var asked = location.hash.slice(1);
+  }
+  var asked = location.hash.slice(1);
+  if (asked && document.getElementById(asked)) {
     open(asked);
-    // Closing the rest moved the one the address asks for.
-    if (asked && document.getElementById(asked)) document.getElementById(asked).scrollIntoView();
+    document.getElementById(asked).scrollIntoView();  // opening it, or closing the rest, moved it
   }
   // Before the browser scrolls to it, so the page stops in the right place.
   document.addEventListener('click', function (e) {
@@ -22,5 +23,7 @@
     if (a) open(a.getAttribute('href').slice(1));
   });
   window.addEventListener('hashchange', function () { open(location.hash.slice(1)); });
-  window.addEventListener('beforeprint', function () { folds.forEach(function (d) { d.open = true; }); });
+  window.addEventListener('beforeprint', function () {
+    document.querySelectorAll('details.part, details.check, details.tidy-item').forEach(function (d) { d.open = true; });
+  });
 })();

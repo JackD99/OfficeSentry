@@ -2,53 +2,55 @@
     the answer first, then the last 30 days, sign-ins per day, each month and admin changes to review. -#}
 {% extends "base.html" %}
 {% from "_macros.html" import icon, tenant_header, ts with context %}
+{% from "_changes_bar.html" import changes_bar, changes_choices with context %}
 {% block title %}Activity history · {{ tenant.name }}{% endblock %}
 {% block content %}
 {{ tenant_header(tenant, 'activity') }}
-{% if span and span.note %}<div class="callout">{{ icon('clock') }}<div>{{ span.note }}</div></div>{% endif %}
+{{ changes_bar(bar) }}
+{% if span and span.note %}<p class="unchecked">{{ icon('clock') }}<span>{{ span.note }}</span></p>{% endif %}
 {% set s, a = page.signins, page.audits %}
 
 {% if not page.collected %}
+{{ changes_choices(bar) }}
 <div class="card empty"><h2>No activity history yet</h2>
   <p>From the next Sign-ins and Admin activity collections, Office Sentry keeps every sign-in and directory audit event it reads from this client, beyond the 30 days Microsoft keeps them. Sign-ins need Entra ID P1.</p>
   {% if can_open('tenants.collection', tenant_id=tenant.id) %}<a class="btn" href="{{ url_for('tenants.collection', tenant_id=tenant.id) }}">{{ icon('refresh') }} Data collection</a>{% endif %}</div>
 {% else %}
-<div class="callout lead-answer{{ '' if page.up_to_date else ' warn' }}">{{ icon('clock') }}
-  <div>
-    <strong>{% if s.since and a.since and s.since == a.since %}Every sign-in and admin change is detailed from {{ s.since.isoformat()|day }}.{% else %}{% if s.since %}Sign-ins are detailed from {{ s.since.isoformat()|day }}{% else %}No sign-ins kept yet{% endif %}; {% if a.since %}admin changes from {{ a.since.isoformat()|day }}.{% else %}no admin changes kept yet.{% endif %}{% endif %}</strong>
-    {% if page.up_to_date %}Up to date as of {{ ts(page.read_at) }}.{% else %}Part of the log hasn't been read yet; the next collection carries on from there.{% endif %}
-    <div class="small">Microsoft keeps 30 days (7 for audit events without Entra ID P1). Office Sentry keeps what it has read for longer, under the retention settings below.</div>
-  </div>
+<div class="report-says">
+  <p class="report-answer" title="Microsoft keeps 30 days (7 for audit events without Entra ID P1). Office Sentry keeps what it has read for longer."><strong>{% if s.since and a.since and s.since == a.since %}Every sign-in and admin change is kept from {{ s.since.isoformat()|day }}.{% else %}{% if s.since %}Sign-ins are kept from {{ s.since.isoformat()|day }}{% else %}No sign-ins kept yet{% endif %}; {% if a.since %}admin changes from {{ a.since.isoformat()|day }}.{% else %}no admin changes kept yet.{% endif %}{% endif %}</strong>
+    {% if not page.up_to_date %}Part of the log hasn't been read yet; the next collection carries on from there.{% endif %}</p>
+  {% if page.up_to_date %}<div class="report-scope"><span>Up to date as of {{ ts(page.read_at) }}</span></div>{% endif %}
 </div>
-
 {% for src in (s, a) %}
-{% if src.not_read %}<div class="callout warn">{{ icon('alert') }}<div><strong>Not read yet: the {{ src.noun }} log for {{ ranges(src.not_read) }}.</strong> Microsoft was slow to answer, or there was more than one collection reads at a time. The next collection carries on from there.</div></div>{% endif %}
-{% if src.lost %}<div class="callout bad">{{ icon('alert') }}<div><strong>Missing: the {{ src.noun }} log for {{ ranges(src.lost) }}.</strong> Microsoft no longer kept it by the time Office Sentry got to it, so it can't be read now.</div></div>{% endif %}
+{% if src.not_read %}<p class="unchecked">{{ icon('alert') }}<span><strong>Not read yet: the {{ src.noun }} log for {{ ranges(src.not_read) }}.</strong> Microsoft was slow to answer, or there was more than one collection reads at a time. The next collection carries on from there.</span></p>{% endif %}
+{% if src.lost %}<p class="unchecked">{{ icon('alert') }}<span><strong>Missing: the {{ src.noun }} log for {{ ranges(src.lost) }}.</strong> Microsoft no longer kept it by the time Office Sentry got to it, so it can't be read now.</span></p>{% endif %}
 {% endfor %}
 
 {% if page.tiles %}
-<h2 class="section-title">{% if span %}{{ span.words[:1]|upper }}{{ span.words[1:] }}{% else %}Last 30 days{% endif %}</h2>
-{% if span %}<p class="muted small m0">The chart and the lists under it cover longer. <a href="{{ url_for('history.activity', tenant_id=tenant.id) }}">Show the last 30 days</a></p>{% endif %}
-<div class="tiles">
-  {% for t in page.tiles %}
-  <div class="tile{% if t.tone %} tone-{{ t.tone }}{% endif %}"><div class="label">{{ t.label }}</div><div class="value">{{ t.value }}</div><div class="foot">{{ t.foot }}</div></div>
+<ul class="facts">
+  {% for t in page.tiles %}<li title="{{ t.foot }}">{% if t.tone %}<span class="dot {{ t.tone }}"></span>{% endif %}<span>{{ t.label }}</span> <strong>{{ t.value }}</strong></li>
   {% endfor %}
-</div>
+</ul>
 {% endif %}
 
-{% if page.chart %}
-<section class="card chart-card">
-  <div class="card-head"><h2>Sign-ins per day</h2></div>
-  <p class="legend" aria-hidden="true"><span><i class="sw sw-good"></i>Signed in</span> <span><i class="sw sw-bad"></i>Failed</span> <span><i class="sw sw-none"></i>No data</span></p>
-  {% set week = reports_from and can_open('reports.data_report', tenant_id=tenant.id, key='sign-ins') %}
-  {% if week %}<form method="get" action="{{ url_for('reports.data_report', tenant_id=tenant.id, key='sign-ins') }}" data-day-go data-day-min="{{ reports_from.isoformat() }}" data-day-hint="Select to see Sign-in activity for the week to this day." hidden><input type="hidden" name="on"></form>{% endif %}
-  <div class="chart-scroll">{{ page.chart|safe }}</div>
-  <p class="footnote m0">The last 90 days, interactive sign-ins only. Hover over a day for its numbers{% if week %}, or select one from {{ reports_from.isoformat()|day }} for the week of sign-ins to it{% endif %}; sign-ins interrupted by an MFA or other prompt are counted there too.</p>
-</section>
-{% endif %}
+<section class="card flush table-card has-lead">
+    <div class="card-head toolbar">{{ changes_choices(bar) }}</div>
+    <div class="row-head"><h2>Admin changes to review</h2>{% if page.review_total %}<span class="n">{{ page.review_total }}</span>{% endif %}</div>
+    {% set all_changes = can_open('reports.data_report', tenant_id=tenant.id, key='admin-activity') %}
+    {% if page.review %}
+    <p class="intro">Successful changes on these dates worth a second look.{% if all_changes %} <a href="{{ url_for('reports.data_report', tenant_id=tenant.id, key='admin-activity') }}">Admin activity</a> has every change.{% endif %}</p>
+    <ul class="change-list">
+      {% for change in page.review %}
+      <li><span class="sevtext {{ change.review[0] }}">{{ change.review[0]|capitalize }}</span><div>{{ change.activity }}{% if change.targets %}: {{ change.targets }}{% endif %}
+        <span class="desc">{{ change.time|when }} by {{ change.actor or 'someone' }}{% if change.detail %} · {{ change.detail }}{% endif %}. {{ change.review[1] }}.</span></div></li>
+      {% endfor %}
+      {% if page.review_total > page.review|length %}<li class="muted small">…and {{ page.review_total - page.review|length }} more{% if all_changes %} in Admin activity{% endif %}.</li>{% endif %}
+    </ul>
+    {% elif a.since %}<div class="empty compact"><p>Nothing to review on these dates: no admin roles granted, app secrets added, powerful app permissions approved, Conditional Access policies switched off or deleted, or domain federation changed.</p></div>
+    {% else %}<div class="empty compact"><p>No admin changes kept yet. They're read with the Admin activity collection.</p></div>{% endif %}
+  </section>
 
-<div class="grid-2">
-  <section class="card flush">
+<section class="card flush">
     <div class="card-head"><h2>Sign-ins by month</h2></div>
     {% if page.months %}
     {% set downloads = can('export', tenant.id) %}
@@ -69,24 +71,18 @@
     {% else %}<div class="empty compact"><p>No sign-ins kept yet.{% if not s.since %} They're read with the Sign-ins collection, which needs Entra ID P1.{% endif %}</p></div>{% endif %}
   </section>
 
-  <section class="card flush">
-    <div class="card-head"><h2>Admin changes to review</h2>{% if page.review_total %}<span class="count-badge">{{ page.review_total }}</span>{% endif %}</div>
-    {% set all_changes = can_open('reports.data_report', tenant_id=tenant.id, key='admin-activity') %}
-    {% if page.review %}
-    <p class="intro">Successful changes in the last 90 days worth a second look.{% if all_changes %} <a href="{{ url_for('reports.data_report', tenant_id=tenant.id, key='admin-activity') }}">Admin activity</a> has every change.{% endif %}</p>
-    <ul class="change-list">
-      {% for change in page.review %}
-      <li><span class="sevtext {{ change.review[0] }}">{{ change.review[0]|capitalize }}</span><div>{{ change.activity }}{% if change.targets %}: {{ change.targets }}{% endif %}
-        <span class="desc">{{ change.time|when }} by {{ change.actor or 'someone' }}{% if change.detail %} · {{ change.detail }}{% endif %}. {{ change.review[1] }}.</span></div></li>
-      {% endfor %}
-      {% if page.review_total > page.review|length %}<li class="muted small">…and {{ page.review_total - page.review|length }} more{% if all_changes %} in Admin activity{% endif %}.</li>{% endif %}
-    </ul>
-    {% elif a.since %}<div class="empty compact"><p>Nothing to review in the last 90 days: no admin roles granted, app secrets added, powerful app permissions approved, Conditional Access policies switched off or deleted, or domain federation changed.</p></div>
-    {% else %}<div class="empty compact"><p>No admin changes kept yet. They're read with the Admin activity collection.</p></div>{% endif %}
-  </section>
-</div>
+{% if page.chart %}
+<section class="card chart-card">
+  <div class="card-head"><h2>Sign-ins per day</h2></div>
+  <p class="legend" aria-hidden="true"><span><i class="sw sw-good"></i>Signed in</span> <span><i class="sw sw-bad"></i>Failed</span> <span><i class="sw sw-none"></i>No data</span></p>
+  {% set week = reports_from and can_open('reports.data_report', tenant_id=tenant.id, key='sign-ins') %}
+  {% if week %}<form method="get" action="{{ url_for('reports.data_report', tenant_id=tenant.id, key='sign-ins') }}" data-day-go data-day-min="{{ reports_from.isoformat() }}" data-day-hint="Select to see Sign-in activity for the week to this day." hidden><input type="hidden" name="on"></form>{% endif %}
+  <div class="chart-scroll">{{ page.chart|safe }}</div>
+  <p class="footnote m0">The last 90 days, interactive sign-ins only. Hover over a day for its numbers{% if week %}, or select one from {{ reports_from.isoformat()|day }} for the week of sign-ins to it{% endif %}; sign-ins interrupted by an MFA or other prompt are counted there too.</p>
+</section>
+{% endif %}
 
-<p class="footnote">Kept: every sign-in for {{ describe('history_signin_days', page.policy.history_signin_days) }}, daily sign-in summaries for {{ describe('history_daily_months', page.policy.history_daily_months) }} and directory audit events for {{ describe('history_audit_years', page.policy.history_audit_years) }}.{% if can('settings.manage') %} <a href="{{ url_for('retention.settings') }}#history">Change in Data retention</a>.{% endif %}</p>
+<p class="footnote">Microsoft keeps 30 days (7 for audit events without Entra ID P1). Office Sentry keeps every sign-in for {{ describe('history_signin_days', page.policy.history_signin_days) }}, daily sign-in summaries for {{ describe('history_daily_months', page.policy.history_daily_months) }} and directory audit events for {{ describe('history_audit_years', page.policy.history_audit_years) }}.{% if can('settings.manage') %} <a href="{{ url_for('retention.settings') }}#history">Change in Data retention</a>.{% endif %}</p>
 {% endif %}
 
 {% if page.addon %}

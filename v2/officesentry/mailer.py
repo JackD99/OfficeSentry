@@ -279,11 +279,6 @@ class _Handover:
             log.warning("The database was busy, so a refused email will read as not confirmed")
 
 
-def is_patient() -> bool:
-    """Whether this is background work, which may wait."""
-    return _patience.get() > 0
-
-
 def send(conn, vault, email: Email, *, once_key: str | None = None, tenant_id: int | None = None) -> str:
     """Send ``email`` with the configured transport. Returns the transport used.
 
@@ -316,16 +311,24 @@ def send(conn, vault, email: Email, *, once_key: str | None = None, tenant_id: i
 # -- SMTP ----------------------------------------------------------------------
 
 
+def _keep_from(part: EmailMessage) -> None:
+    """Write a line that starts with "From " as "=46rom ", which reads the same. smtplib, like some mail servers, puts a
+    ">" before such a line otherwise ("From Harbour IT:")."""
+    part.set_payload(re.sub(r"(?m)^From ", "=46rom ", part.get_payload()))
+
+
 def to_mime(email: Email, sender: str) -> EmailMessage:
     msg = EmailMessage()
     msg["From"] = sender
     msg["To"] = ", ".join(email.to)  # Bcc is never written into the headers
     msg["Subject"] = email.subject
-    msg.set_content(email.text)
+    msg.set_content(email.text, cte="quoted-printable")
+    _keep_from(msg)
     if email.html:
-        msg.add_alternative(email.html, subtype="html")
+        msg.add_alternative(email.html, subtype="html", cte="quoted-printable")
+        html_part = msg.get_body(("html",))
+        _keep_from(html_part)
         if email.inline:
-            html_part = msg.get_body(("html",))
             for cid, mimetype, data in email.inline:
                 maintype, subtype = mimetype.split("/", 1)
                 html_part.add_related(

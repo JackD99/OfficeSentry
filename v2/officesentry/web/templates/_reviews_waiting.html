@@ -1,0 +1,7 @@
+{#- The reviews that wait for somebody, on Today and To propose (reporting.first_waiting): how many, and the way into the
+    first, which leads on to the next. -#}
+{% from "_macros.html" import icon %}
+{% macro reviews_waiting(r) -%}
+{% if r %}<p class="callout reviews-waiting">{{ icon('send') }}<span class="grow"><strong>{{ r.n|plural('review') }} to approve</strong> for {{ r.month }}. <a href="{{ r.all }}">See {{ 'it' if r.n == 1 else 'them all' }}</a></span>
+  <a class="btn sm primary" href="{{ r.first }}">Open {{ 'it' if r.n == 1 else 'the first' }}<span class="sr-only">: {{ r.name }}</span></a></p>{% endif %}
+{%- endmacro %}

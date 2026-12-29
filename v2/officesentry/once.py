@@ -60,6 +60,12 @@ def start(conn, key: str | None, tenant_id: int | None = None) -> None:
     _set(conn, key, STARTED, tenant_id)
 
 
+def owe(conn, key: str, tenant_id: int | None = None) -> None:
+    """The step has to happen because of what the caller's transaction stores: ``STARTED`` until whoever does it
+    says ``forget``. For one that may be done twice."""
+    _set(conn, key, STARTED, tenant_id)
+
+
 def done(conn, key: str | None, tenant_id: int | None = None) -> None:
     """The step is finished and never happens again, whatever its outcome was."""
     _set(conn, key, DONE, tenant_id)

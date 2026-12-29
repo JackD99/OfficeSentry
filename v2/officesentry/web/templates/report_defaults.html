@@ -3,7 +3,7 @@
 {% from "_scope.html" import scope_here with context %}
 {% block title %}Report defaults · Office Sentry{% endblock %}
 {% block content %}
-<div class="page-head"><div><h2 class="page-title">Report defaults</h2><div class="sub">The view a report opens on for the whole team, on every client: its filters, values left out, columns, sort, first rows and tables left out. Its PDF, downloads and scheduled emails follow it; saved views and headline figures show their own rows.</div></div></div>
+<div class="page-head"><div><h1 class="page-title">Report defaults</h1><div class="sub">The view a report opens on for the whole team, on every client: its filters, values left out, columns, sort, first rows and tables left out. Its PDF, downloads and scheduled emails follow it; saved views and headline figures show their own rows.</div></div></div>
 {{ scope_here() }}
 <section class="card flush">
   {% if rows %}

@@ -48,7 +48,7 @@ def opened(browser, portal):
 
 
 def test_checks_searches_and_sorts_every_client(opened):
-    page = opened("/across/checks")
+    page = opened("/across/checks?view=squares")
     rows = page.locator("#check-matrix tbody tr")
     expect(rows).to_have_count(25)
     box = page.locator("input[data-filter~='check-matrix']")
@@ -105,9 +105,19 @@ def test_todays_folds_stay_open_as_more_of_one_is_asked_for(opened):
     expect(lines).to_have_count(58)
 
 
-@pytest.mark.parametrize("path", ["/today", "/across/checks", "/upcoming", "/projects", "/", "/admin/tenants"])
+@pytest.mark.parametrize(
+    "path", ["/today", "/across/checks?view=squares", "/upcoming", "/projects", "/", "/admin/tenants"]
+)
 def test_a_phone_shows_how_much_there_is_and_scrolls_only_down(opened, path):
     page = opened(path, PHONE)
     rest = page.locator(".show-rest:visible, button.show-all:visible").first
     expect(rest).to_be_attached()
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+
+
+def test_a_phone_keeps_each_kind_of_check_on_its_own_line(opened):
+    page = opened("/across/checks?view=squares", PHONE)
+    cells = page.locator("#check-matrix tbody tr").first.locator("td:not(:first-child)")
+    boxes = [cells.nth(i).bounding_box() for i in range(cells.count())]
+    assert len(boxes) > 10
+    assert all(below["y"] >= above["y"] + above["height"] - 1 for above, below in zip(boxes, boxes[1:], strict=False))

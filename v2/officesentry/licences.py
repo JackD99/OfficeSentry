@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from . import cloud_pcs, list_prices
+from . import client_settings, cloud_pcs, list_prices
 from .devices import parse_ts
 from .snapshot import LOGGED
 from .text import plural
@@ -200,6 +200,19 @@ def own_margin(tenant) -> float | None:
     return parse_margin(value) if value is not None else None
 
 
+def groups_margin(conn, tenant_id) -> float | None:
+    """The margin chosen for the client's groups (or, with ``client_settings.InGroup``, for one group)."""
+    key = client_settings.MARGIN_KEY
+    who = client_settings.Inherits(tenant_id) if isinstance(tenant_id, int) else tenant_id
+    return parse_margin(client_settings.given(conn, who, (key,)).get(key, ""))
+
+
+def chosen_margin(conn, tenant) -> float | None:
+    """The client's own margin, or else its groups'; None follows the MSP's."""
+    own = own_margin(tenant)
+    return groups_margin(conn, tenant["id"]) if own is None else own
+
+
 def uses_list_prices(conn) -> bool:
     return _setting(conn, LIST_KEY) != "off"
 
@@ -255,12 +268,12 @@ class PriceBook:
 
 
 def price_book(conn, tenant=None) -> PriceBook:
-    """The prices for one client (its own margin if it has one), or at the MSP's margin without one."""
+    """The prices for one client (at its own margin or its groups', if there is one), or without one at the MSP's."""
     entered = {
         r["sku_part_number"]: r["monthly_price"]
         for r in conn.execute("SELECT sku_part_number, monthly_price FROM sku_prices")
     }
-    margin = own_margin(tenant) if tenant is not None else None
+    margin = chosen_margin(conn, tenant) if tenant is not None else None
     if margin is None:
         margin = msp_margin(conn)
     return PriceBook(entered, currency(conn), margin, uses_list_prices(conn))
@@ -587,6 +600,14 @@ def cut_off(sku: dict) -> int:
     units = sku.get("prepaidUnits") if isinstance(sku.get("prepaidUnits"), dict) else {}
     used = sku.get("consumedUnits") if isinstance(sku.get("consumedUnits"), int) else 0
     return max(used - sum(v for v in (units.get("enabled"), units.get("warning")) if isinstance(v, int)), 0)
+
+
+def lapsing_severity(status: str, sku: dict) -> str:
+    """How serious a subscription in its grace period, suspended or locked out is, the same on every page: by whether
+    anybody loses something."""
+    if status == "Warning":
+        return "high"
+    return "high" if cut_off(sku) else "low"
 
 
 def is_free(sku: dict) -> bool:

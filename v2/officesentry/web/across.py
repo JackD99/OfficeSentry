@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from .. import client_backups, permissions, standards
-from ..checks import PROBLEM_NAMES
+from ..checks import PROBLEM_NAMES, RULES
 from ..collectors import REGISTRY
 from ..db import audit
 from ..findings import said, said_fixed
@@ -25,6 +25,7 @@ from ..reports import (
     data_reports,
     defaults,
     documents,
+    finding_sheet,
     kept_rows,
     month_changes,
     one_app,
@@ -41,10 +42,9 @@ from ..reports import (
     workbook,
 )
 from ..reports import client_backups as backups_report
-from ..reports.monthly_review import build as build_review
-from ..reports.monthly_review import leave_out
+from ..reports.monthly_review import ISO, STALE_AFTER
 from ..reports.registry import DECLARED
-from . import as_of, first_rows, follow, lending, row_details, story
+from . import as_of, changes_bar, client_review, first_rows, follow, lending, row_details, row_extras, story
 from .access import (
     by_report,
     can,
@@ -59,7 +59,7 @@ from .access import (
 )
 from .groups import group_aware, scope, scoped_tenants
 from .printing import file_response, pdf_response
-from .reporting import left_out_checks, report_extras
+from .reporting import left_out_checks
 from .reports import exists, hidden_reports, report_capability
 from .saved_views import MAX_VIEWS, OPENED, full, mine, opened, saved_note, saved_text, within
 from .saved_views import store as store_view
@@ -207,6 +207,13 @@ def last_read(tenants, key: str = "") -> dict[int, str]:
     return read
 
 
+def behind(tenants) -> dict[int, str]:
+    """When each client's data was last read, for those where nothing has been for over ``STALE_AFTER``: {tenant id:
+    time}. A list over all clients says it under the client's name, so old figures don't pass for today's."""
+    cutoff = (datetime.now(UTC) - STALE_AFTER).strftime(ISO)
+    return {tenant_id: at for tenant_id, at in last_read(tenants).items() if at < cutoff}
+
+
 def column_capability(rollup: rollups.Rollup, column: rollups.Column) -> str:
     """The capability a column's figures need on a client: the monthly review's figures each belong to the
     report they open (findings and changes to the security area), so on the Clients page someone sees a
@@ -276,6 +283,7 @@ def rollup_page(data: rollups.Rollup, since=None, template="clients.html", **ext
         since=since,
         shown=first_rows.take("clients", data.rows, first_rows.CLIENTS, first_rows.client_words),
         last_read=read,
+        behind=behind([r.tenant for r in data.rows]),
         read_dates=sorted(read[r.tenant["id"]] for r in data.rows if not r.note and r.tenant["id"] in read),
         key=data.key,
         columns=columns,
@@ -292,7 +300,7 @@ def rollup_page(data: rollups.Rollup, since=None, template="clients.html", **ext
 def rollup(key: str):
     if key == "review":  # the Clients page
         return redirect(url_for("tenants.dashboard"))
-    allowance = precomputed.Allowance(precomputed.ROWS_WAIT)
+    allowance = precomputed.Allowance(precomputed.ROWS_WAIT, g.db)
     data = _rollup_or_404(key, allowance)
     precomputed.queue_missing(g.db, allowance.late)
     return rollup_page(data, since=since.line(data, request.args.get("show", "")))
@@ -384,6 +392,7 @@ def rows(key: str, table: str):
     row = row_details.opened(data.report, [tv], view, path)
     if row["row_asked"] and row["row"] and row["row"].tenant_id:
         story.tell(tenant_or_404(row["row"].tenant_id), row["row"])
+        row_extras.add(data.report, row["row"])
     if alone := row_details.fragment(row):
         return alone
     return render_template(
@@ -462,6 +471,9 @@ def save_rows_view(key: str, table: str):
 # -- Every check, for every tenant ---------------------------------------------------------
 
 
+CLIENTS_EACH = 10  # clients listed under a problem; a page of its own has the rest (?check=)
+
+
 def _check_matrix(wait: float | None = None):
     return rollups.check_matrix(g.db, scoped_tenants(), wait=wait)
 
@@ -476,8 +488,13 @@ def _chosen_category(matrix: rollups.CheckMatrix):
 @needs("clients.compare", "reports.security")
 @group_aware
 def checks():
+    """Which problems are most common, and who has them. A square for every check at every client is a second view
+    (``?view=squares``), and so is a category's checks by name (``?category=`` alone, as links have always had it)."""
     matrix = _check_matrix(precomputed.ROWS_WAIT)
     categories = matrix.categories
+    shown = request.args.get("view", "")
+    if shown != "squares" and (shown == "problems" or "category" not in request.args):
+        return _problems(matrix)
     return render_template(
         "check_matrix.html",
         matrix=matrix,
@@ -485,6 +502,40 @@ def checks():
         categories=categories,
         chosen=_chosen_category(matrix),
         slugs={c[0]: views.slug(c[0]) for c in categories},
+        read_dates=sorted(last_read([r.tenant for r in matrix.rows if not r.note]).values()),
+        behind=behind([r.tenant for r in matrix.rows]),
+        **_picker(),
+    )
+
+
+def _problems(matrix: rollups.CheckMatrix):
+    chosen = _chosen_category(matrix)
+    every = matrix.problems()
+    severe = request.args.get("severity") == "severe"
+    bad = [p for p in every if p.severity in ("critical", "high")]
+    listed = bad if severe else every
+    counts = {name: sum(1 for p in listed if p.category == name) for name, _ in matrix.categories}
+    within = {
+        what: [p for p in found if not chosen or p.category == chosen[0]]
+        for what, found in (("all", every), ("severe", bad))
+    }
+    problems = within["severe" if severe else "all"]
+    if only := request.args.get("check", ""):
+        problems = [p for p in problems if p.key == only]
+    advice = {r.key: finding_sheet.steps(r.recommendation) for r in RULES}
+    return render_template(
+        "check_problems.html",
+        matrix=matrix,
+        problems=problems,
+        counts={what: len(found) for what, found in within.items()},
+        severe=severe,
+        advice=advice,
+        chosen=chosen[0] if chosen else "",
+        only=only,
+        most=None if only else CLIENTS_EACH,
+        categories=[(name, views.slug(name), n) for name, n in counts.items() if n],
+        asked=[r for r in matrix.rows if not r.note],
+        behind=behind([r.tenant for r in matrix.rows if not r.note]),
         read_dates=sorted(last_read([r.tenant for r in matrix.rows if not r.note]).values()),
         **_picker(),
     )
@@ -1102,10 +1153,16 @@ def _change_areas(report) -> list[tuple[str, list]]:
 def tenant_changes(tenant_id: int):
     t = tenant_or_404(tenant_id)
     page = _tenant_changes(t)
+    report, period = page["report"], page["period"]
+    stays = {"by": "day"} if request.args.get("by") == "day" else {}
+    since, until = report.since.date(), report.until.date() if period and period.end else page["today"]
+    said = page["title"].removeprefix("What changed ").removeprefix("in ")
     return render_template(
         "tenant_changes.html",
         tenant=t,
-        periods=month_changes.PERIODS,
+        bar=changes_bar.build(
+            g.db, t["id"], changes_bar.CHANGES, said[:1].upper() + said[1:], since, until, page["query"], **stays
+        ),
         page_rows=views.PAGE_ROWS,
         together=_together(t, page) if is_staff() else None,
         how_fixed=said_once.how_fixed(page["report"].fixed_findings),
@@ -1216,8 +1273,10 @@ def review_csv(tenant_id: int):
     """The monthly review's findings, one row per affected account or object, less what the month-end reviewer
     left out, as its page, PDF and workbook are."""
     t = tenant_or_404(tenant_id)
-    hidden = report_extras(t, page=False)["month_end"]["hidden"]
-    report = leave_out(build_review(g.db, t), hidden)
+    review = client_review.shown(t, page=False)
+    if review is None:
+        return client_review.waiting_page(t, file=True)
+    report = review.report
     table = tables.Table(
         "Findings",
         ["Severity", "Category", "Check", "Subject", "Detail", "New", "Recommendation"],

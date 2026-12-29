@@ -8,9 +8,9 @@ import pytest
 from officesentry import store
 from officesentry.reports import data_reports
 from officesentry.reports.registry import source_of
-from officesentry.reports.specific import ENTRIES
 from officesentry.reports.specific.judge import judge
 from officesentry.snapshot import TenantSnapshot
+from tests.library_rows import entry_of
 from tests.seed import seed_tenant
 from tests.test_specific_mail import BOX, LIST, NOW, PHONE, RIGHTS, RULE, SHARED, SIZE, USER, ago, box, size
 
@@ -261,12 +261,12 @@ def report_of(db, tenant_id, key, data):
     for (collector, kind), rows in (NOTHING | {USER: TWO, BOX: [own("ann"), own("bob")]} | data).items():
         like = (snap.objects(collector, kind) or [{}])[0]
         snap._objects[(collector, kind)] = [like | row for row in rows]
-    return data_reports.build(db, tenant, ENTRIES[key].report, NOW, snap=snap, opens=data_reports.everything)
+    return data_reports.build(db, tenant, entry_of(key).report, NOW, snap=snap, opens=data_reports.everything)
 
 
 @pytest.mark.parametrize(("key", "data", "expected"), JOINED, ids=[c[0] for c in JOINED])
 def test_a_joined_entry_finds_its_rows_and_no_others(db, two_tenants, key, data, expected):
-    found = judge(report_of(db, two_tenants[0], key, data), ENTRIES[key])
+    found = judge(report_of(db, two_tenants[0], key, data), entry_of(key))
     assert not found.problem
     assert sorted(str(found.section.rows[r][0]) for r in found.rows) == expected
     assert len(found.section.rows) > len(expected)  # there was something to leave out
@@ -294,19 +294,19 @@ def test_nothing_is_said_to_be_none_when_what_it_needs_was_never_read(db, two_te
         if snap.has(kind[0]):
             like = (snap.objects(*kind) or [{}])[0]
             snap._objects[kind] = [like | row for row in rows]
-    made = data_reports.build(db, tenant, ENTRIES[key].report, NOW, snap=snap, opens=data_reports.everything)
-    found = judge(made, ENTRIES[key])
+    made = data_reports.build(db, tenant, entry_of(key).report, NOW, snap=snap, opens=data_reports.everything)
+    found = judge(made, entry_of(key))
     assert not found.rows and not found.known
 
 
 def cells(db, tenant_id, key, data, *columns):
-    section = judge(report_of(db, tenant_id, key, data), ENTRIES[key]).section
+    section = judge(report_of(db, tenant_id, key, data), entry_of(key)).section
     return [[str(row[section.columns.index(c)]) for c in columns] for row in section.rows]
 
 
 def test_a_mailbox_not_asked_about_yet_has_nobody_counted(db, two_tenants):
     data = {BOX: [own("info", **SHARED), own("new", **SHARED)], RIGHTS_READ: [{"checkedAt": {"info": ago(1)}}]}
-    found = judge(report_of(db, two_tenants[0], "shared-mailboxes-nobody", data), ENTRIES["shared-mailboxes-nobody"])
+    found = judge(report_of(db, two_tenants[0], "shared-mailboxes-nobody", data), entry_of("shared-mailboxes-nobody"))
     assert [found.section.rows[r][0] for r in found.rows] == ["info@x.com"]
     assert found.unsure == 1  # the one that wasn't
 

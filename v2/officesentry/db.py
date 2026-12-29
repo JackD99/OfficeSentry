@@ -7,6 +7,7 @@ so a failure leaves the database at the previous version.
 
 from __future__ import annotations
 
+import errno
 import logging
 import re
 import sqlite3
@@ -51,18 +52,29 @@ def is_locked(exc: BaseException) -> bool:
     return isinstance(exc, sqlite3.OperationalError) and ("locked" in str(exc) or "busy" in str(exc))
 
 
-def try_write(conn: sqlite3.Connection, sql: str, params=(), wait_ms: int = QUICK_WAIT_MS) -> bool:
+def is_full(exc: BaseException) -> bool:
+    """True when a write failed for want of room on the disk, in the database or in a file beside it."""
+    if isinstance(exc, sqlite3.OperationalError):
+        return "disk is full" in str(exc)
+    return isinstance(exc, OSError) and exc.errno == errno.ENOSPC
+
+
+def try_write(
+    conn: sqlite3.Connection, sql: str, params=(), wait_ms: int = QUICK_WAIT_MS, must_fit: bool = False
+) -> bool:
     """Run one write outside a transaction, waiting at most ``wait_ms`` for the write lock; False if it was
-    still held. For bookkeeping a page can do without this once (noting a session was seen, storing a row
-    it just built): a long write elsewhere, such as a restore, a backup or an erase's VACUUM, then neither
-    holds the page up nor fails it, and the next page does the bookkeeping instead."""
+    still held, or the disk is full. For bookkeeping a page can do without this once (noting a session was
+    seen, storing a row it just built): a long write elsewhere, such as a restore, a backup or an erase's
+    VACUUM, then neither holds the page up nor fails it, and the next page does the bookkeeping instead.
+    With ``must_fit`` a full disk raises: a lock is over in moments, but a disk can stay full for days, too long to
+    give anything out without the count or the record that goes with it."""
     usual = conn.execute("PRAGMA busy_timeout").fetchone()[0]
     conn.execute(f"PRAGMA busy_timeout = {int(wait_ms)}")
     try:
         conn.execute(sql, params)
         return True
     except sqlite3.OperationalError as exc:
-        if not is_locked(exc):
+        if not is_locked(exc) and (must_fit or not is_full(exc)):
             raise
         return False
     finally:

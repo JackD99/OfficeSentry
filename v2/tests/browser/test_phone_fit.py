@@ -64,7 +64,7 @@ def test_month_end_notes_keep_their_remove_button_in_the_card(page, site, db):
     server, ids, _ = site
     page.goto(f"{server.url}/reporting")
     period = page.url.rstrip("/").rsplit("/", 1)[-1]
-    url = f"{server.url}/reporting/{period}/{ids[0]}"
+    url = f"{server.url}/reporting/{period}/{ids[0]}/evidence"
     page.goto(url)
     rule = page.locator(".review-check").first.get_attribute("data-item").removeprefix("check:")
     notes = (("staff", "Short"), ("client", "First line\nand a second, longer line of words"), ("staff", "Z" * 180))

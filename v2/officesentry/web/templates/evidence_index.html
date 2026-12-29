@@ -2,13 +2,7 @@
 {% from "_macros.html" import icon, ts, tenant_header, report_picker with context %}
 {% from "_evidence.html" import verdict_pill with context %}
 {% block title %}Evidence · {{ tenant.name }}{% endblock %}
-{% block content %}
-{{ tenant_header(tenant, 'evidence', slim=true) }}
-<div class="report-layout">
-<div class="report-main" id="report" tabindex="-1">
-<div class="report-bar">{{ report_picker(tenant, 'evidence', title='Evidence and certifications') }}</div>
-<div class="report-says"><p class="muted small m0">Pick what {{ tenant.name }} is going for. Each pack judges the scheme's controls from Microsoft 365 data, says what to fix, and gives the answers to paste into the form.</p></div>
-
+{% macro packs(groups) %}
 <div class="card flush table-card has-lead">
 <div class="table-scroll">
 <table class="stack-sm packs">
@@ -31,6 +25,21 @@
 </table>
 </div>
 </div>
+{% endmacro %}
+{% block content %}
+{{ tenant_header(tenant, 'evidence', slim=true) }}
+<div class="report-layout">
+<div class="report-main" id="report" tabindex="-1">
+<div class="report-bar">{{ report_picker(tenant, 'evidence', title='Evidence and certifications') }}</div>
+<div class="report-says"><p class="muted small m0">{% if staff %}Pick what {{ tenant.name }} is going for. Each pack judges the scheme's controls from Microsoft 365 data, says what to fix, and gives the answers to paste into the form.{% else %}How you stand against the security schemes that customers and insurers ask about. Open one to see what's in place, what isn't, and the answers for its form.{% endif %}</p></div>
+
+{{ packs(groups) }}
+{% if elsewhere %}{% set n = elsewhere|sum(attribute=1, start=[])|length %}
+<details class="elsewhere" id="elsewhere"><summary>{{ n|plural('more pack') }}, for other countries</summary>
+<p class="muted small">{{ tenant.name }} is in {{ country }}, and these are rarely asked for there.</p>
+{{ packs(elsewhere) }}
+</details>
+{% endif %}
 
 <p class="footnote">Verdicts come from Microsoft 365 settings and accounts read with read-only access. Oldest data used: {{ ts(oldest_data, 'not collected yet') }}.</p>
 </div>

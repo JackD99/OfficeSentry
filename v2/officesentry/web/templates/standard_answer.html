@@ -4,7 +4,7 @@
 {% block title %}{{ q.question }} · Standard answers{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('standard_answers.index') }}">&larr; Standard answers</a></div>
-<div class="page-head"><div><h2 class="page-title">{{ q.question }}</h2>
+<div class="page-head"><div><h1 class="page-title">{{ q.question }}</h1>
   <div class="sub">{{ standard.said ~ '.' if standard else 'No standard answer yet. The words below are a start: fill in the parts in [brackets].' }}</div></div></div>
 
 {% if standard and standard.old %}

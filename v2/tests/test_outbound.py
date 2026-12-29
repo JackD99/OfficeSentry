@@ -14,7 +14,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from officesentry import outbound
+from officesentry import alerts, outbound
 
 HOST = "slow.example"
 LIMIT = 0.6
@@ -143,6 +143,42 @@ def test_a_redirect_is_an_answer_not_a_way_on(serve):
     head = b"HTTP/1.1 302 Found\r\nLocation: https://169.254.169.254/\r\nContent-Length: 2\r\n\r\nno"
     answer = outbound.get(serve(lambda s: s.sendall(head)), seconds=5, max_bytes=100)
     assert (answer.status, answer.body) == (302, b"")
+
+
+@pytest.mark.parametrize("private", [False, True])
+def test_what_a_webhook_says_is_never_read(serve, monkeypatch, private):
+    """Only how it answered counts, so a long answer can't hold up the other alerts."""
+    sent, stopped = [], threading.Event()
+
+    def endless(sock):
+        sock.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n")
+        try:
+            while len(sent) < 500:
+                sock.sendall(b"a" * 2**20)
+                sent.append(1)
+        finally:
+            stopped.set()
+
+    url = serve(endless)
+    if private:  # the server's owner allows internal webhooks, so the name is looked up by the connection itself
+        monkeypatch.setenv(alerts.ALLOW_PRIVATE_ENV, "1")
+        real = socket.getaddrinfo
+        monkeypatch.setattr(
+            socket, "getaddrinfo", lambda host, *a, **k: real("127.0.0.1" if host == HOST else host, *a, **k)
+        )
+    began = time.monotonic()
+    alerts.post(url, {"x": 1})
+    assert time.monotonic() - began < 5
+    assert stopped.wait(5) and len(sent) < 50  # hung up on, long before the end
+
+
+def test_a_webhook_that_drips_its_answer_is_cut_off(serve, monkeypatch):
+    monkeypatch.setattr(alerts, "TIMEOUT", LIMIT)
+    url = serve(lambda s: drip(s, b"HTTP/1.1 200 OK\r\nX-Slow: "))
+    began = time.monotonic()
+    with pytest.raises(alerts.AlertError, match="No answer within"):
+        alerts.post(url, {"x": 1})
+    assert time.monotonic() - began < LIMIT + 1
 
 
 @pytest.mark.parametrize("url", ["http://a.example/", "ftp://a.example/", "https:///x", "//a.example/"])

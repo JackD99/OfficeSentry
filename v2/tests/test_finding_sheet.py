@@ -378,7 +378,7 @@ def test_handed_to_me_on_the_findings_tab(client, db, world):
     findings.hand(db, mine["id"], ids["analyst"], "admin")
     findings.hand(db, theirs["id"], ids["both"], "admin")
     login(client, "analyst")
-    page = client.get(f"/tenants/{alpha}/findings").get_data(as_text=True)
+    page = client.get(f"/tenants/{alpha}/findings?list=1").get_data(as_text=True)
     assert f'href="/tenants/{alpha}/findings?mine=1"' in page and "Handed to me <span" in page
     assert "Handed to you</span>" in page and "Handed to both</span>" in page
     page = client.get(f"/tenants/{alpha}/findings?mine=1").get_data(as_text=True)

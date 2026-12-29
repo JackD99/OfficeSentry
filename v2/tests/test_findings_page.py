@@ -85,19 +85,21 @@ def test_page_filters_and_actions(client, db, two_tenants):
     seed_tenant(db, alpha)
     make_user(db, "analyst", role="analyst", tenants=[alpha])
     login(client, "analyst")
-    page = client.get(f"/tenants/{alpha}/findings").get_data(as_text=True)
+    page = client.get(f"/tenants/{alpha}/findings?list=1").get_data(as_text=True)
     assert 'id="t-open-findings"' in page and 'id="t-accepted-risks"' in page
     assert 'id="check-guest_admins"' in page and 'data-group="check-guest_admins"' in page
     assert 'class="sheet-link"' in page and 'data-groups="tbl-open-findings"' in page  # each row opens its sheet
     assert f'action="/tenants/{alpha}/findings.pdf"' in page and f'href="/tenants/{alpha}/findings.xlsx"' in page
     assert f"/tenants/{alpha}/findings.csv?section=1" in page
-    high = client.get(f"/tenants/{alpha}/findings?f=open-findings/flag:high").get_data(as_text=True)
+    high = client.get(f"/tenants/{alpha}/findings?list=1&f=open-findings/flag:high").get_data(as_text=True)
     assert "Severity: High" in high
     body = high.split('id="tbl-open-findings"')[1].split("</table>")[0]
     assert 'class="flag-high ' in body and 'class="flag-medium ' not in body and 'class="flag-low ' not in body
     guest = _finding(db, alpha, "guest_admins")
     assert f'data-key="{guest["id"]}"' in page  # each row carries its finding, for row actions
-    check = client.get(f"/tenants/{alpha}/findings?f=open-findings/check:{quote(_title(guest))}").get_data(as_text=True)
+    check = client.get(f"/tenants/{alpha}/findings?list=1&f=open-findings/check:{quote(_title(guest))}").get_data(
+        as_text=True
+    )
     assert check.split('id="tbl-open-findings"')[1].count('class="group"') == 1
     resp = client.post(f"/findings/{guest['id']}/accept", data={"note": "Known partner", **owned(db)})
     assert resp.headers["Location"].endswith(f"/tenants/{alpha}/findings#t-accepted-risks")

@@ -2,6 +2,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf %}
 {% from "_device_code.html" import device_code %}
+{% from "_fold.html" import fold_head %}
 {% from "_scope.html" import scope_here with context %}
 {% block title %}Defender for Endpoint · Office Sentry{% endblock %}
 {% block content %}
@@ -9,7 +10,7 @@
 {% set status = sign_in.status if sign_in else none %}
 {% set active = status in ('waiting', 'working') %}
 {% set left = offered|rejectattr(0, 'in', ready_clouds)|list %}
-<div class="page-head"><div><h2 class="page-title">Defender for Endpoint {% if ready %}<span class="pill ok">Ready</span>{% else %}<span class="pill">Not set up</span>{% endif %}</h2>
+<div class="page-head"><div><h1 class="page-title">Defender for Endpoint</h1>
   <div class="sub">The software on each client's devices, its known weaknesses and the updates that fix them. It uses an app of its own, with {{ permissions|length }} read-only permissions, for clients with Defender for Business or Defender for Endpoint Plan 2.</div></div></div>
 {{ scope_here() }}
 
@@ -80,8 +81,7 @@
 {% endif %}
 
 {% if ready %}
-<section class="card flush" id="clients">
-  <div class="card-head"><h2>Clients</h2></div>
+<details class="card flush fold" id="clients"{% if clients|length <= 8 %} open{% endif %}>{{ fold_head('Clients', '%d of %d approved'|format(clients|selectattr('1.tone', 'equalto', 'ok')|list|length, clients|length)) }}
   {% if clients %}
   <p class="intro muted">Only send the link to clients that have Defender for Endpoint. Microsoft refuses the approval in a tenant that has never had it.</p>
   <table class="stack-sm">
@@ -98,7 +98,7 @@
   {% else %}
   <p class="intro muted">No clients yet.</p>
   {% endif %}
-</section>
+</details>
 <section class="card" id="app">
   <div class="card-head"><h2>The app</h2></div>
   <dl class="kv">

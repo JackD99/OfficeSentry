@@ -12,7 +12,7 @@ def test_unsaved_commentary_survives_a_link_on_the_page(browser, site):
     with browser.new_context(viewport={"width": 1366, "height": 768}) as context:
         screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
         page = context.new_page()
-        page.goto(f"{server.url}/reporting/{month_end.current_period('UTC')}/{ids[0]}")
+        page.goto(f"{server.url}/reporting/{month_end.current_period('UTC')}/{ids[0]}/evidence")
         commentary = page.locator("textarea[name=commentary]")
         commentary.fill("Typed, not saved")
         address = page.url

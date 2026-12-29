@@ -440,7 +440,7 @@ def test_nobody_sends_what_they_cannot_open(client, db, vault, service, two_tena
 def test_a_clients_page_is_in_its_settings_in_both_layouts(admin, db, vault, service, two_tenants, layout):
     connect(db, vault, service)
     db.execute("UPDATE users SET layout = ?", (layout,))
-    page = text(admin.get(f"/tenants/{two_tenants[0]}/collection"))
+    page = text(admin.get(f"/tenants/{two_tenants[0]}/overrides"))
     assert f'<a href="/tenants/{two_tenants[0]}/documentation">Documentation ' in page
     page = text(admin.get(f"/tenants/{two_tenants[0]}/documentation"))
     assert f'<a href="/tenants/{two_tenants[0]}/documentation" class="active" aria-current="page">' in page

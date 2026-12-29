@@ -14,11 +14,6 @@ having.add(
     "computer-apps", "All", "Which company computers have each app", "Search for the app, then open its list.",
     words="who has installed software inventory find discovered detected laptop program",
 )  # fmt: skip
-having.add(
-    "computer-apps-rare", "On one or two", "Apps on only one or two company computers",
-    "Somebody put these on by hand. Check that each is meant to be there.", most={"computers": 2}, sort="computers",
-    words="unusual odd rare one-off unapproved shadow it", also=("protection",),
-)  # fmt: skip
 
 versions = topic("software").family(
     "Old versions by computer", "Which computers are behind the others.", REPORT, "versions-on-each-computer"

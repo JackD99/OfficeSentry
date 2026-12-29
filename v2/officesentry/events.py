@@ -1037,6 +1037,78 @@ def signins_between(
             )
 
 
+def alike(
+    conn,
+    tenant_id: int,
+    start: datetime,
+    end: datetime,
+    limit: int,
+    *,
+    people: Iterable[str] = (),
+    ip: str = "",
+    country: str = "",
+    app: str = "",
+    code: int | None = None,
+    outcome: str = "",
+    single_factor: bool = False,
+    policy: tuple[str, str] | None = None,
+) -> tuple[list[dict], int]:
+    """The newest ``limit`` interactive sign-ins from ``start`` to ``end`` (inclusive) that have all of what's asked
+    for, and how many there are. ``people`` are sign-in names or object IDs, ``outcome`` is ``signins.outcome``'s and
+    ``policy`` a Conditional Access policy's ID with how it came out (``policy_results.LETTERS``). Picked and counted
+    by the database, so it's quick for a large client."""
+    where = _where(conn, tenant_id)
+    if where is None:
+        return [], 0
+    base, key = where
+    lo, hi = int(start.timestamp()), int(end.timestamp())
+    rules, fixed = ["tenant = ?", "ts BETWEEN ? AND ?", "interactive = 1"], [key, lo, hi]
+    if ip:
+        rules.append("ip = ?")
+        fixed.append(ip)
+    if code is not None:
+        rules.append("code = ?")
+        fixed.append(code)
+    if outcome == "success":
+        rules.append("code = 0")
+    elif outcome:
+        prompts = ", ".join(str(int(c)) for c in signins.INTERRUPTS)
+        rules.append(f"code <> 0 AND code {'IN' if outcome == 'interrupted' else 'NOT IN'} ({prompts})")
+    if single_factor:
+        rules.append("mfa = 0")
+    wanted = {p for p in people if p}
+    found: list[dict] = []
+    total = 0
+    for month in _months(lo, hi):
+        with _open(_path(base, "signins", month), "signins") as db:
+            if db is None:
+                continue
+            names = _names(db, key)
+            labels = []  # (columns, the labels one of them has to have)
+            if wanted:
+                labels.append((("user", "user_id"), _ids_of(names, wanted)))
+            for column, name in (("country", country), ("app", app)):
+                if name:
+                    labels.append(((column,), [i for i, n in names.items() if n == name]))
+            if policy:
+                known = [i for (i,) in db.execute(_KNOWN, (key,))]
+                came_out = [i for i in known if any((p, how) == policy for p, _, how in _ca_results(names[i], names))]
+                labels.append((("ca",), came_out))
+            if not all(ids for _, ids in labels):
+                continue
+            sql, args = list(rules), list(fixed)
+            for columns, ids in labels:
+                marks = ", ".join("?" * len(ids))
+                sql.append("(" + " OR ".join(f"{c} IN ({marks})" for c in columns) + ")")
+                args += ids * len(columns)
+            asked = f"FROM signin WHERE {' AND '.join(sql)}"
+            total += db.execute(f"SELECT COUNT(*) {asked}", args).fetchone()[0]
+            if len(found) < limit:
+                newest = f"SELECT {', '.join(SIGNIN_COLUMNS)} {asked} ORDER BY ts DESC, id LIMIT ?"
+                found += [_signin_dict(r, names) for r in db.execute(newest, (*args, limit - len(found)))]
+    return found, total
+
+
 def _detailed(db: sqlite3.Connection, names: dict[int, str], args: tuple, only: str, order: str) -> Iterator[dict]:
     """One file's sign-ins for ``signins_between``, with their details. ``only`` is SQL that picks whose."""
     n = len(SIGNIN_COLUMNS)

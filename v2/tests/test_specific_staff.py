@@ -12,6 +12,7 @@ from officesentry.collectors import REGISTRY
 from officesentry.reports import data_reports, registry
 from officesentry.reports.specific import ENTRIES, staff_tables
 from officesentry.reports.specific.judge import judge
+from tests.library_rows import entry_of
 from tests.test_answers_email_files import month  # noqa: F401 (month is a fixture)
 from tests.test_specific_files import NUMBER, OUTSIDE, ending, filled, found, shared
 from tests.test_specific_files_joined import number
@@ -74,7 +75,7 @@ def test_a_carriers_own_bill_is_a_cost_not_known(phoned):
     phoned.put("now", "phone_calls", calls.MONTH, unpriced)
     report = _made(phoned, "phone-call-people")
     assert {r[0]: r[8] for r in report.sections[0].rows}["ann@x.com"] == "Not known"
-    assert not judge(report, ENTRIES["calls-most-costly"]).known
+    assert not judge(report, entry_of("calls-most-costly")).known
 
 
 def test_which_numbers_ring(phoned):

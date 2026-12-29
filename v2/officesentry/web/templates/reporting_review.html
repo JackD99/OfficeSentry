@@ -1,17 +1,20 @@
+{#- One client's month to approve (reporting.review), on one page: what's changed, what the client will read, what they
+    won't see, who gets it and when, and Approve. What was found, the notes and the wording are on
+    reporting_evidence.html, one press away. -#}
 {% extends "base.html" %}
-{% from "_macros.html" import icon, ts, csrf, downloads, page_link with context %}
+{% from "_macros.html" import icon, ts, csrf, page_link with context %}
 {% from "_scope.html" import seen_by %}
-{% from "_first_report.html" import first_plan as plan_form, unnamed_note with context %}
+{% from "_first_report.html" import unnamed_note with context %}
 {% from "_progress.html" import progress_script with context %}
-{% set TONES = {'critical': 'bad', 'high': 'warn', 'medium': 'info', 'ok': 'ok'} %}
 {% from "_review.html" import review_steps, going_list, STATE_PILLS with context %}
+{% set TONES = {'critical': 'bad', 'high': 'warn', 'medium': 'info', 'ok': 'ok'} %}
 {% set editable = state in ('draft', 'in_review') %}
 {% set approving = task and task.status in pending %}
-{% set EVIDENCE = 8 %}
-{% set NEW_EVIDENCE = 25 %}
-{% set MARKS = {'new': 'New', 'back': 'Back again', 'worse': 'More severe', 'ended': 'Not accepted now', 'check': 'New check'} %}
-{% set put_in = problems|selectattr('included')|map(attribute='key')|list %}
 {% set nobody = plan and plan.delivery == 'email' and not emailed %}
+{% set SHOWN = 5 %}
+{% set decided = problems|selectattr('decided')|list %}
+{% set open_questions = questions|rejectattr('answered_at')|list %}
+{% set evidence_at = url_for('reporting.evidence', period=period, tenant_id=tenant.id, show=show or none) %}
 {% block title %}Review · {{ tenant.name }} · {{ label }} · Office Sentry{% endblock %}
 {#- Every form here: the token, and the list the person is going through, so "Next client" keeps to it. -#}
 {% macro form_start() -%}{{ csrf() }}{% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}{%- endmacro %}
@@ -20,126 +23,38 @@
 {% macro next_link(class='btn') -%}
 {% if next_client %}<a class="{{ class }}" href="{{ url_for('reporting.review', period=period, tenant_id=next_client.tenant.id, show=show or none) }}" title="{{ next_client.tenant.name }}">Next client &rarr;</a>{% endif %}
 {%- endmacro %}
-{% macro month_select(name, value) -%}
-<select name="{{ name }}" aria-label="Target month"><option value="">No target</option>
-  {% for m in months %}<option value="{{ m }}" {% if value == m %}selected{% endif %}>{{ period_label(m) }}</option>{% endfor %}
-  {% if value and value not in months %}<option value="{{ value }}" selected>{{ period_label(value) }}</option>{% endif %}
-</select>
-{%- endmacro %}
-{#- Leave an item out of this client's copy of the month, or put it back (month_end.leave_out). review.js sends
-    these with fetch and updates the page and the preview in place; without it they post and come back here. -#}
-{% macro leave(item, anchor, what) -%}
-{%- set out = item in left_out -%}
-<form method="post" action="{{ url_for('reporting.leave_out', period=period, tenant_id=tenant.id) }}" class="leave-form" data-leave-out>
-  {{ form_start() }}<input type="hidden" name="item" value="{{ item }}"><input type="hidden" name="anchor" value="{{ anchor }}">
-  <button class="sm ghost" name="op" value="{{ 'back' if out else 'out' }}" data-what="{{ what }}" aria-label="{{ ('Put back: ' if out else 'Leave out: ') ~ what }}"
-    title="{{ 'Put it back in this month\'s report' if out else 'Leave it out of this client\'s copy this month. Your own pages don\'t change.' }}">{{ 'Put back' if out else 'Leave out' }}</button>
-</form>
-{%- endmacro %}
-{% macro box(item, label, sub='') -%}
-<label class="check"><input type="hidden" name="scope" value="{{ item }}"><input type="checkbox" name="shown" value="{{ item }}" {% if item not in left_out %}checked{% endif %}>
-  <span>{{ label }}{% if sub %} <span class="faint">· {{ sub }}</span>{% endif %}</span></label>
-{%- endmacro %}
-{% macro suggestion(s) -%}
-<li><form method="post" action="{{ url_for('reporting.add_action', tenant_id=tenant.id) }}">
-  {{ form_start() }}<input type="hidden" name="period" value="{{ period }}"><input type="hidden" name="rule_key" value="{{ s.rule_key }}">
-  <span class="grow">{{ s.title }}<span class="effort">{{ s.effort }}{% if s.kind == 'quick' %} · {{ s.detail }}{% endif %}</span></span>{% if s.severity %}<span class="pill {{ TONES.get(s.severity, '') }}">{{ s.severity|capitalize }}</span>{% endif %}
-  <button class="sm" aria-label="Add: {{ s.title }}">{{ icon('plus') }} Add</button>
-</form></li>
-{%- endmacro %}
-{#- The serious problems this copy leaves out, each to put in or to leave out with a reason (month_end.unseen). -#}
-{% macro decide_form() -%}
+{#- One serious problem the copy leaves out: put it in, or leave it out and say why. The reason is asked for afresh every
+    month and is never filled in: what was said last time is there to read. -#}
+{% macro decide_one(p) -%}
+{% set may = not p.held_back or p.included or admin %}
 <form method="post" action="{{ url_for('reporting.decide', period=period, tenant_id=tenant.id) }}" class="decide-form">
-  {{ form_start() }}
-  {% for p in problems %}
-  {% set last = p.row or p.before %}
-  {% set was = 'in' if p.included else ('out' if last and not last.included else 'in' if last else '') %}
-  {% set may = not p.held_back or p.included or admin %}
+  {{ form_start() }}<input type="hidden" name="about-{{ p.key }}" value="{{ stamp(p) }}">
   <fieldset>
     <legend><span class="pill {{ TONES.get(p.severity, '') }}">{{ p.severity|capitalize }}</span> {{ p.result.summary|trim('.') }}</legend>
-    <input type="hidden" name="about-{{ p.key }}" value="{{ stamp(p) }}">
     <p class="small muted m0">{{ 'Nobody has picked its report for them.' if p.held_back else 'Your team left it out of this review.' if not p.included }}
-      <a href="#check-{{ p.key }}">See what was found</a></p>
-    <label class="check"><input type="radio" name="do-{{ p.key }}" value="in"{% if was == 'in' and may %} checked{% endif %}{% if not may %} disabled{% endif %}> <span>Put it in this review{% if not may %} <span class="muted">· someone who approves reviews can</span>{% endif %}</span></label>
-    <label class="check"><input type="radio" name="do-{{ p.key }}" value="out"{% if was == 'out' %} checked{% endif %}> <span>Leave it out</span></label>
-    <label>Why it's left out {{ seen_by('staff') }}
-      <input type="text" name="reason-{{ p.key }}" maxlength="{{ reason_max }}" value="{{ last.reason if last else '' }}"></label>
-    {% if not p.row and p.before %}<p class="small muted m0">Filled in from {{ period_label(p.before.period) }}. Check it's still right.</p>
-    {% elif p.row and not p.decided %}<p class="small muted m0">There's more of this now, or it's more serious, than when {{ p.row.decided_by }} decided.</p>{% endif %}
+      <a href="{{ evidence_at }}#check-{{ p.key }}">See what was found</a></p>
+    {% if p.before and not p.before.included %}<p class="small m0">Left out {{ 'last time too' if p.months < 2 else p.months ~ ' months running before this one' }}. In {{ period_label(p.before.period) }} {{ p.before.decided_by }} said: “{{ p.before.reason }}”</p>{% endif %}
+    {% if p.row and not p.decided %}<p class="small m0">There's more of this now, or it's more serious, than when {{ p.row.decided_by }} decided.</p>{% endif %}
+    <div class="decide-why">
+      <label>Why leave it out this month {{ seen_by('staff') }}
+        <select name="why-{{ p.key }}"><option value="">Pick a reason</option>{% for w in reasons %}<option>{{ w }}</option>{% endfor %}</select></label>
+      <label>In your own words <input type="text" name="reason-{{ p.key }}" maxlength="{{ reason_max }}" autocomplete="off"></label>
+    </div>
+    <div class="row-actions">
+      {% if not p.included %}<button class="primary sm" name="do-{{ p.key }}" value="in"{% if not may %} disabled title="Someone who approves reviews can"{% endif %}>Put it in the review</button>{% endif %}
+      <button class="sm" name="do-{{ p.key }}" value="out">Leave it out</button>
+    </div>
   </fieldset>
-  {% endfor %}
-  <button class="primary sm">Save</button>
 </form>
 {%- endmacro %}
-{#- One check's notes of one kind, under a heading that says who reads them. -#}
-{% macro note_group(kind, title, notes) -%}
-{% set these = notes|selectattr('visibility', 'equalto', kind)|list %}
-{% if these %}
-<div class="note-group">
-  <h3>{{ title }} {{ seen_by(kind) }}</h3>
-  <ul class="note-list">{% for n in these %}<li>
-    <span class="grow">{% if n.subject %}<strong>{{ n.subject }}:</strong> {% endif %}{{ n.body }} <span class="muted small">· {{ n.created_by }}</span></span>
-    <form method="post" action="{{ url_for('reporting.delete_note', note_id=n.id) }}">{{ form_start() }}<input type="hidden" name="period" value="{{ period }}"><button class="sm ghost" aria-label="Remove note: {{ n.body|truncate(60) }}">Remove</button></form></li>{% endfor %}</ul>
-</div>
-{% endif %}
-{%- endmacro %}
-{#- One check: what it found, what to leave out, the evidence and the notes. With “news_item”, why it's at the top. -#}
-{% macro review_check(r, news_item=none) -%}
-    {% set mine = notes|selectattr('rule_key', 'equalto', r.key)|list %}
-    {% set item = 'check:' ~ r.key %}
-    <div class="review-check{% if item in left_out %} left-out{% endif %}" id="check-{{ r.key }}" data-item="{{ item }}">
-      <div class="review-check-head"><span class="pill {{ TONES.get(r.severity, '') }}">{{ r.severity|capitalize }}</span> <span class="strong grow">{{ r.summary|trim('.') }}{% if news_item %} <span class="why-new">{{ news_item.why }}</span>{% endif %} <span class="pill left-out-tag">Left out</span></span>
-        {% if r.key not in held_back or r.key in put_in %}{{ leave(item, 'check-' ~ r.key, r.summary|trim('.')) }}{% endif %}</div>
-      {% if r.key in held_back and r.key not in put_in %}<div class="note-group"><p class="small muted m0">{{ tenant.name }} doesn't see this check in the portal, or in what you send, because nobody has picked its report for them.{% if can('reports.security', tenant.id) %} <a href="{{ url_for('client_portal.client', tenant_id=tenant.id) }}">Choose what they see</a>{% endif %}</p></div>{% endif %}
-      {% if r.findings %}
-      {% set found = evidence(r, news_item) %}
-      {% set shown = [found|selectattr(1)|list|length, NEW_EVIDENCE]|min %}{% set shown = [shown, EVIDENCE]|max %}
-      <details class="review-evidence"{% if news_item and news_item.marks %} open{% endif %}><summary>Evidence <span class="faint">· {{ r.findings|length|plural('item') }}</span></summary>
-        <ul>{% for f, why in found[:shown] %}<li>{% if why %}<span class="pill warn">{{ MARKS[why] }}</span> {% endif %}<span class="strong">{{ f.subject }}</span>{% if f.detail %} <span class="muted">{{ f.detail }}</span>{% endif %}</li>{% endfor %}</ul>
-        {% if can_open('reports.tenant_findings', tenant_id=tenant.id) %}<p class="small m0">{% if r.findings|length > shown %}And {{ r.findings|length - shown }} more. {% endif %}<a href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}#check-{{ r.key }}">Open in Findings</a></p>{% endif %}
-      </details>
-      {% endif %}
-      {% if r.key == 'admins_ca_mfa' %}{% for a, still_asked in emergency %}
-      <div class="note-group" id="emergency-{{ loop.index }}">
-        <h3>{{ 'Emergency account' if a.confirmed_by else 'Looks like your client\'s emergency account' }} {{ seen_by('staff') }}</h3>
-        <p class="small m0"><strong>{{ a.name }}</strong></p>
-        <p class="small muted m0">{{ a.why }}. {% if a.created %}Created {{ a.created|day }}. {% endif %}{{ 'Last signed in ' ~ a.last_sign_in|day if a.last_sign_in else 'No sign-in on record' }}. {{ {true: 'Has a second sign-in step', false: 'Has no second sign-in step', none: 'Second sign-in step not known'}[a.second_step] }}.</p>
-        {% if a.confirmed_by %}<p class="small muted m0">Confirmed by {{ a.confirmed_by }} {{ ts(a.confirmed_at) }}. {% if still_asked %}{{ tenant.name }} is still asked about it, because {{ still_asked }}.{% else %}{{ tenant.name }} isn't asked about it.{% endif %}</p>
-        {% else %}<p class="small muted m0">An attacker can use a name like this too, so check with whoever set it up. {% if still_asked %}{{ tenant.name }} is asked about it even once you confirm it, because {{ still_asked }}.{% else %}Once you confirm it, {{ tenant.name }} isn't asked about it.{% endif %} The finding stays open.</p>{% endif %}
-        <form method="post" action="{{ url_for('reporting.emergency_account', period=period, tenant_id=tenant.id) }}">
-          {{ form_start() }}<input type="hidden" name="account" value="{{ a.object_id }}">
-          <button class="sm{{ ' ghost' if a.confirmed_by }}" name="op" value="{{ 'undo' if a.confirmed_by else 'confirm' }}">{{ 'Take back' if a.confirmed_by else 'Yes, this is the emergency account' }}</button>
-        </form>
-      </div>
-      {% endfor %}{% endif %}
-      <details class="add-note"><summary>Add a note</summary>
-        <form method="post" action="{{ url_for('reporting.add_note', tenant_id=tenant.id) }}">
-          {{ form_start() }}<input type="hidden" name="period" value="{{ period }}"><input type="hidden" name="rule_key" value="{{ r.key }}">
-          <div class="form-row">
-            <label>About <select name="subject"><option value="">The whole check</option>{% for f in r.findings[:50] %}<option value="{{ f.subject }}">{{ f.subject }}</option>{% endfor %}</select></label>
-            <label>Who sees it <select name="visibility">{% for k, v in visibility.items() %}<option value="{{ k }}">{{ v|ours }}</option>{% endfor %}</select></label>
-          </div>
-          <label>Note <textarea name="body" rows="2" maxlength="2000"></textarea></label>
-          <button class="sm">Add note</button>
-        </form>
-      </details>
-      {{ note_group('staff', 'Staff discussion', mine) }}
-      {{ note_group('client', 'Commentary for the client', mine) }}
-    </div>
-{%- endmacro %}
 {% block content %}
-<div class="crumbs"><a href="{{ url_for('reporting.index') }}">Reviews</a><span>/</span><a href="{{ url_for('reporting.queue', period=period) }}">{{ label }}</a><span>/</span><span>{{ tenant.name }}</span></div>
-<div class="page-head">
+<div class="crumbs"><a href="{{ url_for('reporting.queue', period=period, show=show or none) }}">Reviews</a><span>/</span><span>{{ tenant.name }}</span></div>
+<div class="page-head named">
   <div><h1>{{ tenant.name }} · {{ label }}</h1>
     <div class="sub"><span class="pill {{ STATE_PILLS[state] }}">{{ 'Published' if state == 'sent' and plan and plan.delivery == 'portal' else states[state] }}</span>
       {% if plan %}On “{{ plan.name }}”{% if nobody %} · nobody to email yet{% elif not emailed %} · approving publishes to the portal only{% endif %}{% else %}Not on a report plan{% endif %}
       {% if review and review.approved_by %} · approved by {{ review.approved_by }} {{ ts(review.approved_at) }}{% endif %}</div></div>
-  <div class="actions">
-    <a class="btn" href="{{ url_for('reporting.queue', period=period, show=show or none) }}">&larr; All reviews</a>
-    {% if can_open('reports.tenant_report', tenant_id=tenant.id) %}<a class="btn" href="{{ url_for('reports.tenant_report', tenant_id=tenant.id) }}">{{ icon('eye') }} See the report</a>{% endif %}
-    {% if can_open('reports.tenant_report_pdf', tenant_id=tenant.id) %}{{ downloads([('PDF', url_for('reports.tenant_report_pdf', tenant_id=tenant.id), '')]) }}{% endif %}
-    {{ next_link() }}
-  </div>
+  <div class="actions"><a class="btn" href="{{ evidence_at }}">Evidence and wording</a>{{ next_link() }}</div>
 </div>
 {% if plan %}<p class="intro-line" id="next-client">{% if next_client %}{% if next_client.at %}Client {{ next_client.at }} of {{ next_client.of }}{% else %}{{ next_client.of|plural('client') }}{% endif %} still to review{% if show %} under “{{ filters[show] }}”{% endif %}. {% if next_client.at and next_client.at == next_client.of %}Back at the top, {{ next_client.tenant.name }} is next.{% else %}Next is {{ next_client.tenant.name }}.{% endif %}{% else %}No more clients to review{% if show %} under “{{ filters[show] }}”{% endif %}. <a href="{{ url_for('reporting.queue', period=period) }}">Back to the list</a>{% endif %}</p>{% endif %}
 
@@ -157,196 +72,93 @@
   <span class="small">{{ tenant.name }} still sees the approved version. They get your changes when {{ 'you issue' if admin else 'an admin issues' }} a new version.</span></div>
   {% if admin %}<a class="btn sm" href="#approve">Issue a new version</a>{% endif %}</div>
 {% endif %}
-<div class="callout" id="left-out" {% if not left_out %}hidden{% endif %}>{{ icon('hide') }}
-  <div class="grow"><strong data-left-out-count>{{ left_out|length|plural('thing') }}</strong> left out of {{ tenant.name|possessive }} report this month. They stay on this page, greyed out; the client's PDF, email, portal home, Findings and What changed pages don't have them, nor do its pages for people, mailboxes, groups and sites. The facts behind a check can still show in Needs attention lists, detail reports and evidence packs.</div>
-  <form method="post" action="{{ url_for('reporting.leave_out', period=period, tenant_id=tenant.id) }}" data-leave-out>{{ form_start() }}<button class="sm" name="op" value="all">Put everything back</button></form>
-</div>
+{% if plan and editable and not named and not blocked %}{{ unnamed_note(tenant) }}{% endif %}
 
-{#- Why the client's copy can say fewer were fixed than What changed and the timeline do. -#}
-{% if fixes_out %}{% set n = fixes_out|sum(attribute='subjects', start=[])|length %}
-<div class="callout" id="fixes-left-out">{{ icon('hide') }}
-  <div><strong>{{ n|plural('fix', 'fixes') }}</strong> since {{ report.period_start|day }} {{ "isn't" if n == 1 else "aren't" }} in {{ tenant.name|possessive }} copy, because {{ "its check is" if fixes_out|length == 1 else "their checks are" }} left out of it: {{ fixes_out[:3]|map(attribute='title')|join('; ') }}{% if fixes_out|length > 3 %} and {{ fixes_out|length - 3 }} more{% endif %}. What changed and the timeline count {{ 'it' if n == 1 else 'them' }}. {{ seen_by('staff') }}</div></div>
-{% endif %}
-
-<div class="grid-main review-grid">
+<div class="grid-main review-short">
 <div>
-  {% if problems %}
-  <section class="card" id="decide" data-unseen="{{ problems|map(attribute='key')|join(' ') }}">
-    <h2>{{ 'Decide what ' ~ tenant.name ~ ' is told' if undecided else 'Serious problems your team decided about' }}</h2>
+  <section class="card" id="changed-since">
+    <h2>What's changed</h2>
+    <p class="lead-line"><span class="pill {{ TONES.get(verdict.tone, '') }}">{{ verdict.label }}</span> {{ verdict.headline }}</p>
+    {% if first %}<p>This is {{ tenant.name|possessive }} first report, so it's set out as a starting point: where things stand today, and what to do first. <a href="{{ evidence_at }}#first-report">See what's planned</a></p>
+    {% elif not news.compared %}<p>There's no earlier report to compare with. {% if report.failing %}{{ report.failing|length|plural('check') }} {{ 'needs' if report.failing|length == 1 else 'need' }} attention.{% endif %}</p>
+    {% elif news.nothing %}<p>{{ icon('check') }} Nothing is new or worse since {{ news.since|day }}.{% if news.fixed %} {{ news.fixed|plural('finding') }} fixed.{% endif %}</p>
+    {% else %}
+    <p class="small muted">New or worse since the last report on {{ news.since|day }}{% if news.fixed %}, with {{ news.fixed|plural('finding') }} fixed{% endif %}:</p>
+    <ul class="said-list">
+      {% for i in news.items[:SHOWN] %}<li><a href="{{ evidence_at }}#check-{{ i.key }}">{{ i.text }}</a> <span class="muted small">{{ i.why }}</span></li>{% endfor %}
+      {% for f in news.figures[:3] %}<li>{{ f.label }} went from {{ f.before }} to {{ f.now }}</li>{% endfor %}
+      {% for name in news.returned %}<li>{{ name }} was left out of the last report and is in this one. <a href="{{ evidence_at }}#contents">Leave it out again</a></li>{% endfor %}
+      {% if news.items|length > SHOWN %}<li><a href="{{ evidence_at }}#notes">And {{ news.items|length - SHOWN }} more</a></li>{% endif %}
+    </ul>
+    {% endif %}
+  </section>
+
+  <section class="card" id="reads">
+    {% set look = url_for('reporting.preview', period=period, tenant_id=tenant.id, report=contents[0].key) %}
+    <div class="card-head"><h2>What {{ tenant.name }} will read</h2><a class="btn sm" href="{{ look }}" target="_blank" rel="noopener">{{ icon('eye') }} Read it as they will</a></div>
+    {#- What approving changes for them. A later month they have already isn't what this one replaces. -#}
+    {% if sees.waits and editable and (sees.nothing or sees.period < period) %}<p class="small muted" id="until-approved">Until this is approved, {% if sees.nothing %}{{ tenant.name }} is told that their review is on its way.{% else %}{{ tenant.name }} still sees {{ period_label(sees.period) }}'s review{% if sees.approved_at %}, approved on {{ sees.approved_at[:10]|day }}{% endif %}.{% endif %}</p>{% endif %}
+    {% if review and review.commentary %}<blockquote class="commentary-said">{{ review.commentary|truncate(400) }}</blockquote>{% endif %}
+    {% if asks %}
+    <p class="small muted">It asks them to decide about:</p>
+    <ol class="said-list">{% for a in asks[:3] %}<li>{{ a.title }}{% if a.target_month %} <span class="muted small">by {{ period_label(a.target_month) }}</span>{% endif %}</li>{% endfor %}</ol>
+    {% if asks|length > 3 %}<p class="small"><a href="{{ evidence_at }}#actions">And {{ asks|length - 3 }} more</a></p>{% endif %}
+    {% else %}<p>It opens with the most serious findings, worded for them. <a href="{{ evidence_at }}#actions">Recommend something instead</a></p>{% endif %}
+    <details class="add-note" id="words"><summary>{{ 'Change your words' if review and review.commentary else 'Add a few words of your own' }}</summary>
+      <form method="post" action="{{ url_for('reporting.save_commentary', period=period, tenant_id=tenant.id) }}">
+        {{ form_start() }}<input type="hidden" name="on" value="review">
+        <label>Printed under the verdict {{ seen_by('client') }}
+          <textarea class="commentary" name="commentary" maxlength="4000" rows="5" placeholder="What happened this month and what you'd like the client to know.">{{ review.commentary if review else '' }}</textarea></label>
+        <button class="primary sm">Save</button>
+      </form></details>
+  </section>
+
+  <section class="card" id="decide">
+    <h2>What they won't see</h2>
     {% if undecided %}
-    <p>{{ undecided|length|plural('serious problem') }} {{ "isn't" if undecided|length == 1 else "aren't" }} in {{ tenant.name|possessive }} copy. Put each one in, or leave it out and say why. If you leave any out, their copy says that something was left out, but not what.</p>
-    {{ decide_form() }}
-    {% else %}
-    <ul class="news-lines">
-      {% for p in problems %}<li><strong>{{ p.result.summary|trim('.') }}</strong>: {% if p.included %}in this review{% else %}left out. {{ p.row.reason }}{% endif %} <span class="muted small">· {{ p.row.decided_by }} {{ ts(p.row.decided_at) }}</span></li>{% endfor %}
-    </ul>
-    <details><summary>Change</summary>{{ decide_form() }}</details>
+    <p><strong>{{ undecided|length|plural('serious problem') }} {{ "isn't" if undecided|length == 1 else "aren't" }} in {{ tenant.name|possessive }} copy.</strong> Put {{ 'it' if undecided|length == 1 else 'each one' }} in, or leave it out and say why. Their copy then says that something was left out, but not what.</p>
+    {% if undecided|length > 1 %}<p class="small muted m0">The first of {{ undecided|length }}. The next comes when you've decided.</p>{% endif %}
+    {{ decide_one(undecided[0]) }}
     {% endif %}
-  </section>
-  {% endif %}
-  {% if plan and editable and not named and not blocked %}{{ unnamed_note(tenant) }}{% endif %}
-  {% if first and editable %}
-  <section class="card" id="first-report">
-    <h2>This is {{ tenant.name|possessive }} first report</h2>
-    <p>It's set out as a starting point: where things stand today, and what to do first. Every finding and figure is still in it. Look at the client's copy on this page before you approve it.</p>
-    {{ plan_form(first_plan, tenant, months, ('period', period)) }}
-  </section>
-  {% endif %}
-  {#- What's changed comes first. What's the same as in the last report is one line that opens. -#}
-  {% set same = report.failing|rejectattr('key', 'in', news.keys)|list %}
-  <section class="card flush" id="notes">
-    {% if not news.compared %}
-    <div class="card-head toolbar"><h2>Findings</h2><span class="meta">{{ 'Nothing to compare with yet' if first else "There's no earlier report to compare with" }}</span></div>
-    {% if not same %}<p class="intro">No failing checks this month.</p>{% endif %}
-    {% for r in same %}{{ review_check(r) }}{% endfor %}
-    {% else %}
-    <div class="card-head toolbar"><h2>New or worse since the last report</h2><span class="meta">It went on {{ news.since|day }}</span></div>
-    {% if news.nothing %}<p class="intro">{{ icon('check') }} Nothing is new or worse.{% if news.fixed %} {{ news.fixed|plural('finding') }} fixed since.{% endif %}</p>
-    {% elif news.fixed %}<p class="intro">{{ news.fixed|plural('finding') }} fixed since.</p>{% endif %}
-    {% if news.figures or news.returned %}
-    <ul class="news-lines">
-      {% for f in news.figures %}<li><strong>{{ f.label }}</strong> went from {{ f.before }} to {{ f.now }}</li>{% endfor %}
-      {% for name in news.returned %}<li><strong>{{ name }}</strong> was left out of the last report and is in this one. <a href="#contents">Leave it out again</a></li>{% endfor %}
-    </ul>
-    {% endif %}
-    {% for r in changed_checks %}{{ review_check(r, news.items|selectattr('key', 'equalto', r.key)|first) }}{% endfor %}
-    {% if same %}
-    <details class="same-checks" id="same"><summary>{{ same|length|plural('check') }} {{ 'is' if same|length == 1 else 'are' }} the same as in the last report, or better</summary>
-      {% for r in same %}{{ review_check(r) }}{% endfor %}
-    </details>
-    {% endif %}
-    {% endif %}
+    {% for p in decided %}
+    <div class="decided"><strong>{{ p.result.summary|trim('.') }}</strong>: {% if p.included %}put in this review, so they will see it{% else %}left out{% if p.months %} for {{ p.months + 1 }} months running{% endif %}. {{ p.row.reason }}{% endif %}{% if p.row %} <span class="muted small">· {{ p.row.decided_by }} {{ ts(p.row.decided_at) }}</span>{% endif %}
+      {% if editable %}<details><summary class="small">Change</summary>{{ decide_one(p) }}</details>{% endif %}</div>
+    {% endfor %}
+    {% set others = left_out|length - problems|rejectattr('included')|rejectattr('held_back')|list|length %}
+    {% if others > 0 %}<p class="small">{{ others|plural('other thing') }} {{ 'is' if others == 1 else 'are' }} left out of the report this month. <a href="{{ evidence_at }}#contents">See and change what's in it</a></p>
+    {% elif not problems %}<p>Nothing serious is left out. <a href="{{ evidence_at }}#contents">Choose what's in it</a></p>{% endif %}
+    {% if fixes_out %}{% set n = fixes_out|sum(attribute='subjects', start=[])|length %}<p class="small muted">{{ n|plural('fix', 'fixes') }} {{ "isn't" if n == 1 else "aren't" }} mentioned, because {{ 'its check is' if fixes_out|length == 1 else 'their checks are' }} left out.</p>{% endif %}
   </section>
 
-  <section class="card" id="commentary">
-    <div class="card-head"><h2>Verdict and commentary</h2><span class="pill {{ TONES.get(verdict.tone, '') }}">{{ verdict.label }}</span></div>
-    <p class="small">{{ verdict.headline }}</p>
-    {% if story %}<p class="small"><a href="{{ url_for('grade.page', tenant_id=tenant.id) }}">Grade</a>: {{ story }}</p>{% endif %}
-    {% for line in verdict.said %}<p class="small">{{ line }}</p>{% endfor %}
-    <form method="post" action="{{ url_for('reporting.save_commentary', period=period, tenant_id=tenant.id) }}">
-      {{ form_start() }}
-      <label>Your commentary {{ seen_by('client') }} <span class="muted">printed under the verdict on the report and PDF</span>
-        <textarea class="commentary" name="commentary" maxlength="4000" placeholder="What happened this month and what you'd like the client to know.">{{ review.commentary if review else '' }}</textarea>
-        <span class="hint">Leave a blank line between paragraphs.</span></label>
-      <button class="primary sm">Save commentary</button>
-    </form>
-    {% if happened %}
-    {% set since = report.period_start|day %}
-    <div class="happened" id="happened">
-      <div class="card-head"><h3>What happened since {{ since }}</h3>
-        <button type="button" class="sm" data-copy-text="What happened in your Microsoft 365 since {{ since }}:
-{% for text in happened %}
-- {{ text }}{% endfor %}">{{ icon('copy') }} Copy for an email</button></div>
-      <p class="small muted">In words you can send to {{ tenant.name }}: how many, and no names or settings.{% if editable %} Add puts a sentence in your commentary, to change and save.{% endif %}</p>
-      <ul class="suggest-list">{% for text in happened %}<li><span class="grow">{{ text }}</span>{% if editable %}<button type="button" class="sm" data-add-sentence="{{ text }}" aria-label="Add: {{ text }}" hidden>{{ icon('plus') }} <span data-word>Add</span></button>{% endif %}</li>{% endfor %}</ul>
-      <p class="small m0" role="status" data-added></p>
-    </div>
-    {% endif %}
-  </section>
-
-  <section class="card flush" id="actions">
-    <div class="card-head toolbar"><h2>What we recommend next</h2><span class="meta">{{ seen_by('client') }} · kept from month to month</span></div>
-    <p class="intro">{% if first %}The first report opens with the most serious findings, and shows what's planned for each. Anything else here comes after them.
-      {%- elif not actions %}None yet, so the review opens with the most serious findings, worded for the client. Add your own to replace them.
-      {%- else %}The review, its PDF and email, and the client's home page open with the ones set to “{{ statuses.waiting }}”, under “What needs a decision”.{% endif %}</p>
-    {% for a in actions %}
-    {% set item = 'action:' ~ a.id %}
-    <div class="action-row{% if item in left_out %} left-out{% endif %}" id="action-{{ a.id }}" data-item="{{ item }}">
-      <div class="grow"><div class="strong">{{ loop.index }}. {{ a.title }} <span class="pill left-out-tag">Left out this month</span></div>{% if a.detail %}<div class="small muted">{{ a.detail }}</div>{% endif %}</div>
-      <form method="post" action="{{ url_for('reporting.update_action', action_id=a.id) }}">
-        {{ form_start() }}<input type="hidden" name="period" value="{{ period }}">
-        <select name="status" aria-label="Status">{% for k, v in statuses.items() %}<option value="{{ k }}" {% if a.status == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
-        {{ month_select('target_month', a.target_month) }}
-        <button class="sm" name="op" value="save">Save</button>
-        <button class="sm ghost icon-btn" name="op" value="up" aria-label="Move up" title="Move up" {% if loop.first %}disabled{% endif %}>{{ icon('up') }}</button>
-        <button class="sm ghost icon-btn" name="op" value="down" aria-label="Move down" title="Move down" {% if loop.last %}disabled{% endif %}>{{ icon('down') }}</button>
-        <button class="sm ghost danger" name="op" value="delete" title="Take it off the list for good">Remove</button>
-      </form>
-      {{ leave(item, 'action-' ~ a.id, a.title) }}
+  <section class="card" id="questions">
+    <div class="card-head"><h2>Not sure? Ask an engineer</h2>{{ seen_by('staff') }}</div>
+    {% for q in questions %}
+    <div class="question" id="question-{{ q.id }}">
+      <p class="m0"><strong>{{ q.asked_by }}</strong> asked {{ q.asked_name or 'somebody who has left' }} {{ ts(q.created_at) }}: {{ q.question }}</p>
+      {% if q.answered_at %}<p class="m0 answer"><strong>{{ q.answered_by }}</strong> {{ ts(q.answered_at) }}: {{ q.answer }}</p>
+      {% else %}
+      <details class="add-note"{% if q.asked_of == current_user.id %} open{% endif %}><summary>{{ 'Answer' if q.asked_of == current_user.id else 'Not answered yet. Answer it yourself' }}</summary>
+        <form method="post" action="{{ url_for('reporting.answer', question_id=q.id) }}">{{ form_start() }}
+          <label>Your answer <textarea name="answer" rows="3" maxlength="{{ question_max }}" required></textarea></label>
+          <button class="primary sm">Answer</button></form></details>
+      {% endif %}
     </div>
     {% endfor %}
-    <div class="action-row">
-      <form method="post" action="{{ url_for('reporting.add_action', tenant_id=tenant.id) }}" class="grow">
-        {{ form_start() }}<input type="hidden" name="period" value="{{ period }}">
-        <input type="text" name="title" maxlength="300" placeholder="A recommendation in your words" aria-label="Recommendation">
-        {{ month_select('target_month', none) }}
-        <button class="sm">{{ icon('plus') }} Add</button>
-      </form>
-    </div>
-    {% set offered = suggestions|selectattr('kind', 'equalto', 'project')|list %}
-    {% set quick = suggestions|selectattr('kind', 'equalto', 'quick')|list %}
-    {% if offered %}
-    <div class="action-row suggestions">
-      <div class="label-sm">Projects to propose <span class="faint">· half a day or more of work</span></div>
-      <ul class="suggest-list">{% for s in offered %}{{ suggestion(s) }}{% endfor %}</ul>
-    </div>
-    {% endif %}
-    {% if quick %}
-    <div class="action-row suggestions">
-      <div class="label-sm">Quick fixes <span class="faint">· smaller jobs to just do</span></div>
-      <ul class="suggest-list">{% for s in quick[:8] %}{{ suggestion(s) }}{% endfor %}</ul>
-      {% if quick|length > 8 %}<p class="small muted m0">And {{ quick|length - 8 }} more on {{ page_link(url_for('projects.tenant', tenant_id=tenant.id) ~ '#quick-fixes', 'Recommended projects') }}.</p>{% endif %}
-    </div>
-    {% endif %}
-  </section>
-
-  <section class="card" id="contents">
-    <div class="card-head"><h2>What's in the report</h2><span class="meta">{{ tenant.name }}, {{ label }} only</span></div>
-    <p class="small muted">Untick what {{ tenant.name }} shouldn't get this month. The design, other clients and next month stay as they are. To leave out one check, use the findings at the top.</p>
-    {% set ns = namespace(review=false) %}
-    {% for c in contents if (c.review and not ns.review) or c.design %}
-    {% if c.review %}{% set ns.review = true %}{% endif %}
-    <form method="post" action="{{ url_for('reporting.leave_out', period=period, tenant_id=tenant.id) }}" class="contents-form" data-leave-out data-autosave>
-      {{ form_start() }}<input type="hidden" name="op" value="set"><input type="hidden" name="anchor" value="contents">
-      <fieldset class="contents-list"><legend>{{ 'Monthly review' if c.review else c.title }}</legend>
-        {% if c.review %}
-          {% for key, text in parts.items() %}{{ box('part:' ~ key, text) }}{% endfor %}
-        {% else %}
-          {% for item, title, heading in c.blocks %}{{ box(item, heading or title, title if heading and heading != title else '') }}{% endfor %}
-          {% if c.notes %}{{ box('notes:' ~ c.design, 'Setup notes for your team', 'like "sign in as a Global Admin"') }}{% endif %}
-        {% endif %}
-      </fieldset>
-      {% if c.design and not c.notes %}<p class="small muted m0">Setup notes for your team, like "sign in as a Global Admin", are left out of this design for every client.{% if can_open('designs.edit', design_id=c.design) %} <a href="{{ url_for('designs.edit', design_id=c.design) }}">Change that in the design</a>.{% endif %}</p>{% endif %}
-      <button class="sm" data-save>Save</button>
-    </form>
-    {% endfor %}
-    <form method="post" action="{{ url_for('reporting.leave_out', period=period, tenant_id=tenant.id) }}" class="contents-form" data-leave-out data-autosave>
-      {{ form_start() }}<input type="hidden" name="op" value="set"><input type="hidden" name="anchor" value="contents">
-      <fieldset class="contents-list"><legend>Key figures <span class="faint">· in every report</span></legend>
-        {% for k in report.kpis %}{{ box('kpi:' ~ k.key, k.label) }}{% endfor %}
-      </fieldset>
-      <button class="sm" data-save>Save</button>
-    </form>
+    {% if engineers %}
+    <details class="add-note"><summary>{{ 'Ask something else' if questions else 'Ask a question' }}</summary>
+      <form method="post" action="{{ url_for('reporting.ask', period=period, tenant_id=tenant.id) }}">{{ form_start() }}
+        <label>Who to ask <select name="of" required><option value="">Pick a person</option>{% for u in engineers %}<option value="{{ u.id }}">{{ u.username }}</option>{% endfor %}</select></label>
+        <label>Your question <textarea name="question" rows="3" maxlength="{{ question_max }}" required placeholder="Is this safe to leave out? What should I tell them?"></textarea></label>
+        <button class="sm">Ask</button> <span class="small muted">It waits on their My work, and the answer comes back here.</span></form></details>
+    {% elif not questions %}<p class="small muted m0">Nobody else can open this review, so there's nobody to ask.</p>{% endif %}
   </section>
 </div>
 
 <div>
-  <section class="card">
-    <div class="card-head"><h2>Review</h2></div>
-    <form method="post" action="{{ url_for('reporting.assign', period=period, tenant_id=tenant.id) }}">
-      {{ form_start() }}
-      <label>Reviewer <select name="reviewer"><option value="">Nobody yet</option>
-        {% for u in reviewers %}<option value="{{ u }}" {% if review and review.reviewer == u %}selected{% endif %}>{{ u }}</option>{% endfor %}</select></label>
-      <button class="sm">Assign</button>
-    </form>
-    {% if editable %}
-    <form method="post" action="{{ url_for('reporting.set_state', period=period, tenant_id=tenant.id) }}">
-      {{ form_start() }}
-      {% if state == 'draft' %}<input type="hidden" name="state" value="in_review"><button class="sm">Start review</button>
-      {% else %}<input type="hidden" name="state" value="draft"><button class="sm ghost">Back to draft</button>{% endif %}
-    </form>
-    {% endif %}
-  </section>
-
-  <section class="card" id="progress">
-    <div class="card-head"><h2>Where it's got to</h2></div>
-    {{ review_steps(steps) }}
-    {% if going %}{{ going_list(going) }}{% endif %}
-  </section>
-
   {% if plan %}
   <section class="card" id="approve">
     <div class="card-head"><h2>{{ 'Approve and send' if emailed else 'Approve' if nobody else 'Approve and publish' }}</h2></div>
+    {% if going %}{{ going_list(going) }}{% endif %}
     {% if approving %}
       <div class="progress-box" role="status" data-progress="{{ url_for('reporting.progress', period=period, tenant=tenant.id) }}">
         <strong data-progress-text>{{ task_text(task) }}</strong>
@@ -368,7 +180,8 @@
       <div class="callout warn">{{ icon('alert') }}<div><strong>Nobody to email.</strong> <span class="small">{{ tenant.name }} has no contacts on this plan. Approving keeps the report in the client's report history; it's emailed when you add a contact and send it.</span>
         {% if can_open('email.tenant_emails', tenant_id=tenant.id) %}<div class="callout-actions"><a class="btn sm" href="{{ url_for('email.tenant_emails', tenant_id=tenant.id) }}#contacts">Add a contact</a></div>{% endif %}</div></div>
       {% endif %}
-      <p class="small muted">The report is frozen as it is now, with your commentary, recommendations and the notes marked “Visible to client”, and {{ 'emailed to the client' if emailed else 'kept in the client\'s report history' if nobody else 'published to the client\'s report history' }}.</p>
+      {% if open_questions %}<div class="callout">{{ icon('person') }}<div><strong>{{ open_questions|length|plural('question') }} not answered yet.</strong> <span class="small">You can approve all the same. <a href="#questions">See {{ 'it' if open_questions|length == 1 else 'them' }}</a></span></div></div>{% endif %}
+      <p class="small muted">The report is frozen as it is now, with your words and recommendations, and {{ 'emailed to the client' if emailed else 'kept in the client\'s report history' if nobody else 'published to the client\'s report history' }}.</p>
       <form method="post" action="{{ url_for('reporting.approve', period=period, tenant_id=tenant.id) }}" data-busy="Approving…" id="approve-form">{{ form_start() }}{{ seen_here() }}<button class="primary">{{ icon('send') }} {{ 'Approve and send' if emailed else 'Approve' if nobody else 'Approve and publish' }}</button></form>
       {% else %}
       <p class="small muted">{% if edited %}Already issued, and changed since. {{ tenant.name }} gets your changes with a new version.{% else %}Already issued. To change what the client has, issue a new version.{% endif %}</p>
@@ -387,25 +200,30 @@
     <ul class="list compact">{% for f in frozen %}<li>{% if can_open('email.issued_report', tenant_id=tenant.id, report_id=f.id) %}<a href="{{ url_for('email.issued_report', tenant_id=tenant.id, report_id=f.id) }}">{{ icon('download') }} {{ f.title }} ({{ f.filename.rsplit('.', 1)[-1]|upper }})</a>{% else %}{{ f.title }} ({{ f.filename.rsplit('.', 1)[-1]|upper }}){% endif %}
       <span class="sub">Version {{ f.version }}{% if f.reason %} · {{ f.reason }}{% endif %}</span></li>{% endfor %}</ul>
     {% endif %}
+    {% if can_open('email.tenant_emails', tenant_id=tenant.id) %}<p class="small m0"><a href="{{ url_for('email.tenant_emails', tenant_id=tenant.id) }}">Change or stop what they're sent</a></p>{% endif %}
   </section>
   {% endif %}
 
-  {#- What the client gets if the month is approved now, redrawn as things are left out or put back. -#}
-  {% set first = url_for('reporting.preview', period=period, tenant_id=tenant.id, report=contents[0].key) %}
-  <section class="card review-preview" id="preview-card">
-    <div class="card-head">
-      <h2>The client's copy</h2>
-      {% if contents|length > 1 %}<select id="preview-report" aria-label="Report to preview">
-        {% for c in contents %}<option value="{{ c.key }}">{{ c.title }}</option>{% endfor %}
-      </select>{% endif %}
-      <a class="small" id="preview-open" href="{{ first }}" target="_blank" rel="noopener">Open full size {{ icon('external') }}</a>
-    </div>
-    <div class="paper" data-paper><iframe id="review-preview" title="Preview of {{ tenant.name|possessive }} report" src="{{ first }}" data-base="{{ url_for('reporting.preview', period=period, tenant_id=tenant.id) }}" data-report="{{ contents[0].key }}" loading="lazy"></iframe></div>
-    <p class="small muted m0">{{ 'As it goes out if you approve now' if editable and not approving else 'What the client gets' }}: notes marked “Visible to client” only, without what's left out.</p>
+  <section class="card" id="progress">
+    <div class="card-head"><h2>Where it's got to</h2></div>
+    {{ review_steps(steps) }}
+    <form method="post" action="{{ url_for('reporting.assign', period=period, tenant_id=tenant.id) }}" data-save="stay">
+      {{ form_start() }}
+      <label>Reviewer <select name="reviewer"><option value="">Nobody yet</option>
+        {% for u in reviewers %}<option value="{{ u }}" {% if review and review.reviewer == u %}selected{% endif %}>{{ u }}</option>{% endfor %}</select></label>
+      <noscript><button class="sm">Assign</button></noscript>
+    </form>
+    {% if editable %}
+    <form method="post" action="{{ url_for('reporting.set_state', period=period, tenant_id=tenant.id) }}">
+      {{ form_start() }}
+      {% if state == 'draft' %}<input type="hidden" name="state" value="in_review"><button class="sm">Start review</button>
+      {% else %}<input type="hidden" name="state" value="draft"><button class="sm ghost">Back to draft</button>{% endif %}
+    </form>
+    {% endif %}
   </section>
 </div>
 </div>
-{#- Phones: the right-hand column comes after every note form, so the main action also sits in a bar
+{#- Phones: the right-hand column comes after the rest, so the main action also sits in a bar
     that stays on screen. It submits the same form as the Approve card. -#}
 {% if plan and admin and editable and not approving and not blocked %}
 <div class="approve-bar">
@@ -416,4 +234,4 @@
 {% endif %}
 {% endblock %}
 {% block scripts %}{{ progress_script() }}
-<script src="{{ url_for('static', filename='review.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}
+<script src="{{ url_for('static', filename='review-short.js') }}" nonce="{{ csp_nonce }}" data-evidence="{{ evidence_at }}"></script>{% endblock %}

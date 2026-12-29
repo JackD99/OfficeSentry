@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sqlite3
 import tempfile
 from pathlib import Path
@@ -142,6 +143,28 @@ def collecting(data_dir: Path) -> bool:
     """Whether clients are still collected. Collection only reads, so a lockdown leaves it on unless told not to."""
     found = closed(data_dir)
     return not found or (set(found) == {LOCKDOWN} and found[LOCKDOWN].get("collect", True) is not False)
+
+
+# With less room than this, nothing more is read from Microsoft until there is some again. A disk filled to the last
+# byte can't record who signs in, what was sent or that the worker is alive, nor send the alert that says why.
+ROOM = 200 * 2**20
+ROOM_ON_DISK = 50 * 2**20  # of it, for the files written beside the database whatever room there is inside
+
+
+def room(conn: sqlite3.Connection) -> int | None:
+    """Bytes free for collected data: on the disk, and inside the database file, which reuses what was deleted before
+    it grows. None when there's too little to go on reading clients."""
+    folder = _folder_of(conn)
+    if folder is None:
+        return ROOM
+    on_disk = _free(folder)
+    pages, size = (conn.execute(f"PRAGMA {what}").fetchone()[0] for what in ("freelist_count", "page_size"))
+    free = on_disk + pages * size
+    return free if on_disk >= ROOM_ON_DISK and free >= ROOM else None
+
+
+def _free(folder: Path) -> int:
+    return shutil.disk_usage(folder).free
 
 
 def open_tasks(data_dir: Path) -> tuple[str, ...] | None:

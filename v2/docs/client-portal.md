@@ -14,7 +14,7 @@ These settings only decide what's shown. They never give anyone a role or access
 
 | Page | What the client sees | On from the start |
 |---|---|---|
-| Monthly review | This month's review on the web and as a PDF, with your note and recommendations once the month is approved | Yes |
+| Monthly review | The review on the web and as a PDF, with your note and recommendations. If you approve reviews first, it's the last one you approved | Yes |
 | Their grade | Their grade, A to E, how it moved, what was fixed and what stands before the next letter, also in their reports and emails | Yes |
 | Findings | Every open finding and what was fixed, with downloads | Yes |
 | Mark done or ask | Replying to your recommendations | Yes |
@@ -31,7 +31,7 @@ those selected** and tick it. Until you do, the check behind it, *Nobody can giv
 their pages, their downloads and what you email them. When an alert goes to the client's own contacts and to your team, and
 it has something from this check, the client's email leaves it out and your team gets an email of its own with everything.
 The alert's preview shows both. If only the client's contacts are on the alert, nobody is emailed about it: put somebody
-from your team on it too, or use *Alerts for every client* on Email reports, which goes to your team only. Reviews, and
+from your team on it too, or use *Alerts for every client* on To send, which goes to your team only. Reviews, and
 the Monthly review as your team sees it, say when this check has found something.
 Six more checks work the same way, each with the report it goes with: antivirus with *Laptop protection*, known attacks and
 software past its support date with *Software weaknesses*, data loss policies in test mode with *Data protection*, and Azure
@@ -45,7 +45,7 @@ so whether or not there's a problem, and never says that everything passes. Tick
 full pack. An answer you write yourself is in every copy.
 
 Your team's copy always has what the data shows, so it can say *Fail* where the client's says *Your evidence*. A pack you
-download, or share with an [auditor link](auditor-links.md), is your team's copy. While a client's copy leaves something
+download, or share with an [auditor link](evidence.md#auditor-links), is your team's copy. While a client's copy leaves something
 out, its people don't see the files made for an auditor in *Report history*, older ones included. Your team still does, and
 you can send one.
 
@@ -82,7 +82,7 @@ their lists of people, mailboxes, groups and sites, and of the page for each one
 they agree with their home page and review. Your team's own pages still list it.
 
 When something your team found is kept from a client this way, or because nobody picked its report, their home page, review
-and Findings page say *Some of what we found isn't listed in this copy. We're keeping track of it, and can go through it with you.* They never say what it was, and
+and Findings page say *This copy doesn't list everything we found. Ask us, and we'll go through the rest with you.* They never say what it was, and
 never call things in good shape because of what they leave out. Before a month is approved, somebody decides about each
 critical or high problem the client won't see: put it in that month's review, or leave it out and say why. The reason is
 for your team only.
@@ -92,7 +92,30 @@ person's, mailbox's, group's or site's page, in detail reports and in evidence p
 
 Leaving a check out doesn't change *Questionnaire answers* in a custom report: those rest on every check, or they wouldn't be true.
 
-For an auditor or insurer who has no account, use an [auditor link](auditor-links.md) to one evidence pack instead.
+For an auditor or insurer who has no account, use an [auditor link](evidence.md#auditor-links) to one evidence pack instead.
+
+## When a client sees a review
+
+It depends on the client's [report plan](sending-reports.md#send-it-every-month):
+
+| The client's plan | What they see on their pages |
+|---|---|
+| Waits for approval, or only publishes to the portal | The last review you approved. It doesn't change until you approve the next one |
+| Waits for approval, and nothing approved yet | *Your first review is on its way*, with any reports you've sent them before |
+| Sends by itself, or no plan | The review as it is now |
+
+- **It covers every way in:** the home page and grade, the review on the web, its PDF, spreadsheet and CSV, and any email
+  with the review, its summary or a custom report in it.
+- **A scheduled email waits.** If its day comes before you've approved the month, it stays put, *Delivery history* says why, and
+  it goes by itself once you approve. Emails that only go to your team don't wait. One with only detail reports goes on
+  time, and says nothing about the review.
+- **Your team sees today's review**, with a line at the top saying which one the client sees. *See as this client* shows
+  theirs.
+- **Findings, What changed, detail reports and evidence packs are always up to date**, and so are the parts of a custom report
+  drawn from them or from the quarter. If you want nothing to reach a client
+  before you've looked, untick those pages.
+- **After updating to 2.32**, a client whose month you had already approved or sent sees what they saw before. The others
+  see that their review is on its way until you approve one, and still have the reports you sent them.
 
 ## What they read about your team
 
@@ -150,7 +173,8 @@ recommendation while it's on the client's home page.
 - Other people with access to that client's recommendations can see the conversation. Its author can withdraw a reply you
   haven't answered.
 - Staff-only notes and commentary you haven't approved stay out of the client's copy.
-- While a month waits for your approval, the client reads *What needs attention* and isn't asked for anything. Once you approve it, they see *What needs a decision*, with what you need from them.
+- If you approve reviews before they go out, the client is asked about a month only once you've approved it.
+- Beside each suggestion the client reads who does it, what you need from them and the cost. Office Sentry doesn't know what you charge, so the cost reads *Ask us about the cost*, and a date is there only if you gave one.
 - A question can be up to 2,000 characters. Each client account can ask 20 a day, and mark 100 recommendations done.
 
 ### Yes or no

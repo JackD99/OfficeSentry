@@ -36,7 +36,7 @@ From then on:
 - **Give out the least access** ([below](#giving-out-the-least-access)), and remove accounts the day someone leaves.
   Disabling one ends their sessions at once.
 - **Look at who is left out of emails.** Each time a scheduled email or alert goes, Office Sentry leaves out an address whose
-  account is disabled, deleted or can't open everything in it. *Email reports* and *Today* list them. *Keep sending* is for a
+  account is disabled, deleted or can't open everything in it. *To send* and *Today* list them. *Keep sending* is for a
   leaver's mailbox that somebody else reads now: it needs *Settings*, asks for your password and goes in the activity log.
   It goes by the username and the Microsoft sign-in name, so nothing here can tell who reads a shared mailbox.
 - **Look at that list soon after updating to 2.14.0, and check the contacts for leavers yourself.** An email that has already
@@ -68,6 +68,8 @@ log, but only within those clients. Its holders don't see other clients' names, 
 client groups or a role held by someone who sees or does more. *Settings*, *System status* and *Install updates* cover
 every client, so they only work for someone who sees every client.
 
+Client groups, standards and the checks you make need *Manage clients* on every client, not only on some of them.
+
 **A report area taken away stays away.** Someone who can't open a report area on a client can't schedule it by email,
 download it from the report history or see it in a custom report. The home pages leave it out of their counts, and *What
 changed* leaves out its changes (and findings, without *Security findings and reviews*). Every report email opens with the
@@ -84,15 +86,11 @@ whether phone numbers show in full; the activity log notes when either changes.
 
 **Keep what you charge to those who bill.** *Seats to bill* shows what each client agreed to pay for, so seeing it and
 changing it are two capabilities of their own. Administrator, Team leader and Account manager have both to start with. No
-client role can be given either ([Seats to bill](seats-to-bill.md)).
+client role can be given either ([Seats to bill](seats-and-renewals.md#seats-to-bill)).
 
-The same two open and save [Renewals to prepare](renewals.md), which shows what a client's licences cost.
+The same two open and save [Renewals to prepare](seats-and-renewals.md#renewals-to-prepare), which shows what a client's licences cost.
 
-They open and save a client's [Year plan](year-plan.md) too, which shows what it costs by your own prices.
-
-**Keep what you pay to fewer still.** *Distributors' bills* shows your cost prices for every client, so only administrators
-have it until you give it to another role, and it only works for someone who sees every client
-([Distributors' bills](distributor-bills.md)).
+They open and save a client's [Year plan](seats-and-renewals.md#year-plan) too, which shows what it costs by your own prices.
 
 ## Behind a reverse proxy
 

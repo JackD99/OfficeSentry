@@ -38,8 +38,11 @@ older releases and the removed v1 portal get no fixes.
 ## Security model
 
 Office Sentry reads data from many clients, so it is built to do as
-little as possible with that access. Details and code references are in
-[v2/README.md](v2/README.md) and [v2/DEPLOY.md](v2/DEPLOY.md).
+little as possible with that access. For more, read
+[Securing the portal](v2/docs/securing-the-portal.md),
+[Users, roles and sign-in](v2/docs/users-and-roles.md),
+[Running Office Sentry on your own server](v2/DEPLOY.md) and, for the code,
+the [developer guide](DEVELOPING.md).
 
 ### How data flows
 
@@ -106,8 +109,8 @@ it, is in [What Office Sentry reads](v2/docs/what-office-sentry-reads.md).
 | The recovery key for cloud copies | Only where you save it | Made in your browser. Only its public half is sent to Office Sentry, so nobody can recover it for you. |
 | The cloud storage's secret key | In the database | Encrypted to the worker's own key, for that address and bucket only. The portal can't read it back. |
 
-[v2/DEPLOY.md](v2/DEPLOY.md#backups) covers backups, restoring, moving to a new server and rotating
-keys.
+For the rest, see [Backups](v2/docs/backups.md), [Restoring a backup](v2/docs/restoring.md), which covers moving to a
+new server too, and [The two key files](v2/docs/keys.md).
 
 ### Access to Microsoft 365
 
@@ -179,10 +182,11 @@ keys.
 - **A standard answer goes only on the forms of the clients somebody chose.** *Standard answers* are what the MSP says about its own service. They're kept apart from what's saved for one client, read when a form is built and never copied, and nothing turns one client's answer into a standard one. Writing, confirming and deleting them, and using one for another client, needs someone who sees every client and holds *Accept risks and annotate* and *Security findings and reviews* on all of them. A client's own answer and what Microsoft 365 shows both come first. The clients it's used for, and their auditors, read its words and the username of whoever wrote and confirmed it, so an answer that names a client is pointed out when it's saved. The activity log has the question and the client, never the words.
 - **Hudu and IT Glue get one record per client, in the MSP's own account.** Off for every client until someone who can open all of what's sent switches it on, after a preview. It holds the tenant's details, domains, licences and mail routing, and, only if an admin ticks them for all clients or for that one, who holds which admin role and which sign-in protection is on. It never holds passwords, keys, findings, who has no MFA, which accounts are break-glass, or that a policy is off or leaves anyone out. Office Sentry reads its record before each write, and writes only if it's still in the right company, has its reference and says what Office Sentry left there. It deletes nothing. IT Glue's API keys can't be limited to that, so there the limit is Office Sentry's own list of requests ([Hudu and IT Glue](v2/docs/hudu-and-it-glue.md)).
 - **An emptied Hudu or IT Glue record only goes back to the client it was.** The tool keeps a record's earlier versions, so one that was emptied is never used for anybody else. Office Sentry remembers three IDs for it: the record's, the client's and the company's. It's used again only when the same client is matched to the same company, and only if it's read again first and still says exactly what emptying left there. Otherwise a new record is made.
-- **What a distributor charges stays with the team.** A distributor's bill holds the MSP's cost prices and names many clients. It needs a capability of its own, which only administrators have until it's given to another role. It works only for staff who see every client, and never for a client role. No client page, scheduled email, auditor link, API answer, AI assistant or support package includes a bill or a price from one, and the activity log leaves out names and amounts. An uploaded bill is limited in size, read as text and never opened as a workbook. The lines read from it are kept for 25 months unless you change that, and the file itself for a day at most. Lines matched to a client go when the client is deleted.
+- **What a distributor charged stays with Administrators.** Distributors' bills saved before 2.32 hold the MSP's cost prices and name many clients. Only an Administrator can download them, from *Data retention*, and the activity log says who did. No other role gets them, whatever it's given. No client page, scheduled email, auditor link, API answer, AI assistant or support package includes a bill or a price from one. They're kept for 25 months unless you change that. Lines matched to a client go when the client is deleted.
 - **What a renewal costs stays with staff.** *Renewals to prepare* needs *Seats to bill* and the client's tenant and licence reports, and saving needs *Agree seats and record months*. No client role can hold either. The numbers, the reasons and who saved them are on that client's page only: not in the client portal, the API, AI assistants, emails or the support package, and the activity log has only who and which date. The one thing made for the client is a PDF that's given the licences, numbers and reasons, and has no field for a price. Reasons are typed by staff, so anything in one that reads as money is refused. That can't catch every wording, so read the page before sending it.
 - **What a plan costs the MSP stays with staff.** *Year plan* needs *Seats to bill* and the client's tenant and licence reports, and changing it needs *Agree seats and record months*. No client role can hold either. A cost worked out from the MSP's prices is only on that page. The client's PDF is made from a list with no field for one: it has the lines staff ticked, and only prices staff typed for the client and ticked. Its total adds up the prices it shows and nothing else, and says how many items have none. The words of a line staff add are refused if they read as money, which can't catch every wording. Nothing of the plan is in the client portal, the API, AI assistants, emails or the support package, and the activity log has no price.
 - **Links into a client's Microsoft 365 are only in the MSP's own PDFs.** A PDF that staff download, or that's emailed to nobody but the team, links the names in it to Microsoft's admin pages. Those addresses hold the client's tenant ID or domain and the IDs of the people, devices and other things named, and give nobody access: Microsoft asks for a sign-in. PDFs made for people at a client, emails that reach any of them, reports about several clients and the public demo have none. A PDF somebody on the team passes on by hand keeps its links.
+- **A setting for a client group reaches only that group's clients.** A client's own value comes first, then its groups in an order an admin keeps, then the setting for all clients. Making one needs *Manage clients* and *Manage settings*, seeing every client, and *Confirm it's you*. Moving a client between groups, deleting a group and changing the order can change the same settings. So Office Sentry compares every client before and after, shows what would change before it's saved, and refuses somebody who couldn't make that change for each of those clients. Nobody can start sending parts of a client's record that they can't open. A group can leave its clients out of auditor links and domain lookups, but can't let them in where they're switched off. A new client added straight into a group starts with that group's settings, which somebody who may change settings chose; its record isn't sent anywhere until it's switched on for that client. After a backup is restored, clients a group leaves out stay left out, and part-hidden phone numbers stay part-hidden.
 - **One client's letter, logo and wording are only on its own reports.** Changing them needs *Manage settings*, and *Manage clients* too for one client. Text is escaped, and a picture has to be a PNG or JPEG of a limited size. The signature is only shown on the settings page and inside PDFs. A copy shared through an auditor link has no letter, and the activity log says which parts changed, never what they say.
 - **Bound consent links.** The admin-consent link's signed state carries a
   one-time nonce, stored server-side with the admin and the signed-in
@@ -205,7 +209,7 @@ keys.
 | Peer comparison | Off for clients until the MSP picks it. A client's figures are set beside the middle half of the MSP's other clients and their median. A figure needs five other clients that have it; no client is named or counted, no lowest or highest is given, and the range is rounded, percentages to the nearest 5. It's worked out once a month, and only the rounded range and which clients are behind it are kept, so archiving or deleting a client changes nothing until the next month. Someone who can open some of the clients behind a figure sees its range only if they can open all of them, or if at least five are ones they can't. A report file made to be sent has the range whoever opens it, limited staff in Report history included. |
 | Auditor links | Off until an admin turns them on, and never on the public demo. A link opens one evidence pack of one client, for 30 days at most, with no account. Its 256-bit secret is shown once and stored only as a SHA-256 digest; the client and pack come from the link's record, never the address. It serves the copy frozen when it was shared, never live data. The session cookie is ignored and none is set. Every open checks that the link isn't revoked or expired, the client isn't archived or left out of auditor links, and the person who made it could still make it; otherwise the answer is one 404. After 20 refusals from an address in 15 minutes, further links that don't work get a 429. Opens are counted in the activity log, and link addresses are left out of the portal's logs and kept from referers, caches and search engines. |
 | Page a client reads before approving | `/approval/…` opens without an account, and never on the public demo. Its address is signed with a key made from the session key and names one client and the last day it works, 90 days after it was copied. It can't be guessed, or changed to another client or a later day. It shows the client's name, tenant and app, the consent link, how long things are kept and who to contact, and nothing collected from the client. It stops when the client is archived or deleted, and is closed during a lockdown. The session cookie is ignored and none is set, and the address is left out of the portal's logs and kept from referers, caches and search engines. |
-| Approved reports | Once a month's report is approved, its client sees that approved copy. Commentary, recommendations and notes changed afterwards reach them only with a new version. |
+| Approved reports | Where a client's reviews wait for approval, its people see the last approved one, whole, on their pages, in its downloads and in their scheduled emails, custom reports included. What's found, written or left out afterwards reaches them only with the next approval or a new version, and before the first approval nothing of the review shows. What the reviewer left out is stored with it and taken out each time it's shown; so is what the MSP has stopped showing that client since. If the approved copy can't be read, today's isn't shown instead. Findings, What changed, single reports and evidence packs show today's data to clients who've been given those pages, and so do the parts of a custom report drawn from them, or from the quarter. |
 | Sign in with Microsoft | Optional, off until an admin sets it up. OpenID Connect against a single-tenant app in the MSP's own tenant with no API permissions, authorization code with PKCE, a certificate-signed client assertion (`private_key_jwt`; the private key is encrypted in the database) and the ID token verified against the tenant's published keys: signature, audience, issuer, tenant, lifetime and nonce. Roles are app roles assigned in Entra (one per built-in role, and values an admin gives custom roles) and read at every sign-in; client access is still granted in Office Sentry. Passwords stay as the break-glass route until an admin signed in with Microsoft turns them off; `python -m officesentry staff-sign-in --passwords on` turns them back on from the server. An account with no password confirms a security change by signing in to Microsoft again (`prompt=login`, the same Microsoft account), which counts for ten minutes on that session. |
 | Client sign-in with Microsoft | Optional, off until an admin turns it on. The same sign-in app accepts other organisations' accounts (`AzureADMultipleOrgs`; changed in the MSP's tenant only, by device sign-in with `Application.ReadWrite.All` or by hand), and the button signs in through `organizations`. The ID token's issuer must be the tenant in its own `tid`. A token from the MSP's tenant takes the staff path above; any other tenant can only reach an existing client account, matched on the token's `tid` and `oid` together and never on `preferred_username` or `email`, and only when the account is granted (directly, never through a group) a client whose Directory ID is that `tid`, in the sign-in app's cloud and not archived. Staff connect a client's person to their object ID when they add them, from the client's directory as Office Sentry last collected it (members only, not guests). Accounts are never created this way, a client's account never becomes staff (nor a staff account a client's), the same object ID from another tenant is refused, and app roles in a client's token are ignored. A client account connected this way only ever sees clients whose Directory ID is its own tenant's, whatever it is granted; disconnecting it removes its grants of clients in any other organisation, and staff limited to some clients can't change an account that holds a client outside them, even one it can't see now. Microsoft sign-in, staff or client, doesn't ask for Office Sentry's own two-step code, whatever `OFFICESENTRY_REQUIRE_MFA` says; it relies on Entra's MFA and Conditional Access. Refusals don't say whether an account exists, and strangers' sign-ins are counted per address without their names. A client's administrator can approve the sign-in scopes (`openid profile email`, no API permissions) from a signed link; its public return page records nothing for the client (the approval is noted at the first sign-in from that client's tenant) and never shows Microsoft's text. |
 | Partner Center customers | Optional, from Onboarding (needs *Manage clients*). The setup wizard's device sign-in, in the MSP's own tenant, asks only for the delegated, read-only `DelegatedAdminRelationship.Read.All` and reads the GDAP relationship list from Microsoft Graph (GET only, and a next page is only followed on Graph's own host). The token stays in the memory of the one request that receives it; no refresh token is asked for. The list (customer names, tenant IDs, relationship status and end date, whether the roles include Privileged Role Administrator or Global Administrator) is kept on that person's sign-in row until they forget it, or a day. It isn't added to the client-facing app, nothing is read from or written to a customer's tenant, and Partner Center's own API is never called. A client already added that the person doesn't see is said to be there, never named. |
@@ -324,7 +328,7 @@ the certificate.
    files, which the app's permissions allow although Office Sentry never
    opens them. Tell affected clients if you find any.
 6. **Then rotate the encryption key** if the database or a backup leaked:
-   `rotate-keys --new` (see `v2/DEPLOY.md`), and treat the mail app's
+   `rotate-keys --new` (see [The two key files](v2/docs/keys.md)), and treat the mail app's
    certificate or secret and the alert webhook URL as leaked too (make a new
    mail certificate under *Settings → Email delivery*, and a new webhook URL
    in Teams or Slack).
@@ -356,7 +360,7 @@ and locked ones can't be deleted early. If someone may have read the bucket as w
   see real client addresses.
 - The Update button's updater container is given the Docker socket, which is as good as root on the
   server. It's off unless you turn it on (`COMPOSE_PROFILES=updater`); leave it off, and update by hand,
-  if your policy rules out a container with the socket (`v2/DEPLOY.md`, "The Update button").
+  if your policy rules out a container with the socket ([The Update button](v2/docs/updating.md#the-update-button)).
 - The updater also installs a release's new `docker-compose.yml` and `Caddyfile`. It reads them from the
   release's image, after checking the image's signature, never from the portal or a separate download, and
   replaces only a copy that is exactly the one the running release came with.
@@ -368,7 +372,7 @@ and locked ones can't be deleted early. If someone may have read the bucket as w
   what the portal does by itself, what the person running it has to do, and
   proxy configurations for Caddy, nginx, Traefik and a CDN.
 - Back up the database, ideally encrypted and off the server (restic to
-  S3-compatible storage, `v2/DEPLOY.md`, "Off-site backups"), and run the
+  S3-compatible storage, [Off-site backups](v2/docs/backups.md#off-site-backups)), and run the
   restore drill. Keep a copy of `secrets.json` apart from the backups, in a
   password manager say: losing the encryption key means the stored
   certificate can't be decrypted and must be replaced. The Docker setup keeps
@@ -376,7 +380,7 @@ and locked ones can't be deleted early. If someone may have read the bucket as w
   backups on the server never hold it.
 - Keep a copy of the worker's `tenant-keys.json` as well, and never mount `/tenant-keys` in the portal's
   container or put `OFFICESENTRY_TENANT_KEYS` in its environment or in `.env`, which both containers are given
-  (`v2/DEPLOY.md`, "The worker's own keys"). *Settings → System status* warns if the portal can see them.
+  ([The worker's own keys](v2/docs/keys.md#the-workers-own-keys)). *Settings → System status* warns if the portal can see them.
   Backups from before 2.8.0 hold the certificate keys encrypted with `secrets.json` alone. Once the
   certificate is replaced and the old one removed from the app registration, the certificate keys in those
   copies can't sign in to anything. The copies still hold your clients' collected data, so protect or delete
@@ -397,6 +401,8 @@ and locked ones can't be deleted early. If someone may have read the bucket as w
   from time to time.
 
 ## How security is checked
+
+What Office Sentry promises, who might attack it and what stops them is in the [assurance case](v2/docs/assurance-case.md).
 
 Every change goes through the same checks, whoever wrote it, and isn't merged until they pass
 ([CONTRIBUTING.md](CONTRIBUTING.md#how-changes-are-checked)). The ones that guard security (the tests are
@@ -457,9 +463,16 @@ It passes only for an image this repository's workflow built; anything else, or 
 Releases up to 2.2.0 signed each platform's build but not the multi-platform image the version tags point at,
 so for those, check the digest the release notes list instead (`oci://ghcr.io/jackd99/officesentry@sha256:…`).
 
-The files attached to a release (`install.sh`, `docker-compose.yml`, `Caddyfile`, `env.example` and `jobs.sh`) aren't
-signed. `install.sh` downloads the others over HTTPS from its own release and doesn't check the image's signature, so a
-first install trusts GitHub. To check the image first, run the command above, then install. The Update button checks the
+From 2.32.0, the files attached to a release (`install.sh`, `docker-compose.yml`, `Caddyfile`, `env.example` and
+`jobs.sh`) are signed the same way. To check one you've downloaded:
+
+```bash
+gh attestation verify install.sh --repo JackD99/OfficeSentry
+```
+
+That says this repository's workflow made the file, not which release it's from. `install.sh` names its release near the
+top, on the line that starts with `RELEASE=`. It downloads the other files over HTTPS from that release and checks neither
+their signatures nor the image's, so a first install that skips these commands trusts GitHub. The Update button checks the
 signature every time.
 
 What goes into the image is pinned too: Python packages from hash-pinned lock files that CI audits for known

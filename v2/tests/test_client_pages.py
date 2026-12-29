@@ -149,7 +149,7 @@ def test_reviews_leads_with_whats_left_or_why_nothing_is(client, db, two_tenants
     assert "Nothing is due: every review for" in page
     # One client's review goes back to the list, and its overview shows how far it has got.
     page = _text(client.get(f"/reporting/{this_month()}/{alpha}"))
-    assert "All reviews" in page and f'href="/reporting/{this_month()}"' in page and "Where it's got to" in page
+    assert ">Reviews</a>" in page and f'href="/reporting/{this_month()}"' in page and "Where it's got to" in page
     page = _text(client.get(f"/tenants/{alpha}"))
     assert 'id="review"' in page and f"/reporting/{this_month()}/{alpha}" in page
 

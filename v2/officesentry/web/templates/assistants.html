@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% from "_macros.html" import csrf, icon, ts with context %}
-{% from "_scope.html" import scope %}
+{% from "_scope.html" import scope, set_now with context %}
 {% block title %}AI assistants · Office Sentry{% endblock %}
 {% block content %}
 {#- The tick list of clients assistants may read, with what happens to ones added later. -#}
 {% macro clients_form(button) %}
-<form method="post" action="{{ url_for('api_pages.switch_assistants') }}">{{ csrf() }}
+<form method="post" action="{{ url_for('api_pages.switch_assistants') }}" data-changes>{{ csrf() }}
   {% if not api_on %}<input type="hidden" name="api" value="on">{% endif %}
   <div class="card-head"><h3>Which clients may assistants read?</h3><span class="meta" id="member-count">{{ readable|length }} of {{ tenants|length }} ticked</span></div>
   <p>If a client objects, leave it unticked. No assistant can see it at all, whichever connection it uses.{% if on and not readable %} <strong>No client is ticked, so assistants can't read anything yet.</strong>{% endif %}</p>
@@ -41,7 +41,7 @@
 
 {% set unfinished = steps|rejectattr('done')|list %}
 <div class="page-head">
-  <div>{% if admin_page %}<h2 class="page-title">AI assistants <span class="pill {{ 'ok' if on else '' }}">{{ 'On' if on else 'Off' }}</span></h2>{% else %}<h1>AI assistants</h1>{% endif %}
+  <div>{% if admin_page %}<h1 class="page-title">AI assistants</h1>{% else %}<h1>AI assistants</h1>{% endif %}
   <p class="sub">{% if admin_page %}Let your team ask Claude, Copilot or another assistant about their clients. An assistant can only read.{% else %}Ask Claude, Copilot or another assistant about your clients. It can only read.{% endif %}</p></div>
   <div class="actions">
   {% if admin_page %}
@@ -53,7 +53,7 @@
   {% endif %}
   </div>
 </div>
-{% if admin_page %}{{ scope('Applies to everyone.', 'The switch, the clients and the list of connections cover every assistant anyone on your team connects.', 'users') }}
+{% if admin_page %}{{ scope('Applies to everyone.', 'The switch, the clients and the list of connections cover every assistant anyone on your team connects.', 'users') }}{{ set_now() }}
 {% else %}{{ scope('Applies to you only.', 'Your assistant reads the clients and reports you can open, except any client your administrator leaves out of AI.', 'person') }}{% endif %}
 
 {% if not on and not admin_page %}
@@ -177,6 +177,6 @@
 </section>
 {% endif %}
 {% endblock %}
-{% block scripts %}
+{% block scripts %}<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>
 {% if admin_page %}{% include "_tick_clients.html" %}{% endif %}
 {% endblock %}

@@ -247,7 +247,11 @@ def test_pages(client, db, seeded, two_tenants):
     assert f"/tenants/{seeded}/findings#check-admin_mfa" in quick
     resp = client.post(f"/tenants/{seeded}/projects/identity", data={"status": "proposed", "note": "Quote sent"})
     assert resp.status_code == 302 and resp.headers["Location"].endswith("#project-identity")
-    assert "Quote sent" in client.get(f"/tenants/{seeded}/projects").get_data(as_text=True)
+    page = client.get(f"/tenants/{seeded}/projects").get_data(as_text=True)
+    left = projects.pipeline(db, [db.execute("SELECT * FROM tenants WHERE id = ?", (seeded,)).fetchone()])
+    n = left.count("", "suggested")
+    # What's left to propose, as Planning and the client's Reports page count it: not the one that's been sent.
+    assert n and "Quote sent" in page and f"{n} projects to propose, 1 waiting on the client, and" in page
     resp = client.post(
         f"/tenants/{seeded}/projects/email_security",
         data={"status": "declined", "back": "all", "project": "email_security"},

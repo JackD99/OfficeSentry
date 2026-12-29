@@ -98,7 +98,7 @@ def test_the_team_sees_it_and_is_told_the_client_does_not(client, db, alpha):
     make_user(db, "admin")
     login(client, "admin")
     assert all(opened(client, db, alpha, ("findings", "findings.csv", "changes")).values())
-    review = client.get(f"/reporting/{PERIOD}/{alpha}").text
+    review = client.get(f"/reporting/{PERIOD}/{alpha}/evidence").text
     assert "routes to admin rights to review" in review and "see this check in the portal" in review
     page = unescape(client.get(f"/tenants/{alpha}/report").text)
     note = re.search(r"Alpha Ltd doesn't see the findings of \d+ checks[^:]*: ([^<]*)\.\n", page)[1]
@@ -110,7 +110,7 @@ def test_the_team_sees_it_and_is_told_the_client_does_not(client, db, alpha):
     assert not any(opened(client, db, alpha, ("", "findings", "report")).values())
     client.post("/client-portal/exit")
     portal.save(db, PICKED, "admin", alpha)
-    assert "see this check in the portal" not in client.get(f"/reporting/{PERIOD}/{alpha}").text
+    assert "see this check in the portal" not in client.get(f"/reporting/{PERIOD}/{alpha}/evidence").text
     page = unescape(client.get(f"/tenants/{alpha}/report").text)
     note = re.search(r"Alpha Ltd doesn't see the findings of [^<]*", page)
     assert TITLE not in (note[0] if note else "") and "Route " in page

@@ -65,7 +65,7 @@ from .findings import (
 from .grade_rules import BEFORE, NOW
 from .reports.precomputed import Rows, stored_rows
 from .snapshot import TenantSnapshot
-from .text import day, listed, plural, verb
+from .text import day, listed, lower_first, plural, verb
 
 log = logging.getLogger(__name__)
 
@@ -394,7 +394,8 @@ class Grade:
                 f" {_join(ungraded)} {'is' if len(ungraded) == 1 else 'are'} not graded,"
                 " and the open finding still counts."
             )
-        return f"{name} is {article(self.letter)} {self.letter} because of {names}: {_lower(first.summary)}.{extra}"
+        why = lower_first(first.summary)
+        return f"{name} is {article(self.letter)} {self.letter} because of {names}: {why}.{extra}"
 
     def beside(self, shown: Collection[str] | None = None, less: bool = False) -> list[str]:
         """What the letter doesn't say by itself: what couldn't be looked at, and what's serious but isn't security.
@@ -430,21 +431,13 @@ def _join(parts: list[str]) -> str:
     return ", ".join(parts[:-1]) + " and " + parts[-1]
 
 
-def _lower(text: str) -> str:
-    """A check's summary inside a sentence: "MFA is not enforced" keeps its capital, "No files..." doesn't."""
-    text = text.strip().rstrip(".")
-    if not text or text[0].islower() or (len(text) > 1 and text[1].isupper()):
-        return text
-    return text[0].lower() + text[1:]
-
-
 def _named(pulls: list[Pull]) -> str:
     """What the checks found, the first three at most and fewer when they're long: a report's cover holds so much."""
-    said = [_lower(pulls[0].summary)]
+    said = [lower_first(pulls[0].summary)]
     for p in pulls[1:3]:
         if len("; ".join(said)) + len(p.summary) > NAMED_LENGTH:
             break
-        said.append(_lower(p.summary))
+        said.append(lower_first(p.summary))
     left = len(pulls) - len(said)
     return "; ".join(said) + (f"; and {plural(left, 'more check')}" if left else "")
 
@@ -459,7 +452,10 @@ def active(results: list[RuleResult], lifecycle: dict | None) -> list[RuleResult
     for r in results:
         kept = [f for f in r.findings if not ((life := lifecycle.get((r.key, finding_key(f)))) and life.accepted)]
         status = "accepted" if r.status == "fail" and r.findings and not kept else r.status
-        out.append(RuleResult(r.key, r.title, r.category, status, r.summary, r.recommendation, kept, r.keep))
+        summary = r.summary_of(kept)
+        out.append(
+            RuleResult(r.key, r.title, r.category, status, summary, r.recommendation, kept, r.keep, say=r.say),
+        )
     return out
 
 
@@ -482,7 +478,7 @@ def _before_seen(results: list[RuleResult]) -> tuple[list[RuleResult], set[tuple
         kept = [f for f in r.findings if not f.seen]
         if len(kept) < len(r.findings):
             later |= {(r.key, finding_key(f)) for f in r.findings if f.seen}
-            r = replace(r, findings=kept, status=r.status if kept else "pass")
+            r = replace(r, findings=kept, summary=r.summary_of(kept), status=r.status if kept else "pass")
         out.append(r)
     return out, later
 
@@ -843,11 +839,12 @@ class Progress:
         moved = self.moved(shown)
         better = [f"{title} went from {then} to {now}" for title, then, now in moved if now < then]
         worse = [f"{title} went down from {then} to {now}" for title, then, now in moved if now > then]
-        covered = "in what this report covers, " if less else ""
         if better:
+            covered = "in what this report covers, " if less else ""
             text += f", {'and' if n or agreed else 'but'} {covered}{_join(better)}."
         else:
-            text += f", {'but' if n else 'and'} {covered}no part of the grade is better than it was then."
+            covered = " that this report covers" if less else ""
+            text += f", {'but' if n else 'and'} no part of the grade{covered} is better yet."
         return f"{text} {_join(worse)}." if worse else text
 
     def next(self, whom: str, shown: Collection[str] | None = None, less: bool = False) -> str:
@@ -873,7 +870,7 @@ class Progress:
 def _kept_from(conn, tenant_id: int, now: datetime) -> str:
     """How far back fixed findings go under the client's retention period, or "" when they're kept for good."""
     key = "retention.findings_days"
-    kept = client_settings.own(conn, tenant_id, (key,)).get(key)
+    kept = client_settings.given(conn, tenant_id, (key,)).get(key)
     if kept is None:
         row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
         kept = row["value"] if row else ""

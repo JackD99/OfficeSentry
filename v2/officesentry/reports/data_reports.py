@@ -370,13 +370,16 @@ def device_link(snap: TenantSnapshot, device: dict, name: str = "") -> str:
     return PageLink(text, href) if href else text or name
 
 
-def link_pages(sections: list[Section], indexes: list[tuple[dict[str, str], Callable | None]]) -> None:
+def link_pages(
+    sections: list[Section], indexes: list[tuple[dict[str, str], Callable | None]], merged: dict | None = None
+) -> None:
     """Turn every plain-text cell that is exactly a name in an index into a link to that page, and every
     ``Link`` to an address in one (a site) into a link to its page. People and files are left alone, and a
-    name is only linked where its index says it may be."""
+    name is only linked where its index says it may be. ``merged`` keeps what the kinds of page a column may link to
+    add up to, for the client's next report."""
     if not indexes:
         return
-    merged: dict[tuple[int, ...], dict[str, str]] = {}  # the names of the kinds of page a column may link to
+    merged = {} if merged is None else merged  # by the numbers of those kinds of page
     for section in sections:
         lookups: list[dict[str, str]] = []
         for column in section.columns if section.rows else ():
@@ -384,16 +387,28 @@ def link_pages(sections: list[Section], indexes: list[tuple[dict[str, str], Call
             if allowed not in merged:
                 merged[allowed] = {k: v for n in reversed(allowed) for k, v in indexes[n][0].items()}
             lookups.append(merged[allowed])
-        for row in section.rows:
-            for i, v in enumerate(row):
-                if i >= len(lookups):
+        for i, lookup in enumerate(lookups):
+            found, others = _named_in(section.rows, i, lookup)
+            for row in section.rows if found or others else ():
+                if i >= len(row):
                     continue
-                if type(v) is str and (href := lookups[i].get(v.lower())):
-                    row[i] = PageLink(v, href)
-                elif type(v) is Link and not v.page_href and (href := lookups[i].get(v.href.lower().rstrip("/"))):
+                v = row[i]
+                if type(v) is str:
+                    if href := found.get(v):
+                        row[i] = PageLink(v, href)
+                elif type(v) is Link and not v.page_href and (href := lookup.get(v.href.lower().rstrip("/"))):
                     row[i] = replace(v, page_href=href)
                 elif isinstance(v, Many):
-                    v.hrefs |= {p: h for p in v.parts if p not in v.hrefs and (h := lookups[i].get(p.lower()))}
+                    v.hrefs |= {p: h for p in v.parts if p not in v.hrefs and (h := lookup.get(p.lower()))}
+
+
+def _named_in(rows: list[list], column: int, index: dict[str, str]) -> tuple[dict[str, str], bool]:
+    """(what the index has for a column's plain-text cells, whether any other cell can hold links). Most columns name
+    nothing and repeat a few words, so asking once for each different cell saves going through every row."""
+    cells = [row[column] for row in rows if column < len(row)]
+    words = {v for v in cells if type(v) is str}
+    others = any(t is Link or issubclass(t, Many) for t in set(map(type, cells)))
+    return {v: found for v in words if (found := index.get(v.lower()))}, others
 
 
 def people_index(snap: TenantSnapshot) -> dict[str, str]:
@@ -415,13 +430,18 @@ def link_people(sections: list[Section], tenant_id: int, index: dict[str, str]) 
         return
     links: dict[str, UserLink] = {}  # one for each spelling, however many rows name the account
     for section in sections:
-        for row in section.rows:
-            for i, v in enumerate(row):
+        for i in range(max(map(len, section.rows), default=0)):
+            found, others = _named_in(section.rows, i, index)
+            for v, uid in found.items():
+                if v not in links:
+                    links[v] = UserLink(v, user_path(tenant_id, uid))
+            for row in section.rows if found or others else ():
+                if i >= len(row):
+                    continue
+                v = row[i]
                 if type(v) is str:
-                    if link := links.get(v):
-                        row[i] = link
-                    elif uid := index.get(v.lower()):
-                        row[i] = links[v] = UserLink(v, user_path(tenant_id, uid))
+                    if v in found:
+                        row[i] = links[v]
                 elif isinstance(v, Many):
                     v.hrefs |= {p: user_path(tenant_id, uid) for p in v.parts if (uid := index.get(p.lower()))}
 
@@ -429,7 +449,7 @@ def link_people(sections: list[Section], tenant_id: int, index: dict[str, str]) 
 def link(snap: TenantSnapshot, sections: list[Section]) -> None:
     """Make every name in these tables that has a page in Office Sentry open it."""
     link_people(sections, snap.tenant["id"], people_index(snap))
-    link_pages(sections, page_index(snap))
+    link_pages(sections, page_index(snap), snap.memo.setdefault(("merged_index", snap.as_of), {}))
 
 
 class Many(str):
@@ -979,7 +999,7 @@ MAY_USE = "Who can use each app"
     group="devices",
     order=20,
     keywords="entra app registrations enterprise applications oauth consent secrets certificates expiry "
-    "saml sso single sign-on assigned users owners ownerless",
+    "saml sso single sign-on assigned users owners ownerless permissions approved granted read",
 )
 def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     risks = app_risks(snap)
@@ -2300,6 +2320,9 @@ NO_RECOVERY_KEY = "Encrypted, but no BitLocker recovery key saved in Entra ID"
 HYBRID_NO_RECOVERY_KEY = "Encrypted, no BitLocker recovery key in Entra ID (check on-premises Active Directory)"
 
 
+PERSONAL_BARE = "Personal computer, not encrypted"
+
+
 def _device_issues(
     d: dict,
     now: datetime,
@@ -2310,6 +2333,14 @@ def _device_issues(
     """A managed device's problems and the worst one's flag (``_device_problems``)."""
     found = _device_problems(d, now, keys, joins, read)
     return [text for text, _ in found], min((s for _, s in found), key=("high", "medium", "low").index, default=None)
+
+
+def _release(support) -> str:
+    return "Windows, version not known" if support.release == "Windows" else support.release
+
+
+def _owner(d: dict) -> str:
+    return (d.get("managedDeviceOwnerType") or "unknown").capitalize()
 
 
 def _device_problems(
@@ -2333,7 +2364,10 @@ def _device_problems(
     if d.get("complianceState") == "noncompliant":
         add("Not compliant", "medium")
     if devices.is_computer(d) and d.get("isEncrypted") is False:
-        add("Not encrypted", "high")
+        if devices.is_personal(d):  # its user's own: the check leaves it out too, and it's theirs to encrypt
+            add(PERSONAL_BARE, "low")
+        else:
+            add("Not encrypted", "high")
     join = (joins or {}).get((d.get("azureADDeviceId") or "").lower())
     if (
         keys is not None
@@ -2456,16 +2490,18 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
     for d in population:
         if devices.is_windows(d):
             support = devices.windows_support(devices.version(d), now.date())
-            key = (support.release, support.status)
+            key = (_release(support), support.status)
             advice[key] = _support_advice(support)
         else:
             key = (d.get("operatingSystem") or "Unknown", "")
         counts[key] = counts.get(key, 0) + 1
+    others = len(population) - len(managed)
     systems = Section(
         "Operating systems",
         ["Operating system", "Devices", "Security updates", "What it means"],
         intro=(
-            f"Devices enrolled in Intune, and others that signed in to Entra ID in the last {devices.STALE_DAYS} days."
+            f"{plural(len(managed), 'device')} enrolled in Intune, and {others or 'no'} "
+            f"{verb(others, 'other', 'others')} that signed in to Entra ID in the last {devices.STALE_DAYS} days."
             if managed
             else f"Devices that signed in to Entra ID in the last {devices.STALE_DAYS} days."
         ),
@@ -2531,7 +2567,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
                 [
                     device_link(snap, d),
                     d.get("userPrincipalName"),
-                    (d.get("managedDeviceOwnerType") or "").capitalize(),
+                    _owner(d),
                     devices.os_label(d),
                     COMPLIANCE.get(d.get("complianceState"), d.get("complianceState")),
                     d.get("isEncrypted") if devices.is_computer(d) else "",
@@ -2560,7 +2596,9 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
         }
         labels: dict[str, list[str]] = {}
         for d in managed:
-            release = devices.windows_support(devices.version(d), now.date()).release if devices.is_windows(d) else None
+            release = None
+            if devices.is_windows(d):
+                release = _release(devices.windows_support(devices.version(d), now.date()))
             labels.setdefault(release or d.get("operatingSystem") or "Unknown", []).append(devices.os_label(d))
         for name, n, *_ in systems.rows:
             if len(labels.get(name, ())) == n:  # not when some are only in Entra ID
@@ -2681,7 +2719,12 @@ def _device_tiles(
         ]
     computers = [d for d in managed if devices.is_computer(d)]
     noncompliant = sum(d.get("complianceState") == "noncompliant" for d in managed)
-    unencrypted = sum(d.get("isEncrypted") is False for d in computers)
+    company = [d for d in computers if not devices.is_personal(d)]  # as the check counts them
+    bare = [d for d in company if d.get("isEncrypted") is False]
+    unencrypted, personal = len(bare), len(computers) - len(company)
+    bare_rows = {"Encrypted": "No"}
+    if any(devices.is_personal(d) and d.get("isEncrypted") is False for d in computers):
+        bare_rows["Owner"] = sorted({_owner(d) for d in bare}) or ["Company"]
     read = snap.read_at("devices", now)
     silent = sum((devices.days_since(d.get("lastSyncDateTime"), read) or 0) > devices.NO_SYNC_DAYS for d in managed)
     compliant = sum(d.get("complianceState") == "compliant" for d in managed)
@@ -2704,10 +2747,10 @@ def _device_tiles(
         Tile(
             "Not encrypted",
             unencrypted,
-            f"Of {plural(len(computers), 'computer')}",
+            f"Of {plural(len(company), 'computer')}" + (f", leaving out {personal} personal" if personal else ""),
             "bad" if unencrypted else "ok",
-            Rows("Managed devices", {"Encrypted": "No"}),
-            metric_trend(snap, "devices.unencrypted_computers", now),
+            Rows("Managed devices", bare_rows),
+            metric_trend(snap, "devices.unencrypted_company_computers", now),
         ),
         ended,
         Tile(

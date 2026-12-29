@@ -23,9 +23,9 @@ from .conftest import V2, crawl, portal
 
 ROOT = V2.parent
 PASSWORD = "nightly upgrade check"  # noqa: S105 (a throwaway demo database)
-# Each test builds a release's demo database and opens over two thousand pages: about 80 seconds, and past the
-# suite's usual two minutes a test on a slow runner (v2.4.0 on #200, 17 October), so give each five.
-pytestmark = pytest.mark.timeout(300)
+# Each test builds a release's demo database and opens 3,000 pages: about 200 seconds with four at once, and past
+# 300 on a slow runner (every step of 29 December's run took about half as long again), so give each ten minutes.
+pytestmark = pytest.mark.timeout(600)
 
 
 def _tags() -> list[str]:

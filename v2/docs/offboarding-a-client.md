@@ -33,7 +33,7 @@ Press **Offboard…** and work down the page:
    A Global Administrator of the client's tenant removes the Global Reader assignment, then deletes the Office Sentry app
    under *Enterprise applications*. The page has the steps as text to send them. If they also approved client sign-in or
    the audit log, those apps are deleted the same way.
-   So is the [Defender app](defender-app.md).
+   So is the [Defender app](reading-microsoft-365.md#the-defender-app).
    If they gave it a role in [Azure](azure.md), deleting the app ends that too. They can remove what's left of it under
    *Access control (IAM)*.
 3. **Check what will be deleted**: everything collected, findings and accepted risks, emailed reports, contacts, report
@@ -47,8 +47,6 @@ longer updated, or emptied if you tick that. Office Sentry never deletes it ther
 If the client is still in your own tools, the page has one more step, **Stop it in your own tools**. It covers tickets that may
 still be open in Autotask, ConnectWise or HaloPSA, the record in Hudu or IT Glue, and the seats you agreed. Office Sentry
 won't close those tickets or change your bills, so do that yourself.
-
-The client's lines on your [distributors' bills](distributor-bills.md) are deleted too, once their name was matched.
 
 It's all or nothing: if anything of the client's would be left behind, nothing is deleted.
 

@@ -64,12 +64,14 @@
   --fs-xs: .8125rem;   /* 13px: small notes */
   --fs-sm: .875rem;    /* 14px: secondary text, column headings, labels */
   --fs-base: 1rem;     /* 16px: body text, form fields */
-  --fs-table: .9375rem; /* 15px: table cells (Compact: 14px) */
+  --fs-table: .9375rem; /* 15px: table cells */
   --fs-md: 1.125rem;   /* 18px: lead answers and small headings */
   --fs-lg: 1.125rem;   /* 18px: a page's own title under tabs; client reports keep this size */
-  --fs-xl: 1.5rem;     /* 24px: page titles and headline figures on phones */
+  --fs-xl: 1.5rem;     /* 24px: headline figures on phones */
   --fs-2xl: 1.75rem;   /* 28px: page titles */
   --fs-figure: 1.75rem; /* 28px: headline figures */
+  --fs-h2: 1.25rem;    /* 20px: a section's title */
+  --fs-h1-phone: 1.5rem; /* 24px: a page's title on a phone, in both layouts */
   --fs-3xl: 2rem;      /* 32px: client reports' cover figures (report.css uses 2xs, xs, lg and 3xl) */
 
   /* Spacing: a 4px grid (--space-N is N x 4px), with half steps for tight controls. */
@@ -86,9 +88,27 @@
   --scroll-shade: rgba(28, 30, 32, .16);              /* the shaded edge of a table with more to the side */
   --scrim: rgba(28, 30, 32, .45);                     /* behind a dialog */
 
-  /* Layout */
-  --sidebar-w: 0px; --sidebar-w-folded: 0px;  /* kept so older rules that name the menu width still parse */
+  /* The two layouts: these are Modern's sizes, and the block below has Compact's. */
+  --row-h: 36px;            /* a row of a list, the Clients page and a report */
+  --cell-y: 9px;            /* above and below a table's cell */
+  --card-gap: 24px;         /* under a card */
+  --btn-h: 38px;            /* a button's least height */
+  --btn-weight: 600;        /* a button's words */
+  --h1-line: 1.2;           /* a page title's line height */
+  --h1-tracking: -.025em;   /* and its letter spacing */
+  --h2-line: 1.3;           /* a section title's line height */
+  --sidebar-w: 0px;         /* the side menu, which only Compact has */
+  --sidebar-w-folded: 0px;  /* and folded to its icons */
   color-scheme: light;
+}
+
+/* Compact: the menu down the side, smaller text and shorter rows. Only what differs from Modern. */
+[data-design="compact"] {
+  --row-h: 32px; --cell-y: 8px; --card-gap: 16px; --btn-h: auto; --btn-weight: 500;
+  --fs-sm: .8125rem; --fs-base: .875rem; --fs-table: .875rem; --fs-md: .9375rem;
+  --fs-xl: 1.25rem; --fs-2xl: 1.5rem; --fs-figure: 1.5rem; --fs-h2: 1.125rem;
+  --h1-line: 1.25; --h1-tracking: -.01em; --h2-line: 1.33;
+  --sidebar-w: 232px; --sidebar-w-folded: 64px;
 }
 
 @media (prefers-color-scheme: dark) {

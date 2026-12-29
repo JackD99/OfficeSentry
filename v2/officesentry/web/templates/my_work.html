@@ -15,13 +15,19 @@
 {% if stuck %}<p class="callout warn">{{ icon('alert') }}<span><strong>{{ stuck|plural('job') }} {{ 'needs' if stuck == 1 else 'need' }} someone else.</strong> Whoever had {{ 'it' if stuck == 1 else 'them' }} can't do {{ 'it' if stuck == 1 else 'them' }} any more. <a href="{{ url_for('my_work.team', person='stuck') }}">See and hand on</a></span></p>{% endif %}
 {% if outside %}<p class="callout">{{ icon('info') }}<span>{{ outside|plural('more job') }} handed to you {{ 'is' if outside == 1 else 'are' }} at clients outside {{ group_scope.group.name }}. <a href="{{ url_for('my_work.index', group='all') }}">Show every client</a></span></p>{% endif %}
 {% if reviews %}<p class="callout">{{ icon('check') }}<span><strong>{{ reviews.all|plural('review') }} for {{ reviews.month }} {{ 'is' if reviews.all == 1 else 'are' }} yours{% if reviews.left < reviews.all %}, {{ reviews.left }} still to look at{% endif %}.</strong> <a href="{{ reviews.href }}">Open your reviews</a></span></p>{% endif %}
+{% if questions %}
+<section class="card" id="questions">
+  <div class="card-head"><h2>Questions for you <span class="count-badge">{{ questions|length }}</span></h2></div>
+  <ul class="asked-list">{% for q in questions %}<li><div><strong>{{ q.by }}</strong> about {{ q.client }}’s {{ q.month }} review, {{ q.at|ago }}<br>{{ q.text }}</div><a class="btn sm" href="{{ q.href }}">Answer</a></li>{% endfor %}</ul>
+</section>
+{% endif %}
 {% if work.jobs %}
 <div class="callout lead-answer {{ 'bad' if work.late else '' }}" role="status">{{ icon('alert' if work.late else 'check') }}<div><strong>{{ sentence }}</strong></div></div>
 {{ job_list(work) }}
-{% else %}
+{% elif not questions %}
 <div class="card empty"><h2>Nothing is handed to you{{ ' in ' ~ group_scope.group.name if group_scope.group }}</h2>
-  <p>{% if opens %}When a colleague hands you a finding, a renewal or a client that needs a look, it's listed here until it's done. You can take one yourself from Today or Coming up.{% else %}Your role doesn't open the findings, deadlines or collections that can be handed on. Ask an admin if it should.{% endif %}</p>
-  {% if can_open('home.today') and opens %}<a class="btn" href="{{ url_for('home.today') }}">Open Today</a>{% endif %}
+  <p>{% if opens %}When a colleague hands you a finding, a renewal or a client that needs a look, it's listed here until it's done.{% if starts %} You can take one yourself from {{ starts|join(' or ') }}.{% endif %}{% else %}Your role doesn't open the findings, deadlines or collections that can be handed on. Ask an admin if it should.{% endif %}</p>
+  {% if today_open and opens %}<a class="btn" href="{{ url_for('home.today') }}">Open Today</a>{% endif %}
 </div>
 {% endif %}
 {{ left_off(work) }}

@@ -307,3 +307,15 @@ def test_old_images_are_pruned_with_their_parts():
     assert prune.to_delete(versions, keep=4) == []
     assert [v["id"] for v in prune.to_delete(versions, keep=3)] == [1, 2, 3]
     assert [v["id"] for v in prune.to_delete(versions, keep=1)] == [1, 2, 3, 4, 5, 6, 7, 8]
+
+
+def test_every_file_a_release_attaches_is_signed_first():
+    """``gh attestation verify install.sh`` (SECURITY.md) only passes for a file the signing step was given."""
+    workflow = (V2.parent / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    job = workflow[workflow.index("\n  release:\n") :]
+    sign, create = job.index("- name: Sign the install files"), job.index("- name: Create the release\n")
+    assert sign < create and "id-token: write" in job[:sign] and "attestations: write" in job[:sign]
+    assert "subject-path: ${{ runner.temp }}/files/*\n" in job[sign:create]
+    command = job[job.index("gh release create", create) : job.index("- name: Remove old", create)]
+    attached = re.findall(r'"([^"]*\.(?:yml|example|sh)|[^"]*Caddyfile)"', command)
+    assert len(attached) == 5 and all(path.startswith("$RUNNER_TEMP/files/") for path in attached)
