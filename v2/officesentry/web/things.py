@@ -5,8 +5,9 @@ from __future__ import annotations
 
 from flask import g, request
 
-from ..reports import data_reports, device_page, group_page, mailbox_page, problems, site_page
+from ..reports import branding, data_reports, device_page, group_page, mailbox_page, problems, site_page
 from ..reports import profile as profiles
+from ..reports.profile import stolen
 from . import follow, leaving
 from .access import current, tenant_or_404
 from .reporting import page_seen
@@ -21,6 +22,8 @@ def person(tenant_id: int, user_id: str, dated: bool = True):
     if profile is None:
         return None
     profile.name_closed = current().is_staff
+    if profile.stolen and not current().is_staff:
+        profile.stolen = stolen.for_client(profile.stolen, branding.load(g.db, t["id"]))
     follow.add_to(t, profile, data_reports.user_path(t["id"], user_id), (profile.upn, profile.user.get("mail") or ""))
     problems.once(profile)
     return profile

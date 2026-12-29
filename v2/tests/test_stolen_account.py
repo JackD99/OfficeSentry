@@ -1,9 +1,13 @@
 """A person's page opens with "This account may be stolen" whenever Microsoft's signs say so, and never otherwise."""
 
 import re
+from html import unescape
+from io import BytesIO
 
 import pytest
+from openpyxl import load_workbook
 
+from officesentry import client_portal as portal
 from officesentry import identity_protection, store
 from officesentry.reports import data_reports, glance, problems, ticket_text
 from officesentry.reports import profile as profiles
@@ -106,3 +110,43 @@ def test_a_blocked_account_is_told_to_stay_blocked(db, two_tenants):
     _collect(db, two_tenants[0])
     page = _person(db, two_tenants[0], "u2")  # confirmed compromised, and blocked
     assert page.stolen.steps[0].text.startswith("Sign-in is already blocked.")
+
+
+@pytest.mark.parametrize("named", [True, False])
+def test_a_client_is_told_who_to_contact_and_the_team_keeps_the_steps(client, db, two_tenants, named):
+    alpha = two_tenants[0]
+    _seed(db, alpha, [gd._risky_user("u1", "ann@x.com", "high", "atRisk")])
+    if named:
+        for key, value in {"name": "Harbour desk", "phone": "01234 567890", "email": "help@harbour.example"}.items():
+            db.execute("INSERT INTO settings (key, value) VALUES (?, ?)", (f"brand_support_{key}", value))
+    make_user(db, "sam", "admin")
+    make_user(db, "reader", role="client", tenants=[alpha])
+
+    portal.save(db, portal.Choice(frozenset({"users"})), "sam", tenant_id=alpha)
+
+    def seen(who):
+        client.post("/logout")
+        login(client, who)
+        page = client.get(f"/tenants/{alpha}/users/u1").text
+        sheets = load_workbook(BytesIO(client.get(f"/tenants/{alpha}/users/u1.xlsx").data))
+        first = page[page.index('id="answer"') : page.index('id="attention"')]
+        ticket = unescape(re.search(r'data-copy-text="([^"]*)"', page)[1])
+        cells = [str(c) for sheet in sheets for row in sheet.iter_rows(values_only=True) for c in row if c]
+        return first, ticket, " ".join(c for c in cells if LEAD in c)
+
+    admin_steps = (
+        "Block sign-in in the",
+        "Reset the password, and",
+        "Revoke their sessions in Entra",
+        "When it's safe",
+    )
+    top, *copies = seen("reader")
+    for text in map(unescape, (top, *copies)):
+        assert LEAD in text and "Microsoft rates it high risk" in text
+        assert f"Get in touch now with {'Harbour desk' if named else 'your IT provider'}." in text
+        assert not any(step in text for step in admin_steps)
+        assert ("01234 567890" in text and "help@harbour.example" in text) == named
+    assert ('href="tel:01234567890"' in top) == named
+    for text in map(unescape, seen("sam")):
+        assert all(step in text for step in admin_steps)
+        assert "Get in touch now" not in text and "01234 567890" not in text
