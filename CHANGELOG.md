@@ -71,7 +71,7 @@ None.
 - Updated Caddy, restic to 0.20.0 (the optional off-site backups) and cloudflared to 2026.12.2. An existing off-site backup carries on as it is.
 - **Planning is four tabs:** *Coming up*, *To propose*, *To send* and *Seats to bill*. *Coming up* shows everything, only renewals, or only Microsoft's changes. *To propose* shows what to raise with each client, or every project. Old links, shortcuts and chosen home pages still work, and search finds each page by the name it used to have.
 - **The *More* menu is gone.** What was in it is under Planning, and Settings stays in the menu.
-- **A review is approved from one short page:** what's changed, what the client will read, what they won't see, and who gets it. *Evidence and wording* is a press away.
+- **A review is approved from one short page:** what's changed, what the client will read, what they won't see, and who gets it. *Evidence and wording* is a press away. It also says what the client sees until it's approved.
 - **Leaving a serious problem out of a review takes a reason each month, one problem at a time.** Last month's reason is no longer filled in. The review shows it, with how many months running the problem has been left out.
 - **Changes save as you choose them**, with *Undo*: a project's status, who a job is handed to, and a review's reviewer.
 - *Old findings* counts the decisions to make, one for each check, instead of every finding.
