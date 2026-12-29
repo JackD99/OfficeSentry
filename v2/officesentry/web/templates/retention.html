@@ -105,7 +105,8 @@
   <section class="keeps">
     {% call about("Saved distributors' bills", 'distributors-bills') %}
     <p>The page that compared distributors' bills was removed in 2.32. The bills you'd added are still here: each line's client and product, how many, what it cost and for which dates.</p>
-    <p>{% if current_user.role == 'admin' %}<a href="{{ url_for('retention.saved_bills_file') }}">Download saved bills (XLSX)</a>{% else %}An Administrator can download them here.{% endif %} This is for all clients, since one bill covers many of them.</p>
+    <p>{% if current_user.role == 'admin' %}<a href="{{ url_for('retention.saved_bills_file') }}">Download saved bills (XLSX)</a>{% else %}An Administrator can download them here.{% endif %}</p>
+    <p>This is for all clients, since one bill covers many of them.</p>
     {% endcall %}
     <div>
       {{ number('bill_months', 'Keep forever', label='Months of bills, counting the month it is now') }}

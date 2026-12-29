@@ -29,8 +29,6 @@ from tests import devicedata as dd
 from tests import licencedata as ld
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
-from tests.test_bills import THIS, simple
-from tests.test_bills import add as add_bill
 from tests.test_laptops import pc
 
 SPB, ODD = "SPB", "MADE_UP_PLAN"
@@ -342,8 +340,15 @@ def money_never_shown(tenant, plan) -> set[str]:
 
 def test_no_cost_reaches_the_client(db, alpha, boss):
     db.execute("INSERT INTO settings (key, value) VALUES ('prices.margin', '20')")
-    bill = simple(THIS, [alpha["name"], "Microsoft 365 Business Premium", 10, 55.55])
-    assert add_bill(boss, bill).status_code == 302 and db.execute("SELECT 1 FROM bill_lines").fetchone()
+    db.execute(
+        "INSERT INTO bills (id, distributor, month, state, file_hash, uploaded_by, uploaded_at)"
+        " VALUES (1, 'N', '2026-12', 'kept', 'x', 'jo', '2026-12-02T00:00:00Z')"
+    )
+    db.execute(
+        "INSERT INTO bill_lines (bill_id, row, customer, customer_key, product, product_key, quantity, amount, kind)"
+        " VALUES (1, 2, ?, 'x', 'Microsoft 365 Business Premium', 'x', 10, 5555000, 'full')",
+        (alpha["name"],),
+    )
     plan = year_plan.build(db, alpha)
     laptop = one(plan, LAPTOP)
     tick(boss, alpha, plan.everything, plan.everything)  # with a price ticked for every line, though none was typed
