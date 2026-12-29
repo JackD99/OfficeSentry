@@ -679,16 +679,16 @@ def test_the_monitoring_token_must_be_exact(client, db):
 
 
 def _documented_receiver():
-    """The receiver DEPLOY.md tells people to write ("Signed webhooks"), run as written."""
-    text = (Path(__file__).parents[1] / "DEPLOY.md").read_text(encoding="utf-8")
-    code = re.search(r"### Signed webhooks.*?```python\n(.*?)```", text, re.S).group(1)
+    """The receiver docs/alerts.md tells people to write ("Signed webhooks"), run as written."""
+    text = (Path(__file__).parents[1] / "docs" / "alerts.md").read_text(encoding="utf-8")
+    code = re.search(r"## Signed webhooks.*?```python\n(.*?)```", text, re.S).group(1)
     scope: dict = {}
-    exec(compile(code, "DEPLOY.md", "exec"), scope)  # noqa: S102 (our own documentation)
+    exec(compile(code, "alerts.md", "exec"), scope)  # noqa: S102 (our own documentation)
     return scope["genuine"]
 
 
 def test_the_documented_receiver_refuses_forged_copied_and_edited_requests():
-    """What a receiver checks, following DEPLOY.md: a request Office Sentry signs now passes; one signed with
+    """What a receiver checks, following docs/alerts.md: a request Office Sentry signs now passes; one signed with
     another secret, sent again after five minutes, with its body or timestamp changed, or signed the pre-2.2.0
     way, doesn't."""
     genuine = _documented_receiver()

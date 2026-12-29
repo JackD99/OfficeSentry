@@ -28,7 +28,7 @@ done), **Paused** or **Archived** ([Pausing and archiving](offboarding-a-client.
 
 ### Changing a client's details
 
-People who can manage clients can edit these in the **Settings** card on the same page. Two changes need care:
+People who can manage clients can edit these under **Name and connection** on the same page. Two changes need care:
 
 - **A different app or Microsoft cloud** means the client has to approve again.
 - **The tenant ID** can't change once data has been collected, except from a domain to that domain's own ID. To report
@@ -123,7 +123,7 @@ client stays *Healthy*.
    new* page has the email, the link and a PDF that says what each permission reads. Press **Mark as sent**.
 3. **Wait for the next collection**, or press **Refresh all data**, and the waiting reports fill in.
 
-Defender for Endpoint isn't in this list. Its permissions are in [an app of their own](defender-app.md), with their own
+Defender for Endpoint isn't in this list. Its permissions are in [an app of their own](reading-microsoft-365.md#the-defender-app), with their own
 link, for the clients that have it.
 
 > Don't create the app again. That makes a second app, and your existing clients stay on the first one.

@@ -179,7 +179,8 @@
     {% if g.preview_tenant %}
     <div class="callout" role="status">
       <span class="grow">Read-only preview &middot; {{ g.preview_tenant.name }} &middot; Client viewer</span>
-      <form method="post" action="{{ url_for('client_portal.leave') }}">{{ csrf() }}<button class="btn sm">Back to staff</button></form>
+      {#- On the demo it's a stop of a tour, and the tour's own bar leaves it. -#}
+      {% if not public_demo %}<form method="post" action="{{ url_for('client_portal.leave') }}">{{ csrf() }}<button class="btn sm">Back to staff</button></form>{% endif %}
     </div>
     {% endif %}
     {#- The way back to where a report was opened from, such as a question in an evidence pack (static/return.js). -#}

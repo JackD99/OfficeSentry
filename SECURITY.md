@@ -38,8 +38,11 @@ older releases and the removed v1 portal get no fixes.
 ## Security model
 
 Office Sentry reads data from many clients, so it is built to do as
-little as possible with that access. Details and code references are in
-[v2/README.md](v2/README.md) and [v2/DEPLOY.md](v2/DEPLOY.md).
+little as possible with that access. For more, read
+[Securing the portal](v2/docs/securing-the-portal.md),
+[Users, roles and sign-in](v2/docs/users-and-roles.md),
+[Running Office Sentry on your own server](v2/DEPLOY.md) and, for the code,
+the [developer guide](DEVELOPING.md).
 
 ### How data flows
 
@@ -106,8 +109,8 @@ it, is in [What Office Sentry reads](v2/docs/what-office-sentry-reads.md).
 | The recovery key for cloud copies | Only where you save it | Made in your browser. Only its public half is sent to Office Sentry, so nobody can recover it for you. |
 | The cloud storage's secret key | In the database | Encrypted to the worker's own key, for that address and bucket only. The portal can't read it back. |
 
-[v2/DEPLOY.md](v2/DEPLOY.md#backups) covers backups, restoring, moving to a new server and rotating
-keys.
+For the rest, see [Backups](v2/docs/backups.md), [Restoring a backup](v2/docs/restoring.md), which covers moving to a
+new server too, and [The two key files](v2/docs/keys.md).
 
 ### Access to Microsoft 365
 
@@ -325,7 +328,7 @@ the certificate.
    files, which the app's permissions allow although Office Sentry never
    opens them. Tell affected clients if you find any.
 6. **Then rotate the encryption key** if the database or a backup leaked:
-   `rotate-keys --new` (see `v2/DEPLOY.md`), and treat the mail app's
+   `rotate-keys --new` (see [The two key files](v2/docs/keys.md)), and treat the mail app's
    certificate or secret and the alert webhook URL as leaked too (make a new
    mail certificate under *Settings → Email delivery*, and a new webhook URL
    in Teams or Slack).
@@ -357,7 +360,7 @@ and locked ones can't be deleted early. If someone may have read the bucket as w
   see real client addresses.
 - The Update button's updater container is given the Docker socket, which is as good as root on the
   server. It's off unless you turn it on (`COMPOSE_PROFILES=updater`); leave it off, and update by hand,
-  if your policy rules out a container with the socket (`v2/DEPLOY.md`, "The Update button").
+  if your policy rules out a container with the socket ([The Update button](v2/docs/updating.md#the-update-button)).
 - The updater also installs a release's new `docker-compose.yml` and `Caddyfile`. It reads them from the
   release's image, after checking the image's signature, never from the portal or a separate download, and
   replaces only a copy that is exactly the one the running release came with.
@@ -369,7 +372,7 @@ and locked ones can't be deleted early. If someone may have read the bucket as w
   what the portal does by itself, what the person running it has to do, and
   proxy configurations for Caddy, nginx, Traefik and a CDN.
 - Back up the database, ideally encrypted and off the server (restic to
-  S3-compatible storage, `v2/DEPLOY.md`, "Off-site backups"), and run the
+  S3-compatible storage, [Off-site backups](v2/docs/backups.md#off-site-backups)), and run the
   restore drill. Keep a copy of `secrets.json` apart from the backups, in a
   password manager say: losing the encryption key means the stored
   certificate can't be decrypted and must be replaced. The Docker setup keeps
@@ -377,7 +380,7 @@ and locked ones can't be deleted early. If someone may have read the bucket as w
   backups on the server never hold it.
 - Keep a copy of the worker's `tenant-keys.json` as well, and never mount `/tenant-keys` in the portal's
   container or put `OFFICESENTRY_TENANT_KEYS` in its environment or in `.env`, which both containers are given
-  (`v2/DEPLOY.md`, "The worker's own keys"). *Settings → System status* warns if the portal can see them.
+  ([The worker's own keys](v2/docs/keys.md#the-workers-own-keys)). *Settings → System status* warns if the portal can see them.
   Backups from before 2.8.0 hold the certificate keys encrypted with `secrets.json` alone. Once the
   certificate is replaced and the old one removed from the app registration, the certificate keys in those
   copies can't sign in to anything. The copies still hold your clients' collected data, so protect or delete

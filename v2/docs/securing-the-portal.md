@@ -86,11 +86,11 @@ whether phone numbers show in full; the activity log notes when either changes.
 
 **Keep what you charge to those who bill.** *Seats to bill* shows what each client agreed to pay for, so seeing it and
 changing it are two capabilities of their own. Administrator, Team leader and Account manager have both to start with. No
-client role can be given either ([Seats to bill](seats-to-bill.md)).
+client role can be given either ([Seats to bill](seats-and-renewals.md#seats-to-bill)).
 
-The same two open and save [Renewals to prepare](renewals.md), which shows what a client's licences cost.
+The same two open and save [Renewals to prepare](seats-and-renewals.md#renewals-to-prepare), which shows what a client's licences cost.
 
-They open and save a client's [Year plan](year-plan.md) too, which shows what it costs by your own prices.
+They open and save a client's [Year plan](seats-and-renewals.md#year-plan) too, which shows what it costs by your own prices.
 
 ## Behind a reverse proxy
 

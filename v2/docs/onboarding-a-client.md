@@ -8,8 +8,8 @@ run. A checklist on the client's page ticks each one off as it happens, so you c
 
 Adding a whole customer list? See [Adding many clients](onboarding-many-clients.md).
 
-Using Office Sentry for **your own company**? The same four steps apply, and you're the client: add your own tenant and
-approve it yourself. Choose *For our own company* in *Settings → Setup guide* and the pages say so.
+Using Office Sentry for **your own company**? The same four steps apply, and you're the client
+([For your own company](#for-your-own-company)).
 
 ## Before you start
 
@@ -26,7 +26,7 @@ Open *Clients → Add client* and fill in:
 - **Client name**, as you want it to read on reports.
 - **Tenant ID or domain.** Any domain the client uses in Microsoft 365 will do, such as `contoso.onmicrosoft.com`.
 - **Microsoft cloud.** Leave it on *Commercial*, unless the client is in
-  [GCC High, DoD or China](../DEPLOY.md#clients-in-gcc-high-dod-or-china).
+  [GCC High, DoD or China](reading-microsoft-365.md#gcc-high-dod-and-china).
 
 The client's page opens with the checklist at the top.
 
@@ -137,14 +137,15 @@ Still nothing after a while? See [The background worker isn't running](troublesh
 The checklist's last step compares the permissions the client granted with the ones Office Sentry asks for. If any
 are missing, it names them and gives you a link to approve again.
 
-When the checklist is finished, open **Monthly review** at the top of the client's page. That's your first report.
+When the checklist is finished, open **Monthly review** at the top of the client's page. That's your first
+report. Add your company's name under *Settings → Branding* before you download or send it: until then you can only read it.
 
 ### The client's first report
 
 The first report a client gets is a **starting point**. It says where things stand today, the three things to do first
 and what you plan to do about them. Every finding and figure is still in it.
 
-1. Add your company name under **Settings › Branding**, if you haven't. The first report waits for it.
+1. Add your company name under **Settings → Branding**, if you haven't. The first report waits for it.
 2. Open the client's **Emails** tab and press **Send now** on the report. Nothing goes yet: you see the email, its files
    and who gets it. If you approve reports before they go, open the client's review under **Reviews** instead.
 3. Beside each of the three things, choose the month you plan to do it. Leave any you haven't agreed.
@@ -192,3 +193,13 @@ left, in Microsoft 365 or in your own tools, and names what's left in your tools
   [Approving new permissions](client-connection.md#re-consent-when-permissions-change).
 - <a id="pausing-and-archiving"></a><a id="offboarding-a-client"></a>**A client leaving, or on hold?**
   [Pausing, archiving and offboarding](offboarding-a-client.md).
+
+## For your own company
+
+Add your own tenant and approve it yourself. Choose *For our own company* in **Settings → Setup guide**, and with one tenant the menu
+says *Your company*, opens straight on it, and leaves out what's only for looking after clients, such as To propose, client groups
+and seats to bill. Pages, PDFs and your team's emails say *your company* where they'd say *client*. Some notes on reports, the
+spreadsheets and these guides still say *client*.
+
+Nothing is deleted and nobody approves anything again. *For clients we look after*, on the same page, brings everything back, and so
+does adding a second tenant.

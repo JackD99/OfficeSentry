@@ -33,7 +33,7 @@ Press **Offboard…** and work down the page:
    A Global Administrator of the client's tenant removes the Global Reader assignment, then deletes the Office Sentry app
    under *Enterprise applications*. The page has the steps as text to send them. If they also approved client sign-in or
    the audit log, those apps are deleted the same way.
-   So is the [Defender app](defender-app.md).
+   So is the [Defender app](reading-microsoft-365.md#the-defender-app).
    If they gave it a role in [Azure](azure.md), deleting the app ends that too. They can remove what's left of it under
    *Access control (IAM)*.
 3. **Check what will be deleted**: everything collected, findings and accepted risks, emailed reports, contacts, report
