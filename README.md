@@ -17,6 +17,8 @@ anything in a client's tenant.
 [![Release](https://img.shields.io/github/v/release/JackD99/OfficeSentry?label=release&color=2b4a6b)](https://github.com/JackD99/OfficeSentry/releases/latest)
 [![Image](https://img.shields.io/badge/image-ghcr.io%2Fjackd99%2Fofficesentry-2b4a6b)](https://github.com/JackD99/OfficeSentry/pkgs/container/officesentry)
 [![Licence](https://img.shields.io/badge/licence-AGPL--3.0-2b4a6b)](LICENSE)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18997/badge)](https://www.bestpractices.dev/projects/18997)
+[![OpenSSF Baseline](https://www.bestpractices.dev/projects/18997/baseline)](https://www.bestpractices.dev/projects/18997)
 
 [Website](https://officesentry.co.uk) · [Live demo](https://demo.officesentry.co.uk) (fictional clients, no sign-up) · [Example reports (PDF)](examples/) · [Quick start](#quick-start) ·
 [How it compares](website/pages/compare/reporting-tools.md) · [What it reads](v2/docs/what-office-sentry-reads.md) · [Security model](#security-model) · [Getting help](SUPPORT.md) ·
