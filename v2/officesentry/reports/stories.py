@@ -30,11 +30,16 @@ def _admins_without_a_step(r: RuleResult) -> Story | None:
     n = sum(1 for f in r.findings if f.severity == "critical")
     if not n:
         return None
+    unknown = len(r.findings) - n
+    also = f" Microsoft didn't say whether {number(unknown).lower()} more {'has' if unknown == 1 else 'have'} one."
     return Story(
         "An unprotected administrator" if n == 1 else f"{number(n)} unprotected administrators",
-        "An administrator's account has no second step at sign-in, only a password."
-        if n == 1
-        else f"{number(n)} administrators' accounts have no second step at sign-in, only a password.",
+        (
+            "An administrator's account has no second step at sign-in, only a password."
+            if n == 1
+            else f"{number(n)} administrators' accounts have no second step at sign-in, only a password."
+        )
+        + (also if unknown else ""),
         lambda ink: pictures.doors(ink, n),
         "A password isn't enough",
     )

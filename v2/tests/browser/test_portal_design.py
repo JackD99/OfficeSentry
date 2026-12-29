@@ -287,6 +287,7 @@ def test_monthly_review_wraps_long_change_subjects_on_small_phones(browser, site
         page = context.new_page()
         page.goto(f"{server.url}/tenants/{ids[0]}/report")
         page.evaluate("document.fonts.ready")
+        page.locator("#changes > summary").click()
         change = page.locator("#changes ul.changes li").first
         expect(change).to_be_visible()
         # A single path component can exceed the usable width of the report.

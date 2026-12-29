@@ -24,10 +24,11 @@ SENT, HAND, SAID = "sent", "hand", "said"  # first_reports.source, and "before" 
 
 HELD = "Held back: "  # starts the email history's line about one that waits
 NAME, EMPTY, COLLECTING = "name", "empty", "collecting"
+APPROVAL = "approval"  # any report with a review in it that nobody has approved (``delivery.review_waits``)
 
 
 def held_back(error: str | None) -> bool:
-    """Whether an email history's line is about a first report that waits, rather than one that failed."""
+    """Whether an email history's line is about a report that waits, rather than one that failed."""
     return bool(error) and error.startswith(HELD)
 
 
@@ -36,12 +37,13 @@ def held_back(error: str | None) -> bool:
 
 @dataclass(frozen=True)
 class Held:
-    """Why a client's first report can't go out yet."""
+    """Why a client's report can't go out yet."""
 
-    why: str  # NAME | EMPTY | COLLECTING
+    why: str  # NAME | EMPTY | COLLECTING | APPROVAL
     text: str  # for the team; stays the same while it waits
     done: int = 0  # data sources tried so far, of ``every``
     every: int = 0
+    month: str = ""  # the review that has to be approved, for APPROVAL
 
     @property
     def so_far(self) -> str:

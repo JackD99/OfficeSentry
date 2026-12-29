@@ -45,7 +45,7 @@ def computers(snap: TenantSnapshot, now: datetime, scans: bool = True) -> list[t
     "Devices",
     "Open Laptop protection to see each computer and what's wrong with it. Turn on real-time protection and keep "
     "definitions up to date with an Intune antivirus policy (Endpoint security > Antivirus). If another antivirus "
-    "product protects these computers instead, check there that it's on, then accept the risk here.",
+    "product protects these computers instead, check there that it's on, and it can be recorded as agreed.",
     needs=("intune",),
     revised="2.14",
     lapses=True,

@@ -18,6 +18,7 @@ from . import evidence_topics as topics  # the topics the controls name must be 
 from .schemes import (
     ANTI_MALWARE,
     SUPPORTED_SOFTWARE,
+    UK,
     UPDATES_SCOPE,
     Audit,
     Control,
@@ -416,6 +417,7 @@ CYBER_ESSENTIALS = register(
         questions="cyber-essentials",
         notes=NOTES,
         renewal="12 months",
+        places=UK,
     )
 )
 
@@ -492,5 +494,6 @@ CYBER_ESSENTIALS_PLUS = register(
             "and Entra ID hold, since a device missing from the inventory can still be sampled.",
         ),
         renewal="12 months",
+        places=UK,
     )
 )

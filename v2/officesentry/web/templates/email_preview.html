@@ -66,7 +66,7 @@
 {% else %}
 {#- A client's email is looked at, then sent from here: Send now on the lists opens this page. -#}
 {% if s and s.tenant_id and not s.on_approval and not s.client_off %}
-{% if not s.held and not named %}{{ unnamed_note(tenant) }}{% endif %}
+{% if not named and (not s.held or s.held.why == 'approval') %}{{ unnamed_note(tenant) }}{% endif %}
 {% if s.held %}{{ held_note(s.held, tenant) }}
 {% elif can_open('email.send_now', schedule_id=s.id, tenant=s.tenant_id) %}
 <section class="card" id="send">

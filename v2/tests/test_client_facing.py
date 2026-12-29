@@ -4,13 +4,14 @@ the report does, and leads with the answer and the MSP's own words."""
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 
 from markupsafe import escape
 
 from officesentry import client_portal, delivery, month_end, store
 from officesentry.reports import monthly_review, summary
-from officesentry.severity import PROBLEMS
+from officesentry.reports.review_papers import plainly
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.test_email import _row, _schedule
@@ -41,21 +42,20 @@ def test_the_client_home_is_the_clients_copy_of_the_month(client, db, two_tenant
 
     # In review: what was left out is already gone, and nothing the reviewer wrote shows yet.
     page = _text(client.get("/"))
-    assert str(escape(left.summary.rstrip("."))) not in page and str(escape(kept.summary.rstrip("."))) in page
+    assert str(escape(plainly(left))) not in page and str(escape(plainly(kept))) in page
     assert "A good month." not in page and "Switch on disk encryption" not in page
-    assert "What needs a decision" in page and "What we need from you:" in page
+    assert "things to decide</h2>" in page and "What we need from you</dt>" in page
     # Counted by check, as the report counts them, never by the accounts they affect.
     copy = monthly_review.leave_out(report, {f"check:{left.key}"})
-    assert f"{_urgent(copy)} critical or high" in page and _urgent(copy) != sum(
-        len(r.findings) for r in copy.failing if r.severity in ("critical", "high")
-    )
+    assert re.search(rf"Serious problems</div><div class=\"value\">{_urgent(copy)}</div>", page)
+    assert _urgent(copy) != sum(len(r.findings) for r in copy.failing if r.severity in ("critical", "high"))
 
     # Approved: the account manager's note and recommendations lead.
     month_end.update_review(db, alpha, period, "admin", state="approved")
     page = _text(client.get("/"))
-    assert page.index("A good month.") < page.index("One decision for you.") < page.index("What we recommend next")
+    assert page.index("A good month.") < page.index("One decision for you.") < page.index("Switch on disk encryption")
     assert "Switch on disk encryption" in page and "We can do it remotely, out of hours." in page
-    assert "Planned" in page and str(escape(left.summary.rstrip("."))) not in page
+    assert "Planned" in page and str(escape(plainly(left))) not in page
 
 
 def test_the_findings_csv_leaves_out_what_the_month_end_review_did(client, db, two_tenants):
@@ -102,20 +102,16 @@ def test_the_report_email_carries_the_month_as_the_pdf_does(app, db, two_tenants
     review = monthly_review.build(db, t)
 
     built = delivery.build_report_email(app, db, s, t, [], attach=False, period=period).email
-    counts = {sev: sum(1 for r in review.failing if r.severity == sev) for sev in PROBLEMS}
-    breakdown = ", ".join(f"{n} {sev}" for sev, n in counts.items() if n)
-    assert f"Needs attention: {len(review.failing)} checks ({breakdown})" in built.text
-    assert f"{counts['high']} high" in built.html and "findings)" not in built.html
     verdict = summary.monthly(review).verdict
     assert verdict.detail and verdict.detail in built.text and str(escape(verdict.detail)) in built.html
-    assert "What we recommend next" not in built.text  # no recommendations of the MSP's own: the checks
+    assert "What else we recommend" not in built.text  # no recommendations of the MSP's own: the checks
 
     month_end.update_review(db, alpha, period, "admin", commentary="A good month for sign-in security.")
     month_end.add_action(db, alpha, "Give the break-glass account a key", "No second sign-in step yet.", "admin")
     built = delivery.build_report_email(app, db, s, t, [], attach=False, period=period).email
     for part, headline in ((built.text, verdict.headline), (built.html, str(escape(verdict.headline)))):
         assert part.index(headline) < part.index("A good month for sign-in security.")
-        assert part.index("A good month for sign-in security.") < part.index("What we recommend next")
+        assert part.index("A good month for sign-in security.") < part.index("What else we recommend")
         assert "Give the break-glass account a key" in part and "No second sign-in step yet." in part
     assert "From Office Sentry:" in built.text  # the MSP's name, Office Sentry until branding is set up
 

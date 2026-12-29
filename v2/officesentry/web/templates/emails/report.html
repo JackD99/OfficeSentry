@@ -1,36 +1,50 @@
 {% extends "emails/_layout.html" %}
-{% from "emails/_parts.html" import button, heading, tiles with context %}
-{#- failing is the failing checks and by_check counts them by severity. asked (summary.decisions) is what the
-    client has to decide, in the review's own words. commentary (paragraphs) is the month's from
-    month_end.report_context, empty until it's approved where approval is needed. -#}
-{%- set total = failing|length -%}
-{%- set es = summary.monthly(review) -%}
+{% from "emails/_parts.html" import button, heading with context %}
+{#- page (review_papers.page) is the review as the client reads it on the web page and in the Summary PDF: its verdict,
+    what it suggests with who does it, what's needed and the cost, and what was done. improved is what has changed since
+    the first report. -#}
+{%- set verdict = page.month.es.verdict -%}
+{%- set asked = page.month.asked if page.month.on('next') else none -%}
 {%- set TONE = {'critical': ('#fdecea', '#b42318'), 'high': ('#fdf0e6', '#b54708'), 'medium': ('#fdf6e1', '#8a5a00'), 'ok': ('#ecfdf3', '#15803d'), 'info': ('#eef4fb', '#1d4f86')} -%}
-{%- set tone = TONE.get(es.verdict.tone, TONE['medium']) -%}
-{% block preheader %}{{ es.verdict.headline }}{% if review.new_count %} {{ review.new_count }} new{% endif %}{% if review.resolved %}, {{ review.resolved|length }} fixed{% endif %}.{% endblock %}
-{% block kicker %}{{ frequency|capitalize }} security report{% endblock %}
+{%- set tone = TONE.get(verdict.tone, TONE['medium']) -%}
+{%- macro short_list(title, lines, more='') -%}
+{{ heading(title) }}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+  {% for line in lines %}<tr><td valign="top" width="18" style="padding:3px 0;color:#5a5f64;">&bull;</td><td valign="top" style="padding:3px 0;color:#1c1e20;">{{ line }}</td></tr>
+  {% endfor %}
+</table>
+{% if more %}<div style="font-size:13px;color:#5a5f64;margin-top:4px;">{{ in_review(more) }}</div>{% endif %}
+{%- endmacro -%}
+{#- Each thing suggested, with who does it, what's needed from the client and the cost. -#}
+{%- macro suggested(items) -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+  {% for s in items %}{% set d = s.decision %}
+  <tr><td valign="top" width="24" style="padding:14px 0;border-top:1px solid #e0e1df;font-weight:700;color:#1c1e20;">{{ loop.index }}.</td>
+    <td valign="top" style="padding:14px 0 14px 4px;border-top:1px solid #e0e1df;">
+      <div style="font-weight:600;font-size:15px;color:#1c1e20;">{{ s.ask.title }}</div>
+      {% if s.ask.why %}<div style="color:#34383b;margin-top:2px;">{{ s.ask.why }}</div>{% endif %}
+      {% for name, words in s.terms %}<div style="color:#34383b;margin-top:{{ 8 if loop.first else 2 }}px;"><strong style="color:#1c1e20;">{{ name }}:</strong> {{ words }}</div>{% endfor %}
+      {% if links and d.anchor %}<div style="font-size:13px;margin-top:6px;"><a href="{{ link('reports.tenant_report', tenant_id=tenant.id, _anchor=d.anchor) }}" style="color:#34383b;">See what we found</a></div>{% endif %}
+    </td></tr>
+  {% endfor %}
+</table>
+{%- endmacro -%}
+{% block preheader %}{% if page.month.deciding and page.first %}{{ page.first[0].ask.title|trim('.') }}. {% endif %}{{ verdict.headline }}{% endblock %}
+{% block kicker %}{{ frequency|capitalize }} security review{% endblock %}
 {% block body %}
 <h1 style="margin:0 0 4px;font-size:22px;line-height:1.3;color:#1c1e20;">{{ tenant.name }}</h1>
-<div style="color:#5a5f64;margin-bottom:18px;">{{ 'Security starting point' if summary.starts(review) else 'Security report' }} for {{ label }}</div>
+<div style="color:#5a5f64;margin-bottom:18px;">{{ 'Security starting point' if summary.starts(review) else 'Security review' }} for {{ label }}</div>
 
 {% if message %}
 <div data-verbatim style="margin:0 0 20px;padding:12px 14px;background:#ececea;border-radius:6px;color:#34383b;white-space:pre-line;">{{ message }}</div>
 {% endif %}
 
-{#- The answer first: how it's going, and does anything need doing? -#}
+{#- The answer first: are they all right, and does anything need doing? -#}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-<td bgcolor="{{ tone[0] }}" style="padding:14px 16px;border-radius:8px;background:{{ tone[0] }};border-left:4px solid {{ tone[1] }};color:#1c1e20;">
-  <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:{{ tone[1] }};">{% if es.verdict.grade %}Grade {{ es.verdict.grade }} · {% endif %}{{ es.verdict.label }}</div>
-  <div style="font-weight:600;font-size:15px;line-height:1.4;margin-top:2px;">{{ es.verdict.headline }}</div>
-  {% if es.verdict.detail %}<div style="font-size:14px;color:#34383b;margin-top:4px;">{{ es.verdict.detail }}</div>{% endif %}
-  {% for line in es.verdict.said %}<div style="font-size:14px;color:#34383b;margin-top:4px;">{{ line }}</div>{% endfor %}
-  {% if es.verdict.left_out %}<div style="font-size:14px;color:#34383b;margin-top:4px;">{{ es.verdict.left_out }}</div>{% endif %}
-  {% if total %}
-  {%- set parts = [] %}{% for s in ('critical', 'high', 'medium', 'low') %}{% if by_check[s] %}{% set _ = parts.append(by_check[s] ~ ' ' ~ s) %}{% endif %}{% endfor %}
-  <div style="font-size:13px;color:#34383b;margin-top:4px;">{{ total|plural('check') }} need{{ 's' if total == 1 }} attention{% if parts %} ({{ parts|join(', ') }}){% endif %}.</div>
-  {% endif %}
-  {%- set changes = [] %}{% if review.new_count %}{% set _ = changes.append(review.new_count ~ ' new') %}{% endif %}{% if review.resolved %}{% set _ = changes.append(review.resolved|length ~ ' fixed') %}{% endif %}
-  {% if changes %}<div style="font-size:13px;color:#34383b;margin-top:2px;">{{ changes|join(' and ')|capitalize }} in the last 30 days.</div>{% endif %}
+<td bgcolor="{{ tone[0] }}" style="padding:16px 18px;border-radius:8px;background:{{ tone[0] }};color:#1c1e20;">
+  <div style="font-size:13px;font-weight:700;color:{{ tone[1] }};">{% if verdict.grade %}Grade {{ verdict.grade }} · {% endif %}{{ verdict.label }}</div>
+  <div style="font-weight:600;font-size:17px;line-height:1.4;margin-top:2px;">{{ verdict.headline }}</div>
+  {% for line in [verdict.detail, explained, verdict.left_out] if line %}<div style="font-size:14px;color:#34383b;margin-top:6px;">{{ line }}</div>{% endfor %}
 </td></tr></table>
 
 {% if improved %}
@@ -42,58 +56,35 @@
 </div>
 {% endif %}
 
-{% if commentary %}
+{% if page.month.commentary %}
 <div style="margin:16px 0 0;padding:12px 14px;border:1px solid #e0e1df;border-radius:8px;">
   <div style="font-size:12px;font-weight:600;color:#5a5f64;">From {{ msp_name }}</div>
-  {% for p in commentary %}<p data-verbatim style="margin:6px 0 0;color:#1c1e20;white-space:pre-line;">{{ p }}</p>{% endfor %}
+  {% for p in page.month.commentary %}<p data-verbatim style="margin:6px 0 0;color:#1c1e20;white-space:pre-line;">{{ p }}</p>{% endfor %}
 </div>
-{% endif %}
-
-{% if asked.lead or asked.intro %}
-{{ heading(asked.heading) }}
-{% if asked.intro %}<div style="color:#34383b;margin-bottom:6px;">{{ asked.intro }}</div>{% endif %}
-{% if asked.lead %}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-  {% for d in asked.lead %}
-  <tr><td valign="top" width="28" style="padding:12px 0;border-top:1px solid #e0e1df;font-weight:700;color:#1c1e20;">{{ loop.index }}.</td>
-    <td valign="top" style="padding:12px 0 12px 4px;border-top:1px solid #e0e1df;">
-      <div style="font-weight:600;color:#1c1e20;">{{ d.title }}</div>
-      {% if d.found or d.matters %}<div style="font-size:14px;color:#34383b;margin-top:2px;">{{ d.found }}{{ ' ' if d.found and d.matters }}{{ d.matters }}</div>{% endif %}
-      {% if d.request %}<div style="font-size:14px;color:#1c1e20;margin-top:4px;"><strong>What we need from you:</strong> {{ d.request }}</div>{% endif %}
-      <div style="font-size:12px;color:#5a5f64;margin-top:4px;">{% if d.status_label %}{{ d.status_label }}{% if d.target %} · Target: {{ d.target }}{% endif %}{% if links and d.anchor %} · {% endif %}{% endif %}
-        {%- if links and d.anchor %}<a href="{{ link('reports.tenant_report', tenant_id=tenant.id, _anchor=d.anchor) }}" style="color:#34383b;">See the evidence</a>{% if d.checked %}, checked {{ d.checked[:10]|day }}{% endif %}{% endif %}</div>
-    </td></tr>
-  {% endfor %}
-</table>
-{% endif %}
-{% for note in asked.notes %}<div style="font-size:14px;color:#5a5f64;margin-top:6px;">{{ note }}</div>{% endfor %}
-{%- set after = asked.rest[:3] if asked.heading in (summary.ASKED, summary.FIRST_STEPS) else [] %}
-{%- set more = asked.rest|length - after|length %}
-{% if after %}
-{{ heading(summary.RECOMMENDED if asked.heading == summary.ASKED else summary.PLANNED) }}
-{% for d in after %}<div style="margin:0 0 6px;color:#1c1e20;">{{ d.title }} <span style="font-size:12px;color:#5a5f64;">{{ d.status_label }}{% if d.target %} · Target: {{ d.target }}{% endif %}</span></div>
-{% endfor %}
-{% endif %}
-{% if more %}<div style="font-size:13px;color:#5a5f64;margin-top:4px;">And {{ more }} more in the full report.</div>{% endif %}
-{% endif %}
-
-{% if kpis %}
-{{ heading('Key figures') }}
-{% set items = [] %}
-{% for k in kpis %}
-  {% set value = k.value|money(review.currency, 2) if k.unit == 'currency' else ('{:g}'.format(k.value) ~ k.unit) %}
-  {% if k.delta %}{% set change = ('{:+g}'.format(k.delta) ~ (' pts' if k.unit == '%' else '') ~ ' in 30 days') if k.unit != 'currency' else ((k.delta|abs)|money(review.currency, 2) ~ (' more' if k.delta > 0 else ' less') ~ ' than 30 days ago') %}{% else %}{% set change = k.note %}{% endif %}
-  {% set colour = '#15803d' if k.trend == 'better' and k.better != 'none' else ('#b91c1c' if k.trend == 'worse' and k.better != 'none' else '#5a5f64') %}
-  {% set _ = items.append((k.label, value, change, colour)) %}
-{% endfor %}
-{{ tiles(items) }}
 {% endif %}
 
 {% if stale %}
 <div style="margin-top:18px;padding:10px 14px;border-radius:6px;background:#fff7ed;color:#b45309;font-size:13px;">Some of your organisation's data is more than 36 hours old, so a few figures may be out of date.</div>
 {% endif %}
 
-{% if links %}<div style="margin-top:24px;">{{ button(link('reports.tenant_report', tenant_id=tenant.id), 'Open the full report') }}</div>{% endif %}
+{% if asked and (page.first or asked.intro) %}
+{{ heading(page.paper.asking or asked.heading) }}
+{% if asked.intro %}<div style="color:#34383b;margin-bottom:6px;">{{ asked.intro }}</div>{% endif %}
+{% if page.first %}
+{{ suggested(page.first) }}
+{% endif %}
+{% for note in asked.notes %}<div style="font-size:14px;color:#5a5f64;margin-top:6px;">{{ note }}</div>{% endfor %}
+{% endif %}
+
+{#- The MSP's own recommendations are said in full, since they can be waiting on the client. The rest by title. -#}
+{% if page.then and page.month.apart %}{{ heading(page.then_heading) }}{{ suggested(page.then) }}
+{% elif page.then %}{{ short_list(page.then_heading, page.then|map(attribute='ask.title')) }}{% endif %}
+
+{% if links %}<div style="margin-top:20px;">{{ button(link('reports.tenant_report', tenant_id=tenant.id), 'Open your review') }}</div>{% endif %}
+
+{% if page.did %}{{ short_list(*page.did) }}{% endif %}
+{% if page.owed %}{{ short_list(*page.owed) }}{% endif %}
+{% if page.better or verdict.said %}{% if not page.did %}{{ heading('What has changed') }}{% endif %}{% for line in page.better + verdict.said|list %}<div style="color:#34383b;margin-top:6px;">{{ line }}</div>{% endfor %}{% endif %}
 
 {% if files %}
 {{ heading('Attached') }}
@@ -104,4 +95,4 @@
 </table>
 {% endif %}
 {% endblock %}
-{% block footer %}{{ msp_name }} sends this {{ frequency }} report for {{ tenant.name }}. Questions? Reply to this email.{% endblock %}
+{% block footer %}{{ msp_name }} sends this {{ frequency }} review for {{ tenant.name }}. Questions? Reply to this email.{% endblock %}

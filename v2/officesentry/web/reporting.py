@@ -57,7 +57,7 @@ from .groups import as_page, group_aware, scoped_tenants
 bp = Blueprint("reporting", __name__)
 
 
-def _period_now() -> str:
+def period_now() -> str:
     return month_end.current_period(app_config().timezone)
 
 
@@ -73,7 +73,7 @@ def report_extras(tenant, *, page: bool) -> dict:
     Clients see none of it until the month is approved (or an automatic plan sent it), and then what was
     approved: a change made since waits for a new version (``month_end.approved_copy``)."""
     staff = is_staff() and can("month_end.review", tenant["id"])
-    period = _period_now()
+    period = period_now()
     extras = month_end.report_context(g.db, tenant["id"], period, staff=staff and page, approved_only=not staff)
     if staff and page:
         extras["review_href"] = url_for("reporting.review", period=period, tenant_id=tenant["id"])
@@ -87,8 +87,7 @@ def left_out_checks(tenant_id: int) -> frozenset[str]:
     staff."""
     if is_staff():
         return frozenset()
-    month = month_end.report_context(g.db, tenant_id, _period_now(), staff=False, approved_only=True)["month_end"]
-    return month_end.checks_left_out(month["hidden"])
+    return month_end.left_out_for_client(g.db, tenant_id, period_now())
 
 
 def findings_seen(tenant_id: int) -> dict:
@@ -138,7 +137,7 @@ def _blank_plan() -> dict:
         "day_of_month": 1,
         "hour": 8,
         "timezone": "",
-        "subject": month_end.DEFAULT_SUBJECT,
+        "subject": "",
         "message": "",
         "mode": "approval",
         "delivery": "email",
@@ -198,6 +197,7 @@ def _render_plan(values: dict, chosen: set[int]):
     contacts = {t["id"]: len(delivery.tenant_contacts(g.db, t["id"])) for t in tenants}
     return render_template(
         "report_plan_form.html",
+        usual_subject=month_end.DEFAULT_SUBJECT,
         p=values,
         chosen=chosen,
         tenants=tenants,
@@ -315,7 +315,7 @@ FILTERS = {"": "All", "mine": "Mine", "review": "Needs review", "ready": "Ready"
 @bp.get("/reporting")
 @needs("month_end.review")
 def index():
-    return redirect(url_for("reporting.queue", period=_period_now()))
+    return redirect(url_for("reporting.queue", period=period_now()))
 
 
 @bp.get("/reporting/<period>")
@@ -329,7 +329,7 @@ def queue(period: str):
         r.going = month_end.going(g.db, r.tenant, app_config().timezone)
     paused = [r for r in every if _waits_for_resume(r)]
     rows = [r for r in every if not _waits_for_resume(r)]
-    if period == _period_now():
+    if period == period_now():
         g.this_month = rows  # for the link to this page
     counts = {key: sum(_in_list(r, key) for r in rows) for key in FILTERS}
     shown = [r for r in rows if _in_list(r, show)]
@@ -347,7 +347,7 @@ def queue(period: str):
         states=month_end.STATES,
         prev=month_end.shift_period(period, -1),
         next=month_end.shift_period(period, 1),
-        current=_period_now(),
+        current=period_now(),
         admin=can("month_end.approve"),
         bulk=_bulk_progress(period, every),
         pending=sum(r.pending for r in rows),
@@ -411,7 +411,7 @@ def _lead(rows, period: str) -> str:
         text.append(f"Nothing is due: every review for {label} has been approved.")
         if timed:
             text.append(f"The next one goes out on {_when(timed[0])}.")
-        elif period == _period_now():
+        elif period == period_now():
             text.append("Next month's drafts appear here on the 1st.")
     if queued:
         text.append(f"{queued} {'is' if queued == 1 else 'are'} waiting to be sent.")
@@ -439,7 +439,7 @@ def _waits_for_resume(row: month_end.QueueRow) -> bool:
 def _this_month() -> list[month_end.QueueRow]:
     """The rows Reviews opens on, with only their states, for the counts other pages give. Worked out once a request."""
     if "this_month" not in g:
-        rows = month_end.queue(g.db, scoped_tenants(), _period_now(), states_only=True)
+        rows = month_end.queue(g.db, scoped_tenants(), period_now(), states_only=True)
         g.this_month = [r for r in rows if not _waits_for_resume(r)]
     return g.this_month
 
@@ -457,7 +457,7 @@ def handed_to_me() -> dict | None:
     left = sum(map(_needs_review, mine))
     if not left:
         return None
-    period = _period_now()
+    period = period_now()
     return {
         "all": len(mine),
         "left": left,
@@ -938,6 +938,8 @@ def preview(period: str, tenant_id: int):
     ``review-summary`` or ``design:<id>``."""
     period = _period_or_404(period)
     t = tenant_or_404(tenant_id)
+    from . import client_review  # imports this module
+
     key = request.args.get("report", "review")
     me = month_end.report_context(g.db, t["id"], period, staff=False)["month_end"]
     page = {"pdf": False, "paper": True, "css_href": url_for("static", filename="report.css")}
@@ -946,7 +948,13 @@ def preview(period: str, tenant_id: int):
         report = monthly_review.client_copy(monthly_review.build(g.db, t, period=period), me)
         report = monthly_review.seen_by(report, opens_on(t["id"]))
         return render_template(
-            "reports/monthly_review.html", report=report, appendix=key == "review", preview=True, month_end=me, **page
+            "reports/monthly_review.html",
+            report=report,
+            top=client_review.top(t, report, me),
+            appendix=key == "review",
+            preview=True,
+            month_end=me,
+            **page,
         )
     row = designs.get(g.db, designs.id_of(key) or 0)
     if row is None:
@@ -1068,7 +1076,7 @@ def arrived(period: str, tenant_id: int):
 
 def _back_to_review(tenant_id: int, anchor: str):
     period = request.form.get("period", "")
-    return _review_url(tenant_id, period if month_end.valid_period(period) else _period_now(), anchor)
+    return _review_url(tenant_id, period if month_end.valid_period(period) else period_now(), anchor)
 
 
 def _target(value: str) -> str | None:
@@ -1114,7 +1122,7 @@ def plan_first_steps(tenant_id: int):
     picked, in the report's own words. Goes back to the review (``period``) or the email (``schedule``) it came from."""
     t = tenant_or_404(tenant_id)
     period = request.form.get("period", "")
-    period = period if month_end.valid_period(period) else _period_now()
+    period = period if month_end.valid_period(period) else period_now()
     added = 0
     with transaction(g.db, immediate=True):  # so a second press finds the first one's plans
         for step in month_end.first_plan(g.db, t, period):

@@ -124,3 +124,11 @@ def plain_text(message, limit: int = 300) -> str:
         return ""
     text = _SPACE.sub(" ", html.unescape(_TAGS.sub(" ", message))).strip()
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def lower_first(text: str) -> str:
+    """A check's summary inside a sentence: "MFA is not enforced" keeps its capital, "No files..." doesn't."""
+    text = text.strip().rstrip(".")
+    if not text or text[0].islower() or (len(text) > 1 and text[1].isupper()):
+        return text
+    return text[0].lower() + text[1:]

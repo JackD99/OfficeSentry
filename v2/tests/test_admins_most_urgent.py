@@ -6,7 +6,7 @@ import pytest
 
 from officesentry import emergency, findings, grades
 from officesentry.reports import monthly_review, summary
-from officesentry.reports.review_papers import _many
+from officesentry.reports.review_papers import how_many
 from tests.test_what_happened import ANN, GLASS, NOW, client, mfa, past  # noqa: F401 (client is a fixture)
 
 KEY = "admins_ca_mfa"
@@ -64,7 +64,7 @@ def test_whoever_got_in_comes_first_and_the_heading_adds_up_to_the_list(both):
     assert summary.monthly(report).verdict.detail.startswith(f"Most urgent: {GOT_IN}")
     [shown] = report.failing
     assert [f.subject for f in shown.findings] == ["ann@x.com", "breakglass@x.com"]
-    assert _many(shown) == "2 accounts"
+    assert how_many(shown) == "2 accounts"
 
 
 def test_a_confirmed_emergency_account_isnt_in_the_line_at_all(both):

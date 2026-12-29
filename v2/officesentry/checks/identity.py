@@ -588,7 +588,7 @@ def global_admin_count(snap: TenantSnapshot, now: datetime):
     "Admins",
     "Remove admin roles from accounts that belong to another organisation, whether they're guests or set up as "
     "members. If an external partner needs access, use GDAP or an account of this tenant's own, protected by MFA. If "
-    "the account comes from another tenant of the same company and is meant to have the role, accept the risk.",
+    "the account comes from another tenant of the same company and is meant to have the role, record it as agreed.",
     revised="2.13",
 )
 def guest_admins(snap: TenantSnapshot, now: datetime):
@@ -671,8 +671,8 @@ def _routes_read_in_full(snap: TenantSnapshot) -> bool:
     "Nobody can give themselves admin rights",
     "Accounts can give themselves admin rights",
     "Admins",
-    "Open Routes to admin and look for the reference: it says who, how, and how to close it. If it was planned, accept "
-    "the risk. If nobody knows why it's there, find out who set it up before closing it.",
+    "Open Routes to admin and look for the reference: it says who, how, and how to close it. If it was planned, record "
+    "it as agreed. If nobody knows why it's there, find out who set it up before closing it.",
     revised="2.13",
     settled=_routes_read_in_full,
     starts_quiet=True,

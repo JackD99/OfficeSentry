@@ -201,7 +201,7 @@ def test_a_copy_reads_the_same_whatever_it_leaves_out(db, two_tenants):
         said.append([verdict.grade, verdict.label, verdict.detail, verdict.left_out, *verdict.said])
     assert said[0] == said[1]
     text = " ".join(said[0])
-    assert "Ask us what stands between you and a better grade." in text and "in what this report covers" in text
+    assert "Ask us what stands between you and a better grade." in text and "that this report covers" in text
 
 
 def test_what_a_copy_shows_at_the_letters_level_is_still_named(db, attacked):
@@ -225,7 +225,7 @@ def test_nothing_improved_is_said_too(db, attacked):
     _aged(db, attacked)
     graded = grades.assess(db, _tenant(db, attacked))
     said = grades.progress(db, attacked, graded).text("you")
-    assert "nothing was fixed, and no part of the grade is better than it was then." in said
+    assert "nothing was fixed, and no part of the grade is better yet." in said
     assert "What stands between you and an A:" in said
 
 
@@ -318,7 +318,8 @@ def test_a_month_approved_before_copies_said_so_names_nothing_left_out(db, attac
     """It doesn't say that something was left out, so a line on what's next would give the name away."""
     _aged(db, attacked)
     report = monthly_review.build(db, _tenant(db, attacked))
-    assert "software" in " ".join(summary.monthly(report).verdict.said)
+    before = summary.monthly(report).verdict
+    assert "software" in before.detail and "the most urgent one above" in " ".join(before.said)
     month = {"hidden": {f"check:{SOFTWARE}"}, "says_left_out": False, "approved_at": "2020-01-01T00:00:00Z"}
     copy = monthly_review.client_copy(report, month)
     assert copy.withheld is None and copy.graded.letter == "D"
@@ -378,7 +379,7 @@ def test_a_client_isnt_told_that_what_was_left_out_began_to_count(client, db, at
     make_user(db, "pat", role="client", tenants=[attacked])
     login(client, "pat")
     home = unescape(_page(client, f"/tenants/{attacked}"))
-    assert 'class="grade d"' in home and "Some of what we found isn't listed in this copy" in home
+    assert 'class="grade d"' in home and summary.LEFT_OUT in home
     assert "began to count more" not in home and "oftware" not in home
     listed = unescape(_page(client, f"/tenants/{attacked}/findings"))
     assert "<tr data-name=" in listed or 'class="flag-' in listed  # and over a list that has rows

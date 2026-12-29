@@ -351,7 +351,7 @@ def _still_smtp(snap: TenantSnapshot):
             summary + found.but(did),
             findings,
             "Find the device or app behind each one and move it to a mail connector or Microsoft's high volume email, "
-            "then turn SMTP AUTH off for that mailbox too. Accept the risk where it has to stay."
+            "then turn SMTP AUTH off for that mailbox too. Where it has to stay, record it as agreed."
             f" A finding closes {happened.DAYS} days after the last time it was used.",
         )
     return ("pass", summary + found.backed(f"nobody {did}", did), [])

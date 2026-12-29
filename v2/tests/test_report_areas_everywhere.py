@@ -373,8 +373,12 @@ def test_a_client_home_leaves_out_areas_taken_away(client, db, vault, alpha, two
     _deny(db, uid, "reports.security", alpha)  # which signs them out
     _switch(client, "it@alpha.example", how)
     page = client.get("/").data.decode()
-    assert 'class="card client-recs"' not in page and "Checks needing attention" not in page
-    assert f"/tenants/{alpha}/findings" not in page and "Users with MFA" in page and "Bravo Inc" not in page
+    assert 'class="card client-recs"' not in page and "Serious problems" not in page
+    assert (
+        f"/tenants/{alpha}/findings" not in page
+        and "People with a second sign-in step" in page
+        and "Bravo Inc" not in page
+    )
     assert client.get(f"/tenants/{bravo}/findings").status_code == 404
 
 

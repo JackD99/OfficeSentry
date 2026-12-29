@@ -59,6 +59,11 @@ def _group_schedule(db, reports: list[str], group_id: int, contact: int) -> int:
     return sid
 
 
+def _decided(db, tenant_id: int, period: str) -> None:
+    for problem in month_end.undecided(db, tenant_id, period):
+        month_end.decide(db, tenant_id, period, problem, "admin", include=False, reason="Fixing it on Tuesday")
+
+
 @pytest.fixture
 def emails_about_alpha(app, db, vault, world, _pdf_as_page):  # noqa: F811
     """Everything the worker sends about A or A's group, as (subject, recipients, readable bytes)."""
@@ -70,6 +75,13 @@ def emails_about_alpha(app, db, vault, world, _pdf_as_page):  # noqa: F811
     mine = ids["alpha"]
     contact = mine["contact_id"]
     tenant = store.get_tenant(db, alpha)
+
+    # A's month, approved and sent by its report plan: until then, no other email with a review in it goes.
+    _plan, link = month_end.plan_for(db, alpha)
+    delivery.set_recipients(db, "schedule", link["schedule_id"], [contact])
+    period = month_end.current_period("UTC")
+    _decided(db, alpha, period)
+    assert month_end.approve(app, db, vault, tenant, period, "admin") is None
 
     # A's report email: every report a schedule can include, with spreadsheets, and saved views of A's reports.
     every = [o.key for o in delivery.catalog(db)]
@@ -97,14 +109,6 @@ def emails_about_alpha(app, db, vault, world, _pdf_as_page):  # noqa: F811
     db.execute("UPDATE findings SET first_seen = '2026-01-01T00:00:00Z' WHERE id = ?", (findings[0],))
     assert delivery.after_sync(app, db, vault, tenant, findings) == 1
 
-    # A's month, approved and sent by its report plan.
-    _plan, link = month_end.plan_for(db, alpha)
-    delivery.set_recipients(db, "schedule", link["schedule_id"], [contact])
-    period = month_end.current_period("UTC")
-    for problem in month_end.undecided(db, alpha, period):
-        month_end.decide(db, alpha, period, problem, "admin", include=False, reason="Fixing it on Tuesday")
-    assert month_end.approve(app, db, vault, tenant, period, "admin") is None
-
     return [(msg["Subject"], to, _readable(msg)) for _, _, msg, to in sends()]
 
 
@@ -123,6 +127,10 @@ def test_the_same_emails_about_b_show_its_mark(app, db, vault, world, _pdf_as_pa
     """So a leak above could be seen: B's own report email carries B's mark."""
     _alpha, bravo, ids = world
     _smtp_ready(db)
+    # Its reviews wait for approval, and so does an email with one in it.
+    period = month_end.current_period("UTC")
+    _decided(db, bravo, period)
+    month_end.freeze(app, db, store.get_tenant(db, bravo), period, "admin")
     db.execute(
         "UPDATE email_schedules SET reports = ?, include_xlsx = 1 WHERE id = ?",
         (json.dumps(["review", *(f"data:{key}" for key in MARKED_REPORTS)]), ids["schedule_id"]),

@@ -14,7 +14,7 @@ These settings only decide what's shown. They never give anyone a role or access
 
 | Page | What the client sees | On from the start |
 |---|---|---|
-| Monthly review | This month's review on the web and as a PDF, with your note and recommendations once the month is approved | Yes |
+| Monthly review | The review on the web and as a PDF, with your note and recommendations. If you approve reviews first, it's the last one you approved | Yes |
 | Their grade | Their grade, A to E, how it moved, what was fixed and what stands before the next letter, also in their reports and emails | Yes |
 | Findings | Every open finding and what was fixed, with downloads | Yes |
 | Mark done or ask | Replying to your recommendations | Yes |
@@ -94,6 +94,30 @@ Leaving a check out doesn't change *Questionnaire answers* in a custom report: t
 
 For an auditor or insurer who has no account, use an [auditor link](auditor-links.md) to one evidence pack instead.
 
+<!-- since 2.32.0 -->
+## When a client sees a review
+
+It depends on the client's [report plan](../README.md):
+
+| The client's plan | What they see on their pages |
+|---|---|
+| Waits for approval, or only publishes to the portal | The last review you approved. It doesn't change until you approve the next one |
+| Waits for approval, and nothing approved yet | *Your first review is on its way*, with any reports you've sent them before |
+| Sends by itself, or no plan | The review as it is now |
+
+- **It covers every way in:** the home page and grade, the review on the web, its PDF, spreadsheet and CSV, and any email
+  with the review, its summary or a custom report in it.
+- **A scheduled email waits.** If its day comes before you've approved the month, it stays put, *Delivery history* says why, and
+  it goes by itself once you approve. Emails that only go to your team don't wait. One with only detail reports goes on
+  time, and says nothing about the review.
+- **Your team sees today's review**, with a line at the top saying which one the client sees. *See as this client* shows
+  theirs.
+- **Findings, What changed, detail reports and evidence packs are always up to date.** If you want nothing to reach a client
+  before you've looked, untick those pages.
+- **After updating to 2.32**, a client whose month you had already approved or sent sees what they saw before. The others
+  see that their review is on its way until you approve one, and still have the reports you sent them.
+<!-- /since -->
+
 ## What they read about your team
 
 Clients read that your company did something, never which of your staff: who accepted a risk, wrote a note for them,
@@ -150,7 +174,8 @@ recommendation while it's on the client's home page.
 - Other people with access to that client's recommendations can see the conversation. Its author can withdraw a reply you
   haven't answered.
 - Staff-only notes and commentary you haven't approved stay out of the client's copy.
-- While a month waits for your approval, the client reads *What needs attention* and isn't asked for anything. Once you approve it, they see *What needs a decision*, with what you need from them.
+- If you approve reviews before they go out, the client is asked about a month only once you've approved it.
+- Beside each suggestion the client reads who does it, what you need from them and the cost. Office Sentry doesn't know what you charge, so the cost reads *Ask us about the cost*, and a date is there only if you gave one.
 - A question can be up to 2,000 characters. Each client account can ask 20 a day, and mark 100 recommendations done.
 
 ### Yes or no

@@ -52,7 +52,7 @@ from . import (
 from .checks import RULES, SEVERITY_RANK
 from .db import audit, transaction, utcnow
 from .findings import IS_NEWS, finding_key
-from .reports import designs, monthly_review, pdf_choice, precomputed, summary
+from .reports import designs, kept_review, monthly_review, pdf_choice, precomputed, summary
 from .reports.precomputed import Rows, stored_rows
 from .text import plural
 
@@ -1364,12 +1364,14 @@ def freeze(
     files: list[tuple[str, str, bytes]] | None = None,
     month: dict | None = None,
     report=None,
+    kept: bytes | None = None,
 ) -> list[int]:
     """Store the plan's files for the month, with the month's commentary and client-visible notes, in
     issued_reports and mark the month approved. ``files`` from ``render_files`` (built here when not given),
     with ``month``, the client's copy they were built from: it's kept as the approved copy the client's live
     report shows (``approved_copy``). The client's grade in it is kept as well, from ``report``, the review the files
-    were built from (``grades.keep_sent``)."""
+    were built from (``grades.keep_sent``), and so is that whole review, which is what the client's pages show from now
+    on (``client_sees``): ``kept`` when it's packed already (``kept_review.pack``)."""
     now = now or datetime.now(UTC)
     plan, link = plan_for(conn, tenant["id"])
     if plan is None:
@@ -1421,6 +1423,7 @@ def freeze(
         error=None,
     )
     if report is not None:
+        kept_review.keep(conn, tenant["id"], period, stamp, kept or kept_review.pack(report))
         graded = monthly_review.client_copy(report, month).graded
         grades.keep_sent(conn, tenant["id"], period, graded, stamp)
     return ids
@@ -1690,6 +1693,7 @@ def _approve_task(ctx: tasks.TaskContext) -> dict:
         try:
             report = monthly_review.build(conn, tenant, began, period=period)
             files = render_files(ctx.app, conn, tenant, period, month=month, report=report)
+            kept = kept_review.pack(report)
         except ApprovalError as exc:
             raise tasks.TaskFailed(str(exc)) from exc
         except Exception as exc:
@@ -1701,7 +1705,7 @@ def _approve_task(ctx: tasks.TaskContext) -> dict:
                 return {"state": state_of(conn, tenant["id"], period), "skipped": "already issued"}
             if p.get("seen") and changed_since_seen(conn, tenant, period, p["seen"]):
                 raise tasks.TaskFailed(LOOK_AGAIN)
-            built = {"files": files, "month": month, "report": report}
+            built = {"files": files, "month": month, "report": report, "kept": kept}
             freeze(ctx.app, conn, tenant, period, user, reason=reason, now=began, **built)
             audit(
                 conn,
@@ -1754,3 +1758,59 @@ def emailed(plan, conn, tenant_id: int) -> bool:
         else None
     )
     return schedule is not None and bool(delivery.who_gets(conn, schedule)[0])
+
+
+# -- What the client sees meanwhile ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ClientSees:
+    """Which month's review a client's own pages show (``client_sees``)."""
+
+    waits: bool  # its reviews wait for approval; when they don't, it sees the review as it is now
+    period: str | None  # None: it has no approved review to see yet
+    approved_at: str | None = None
+    kept: bool = False  # the review as it was approved, whatever has changed since
+
+    @property
+    def nothing(self) -> bool:
+        return self.period is None
+
+
+def client_sees(conn, tenant_id: int, period: str | None = None) -> ClientSees:
+    """Which review the client sees in the month ``period`` (this one by default): the last approved one while its
+    reviews wait for approval, and otherwise the one of today. A month that was approved or sent without the review
+    being kept, before 2.32 or by a plan that didn't wait then, shows as it did: today's review with the approved
+    copy of the month."""
+    plan, _ = plan_for(conn, tenant_id)
+    period = period or current_period((plan["timezone"] if plan else "") or "UTC")
+    if plan is None or not waits_for_approval(plan):
+        return ClientSees(False, period)
+    kept = kept_review.when(conn, tenant_id)
+    r = review(conn, tenant_id, period)
+    if (kept is None or kept["period"] < period) and state_of(conn, tenant_id, period, r) in ("approved", "sent"):
+        return ClientSees(True, period, r["approved_at"] if r is not None else None)
+    if kept is None:
+        return ClientSees(True, None)
+    return ClientSees(True, kept["period"], kept["approved_at"], kept=True)
+
+
+def review_sent(conn, tenant, month: str, period: str, now: datetime):
+    """(the review, ``report_context``) for an email to the client about ``month``: the approved one where its reviews
+    wait for approval and this month's has it, else the review as it is now, with nothing of the month until it's
+    approved. ``period`` is the email's own, which can be a week or a quarter."""
+    context = report_context(conn, tenant["id"], month, staff=False, approved_only=needs_approval(conn, tenant["id"]))
+    sees = client_sees(conn, tenant["id"], month)
+    kept = kept_review.load(conn, tenant) if sees.kept and sees.period == month else None
+    return kept or monthly_review.build(conn, tenant, now, period=period), context
+
+
+def left_out_for_client(conn, tenant_id: int, period: str) -> frozenset[str]:
+    """The checks a client's live pages leave out in the month ``period``: this month's, and while it waits for
+    approval also those of the review the client still sees, which leaves them out too."""
+    month = report_context(conn, tenant_id, period, staff=False, approved_only=True)["month_end"]
+    out = checks_left_out(month["hidden"])
+    sees = client_sees(conn, tenant_id, period)
+    if sees.kept and sees.period != period:
+        out |= checks_left_out(_month(conn, tenant_id, sees.period, staff=False, approved_only=True)["hidden"])
+    return frozenset(out)

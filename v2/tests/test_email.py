@@ -600,7 +600,7 @@ def test_send_now_delivers_bundle_with_hidden_copy(client, db, two_tenants):
     assert set(to_addrs) == {"it@client.com", "me@msp.com"}
     assert "Alpha Ltd" in msg["Subject"]
     html = msg.get_body(("html",)).get_content()
-    assert "Alpha Ltd" in html and "Open the full report" in html
+    assert "Alpha Ltd" in html and "Open your review" in html
     names = [p.get_filename() for p in msg.iter_attachments()]
     assert "security-review-alpha-ltd.xlsx" in names and "mailboxes-alpha-ltd.xlsx" in names
     assert ("security-review-alpha-ltd.pdf" in names) == pdf_available()
@@ -1110,8 +1110,8 @@ def test_a_report_sent_again_later_keeps_its_own_period_and_commentary(app, db, 
     nov3 = datetime(2026, 11, 3, 10, 0, tzinfo=UTC)
     assert delivery.send_schedule(app, db, vault, s, trigger="retry", user="admin", now=nov3) is None
     ((_, _, msg, _),) = sends()
-    assert msg["Subject"] == "Alpha Ltd security report · October 2026"
-    assert "security report for October 2026" in msg.get_body(("plain",)).get_content()
+    assert msg["Subject"] == "Alpha Ltd: your security review · October 2026"
+    assert "security review for October 2026" in msg.get_body(("plain",)).get_content()
     assert any("October went well." in page for page in pdfs)
     assert not any("November notes" in page for page in pdfs)
     row = db.execute("SELECT period FROM email_deliveries").fetchone()
@@ -1203,7 +1203,7 @@ def test_plain_text_leads_with_the_verdict_and_says_when_data_is_old(app, db, tw
     fresh = delivery.build_report_email(app, db, s, t, [], attach=False).email
     verdict = delivery.summary.monthly(delivery.monthly_review.build(db, t)).verdict
     assert f"{verdict.label}: {verdict.headline}" in fresh.text
-    assert fresh.text.index(verdict.headline) < fresh.text.index("Needs attention")
+    assert fresh.text.index(verdict.headline) < fresh.text.index("What we need from you")
     assert "more than 36 hours old" not in fresh.text
     db.execute("UPDATE runs SET finished_at = '2026-01-01T00:00:00Z'")
     old = delivery.build_report_email(app, db, s, t, [], attach=False).email

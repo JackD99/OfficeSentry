@@ -31,7 +31,7 @@ def _words(html: str) -> str:
 
 
 def _section(html: str, name: str) -> str:
-    return re.search(rf'id="{name}".*?</section>', html, re.S)[0]
+    return re.search(rf'id="{name}".*?</(?:section|details)>\n', html, re.S)[0]
 
 
 # -- Exceptions before instructions --------------------------------------------------------------------------------

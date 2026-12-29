@@ -26,6 +26,9 @@ def test_the_review_reads_well_on_screen(browser, site, width):
         screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
         page = context.new_page()
         page.goto(f"{server.url}/tenants/{ids[0]}/report")
+        # The detail is closed until it's wanted, and reads as well once it's open.
+        assert page.locator("details.part").count() > 4 and not page.locator("details.part[open]").count()
+        page.evaluate("document.querySelectorAll('details.part').forEach(d => { d.open = true; })")
         assert page.evaluate(SMALLEST) >= 12
         assert page.evaluate(CHART_WORDS) >= (7 if width == 320 else 9)
         assert page.locator("thead th").first.evaluate("e => getComputedStyle(e).fontSize") == "13px"
@@ -42,3 +45,20 @@ def test_the_review_reads_well_on_screen(browser, site, width):
         # What staff write is apart from what the client gets too.
         expect(page.locator(".toolbar")).not_to_contain_text("Review and annotate")
         expect(page.locator(".staff-bar")).to_contain_text("Staff only")
+
+
+def test_a_link_to_the_detail_opens_it(browser, site):
+    """An address from an email, a bookmark or the page itself leads to something that's closed."""
+    server, ids, passwords = site
+    with browser.new_context(viewport={"width": 390, "height": 844}) as context:
+        screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
+        page = context.new_page()
+        page.goto(f"{server.url}/tenants/{ids[0]}/report")
+        link = page.locator('#decide a[href^="#check-"]').first
+        check = page.locator(link.get_attribute("href"))
+        expect(check).to_be_hidden()
+        link.click()
+        expect(check).to_be_visible()
+        page.goto(f"{server.url}/tenants/{ids[0]}/report#licences")
+        page.reload()
+        expect(page.locator("#licences")).to_have_attribute("open", "")

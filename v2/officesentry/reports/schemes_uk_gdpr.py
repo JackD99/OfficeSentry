@@ -16,6 +16,7 @@ from . import evidence_topics  # noqa: F401  (the topics the controls name must 
 from .schemes import (
     ANTI_MALWARE,
     TRAINING,
+    UK,
     Control,
     Scheme,
     Theme,
@@ -359,5 +360,6 @@ UK_GDPR = register(
             "Scope: personal data held outside Microsoft 365 (line-of-business systems, paper) needs the same "
             "measures. A Pass here covers Microsoft 365.",
         ),
+        places=UK,
     )
 )
