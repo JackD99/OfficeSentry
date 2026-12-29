@@ -85,6 +85,7 @@ SETTINGS_PAGES = frozenset(
         "system.status",
         "tenant_admin.clients",
         "tenants.new_tenant",
+        "ticketing.index",
         "trouble.index",
         "updates.index",
         "views.defaults_page",

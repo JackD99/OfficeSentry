@@ -75,10 +75,6 @@ records.add(
     only={"enabled": "Yes"}, age={"last-seen": "gt90"}, sort="last-seen", words="180 stale clean up cleanup inactive",
 )  # fmt: skip
 records.add(
-    "device-records-off", "Switched off", "Device records that are switched off",
-    "Nobody can sign in from these. Delete the ones nobody missed.", only={"enabled": "No"}, words="disabled blocked",
-)  # fmt: skip
-records.add(
     "device-records-new", "New this month", "Devices joined or registered in the last 30 days",
     "An unexpected one can be somebody setting up their own way in.",
     age={"registered": "lt30"}, sort="-registered", words="recently added new",

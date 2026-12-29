@@ -7,8 +7,8 @@ import pytest
 
 from officesentry import store
 from officesentry.reports import data_reports
-from officesentry.reports.specific import ENTRIES
 from officesentry.reports.specific.judge import judge
+from tests.library_rows import entry_of
 from tests.test_specific_mail import GB, NOW
 from tests.test_specific_mail_joined import own, user
 from tests.test_state_history import _collect
@@ -22,10 +22,10 @@ def stored(*rows):
 
 
 def rows(db, tenant_id, key, *columns):
-    report = data_reports.build(db, store.get_tenant(db, tenant_id), ENTRIES[key].report, NOW,
+    report = data_reports.build(db, store.get_tenant(db, tenant_id), entry_of(key).report, NOW,
                                 opens=data_reports.everything)  # fmt: skip
     assert not report.unavailable, report.unavailable
-    answer = judge(report, ENTRIES[key])
+    answer = judge(report, entry_of(key))
     section = answer.section
     return sorted([str(section.rows[i][section.columns.index(c)]) for c in columns] for i in answer.rows)
 

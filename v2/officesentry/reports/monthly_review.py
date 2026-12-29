@@ -37,9 +37,9 @@ from ..findings import (
 )
 from ..licences import (
     LicenceSummary,
+    chosen_margin,
     licence_summary,
     load_prices,
-    own_margin,
     price_fingerprint,
     shared_needing_licence,
     trials_readable,
@@ -401,6 +401,7 @@ def fixed_groups(resolved, results: list[RuleResult]) -> list[FixedGroup]:
     """The period's resolved findings by check, most fixed first, then most severe."""
     names = {r.key: r.problem for r in results}
     left = {r.key: len(getattr(r, "findings", ())) for r in results}
+    still = {(r.key, f.subject) for r in results for f in getattr(r, "findings", ())}
     groups: dict[str, FixedGroup] = {}
     for row in resolved:
         g = groups.get(row["rule_key"])
@@ -411,7 +412,9 @@ def fixed_groups(resolved, results: list[RuleResult]) -> list[FixedGroup]:
             )
         elif SEVERITY_RANK.get(row["severity"], 9) < SEVERITY_RANK.get(g.severity, 9):
             g.severity = row["severity"]
-        g.subjects.append(row["subject"])
+        # A folder or a person of the same name can have been put right while this one is still open.
+        again = (row["rule_key"], row["subject"]) in still
+        g.subjects.append(f"{row['subject']}, an earlier one of the same name" if again else row["subject"])
     return sorted(groups.values(), key=lambda g: (-len(g.subjects), SEVERITY_RANK.get(g.severity, 9), g.title))
 
 
@@ -451,7 +454,7 @@ def build(
             active.append(f)
         if r.status == "fail" and not active:
             r.status = "accepted"
-        r.findings = active
+        r.summary, r.findings = r.summary_of(active), active
 
     skus = snap.objects("tenant_profile", "subscribed_sku") or []
     users = snap.objects("users", "user")
@@ -736,7 +739,7 @@ def _fingerprint(conn, tenant, now: datetime) -> str:
         " MAX(accepted_at), MAX(accepted_until) FROM findings WHERE tenant_id = ?",
         (tenant["id"],),
     ).fetchone()
-    prices = [*price_fingerprint(conn), own_margin(tenant)]
+    prices = [*price_fingerprint(conn), chosen_margin(conn, tenant)]
     apps = conn.execute("SELECT GROUP_CONCAT(client_id) FROM app_connections").fetchone()[0]
     return json.dumps(
         [

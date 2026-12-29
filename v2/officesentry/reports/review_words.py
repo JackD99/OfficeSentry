@@ -63,7 +63,7 @@ CHECKS = {
     "admin_routes": Words(
         "Some accounts could give themselves administrator rights",
         "account",
-        "Open Routes to admin and look for the reference. Find out who set it up, then close it or accept the risk.",
+        "Open Routes to admin and find the reference. Ask who set it up, then close it or record it as agreed.",
         "Whoever has the account can make themselves an administrator.",
     ),
     "users_mfa_registered": Words(
@@ -507,7 +507,7 @@ CHECKS = {
         "Virus protection is off or out of date on some computers",
         "computer",
         "Turn protection on and keep it current with an Intune antivirus policy. If another product protects them, "
-        "check it there, then accept the risk.",
+        "check it there.",
         "Nothing would stop a harmful file on them.",
     ),
     "software_attacks": Words(
@@ -532,7 +532,7 @@ CHECKS = {
         "Servers aren't backed up properly",
         "server",
         "Turn on Azure Backup for those without it, and find out why the others failed. If another product backs one "
-        "up, check it works, then accept the risk.",
+        "up, check that it works.",
         "What's on them couldn't be brought back.",
     ),
     "azure_open_to_internet": Words(

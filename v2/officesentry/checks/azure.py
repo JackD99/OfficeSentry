@@ -73,7 +73,7 @@ def _backups_read_in_full(snap: TenantSnapshot) -> bool:
     "Azure",
     "Turn on Azure Backup for each server that has none (Azure portal > the server > Backup), and find out why the "
     "others stopped or failed (Recovery Services vault > Backup jobs). If another product backs a server up, check "
-    "there that it works, then accept the risk here.",
+    "there that it works, and it can be recorded here as agreed.",
     revised="2.14",
     settled=_backups_read_in_full,
     lapses=True,

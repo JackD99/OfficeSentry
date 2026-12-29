@@ -111,3 +111,27 @@ def test_pages(client, db, two_tenants):
     if pdf_available():
         resp = client.get(f"/tenants/{alpha}/evidence/insurance.pdf")
         assert resp.data[:4] == b"%PDF"
+
+
+def test_schemes_of_other_countries_are_behind_a_link(client, db, two_tenants):
+    from tests.stored import unpack
+
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    unpack(db)
+    make_user(db, "admin")
+    login(client, "admin")
+    for country, first, behind in (
+        ("GB", "UK GDPR", "HIPAA"),
+        ("US", "HIPAA", "UK GDPR"),
+        ("GB", "NIST", "Essential Eight"),
+    ):
+        db.execute(
+            "UPDATE objects SET data = json_set(data, '$.countryLetterCode', ?) WHERE kind = 'organization'", (country,)
+        )
+        shown, rest = client.get(f"/tenants/{alpha}/evidence").get_data(as_text=True).split('id="elsewhere"')
+        assert first in shown and behind not in shown and behind in rest, country
+    db.execute("UPDATE objects SET data = json_remove(data, '$.countryLetterCode') WHERE kind = 'organization'")
+    db.execute("UPDATE objects SET data = json_remove(data, '$.usageLocation') WHERE kind = 'user'")
+    page = client.get(f"/tenants/{alpha}/evidence").get_data(as_text=True)  # not known: nothing is put aside
+    assert "HIPAA" in page and "UK GDPR" in page and 'id="elsewhere"' not in page

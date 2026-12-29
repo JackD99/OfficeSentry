@@ -364,6 +364,17 @@ DEVICES = Paper(
             only=lambda row: any("support ends" in p for p in _parts(row.get("Problems"))),
             ungrouped=True,
         ),
+        Block(
+            NEEDS,
+            title="Personal computers that aren't encrypted",
+            how="They belong to the people who use them, so they aren't counted with yours. Decide whether company "
+            "files may be on one. If so, ask its owner to turn on encryption.",
+            noun="computer",
+            name="Device",
+            under=("User", "Operating system"),
+            only=_problem("Personal computer, not encrypted"),
+            ungrouped=True,
+        ),
         Block("Operating systems", title="What they run"),
         Block(
             "Managed devices",

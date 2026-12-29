@@ -94,7 +94,7 @@ class Day:
         if not addon.enabled(conn):
             return []
         s = alerts.settings(conn)
-        own = client_settings.every(conn, client_settings.ALERT_KEYS)
+        own = client_settings.given_every(conn, client_settings.ALERT_KEYS)
         goes: dict[str, bool] = {}  # whether an alert has somewhere to go, which a client's own email choice can change
 
         def by_day(tenant_id: int) -> bool:

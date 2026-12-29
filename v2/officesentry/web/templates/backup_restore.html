@@ -5,7 +5,7 @@
 {% set after_break_in = copy.safety and found and found.resets %}
 {% set made = copy.made_at|when('%d %B, %H:%M') %}
 {% block content %}
-<div class="page-head"><div><h2 class="page-title">{% if copy.safety %}Undo the restore{% else %}Restore the copy from {{ made }}{% endif %}</h2>
+<div class="page-head"><div><h1 class="page-title">{% if copy.safety %}Undo the restore{% else %}Restore the copy from {{ made }}{% endif %}</h1>
   <div class="sub">Everything in Office Sentry goes back to how it was {{ 'just before that restore, ' ~ made if copy.safety else 'then' }}. Your clients' Microsoft 365 isn't touched.</div></div>
   <a class="btn" href="{{ url_for('backups.index') }}">Choose another copy</a></div>
 

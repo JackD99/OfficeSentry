@@ -5,12 +5,12 @@
 {% from "_overrides.html" import differing as differing_list with context %}
 {% block title %}Data collection · Office Sentry{% endblock %}
 {% block content %}
-<div class="page-head"><div><h2 class="page-title">Data collection</h2>
+<div class="page-head"><div><h1 class="page-title">Data collection</h1>
   <p class="sub">Everything is read every night. What can't wait until tomorrow can be read through the day too.</p></div></div>
 {{ scope_here() }}
 {% if stopped %}<div class="callout warn" role="status">{{ icon('alert') }}<span><strong>Collection is stopped.</strong> Nothing is read, by day or by night, until the lockdown is lifted.</span></div>{% endif %}
 <div class="grid-main">
-<form method="post" action="{{ url_for('data_collection.save') }}">{{ csrf() }}
+<form method="post" action="{{ url_for('data_collection.save') }}" data-changes>{{ csrf() }}
 <section class="card">
   <h2>How often clients are read</h2>
   <fieldset class="choices">
@@ -42,3 +42,4 @@
 </div>
 {{ differing_list(differing, 'choice', 'collect.daytime') }}
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}

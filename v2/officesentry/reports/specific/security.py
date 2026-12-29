@@ -127,22 +127,6 @@ closed.add(
     has={"outcome": "Real threat"},
     words="defender true positive attack breach",
 )
-closed.add(
-    "alerts-false",
-    "False alarms",
-    "Alerts that turned out to be false alarms",
-    "If the same one keeps coming, tune it in Defender.",
-    has={"outcome": "False alarm"},
-    words="defender false positive noise",
-)
-closed.add(
-    "alerts-no-outcome",
-    "Nobody said",
-    "Alerts closed without saying what they were",
-    "Nobody can tell later whether it was an attack.",
-    only={"outcome": ""},
-    words="defender classification missing verdict",
-)
 grouped = topic("incidents").family(
     "Open incidents", "Related alerts, grouped so one attack shows once.", "security-alerts", "open-incidents"
 )
@@ -306,14 +290,6 @@ labels.add(
     only={"who-can-use-it": "Nobody"},
     words="purview unpublished unused",
 )
-labels.add(
-    "labels-encrypt",
-    "Encrypt",
-    "Sensitivity labels that encrypt",
-    "Test that the right people outside can still open them.",
-    only={"encrypts": "Yes"},
-    words="purview encryption rights protection",
-)
 offered = topic("labels").family(
     "Who is given labels", "Label policies: who gets what, and the rules.", "data-protection", "who-is-given-labels"
 )
@@ -382,14 +358,6 @@ stamps = topic("retention").family(
 )
 stamps.add(
     "retention-labels", "All", "All retention labels", "What each keeps, and for how long.", words="purview records"
-)
-stamps.add(
-    "retention-records",
-    "Records",
-    "Retention labels that make a record",
-    "Once it's on, the item can't be changed or deleted.",
-    only={"makes-it-a-record": "Yes"},
-    words="purview regulatory immutable",
 )
 warns = topic("compliance-alerts").family(
     "Alert rules", "What Microsoft 365 warns about, and who it emails.", "data-protection", "alert-rules"
@@ -834,32 +802,6 @@ given.add(
     but={"to-look-at": ""},
     words="rbac orphaned elevate access lighthouse",
 )
-given.add(
-    "azure-roles-apps",
-    "Apps",
-    "Apps with an Azure role",
-    "Apps never use MFA, so give each as little as it needs.",
-    only={"what-they-are": "App"},
-    words="rbac service principal managed identity",
-    also=("app-access",),
-)
-given.add(
-    "azure-roles-groups",
-    "Groups",
-    "Groups with an Azure role",
-    "Whoever can add members decides who gets in.",
-    only={"what-they-are": "Group"},
-    words="rbac",
-)
-given.add(
-    "azure-roles-ending",
-    "With an end date",
-    "Azure roles with an end date",
-    "Renew the ones still needed before they stop.",
-    but={"ends": ""},
-    sort="ends",
-    words="rbac expiring temporary",
-)
 reached = topic("azure-exposure").family(
     "Open to the internet",
     "Every public address, and what strangers can reach there.",
@@ -1059,14 +1001,6 @@ named.add(
     words="defender privileged global administrator",
     also=("admins",),
 )
-named.add(
-    "alert-people-again",
-    "More than once",
-    "People named in more than one alert",
-    "Check their MFA methods, and whether they need training.",
-    least={"alerts": 2},
-    words="defender repeat targeted",
-)
 machines_named = topic("alerts").family(
     "Devices in alerts", "Every device Defender's alerts name.", "alert-devices", "devices-in-alerts"
 )
@@ -1136,29 +1070,12 @@ held.add(
     "Open ones first.",
     words="defender xdr alerts accounts devices",
 )
-held.add(
-    "incidents-closed",
-    "Closed",
-    "Incidents closed in the last 30 days",
-    "How each one ended.",
-    only={"status": "Resolved"},
-    show=("outcome",),
-    words="defender xdr resolved outcome history",
-)
 
 controls = topic("secure-score").family(
     "Secure Score controls", "Everything Microsoft scores, done or not.", "score-detail", "every-control"
 )
 controls.add(
     "score-controls", "All", "Every Secure Score control", "What isn't in place comes first.", words="list microsoft"
-)
-controls.add(
-    "score-controls-done",
-    "In place",
-    "Secure Score controls fully in place",
-    "What this client already does well.",
-    only={"in-place": "Yes"},
-    words="complete finished done",
 )
 controls.add(
     "score-areas",
@@ -1362,22 +1279,6 @@ automatic.add(
     only={"result": ["Failed", "Stopped", "Partly done"]},
     words="automated investigation remediation error terminated partial",
 )
-automatic.add(
-    "alerts-not-investigated",
-    "Not investigated",
-    "Alerts Defender couldn't investigate",
-    "An old system, or a kind of alert it doesn't cover.",
-    only={"result": "Not investigated"},
-    words="automated investigation unsupported",
-)
-automatic.add(
-    "alerts-fixed",
-    "Fixed",
-    "Alerts Defender fixed by itself",
-    "Worth showing a client what they pay for.",
-    only={"result": "Fixed"},
-    words="automated investigation remediated value",
-)
 sooner = topic("past-alerts").family(
     "Time before an alert",
     "How long it was going on before Defender said so.",
@@ -1408,14 +1309,6 @@ called.add(
     "Malware and attackers Defender named",
     "The most alerts first.",
     words="threat family actor virus ransomware",
-)
-called.add(
-    "named-attackers",
-    "Attackers",
-    "Attackers Microsoft named",
-    "A group it follows, so it's rarely a one-off.",
-    only={"what-it-is": "Attacker"},
-    words="threat actor group nation state",
 )
 
 guards = topic("secure-score").family(

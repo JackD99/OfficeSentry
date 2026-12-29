@@ -182,6 +182,11 @@ def test_a_missing_name_is_said_before_any_email_goes_but_stops_only_a_first_one
     review = f"/reporting/{month_end.current_period('UTC')}/{alpha}"
     for page in (f"/schedules/{sid}/preview", review):
         assert 'id="unnamed"' in client.get(page).get_data(as_text=True)
+    # On a plan, it waits for the month to be approved too.
+    assert "Open the review" in client.get(f"/schedules/{sid}/preview").get_data(as_text=True)
+    client.post(f"/schedules/{sid}/send", data={"from": "preview"})
+    assert not _emails()
+    month_end.update_review(db, alpha, month_end.current_period("UTC"), "boss", state="approved")
     assert "Send this to Alpha" in client.get(f"/schedules/{sid}/preview").get_data(as_text=True)
     client.post(f"/schedules/{sid}/send", data={"from": "preview"})
     assert len(_emails()) == 1

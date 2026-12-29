@@ -199,7 +199,7 @@ To watch the worker: `docker compose logs -f worker`
 ### Hear about problems without signing in
 
 **Your team is told by itself** when the worker stops, a backup fails, the disk is over 85% full or most clients fail to
-collect. It goes by email to the people under *Email reports → Your team* (once *Email delivery* is set up), and to your
+collect. It goes by email to the people under *Planning → To send → Your team* (once *Email delivery* is set up), and to your
 Teams, Slack or webhook alert (once *Alerts* is set up). Each problem is sent when it starts, again every day it lasts,
 and once when it's fixed. To turn these off: *Settings → Alerts*, "Problems with Office Sentry".
 
@@ -465,7 +465,6 @@ delete. The worker applies it once a day, and every change goes in the activity 
 | Activity history: files and mailbox events (the audit log) | **2 years** | 6 months to 7 years, or forever |
 | Phone call totals per person and per number, by month | **3 months**, counting this one | 2 to 13 months |
 | Names in the months recorded in Seats to bill | **25 months** | 2 months to 10 years, or forever |
-| Distributors' bills: the lines read from each one, never the file | **25 months**, counting this one | 3 months to 10 years, or forever |
 | Resolved findings | forever | 30 days or more after they were resolved |
 | Earlier times a finding was open, before it came back | the same period as resolved findings, from the day each closed | with resolved findings |
 | Secure Score controls that changed each day | the same period as the daily history | with the daily history |

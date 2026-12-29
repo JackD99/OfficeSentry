@@ -70,7 +70,7 @@ def waiting() -> tuple[int, str] | None:
             return None
         g.to_decide = old_findings.to_decide(g.db, tenants)
     n = g.to_decide
-    return n, f"{n:,} {verb(n, 'needs', 'need')} a decision"
+    return n, f"{counted(n, 'decision')} to make about old findings"
 
 
 def _shown() -> str:
@@ -84,7 +84,7 @@ def _shown() -> str:
 def index():
     tenants = _tenants()
     backlog = old_findings.collect(g.db, tenants)
-    g.to_decide = backlog.count(NEEDS)  # for the link to this page
+    g.to_decide = len(backlog.groups(NEEDS))  # for the link to this page
     show = _shown()
     seen = {t["id"] for t in tenants}
     return render_template(

@@ -25,7 +25,7 @@ isn't set means today's behaviour, so nothing changes on upgrade:
 * lists nobody asks for by date (``SNAPSHOT_ONLY``): as long as their snapshots, and never in the daily history;
 * who was counted in a recorded month of Seats to bill (``seats.py``): 25 months,
   then its names go and its figures stay;
-* distributors' bills (``bills.py``): 25 months, counting this one. A file nobody finished adding goes after a day;
+* distributors' bills saved before 2.32 (``bills.py``): 25 months, counting this one;
 * issued reports (what clients were sent): forever, never less than
   ``ISSUED_FLOOR_DAYS``, and each tenant's latest file of each report is
   always kept, since month-end reporting compares against it;
@@ -168,7 +168,7 @@ LIMITS = {
     "state_months": (1, 1200),
     "call_months": phone_calls.PEOPLE_LIMITS,
     "seat_months": (2, 120),  # the month before is what "added since last month" compares with
-    "bill_months": (3, 120),  # the two before say which distributors' bills are still to come
+    "bill_months": (1, 120),
 }
 # Which settings may be "keep forever" (or, for sign-in detail, "as long as the snapshot").
 OPEN_ENDED = {
@@ -205,7 +205,7 @@ class Policy:
     state_months: int | None = 25  # daily history (state_history.py); None: kept forever
     call_months: int = phone_calls.PEOPLE_MONTHS  # calls per person, counting the month it is
     seat_months: int | None = 25  # names in recorded months of Seats to bill; None: kept forever
-    bill_months: int | None = 25  # distributors' bills, counting this month's; None: kept forever
+    bill_months: int | None = 25  # bills saved before 2.32, counting this month's; None: kept forever
 
 
 def defaults(cfg) -> Policy:
@@ -227,12 +227,17 @@ def _parse(key: str, raw: str, whose: str):
     return min(max(value, low), high)  # the floors hold even if the table was edited by hand
 
 
+def read(key: str, raw: str) -> int | None:
+    """A client's or a group's stored period."""
+    return _parse(key, raw, "A client's own")
+
+
 def load(conn, cfg, tenant_id: int | None = None) -> Policy:
     """The policy in force for one client, or (without one) the default for all clients."""
     default = _load_default(conn, cfg)
     if tenant_id is None:
         return default
-    return _overlaid(tenant_id, default, client_settings.own(conn, tenant_id, client_settings.RETENTION_KEYS))
+    return _overlaid(tenant_id, default, client_settings.given(conn, tenant_id, client_settings.RETENTION_KEYS))
 
 
 def _load_default(conn, cfg) -> Policy:
@@ -275,10 +280,12 @@ class Plan:
         return out + [(self.own[ids[0]], Whose.only(ids)) for ids in differ.values()]
 
 
-def plan(conn, cfg, default: Policy | None = None) -> Plan:
-    """Every client's policy as stored, or as it would be with another ``default``."""
+def plan(conn, cfg, default: Policy | None = None, stored: dict[int, dict[str, str]] | None = None) -> Plan:
+    """Every client's policy as stored, or as it would be with another ``default``. ``stored`` replaces what was chosen
+    for clients and their groups."""
     default = default or _load_default(conn, cfg)
-    stored = client_settings.every(conn, client_settings.RETENTION_KEYS)
+    if stored is None:
+        stored = client_settings.given_every(conn, client_settings.RETENTION_KEYS)
     return Plan(default, {t: _overlaid(t, default, own) for t, own in stored.items()})
 
 
@@ -338,7 +345,7 @@ LABELS = {
     "state_months": "Daily history",
     "call_months": "Phone call totals per person",
     "seat_months": "Names in recorded months",
-    "bill_months": "Distributors' bills",
+    "bill_months": "Saved distributors' bills",
 }
 UNITS = {
     "keep_daily": "day",
@@ -822,7 +829,7 @@ EFFECTS = {
     "call_months": "Phone calls can't say who made calls, or on which number, before then. The client's own monthly "
     "totals stay.",
     "seat_months": "Seats to bill can't say who was counted in the months before then. What was billed stays.",
-    "bill_months": "Bills from before then can't be opened, and licences paid for ahead on one no longer count.",
+    "bill_months": "Bills from before then can't be downloaded.",
 }
 
 
@@ -884,6 +891,49 @@ def losses(conn, cfg, old: Plan, new: Plan, tenant_id: int | None = None, now: d
                 )
             )
     return out
+
+
+def losses_among(conn, cfg, old: Plan, new: Plan, tenant_ids, now: datetime | None = None) -> list[Loss]:
+    """``losses`` for a change to several clients at once, as one list. What some of them would keep for longer never
+    makes up for what others would lose."""
+    now = now or datetime.now(UTC)
+    moved = {t: (old.policy(t), _shortest(old.policy(t), new.policy(t))) for t in tenant_ids}
+    moved = {t: (a, b) for t, (a, b) in moved.items() if a != b}
+    if not moved:
+        return []
+    less = replace(old, own={**old.own, **{t: b for t, (_, b) in moved.items()}})
+    if len(moved) == 1:
+        return losses(conn, cfg, old, less, next(iter(moved)), now)
+
+    def words(key: str, which: int) -> str:
+        values = {
+            getattr(pair[which], key) for pair in moved.values() if getattr(pair[0], key) != getattr(pair[1], key)
+        }
+        return " or ".join(describe(key, v) for v in sorted(values, key=_kept))
+
+    changed = {k for k in LABELS if any(getattr(a, k) != getattr(b, k) for a, b in moved.values())}
+    out = []
+    if snapshots := changed & {"keep_daily", "keep_monthly"}:
+        pair = ("keep_daily", "keep_monthly")
+        runs = [_snapshots(conn, p.groups(*pair), cfg.timezone) for p in (old, less)]
+        if n := len(set(runs[1]) - set(runs[0])):
+            both = [
+                " and ".join(f"{words(k, i)} of {LABELS[k].lower()}" for k in pair if k in snapshots) for i in (0, 1)
+            ]
+            out.append(Loss("Snapshots", *both, n, NOUNS["snapshots"], None, EFFECTS["snapshots"]))
+    was, will = (dry_run(conn, p, cfg.timezone, now) for p in (old, less))
+    for key in LABELS:
+        if key in changed - {"keep_daily", "keep_monthly"} and will[key] > was[key]:
+            before = [begins(key, b, now) for a, b in moved.values() if getattr(a, key) != getattr(b, key)]
+            latest = max((d for d in before if d), default=None)
+            n = will[key] - was[key]
+            out.append(Loss(LABELS[key], words(key, 0), words(key, 1), n, NOUNS[key], latest, EFFECTS[key]))
+    return out
+
+
+def _shortest(a: Policy, b: Policy) -> Policy:
+    a, b = asdict(a), asdict(b)
+    return Policy(**{k: min(a[k], b[k], key=_kept) for k in a})
 
 
 def _monthly(p: Policy) -> str:

@@ -14,6 +14,7 @@ from __future__ import annotations
 from . import evidence_topics  # noqa: F401  (the topics the controls name must be registered first)
 from .schemes import (
     TRAINING,
+    UK,
     Audit,
     Control,
     Scheme,
@@ -525,5 +526,6 @@ CYBER_ASSURANCE = register(
             "Scope: Cyber Assurance covers the whole organisation or a named business unit, including paper records. "
             "A Pass here covers Microsoft 365; the answer should say what covers the rest.",
         ),
+        places=UK,
     )
 )

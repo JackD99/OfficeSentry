@@ -1,0 +1,19 @@
+{#- What a client reads where a review would be, when they have none to see yet: nobody has approved their first
+    (client_review.waiting_page), or their Microsoft 365 is still being read for the first time. unread: nothing has
+    been read and nothing is being read now. earlier: whether they
+    have been sent one before, which is so just after an update. -#}
+<div class="card client-waits" role="status">
+  {% if collecting %}
+  <h2>We're reading your Microsoft 365 for the first time</h2>
+  <p>This can take a few hours. We only read it: nothing in it is changed.</p>
+  <p class="m0">Then {{ brand.display_name }} checks what was found, and your first review is ready to open here.</p>
+  {% elif unread %}
+  <h2>We haven't read your Microsoft 365 yet</h2>
+  <p>So there's nothing to say about it, good or bad. Your first review comes after we have.</p>
+  <p class="m0">You don't have to do anything. If you expected to see a review here, ask {{ brand.display_name }}.</p>
+  {% else %}
+  <h2>Your {{ 'next' if earlier else 'first' }} review is on its way</h2>
+  <p>{{ brand.display_name }} reads every review before you do, and they're working on yours now.{% if earlier %} The last ones you were sent are {{ 'under Report history' if earlier == 'history' else 'below' }}.{% endif %}</p>
+  <p class="m0">When it's ready, it opens here. You don't have to do anything.</p>
+  {% endif %}
+</div>

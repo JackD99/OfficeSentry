@@ -3,7 +3,7 @@
 {% from "_scope.html" import scope_here with context %}
 {% block title %}Users · Office Sentry{% endblock %}
 {% block content %}
-<div class="page-head"><div><h2 class="page-title">Users</h2><div class="sub">People who can sign in to Office Sentry.</div></div>
+<div class="page-head"><div><h1 class="page-title">Users</h1><div class="sub">People who can sign in to Office Sentry.</div></div>
   <div class="actions"><a class="btn primary" href="#add">{{ icon('plus') }} Add a user</a><a class="btn" href="{{ url_for('roles.index') }}">{{ icon('users') }} Roles</a></div></div>
 {{ scope_here() }}
 <section class="card flush">
@@ -54,7 +54,7 @@
 </section>
 <div>
 <section class="card">
-  <h2>Two-step sign-in</h2>
+  <h2 id="two-step">Two-step sign-in</h2>
   {% set p = two_step.policy %}
   <p>{% if p == 'all' %}Two-step sign-in is required for everyone, client accounts included.
     {% elif p == 'staff' %}Two-step sign-in is required for staff. Client accounts can turn it on themselves.

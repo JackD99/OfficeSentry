@@ -13,6 +13,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from .. import (
     ai_tools,
     client_settings,
+    countries,
     delivery,
     findings,
     first_reports,
@@ -50,7 +51,6 @@ from ..reports import (
     unsure,
     views,
 )
-from ..reports.monthly_review import build, client_copy, seen_by
 from ..reports.rows import ByKey
 from ..severity import SEVERITY_RANK
 from ..snapshot import TenantSnapshot
@@ -59,12 +59,14 @@ from . import (
     as_of,
     client_overrides,
     client_reports,
+    client_review,
     expected_changes,
     follow,
     graphs,
     lending,
     report_strip,
     row_details,
+    row_extras,
     saved_views,
     shared_faults,
     story,
@@ -77,7 +79,6 @@ from .access import (
     can_open,
     hidden_reports,
     is_staff,
-    login_required,
     needs,
     opens_on,
     portal_of,
@@ -89,11 +90,9 @@ from .access import (
 from .client_overrides import set_margin
 from .current import app_config
 from .first_report import not_ready
-from .groups import group_aware
 from .held import held_here
 from .printing import file_response, pdf_response
-from .report_menu import arrange, entry_capability
-from .reporting import left_out_checks, report_extras
+from .reporting import left_out_checks
 from .saved_views import page_url
 from .tenants import not_connected
 
@@ -108,24 +107,13 @@ def _filename(tenant, ext: str) -> str:
     return f"security-review-{slug}.{ext}"
 
 
-SETTINGS_PAGES = (  # what the library's search finds besides reports and tenants (admins only)
-    ("admin.connections", "App connection", "certificate consent entra app registration"),
-    ("reports.prices", "Licence prices", "cost money currency sku"),
-    ("email.settings", "Email delivery", "smtp mail send graph"),
-    ("alerts.settings", "Alerts", "teams slack webhook notifications"),
-    ("branding.settings", "Branding", "logo colours msp name report footer support contact favicon"),
-    ("stationery.settings", "Report covers and wording", "cover letter signature legal disclaimer company number"),
-    ("admin.users", "Users", "people access roles accounts sign-in"),
-)
-
-
 def exists(key: str, tenant_id: int | None = None) -> bool:
     """A detail report that's there for this tenant (without one: for some tenant)."""
     return key in data_reports.REPORTS and key not in hidden_reports(tenant_id)
 
 
 def rows_there(key: str, tenant_id: int | None = None) -> bool:
-    """``exists``, for rows only the report library reads as well (``registry.source``)."""
+    """``exists``, for rows only the detailed reports read as well (``registry.source``)."""
     if (made := registry.source_of(key)) is None:
         return exists(key, tenant_id)
     if made.shown is None:
@@ -134,7 +122,7 @@ def rows_there(key: str, tenant_id: int | None = None) -> bool:
 
 
 def rows_page(key: str, tenant_id: int, query: str = "") -> str:
-    """Where a detail report's rows open, or the library's own: there, on the report in it that asks for them."""
+    """Where a report's rows open. Those only the detailed reports have open there, on the one that asks for them."""
     if registry.source_of(key) is None:
         return url_for("reports.data_report", tenant_id=tenant_id, key=key)
     from ..reports.specific import ENTRIES, RETIRED
@@ -202,7 +190,7 @@ def my_views(tenant_id: int | None = None) -> list[dict]:
     out = []
     for v in rows:
         key = v["report_key"]
-        if (made := registry.source_of(key)) is not None:  # one an email of a library report sends
+        if (made := registry.source_of(key)) is not None:  # one an email of a detailed report sends
             titles[key] = made.title
         if key not in titles or key in hidden or (made and not rows_there(key, tenant_id)):
             continue
@@ -253,83 +241,27 @@ def _library_href(entry: library.Entry, tenant_id: int | None) -> str:
     }.get(entry.kind, lambda: url_for("reports.data_report", tenant_id=tenant_id, key=entry.key))()
 
 
-@bp.get("/reports")
-@login_required
-@group_aware
-def overview():
-    """The report library: every report, searchable, for one tenant or across all of them."""
-    staff = is_staff() and can("clients.compare")
-    tenants = visible_tenants(g.db, g.user)
-    choice = request.args.get("tenant", "")
-    tenant = next((t for t in tenants if str(t["id"]) == choice), None)
-    compares = staff and len(tenants) > 1  # one client has nothing to stand beside
-    if tenant is None and not compares:
-        tenant = tenants[0] if tenants else None  # clients always look at one of their tenants
-    use = next((u for u in library.jobs() if u.key == request.args.get("use")), None)
-    by_question = use is None and request.args.get("by") == "question"
-    hidden = hidden_reports(tenant["id"] if tenant else None)
-    areas = library.catalogue(hidden)
-    for area in areas:
-        area.entries = [e for e in area.entries if can(entry_capability(e), tenant["id"] if tenant else None)]
-    # What each question and the page count is what this person can open, so the figures match the list.
-    opens = [e for area in areas for e in area.entries]
-    uses = [(u, sum(u.key in e.uses for e in opens)) for u in library.jobs()]
-    if use:  # one list in the job's own order, which says where to start
-        found = {e.key: e for e in opens if use.key in e.uses}
-        in_order = [found[key] for key in use.reports if key in found]
-        areas = [library.Area("job", "Reports" if use.key == library.NEW else "Start with the first", in_order)]
-    for area in areas:
-        for e in area.entries:
-            e.href = _library_href(e, tenant["id"] if tenant else None) if tenants else ""
-            e.across = _library_href(e, None) if compares and tenant else ""
-    settings = [(url_for(ep), title, words) for ep, title, words in SETTINGS_PAGES] if can("settings.manage") else []
-    # A question's own list keeps every report in its order, which says where to start.
-    menu = arrange(tenant["id"], areas, hidden) if tenant and not use and not by_question else None
-    if menu:
-        areas = menu.areas
-    return render_template(
-        "library.html",
-        menu=menu,
-        areas=[a for a in areas if a.entries],
-        tenants=tenants,
-        tenant=tenant,
-        staff=staff,
-        compares=compares,
-        use=use,
-        questions=[(u, n) for u, n in uses if n and u.key != library.NEW],
-        new=next(((u, n) for u, n in uses if n and u.key == library.NEW and is_staff()), None),
-        by_question=by_question,
-        hrefs={e.key: e.href for e in opens},
-        total=len(opens),
-        breakdown=library.breakdown(opens) if staff else "",
-        settings=settings,
-        custom=custom_reports(tenant["id"] if tenant else None) if tenants and not use else [],
-        saved=my_views(tenant["id"] if tenant else None) if tenants and not use else [],
-    )
-
-
 @bp.get("/tenants/<int:tenant_id>/report")
 @needs("reports.security")
 def tenant_report(tenant_id: int):
     t = tenant_or_404(tenant_id)
-    extras = report_extras(t, page=True)
-    report = build(g.db, t)
-    held_back = month_end.checks_left_out(extras["month_end"]["held_back"]) if is_staff() else ()
+    review = client_review.shown(t, page=True)
+    if review is None:
+        return client_review.waiting_page(t)
+    held_back = month_end.checks_left_out(review.month["held_back"]) if is_staff() else ()
     return render_template(
         "reports/monthly_review.html",
-        report=seen_by(client_copy(report, extras["month_end"]), opens_on(t["id"])),
-        held_back=[r.problem for r in report.failing if r.key in held_back],
+        report=review.report,
+        top=client_review.top(t, review.report, review.month),
+        can_reply=not is_staff() and can_open("client_portal.reply", tenant=t["id"], tenant_id=t["id"]),
+        sees=review.sees if is_staff() else None,
+        held_back=[r.problem for r in review.whole.failing if r.key in held_back],
         waits=first_reports.held(g.db, t),
         staff=is_staff(),
         pdf=False,
         css_href=url_for("static", filename="report.css"),
-        **extras,
+        **review.extras,
     )
-
-
-def _client_copy(tenant, extras: dict):
-    """The monthly review as the client gets it this month: less what the month-end reviewer left out."""
-    return seen_by(client_copy(build(g.db, tenant), extras["month_end"]), opens_on(tenant["id"]))
 
 
 @bp.get("/tenants/<int:tenant_id>/report.pdf")
@@ -337,12 +269,11 @@ def _client_copy(tenant, extras: dict):
 def tenant_report_pdf(tenant_id: int):
     """The monthly review PDF, in the style asked for (``pdf_choices.py``)."""
     t = tenant_or_404(tenant_id)
+    if (review := client_review.shown(t, page=False)) is None:
+        return client_review.waiting_page(t, file=True)
     if (wait := not_ready(t)) is not None:
         return wait
-    extras = report_extras(t, page=False)
-    resp = pdf_response(
-        "reports/monthly_review.html", _filename(t, "pdf")[:-4], report=_client_copy(t, extras), **extras
-    )
+    resp = pdf_response("reports/monthly_review.html", _filename(t, "pdf")[:-4], report=review.report, **review.extras)
     audit(g.db, g.user["username"], "report_downloaded", t["id"], "pdf summary" if g.pdf_style == "summary" else "pdf")
     return resp
 
@@ -351,11 +282,13 @@ def tenant_report_pdf(tenant_id: int):
 @needs("reports.security", "export")
 def tenant_report_xlsx(tenant_id: int):
     t = tenant_or_404(tenant_id)
+    if (review := client_review.shown(t, page=False)) is None:
+        return client_review.waiting_page(t, file=True)
     if (wait := not_ready(t)) is not None:
         return wait
     audit(g.db, g.user["username"], "report_downloaded", t["id"], "xlsx")
     return file_response(
-        export.to_xlsx(_client_copy(t, report_extras(t, page=False)), brand=branding.load(g.db)),
+        export.to_xlsx(review.report, brand=branding.load(g.db)),
         _filename(t, "xlsx")[:-5],
         "xlsx",
     )
@@ -387,14 +320,21 @@ def evidence_pack(tenant_id: int):
     if not is_staff():  # a client account sees the schemes its client's portal shows
         results = [r for r in results if portal_of(t["id"]).shows_scheme(r.scheme.key)]
     by_key = {r.scheme.key: r for r in results}
+    # Schemes of other countries are behind a link, unless somebody picked which ones this client sees.
+    picked = not is_staff() and len(results) < len(schemes.SCHEMES)
+    country = "" if picked else schemes.country_of(g.db, t)
+    fits = lambda abroad: [  # noqa: E731
+        (title, rows)
+        for title, found in schemes.grouped()
+        if (rows := [by_key[s.key] for s in found if s.key in by_key and schemes.elsewhere(s, country) == abroad])
+    ]
     return render_template(
         "evidence_index.html",
         tenant=t,
-        groups=[
-            (title, [by_key[s.key] for s in found if s.key in by_key])
-            for title, found in schemes.grouped()
-            if any(s.key in by_key for s in found)
-        ],
+        groups=fits(False),
+        elsewhere=fits(True),
+        staff=is_staff(),
+        country=countries.named(country) or country,
         oldest_data=results[0].oldest_data if results else None,
         V=schemes,
     )
@@ -467,8 +407,8 @@ def evidence_download(tenant_id: int, ext: str):
 def data_index(tenant_id: int):
     """The Reports tab: without ``?key=`` the client's report catalogue (every report the person opens there,
     with a search box), with one (the picker on phones, links from elsewhere) that report. A key can also name
-    a summary, a custom report (``design:<id>``), one of the person's saved views (``view:<id>``) or a report of the
-    library (``library:<key>``), as the picker lists them; one that isn't there, or isn't theirs to open,
+    a summary, a custom report (``design:<id>``), one of the person's saved views (``view:<id>``) or a detailed
+    report (``library:<key>``), as the picker lists them; one that isn't there, or isn't theirs to open,
     shows the catalogue."""
     t = tenant_or_404(tenant_id)
     key = request.args.get("key", "")
@@ -503,8 +443,7 @@ def data_index(tenant_id: int):
             )
         )
     page = client_reports.of(t)
-    library_href = url_for("specific.index", tenant=t["id"]) if is_staff() else ""
-    return render_template("report_index.html", tenant=t, page=page, library=library_href)
+    return render_template("report_index.html", tenant=t, page=page, q=request.args.get("q", "").strip()[:200])
 
 
 @bp.get("/tenants/<int:tenant_id>/data/<key>")
@@ -560,6 +499,7 @@ def data_report(tenant_id: int, key: str):
         row["row"].elsewhere = follow.elsewhere(t, report, row["row"])
     if row["row_asked"]:
         story.tell(t, row["row"], day.as_of)
+        row_extras.add(report, row["row"], day)
     if alone := row_details.fragment(row):
         return alone
     links = views.headline_links(report, path)
@@ -938,6 +878,7 @@ def prices():
         own=[t for t in clients if licences.own_margin(t) is not None],
         others=[t for t in clients if licences.own_margin(t) is None],
         margin_of=licences.own_margin,
+        group_margins=client_overrides.differing_groups(client_overrides.MARGIN),
         laptop_price=laptops.price(g.db),
         laptop_years=laptops.replace_years(g.db),
         differing=client_overrides.differing(*client_settings.LAPTOP_KEYS),

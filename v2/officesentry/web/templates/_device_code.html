@@ -13,7 +13,7 @@
     <a class="btn primary" href="{{ sign_in.verification_uri }}" target="_blank" rel="noopener noreferrer">Open Microsoft's sign-in page {{ icon('external') }}</a>
     <span class="muted small">{{ sign_in.verification_uri.split('//', 1)[-1] }}</span>
   </div>
-  <p class="small">{{ who }}</p>
+  <p class="small">{{ who }} Use Edge or Chrome if your organisation asks for a passkey.</p>
   <p class="wait-line" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span>
     <span data-setup-text>{% if sign_in.status == 'working' %}{{ working }}{% elif sign_in.error %}{{ sign_in.error }}{% else %}Waiting for you to sign in. This page moves on by itself.{% endif %}</span></p>
   <p class="muted small m0">The code works for {% set m = (seconds_left / 60)|round(0, 'ceil')|int %}<span data-setup-left>{{ 'less than a minute' if m <= 1 else m ~ ' more minutes' }}</span>.</p>

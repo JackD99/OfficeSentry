@@ -105,9 +105,8 @@ def test_a_lines_menu_has_its_lists_and_does_what_they_say(today, db):
     menu.locator("summary").click()
     menu.locator("summary").click()  # opened again: still one of each
     expect(menu.locator("select")).to_have_count(2)
-    to.select_option("analyst3")
-    with today.expect_navigation():
-        menu.get_by_role("button", name="Hand on").click()
+    with today.expect_navigation():  # picking somebody saves it, without another press
+        to.select_option("analyst3")
     held = today.locator(".ledger-line", has_text="Handed to analyst3")
     expect(held).to_have_count(1)
     held.locator(".line-actions summary").click()

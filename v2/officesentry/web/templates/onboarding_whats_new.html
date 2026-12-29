@@ -9,7 +9,7 @@
 <div class="crumbs"><a href="{{ url_for('onboarding.index') }}">&larr; Onboarding</a></div>
 <div class="page-head">
   <div>
-    <h2 class="page-title">What's new for {{ tenant.name }} <span class="pill {{ state.tone }}">{{ state.label }}</span></h2>
+    <h1 class="page-title">What's new for {{ tenant.name }} <span class="pill {{ state.tone }}">{{ state.label }}</span></h1>
     <div class="sub">{{ state.detail }}</div>
   </div>
   <div class="actions"><a class="btn" href="{{ url_for('tenant_admin.manage', tenant_id=tenant.id) }}">Manage client</a></div>

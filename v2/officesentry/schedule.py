@@ -22,7 +22,6 @@ from .db import iso
 
 log = logging.getLogger(__name__)
 
-DEFAULT_COLLECT_CRON = "0 2 * * *"
 # An emailed report waits this long for its refresh runs, then goes out anyway.
 REFRESH_WAIT = timedelta(hours=3)
 

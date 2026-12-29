@@ -7,14 +7,14 @@ Office Sentry does a different job: it reads every client's Microsoft 365 each n
 turns it into the reports you send. They work well side by side: CIPP to make changes, Office Sentry to
 report on them.
 
-Checked on 24 December 2026 from CIPP's own site and documentation, linked under the table. If something here is out of date,
+Checked on 29 December 2026 from CIPP's own site and documentation, linked under the table. If something here is out of date,
 [tell us](https://github.com/JackD99/OfficeSentry/issues/new/choose) and we'll correct it.
 
 ## Side by side
 
 | | CIPP | Office Sentry |
 |---|---|---|
-| **Main job** | Managing many tenants: users, mailboxes, licences, standards, alerts | Reporting on many tenants: monthly reviews, evidence, detail reports, history |
+| **Main job** | Managing many tenants: users, mailboxes, licences, standards, alerts | Reporting on many tenants: monthly reviews, evidence, every report with its history |
 | **Changes tenants** | Yes, that's the point | Never: it only reads |
 | **Cost** | Free to self-host (CIPP's FAQ puts the Azure costs at about €25 a month); hosted by CyberDrain for €99 a month, however many tenants you have | Free; it runs on a server you already have, or a cloud server with 2 CPUs and 4 GB of memory |
 | **Licence** | Open source (AGPL-3.0) | Open source (AGPL-3.0) |
@@ -28,7 +28,7 @@ Checked on 24 December 2026 from CIPP's own site and documentation, linked under
 Sources: [pricing](https://cyberdrain.com/pricing/),
 [FAQ](https://docs.cipp.app/troubleshooting/frequently-asked-questions),
 [what it does](https://cyberdrain.com/products/cipp/features/),
-[what it needs in Azure](https://docs.cipp.app/setup/setting-up-cipp),
+[what it needs in Azure](https://docs.cipp.app/setup/setting-up-cipp/install),
 [adding tenants](https://docs.cipp.app/setup/installation/gdap-invite-wizard),
 [report builder](https://docs.cipp.app/user-documentation/tools/general/report-builder/builder),
 [how long reports are kept](https://docs.cipp.app/user-documentation/cipp/settings-menu/settings),

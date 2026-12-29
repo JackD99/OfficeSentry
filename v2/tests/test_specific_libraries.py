@@ -18,6 +18,7 @@ from officesentry.reports.specific.judge import judge
 from officesentry.snapshot import TenantSnapshot
 from tests import graphdata as gd
 from tests import teamsdata
+from tests.library_rows import entry_of
 from tests.phonedata import number
 from tests.seed import seed_tenant
 from tests.test_answers_email_files import ago, month  # noqa: F401 (month is a fixture)
@@ -233,7 +234,7 @@ def test_a_library_that_isnt_counted_yet_isnt_said_to_have_none(month):  # noqa:
     put_libraries(month, {"plain": {}})
     month.put("now", "sharepoint_storage", "library_storage",
               lambda _: [filled(tally(), n, {}) for n in ("plain", "new")])  # fmt: skip
-    assert not judge(made(month, "file-ages"), ENTRIES["libraries-long-paths"]).known
+    assert not judge(made(month, "file-ages"), entry_of("libraries-long-paths")).known
     month.put("now", "sharepoint_storage", "library_tally", lambda _: [])  # as it was before the update
     for key in ("file-kinds", "file-ages"):
         assert "haven't been counted" in made(month, key).unavailable
@@ -260,7 +261,7 @@ def test_libraries_by_the_versions_they_keep(month):  # noqa: F811
     assert "SitePages" not in found(month, "library-versions")
     site["libraries"] = [library("usual"), library("not-said", versioning=None)]
     month.put("now", "site_permissions", "site", lambda _: [site])
-    assert not judge(made(month, "library-versions"), ENTRIES["library-versions-off"]).known
+    assert not judge(made(month, "library-versions"), entry_of("library-versions-off")).known
 
 
 SETTINGS = {
@@ -365,7 +366,7 @@ OLD = ["teams-guests-active", "teams-few-channels-used", "teams-shared-channels-
 def test_teams_collected_before_these_details_cant_say_none(month, key):  # noqa: F811
     old = TEAM | {"channels": channels(4, 1)}
     month.put("now", "teams", "team", lambda _: [filled(old, "old", {})])
-    assert not judge(made(month, ENTRIES[key].report), ENTRIES[key]).known
+    assert not judge(made(month, entry_of(key).report), entry_of(key)).known
 
 
 SET_UP = {"emergencyAddress": True, "moving": None, "can": ["userAssignment"]}
@@ -383,7 +384,7 @@ def test_numbers_by_how_they_are_set_up(month, key, more):  # noqa: F811
     put({"001": SET_UP, "002": SET_UP | more, "003": SET_UP | {"moving": "completed"}})
     assert found(month, key) == {"+44 ••• 002"}
     put({"001": {}})
-    assert not judge(made(month, "phone-number-details"), ENTRIES[key]).known
+    assert not judge(made(month, "phone-number-details"), entry_of(key)).known
 
 
 @pytest.mark.parametrize("key", MINE)

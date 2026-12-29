@@ -37,6 +37,8 @@ updates:
       # Move the image to a new Python on purpose (with the CI matrix), not as a routine update.
       - dependency-name: python
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: docker/library/python  # the same image, by the name of its copy on public.ecr.aws
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       docker:
         patterns: ["*"]

@@ -50,7 +50,7 @@
   {% endfor %}
 </section>
 {% else %}
-<div class="page-head"><div><h2 class="page-title">Client portal</h2>
+<div class="page-head"><div><h1 class="page-title">Client portal</h1>
   <p class="sub">What clients' own people see when they sign in: a starting point for every client, or for one group.</p></div>
   {% if can_open('share.settings') and not public_demo %}<a class="btn" href="{{ url_for('share.settings') }}">Auditor links</a>{% endif %}</div>
 {% if groups %}

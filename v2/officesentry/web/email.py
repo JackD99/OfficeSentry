@@ -40,6 +40,7 @@ from ..reports.data_reports import grouped as report_groups
 from ..reports.summary import possessive
 from ..text import listed, plural
 from ..times import ISO
+from . import sending
 from .access import (
     can,
     can_open,
@@ -55,6 +56,7 @@ from .access import (
 from .confirm import confirm_first
 from .current import app_config, app_vault
 from .filters import _strftime as datefmt
+from .groups import group_aware, scope, scoped_tenants
 from .reports import hidden_reports
 from .warn import warn_first
 
@@ -222,9 +224,11 @@ def _decorate(s) -> dict:
         group = tenant_groups.get(g.db, s["group_id"])
         what = " + ".join(d["titles"]) if d["views"] or d["ledger"] else company_words.said("Client digest")
         d["titles"] = [f"{what} · {group['name']}" if group else what + company_words.said(" · every client")]
-    d["held"] = None  # why the client's first report can't go yet
+    d["held"] = None  # why the client's report can't go yet
     if s["kind"] == "report" and not s["only_new"] and not d["client_off"]:
-        d["held"] = first_reports.held(g.db, store.get_tenant(g.db, s["tenant_id"]))
+        d["held"] = delivery.held(g.db, s, store.get_tenant(g.db, s["tenant_id"]), app_config().timezone)
+    plan = month_end.get_plan(g.db, s["plan_id"]) if s["plan_id"] else None
+    d["portal_only"] = plan is not None and plan["delivery"] == "portal"
     d["due_now"] = d["next"] is not None and d["next"] <= datetime.now(UTC)
     return d
 
@@ -291,6 +295,8 @@ def tenant_emails(tenant_id: int):
         upcoming=upcoming[0] if upcoming else None,
         first=_first_report(t) if staff else None,
         failing=failing,
+        rows=sending.rows({t["id"]: t}, schedules, [alert] if alert else []) if staff else [],
+        period=month_end.current_period(app_config().timezone),
         mail_ready=mailer.is_configured(settings),
         sent_30=g.db.execute(
             f"SELECT COUNT(*) FROM email_deliveries WHERE tenant_id = ? AND status = 'sent' AND created_at >= ?{kinds}",
@@ -784,7 +790,8 @@ def _save_schedule(tenant, existing=None, coming_up: bool = False, saved_views: 
         )
     s = g.db.execute("SELECT * FROM email_schedules WHERE id = ?", (schedule_id,)).fetchone()
     if left := [x for x in delivery.who_gets(g.db, s)[1] if not x.noted]:
-        flash(f"It won't go to {mail_access.words(left)}. Email reports has what you can do about it.", "warning")
+        words = mail_access.words(left)
+        flash(f"It won't go to {words}. To send, under Planning, has what you can do about it.", "warning")
     if hidden := delivery.not_shared(g.db, tenant, s):
         flash(
             f"Columns from {listed(hidden)} are left out of this email: it goes to {tenant['name']}'s own people, "
@@ -917,7 +924,7 @@ def _on_plan(s):
     plan = month_end.get_plan(g.db, s["plan_id"])
     flash(
         f"This email comes from the report plan “{plan['name']}”. Change it on the plan, or take the client off"
-        " the plan there, under Reviews, Report plans.",
+        " the plan there, under To send, Report plans.",
         "error",
     )
     return _back(s["tenant_id"])
@@ -938,8 +945,13 @@ def _not_back(last: str | None, fresh: str) -> str:
 @bp.post("/schedules/<int:schedule_id>/toggle")
 @needs("emails.manage")
 def toggle_schedule(schedule_id: int):
+    """Stop a scheduled email, or start it again. A client's report plan email too: it's stopped for that client alone,
+    and saving the plan leaves it stopped (``month_end.apply_plan``). ``to`` says which, so a second press of a button
+    on a page that's out of date doesn't undo the first."""
     s = _schedule_or_404(schedule_id)
-    enabled = 0 if s["enabled"] else 1
+    enabled = _start_or_stop(s)
+    if enabled is None:
+        return _back_to_list(s["tenant_id"])
     if enabled and s["group_deleted"]:
         return _choose_who_it_covers(s)
     # One transaction: the worker must never see the schedule resumed with the paused period still unsent.
@@ -950,11 +962,15 @@ def toggle_schedule(schedule_id: int):
                 delivery.cadence(s), s["day_of_week"], s["day_of_month"], s["hour"], tz, datetime.now(UTC)
             )
             g.db.execute(
-                "UPDATE email_schedules SET enabled = 1, last_period = ?, attempts = 0, retry_at = NULL WHERE id = ?",
+                "UPDATE email_schedules SET enabled = 1, stopped_by = NULL, stopped_at = NULL, last_period = ?,"
+                " attempts = 0, retry_at = NULL WHERE id = ?",
                 (_not_back(s["last_period"], period), s["id"]),
             )
         else:
-            g.db.execute("UPDATE email_schedules SET enabled = 0 WHERE id = ?", (s["id"],))
+            g.db.execute(
+                "UPDATE email_schedules SET enabled = 0, stopped_by = ?, stopped_at = ? WHERE id = ?",
+                (g.user["username"], utcnow(), s["id"]),
+            )
         audit(
             g.db,
             g.user["username"],
@@ -962,8 +978,30 @@ def toggle_schedule(schedule_id: int):
             s["tenant_id"],
             s["kind"],
         )
-    flash("Resumed." if enabled else "Paused. Nothing will be sent until you resume it.", "success")
-    return _back(s["tenant_id"])
+    _say_stopped(enabled, s["tenant_id"])
+    return _back_to_list(s["tenant_id"])
+
+
+def _start_or_stop(row) -> int | None:
+    """1 to start it, 0 to stop it, or None when it's already as the button asked."""
+    want = {"start": 1, "stop": 0}.get(request.form.get("to", ""), 0 if row["enabled"] else 1)
+    return None if want == row["enabled"] else want
+
+
+def _say_stopped(started: int, tenant_id: int | None) -> None:
+    whom = store.get_tenant(g.db, tenant_id)["name"] if tenant_id else "your team"
+    if started:
+        flash(f"Started again for {whom}. Anything missed while it was stopped isn't sent.", "success")
+    else:
+        flash(f"Stopped for {whom}. Nothing goes until somebody starts it again.", "success")
+
+
+def _back_to_list(tenant_id: int | None):
+    """To the list the button was on: every client's, as it was narrowed, or the client's own."""
+    if request.form.get("from") == "overview" and can_open("email.overview"):
+        show = request.form.get("show", "")
+        return redirect(url_for("email.overview", show=show if show in sending.SHOWS and show else None))
+    return _back(tenant_id)
 
 
 @bp.post("/schedules/<int:schedule_id>/send")
@@ -995,7 +1033,7 @@ def send_now(schedule_id: int):
         flash("Who it goes to has changed since you opened this. Check it again before you send it.", "error")
         return redirect(url_for("email.preview_schedule", schedule_id=s["id"]))
     if s["kind"] == "report" and not s["only_new"]:
-        if waits := first_reports.held(g.db, store.get_tenant(g.db, s["tenant_id"])):
+        if waits := delivery.held(g.db, s, store.get_tenant(g.db, s["tenant_id"]), app_config().timezone):
             flash(waits.text, "error")
             return _back(s["tenant_id"])
     error = delivery.send_schedule(current_app, g.db, app_vault(), s, trigger="manual", user=g.user["username"])
@@ -1288,7 +1326,11 @@ def _save_alert(tenant_id: int | None):
             return _back(tenant_id)
         if existing:
             alert_id = existing["id"]
-            g.db.execute("UPDATE email_alerts SET min_severity = ?, enabled = 1 WHERE id = ?", (severity, alert_id))
+            g.db.execute(
+                "UPDATE email_alerts SET min_severity = ?, enabled = 1, stopped_by = NULL, stopped_at = NULL"
+                " WHERE id = ?",
+                (severity, alert_id),
+            )
         else:
             alert_id = g.db.execute(
                 "INSERT INTO email_alerts (tenant_id, min_severity, created_by, created_at) VALUES (?, ?, ?, ?)",
@@ -1314,6 +1356,25 @@ def save_tenant_alert(tenant_id: int):
 @confirm_first("add someone who gets these emails", when=_new_address_typed)
 def save_global_alert():
     return _save_alert(None)
+
+
+@bp.post("/alerts/<int:alert_id>/toggle")
+@needs("emails.manage")
+def toggle_alert(alert_id: int):
+    """Stop an alert, keeping who gets it, or start it again."""
+    a = _alert_or_404(alert_id)
+    if a["tenant_id"] is not None:
+        require("reports.security", tenant_id=a["tenant_id"])  # as saving one: it names the client's new findings
+    enabled = _start_or_stop(a)
+    if enabled is not None:
+        by, at = (None, None) if enabled else (g.user["username"], utcnow())
+        g.db.execute(
+            "UPDATE email_alerts SET enabled = ?, stopped_by = ?, stopped_at = ? WHERE id = ?",
+            (enabled, by, at, a["id"]),
+        )
+        audit(g.db, g.user["username"], f"email_alert_{'resumed' if enabled else 'paused'}", a["tenant_id"])
+        _say_stopped(enabled, a["tenant_id"])
+    return _back_to_list(a["tenant_id"])
 
 
 @bp.post("/alerts/<int:alert_id>/delete")
@@ -1358,20 +1419,16 @@ def retry(delivery_id: int):
 
 @bp.get("/emails")
 @needs("emails.view", kind="staff")
+@group_aware
 def overview():
+    """Everything that gets sent, for every client: what waits for approval, what goes by itself, what your team gets
+    and what somebody stopped (``sending.rows``)."""
     admin = can("settings.manage")
-    tenants = {t["id"]: t for t in visible_tenants(g.db, g.user)}
+    tenants = {t["id"]: t for t in scoped_tenants()}
     ids = list(tenants)
     marks = ",".join("?" * len(ids)) or "NULL"
     rows = g.db.execute(f"SELECT * FROM email_schedules WHERE tenant_id IN ({marks}) ORDER BY id", ids).fetchall()
     schedules = [_decorate(s) for s in rows]
-    schedules.sort(
-        key=lambda s: (
-            s["next"] is None,
-            s["next"] or datetime.max.replace(tzinfo=UTC),
-            tenants[s["tenant_id"]]["name"].lower(),
-        )
-    )
     digests = (
         [_decorate(s) for s in g.db.execute("SELECT * FROM email_schedules WHERE kind = 'digest' ORDER BY id")]
         if admin
@@ -1380,13 +1437,13 @@ def overview():
     coming_up = [s for s in digests if s["upcoming"]]
     view_emails = [s for s in digests if s["views"]]
     ledgers = [s for s in digests if s["ledger"]]
-    scope = f"tenant_id IN ({marks})" + (" OR tenant_id IS NULL" if admin else "")
-    deliveries = g.db.execute(f"SELECT * FROM email_deliveries WHERE {scope} ORDER BY id DESC LIMIT 30", ids).fetchall()
+    whose = f"tenant_id IN ({marks})" + (" OR tenant_id IS NULL" if admin else "")
+    deliveries = g.db.execute(f"SELECT * FROM email_deliveries WHERE {whose} ORDER BY id DESC LIMIT 30", ids).fetchall()
     since = _days_ago(30)
     stats = g.db.execute(
         f"SELECT SUM(status = 'sent') AS sent, "
         f" SUM(status = 'failed' AND IFNULL(error, '') NOT LIKE '{first_reports.HELD}%') AS failed"
-        f" FROM email_deliveries WHERE ({scope}) AND created_at >= ?",
+        f" FROM email_deliveries WHERE ({whose}) AND created_at >= ?",
         (*ids, since),
     ).fetchone()
     every = schedules + digests
@@ -1398,11 +1455,23 @@ def overview():
         if admin
         else None
     )
-    tenant_alerts = g.db.execute(
-        f"SELECT COUNT(*) FROM email_alerts WHERE enabled = 1 AND tenant_id IN ({marks})", ids
-    ).fetchone()[0]
+    alerts = [
+        _decorate_alert(a)
+        for a in g.db.execute(f"SELECT * FROM email_alerts WHERE tenant_id IN ({marks}) ORDER BY id", ids)
+    ]
+    # What goes to the team about every client isn't about the group that's chosen.
+    for_team = [] if scope().group else digests
+    if global_alert and not scope().group:
+        alerts.append(global_alert)
+    listed = sending.rows(tenants, schedules + for_team, alerts)
+    show = request.args.get("show", "")
+    show = show if show in sending.SHOWS else ""
     return render_template(
         "emails.html",
+        rows=[r for r in listed if r.under(show)],
+        show=show,
+        shows=[(key, label, sum(r.under(key) for r in listed)) for key, label in sending.SHOWS.items()],
+        period=month_end.current_period(app_config().timezone),
         schedules=schedules,
         digests=[s for s in digests if not s["upcoming"] and not s["views"] and not s["ledger"]],
         coming_up=coming_up,
@@ -1419,7 +1488,6 @@ def overview():
         failed=stats["failed"] or 0,
         team=delivery.team_contacts(g.db),
         global_alert=global_alert,
-        tenant_alerts=tenant_alerts,
         admin=admin,
         mail_ready=mailer.is_configured(_settings()),
         coverage=month_end.coverage(g.db, tenants.values()),

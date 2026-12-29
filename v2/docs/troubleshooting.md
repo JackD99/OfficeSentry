@@ -119,10 +119,19 @@ words; these are the usual causes.
   Administrator of your tenant to sign in instead.
 - **The device code expires after about 15 minutes.** Press *Sign in to
   Microsoft* again (or run the command again) for a new one.
-- **"Your Conditional Access policies block this kind of sign-in"** (AADSTS53003):
-  many tenants block device code sign-in, as Microsoft recommends. Ask
-  whoever manages Conditional Access to let your account use it for a few
-  minutes, or create the app by hand.
+- **"A Conditional Access policy in your tenant blocked this sign-in"** (AADSTS53003):
+  many tenants block device code sign-in, as Microsoft recommends. Another
+  policy can cause it too, such as one that asks for a managed device, a known
+  location or a stronger sign-in. In the Entra admin centre, open the sign-in
+  under *Sign-in logs* and look at *Conditional Access* to see which policy it
+  was. Ask whoever manages it to let your account through for a few minutes, or
+  create the app by hand.
+<!-- since 2.32.0 -->
+- **Microsoft asks for a passkey and the browser can't give one.** Use Edge or
+  Chrome if your organisation asks for a passkey. The same goes for *Confirm
+  with Microsoft*. Copy the code or the address into one of them and carry on
+  there.
+<!-- /since -->
 - **"Setup was interrupted while the app was being created"**: the portal
   restarted in the middle. Look in the Entra admin centre under *App
   registrations* for an "Office Sentry (read-only)" app that no connection on

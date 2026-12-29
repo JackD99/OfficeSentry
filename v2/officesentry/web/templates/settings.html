@@ -1,33 +1,62 @@
+{#- The front page of Settings (web/settings_pages.py): what needs somebody, then every subject with how it's set. The
+    box finds a page, or something inside one, by what it does (static/settings.js). -#}
 {% extends "base.html" %}
 {% from "_macros.html" import icon %}
 {% block title %}Settings · Office Sentry{% endblock %}
-{% macro listed(s) -%}
-<li{% if not s.found_by(q) %} hidden{% endif %} data-find="{{ s.words }}"><a href="{{ s.href }}">
-  <span class="setting-name">{{ s.title|ours }}</span>
-  <span class="setting-question">{{ s.question|ours }}</span>
-  <span class="setting-who">{{ s.who_label }}</span></a></li>
+{% macro said(now) -%}
+{% if now and now.text %}<span class="setting-now{% if now.needs %} needs-you{% endif %}">{{ now.text|ours }}</span>{% endif %}
 {%- endmacro %}
 {% block content %}
-<div class="page-head"><div><h1>Settings</h1>
-  <div class="sub">Each page says who a change there affects.</div></div></div>
+<div class="page-head"><div><h1>Settings</h1></div>
+  {% if can_open('trouble.index') %}<div class="actions"><a class="btn" href="{{ url_for('trouble.index') }}">{{ icon('shield') }} Something's wrong</a></div>{% endif %}</div>
 <form class="settings-find" method="get" role="search">
-  <label for="settings-q">Find a setting</label>
-  <input id="settings-q" class="search" type="search" name="q" value="{{ q }}" maxlength="80" autocomplete="off" spellcheck="false" placeholder="logo, password, history">
+  <label for="settings-q">What do you want to change?</label>
+  <input id="settings-q" class="search" type="search" name="q" value="{{ q }}" maxlength="80" autocomplete="off" spellcheck="false" placeholder="logo, stop emails, keep history longer">
 </form>
-<p class="muted" id="settings-none" role="status"{% if any_found %} hidden{% endif %}>Nothing you can open matches that. Try another word.</p>
-<div class="settings-list" id="settings-list">
-{% for area in areas %}
-<section aria-labelledby="area-{{ loop.index }}"{% if not area.found_by(q) %} hidden{% endif %}>
-  <h2 id="area-{{ loop.index }}">{{ area.name }}</h2>
-  <ul>{% for s in area.pages %}{{ listed(s) }}{% endfor %}</ul>
-</section>
-{% endfor %}
-{% if elsewhere.pages %}
-<section aria-labelledby="area-also" data-only-found{% if not q or not elsewhere.found_by(q) %} hidden{% endif %}>
-  <h2 id="area-also">{{ elsewhere.name }}</h2>
-  <ul>{% for s in elsewhere.pages %}{{ listed(s) }}{% endfor %}</ul>
+<div id="settings-found"{% if not q %} hidden{% endif %}>
+  <p class="muted" id="settings-none" role="status"{% if any_found %} hidden{% endif %}>Nothing you can open matches that. Try another word.</p>
+  <ul class="settings-rows">
+  {% for line, shown in found %}
+    <li data-name="{{ line.name|ours|lower }}" data-find="{{ line.words|ours }}"{% if not shown %} hidden{% endif %}><a href="{{ line.href }}">
+      <span class="setting-name">{{ line.name|ours }}</span>{% if line.where %}
+      <span class="setting-question">{{ line.where|ours }}</span>{% endif %}</a></li>
+  {% endfor %}
+  </ul>
+</div>
+<div id="settings-list"{% if q %} hidden{% endif %}>
+{% if attention %}
+<section class="settings-needs" aria-labelledby="needs-title">
+  <h2 id="needs-title">Needs attention</h2>
+  <ul class="settings-rows">
+  {% for page, now in attention %}
+    <li><a href="{{ page.href }}"><span class="setting-name">{{ page.title|ours }}</span>{{ said(now) }}</a></li>
+  {% endfor %}
+  </ul>
 </section>
 {% endif %}
+<div class="settings-list">
+{% for area in areas %}
+<section aria-labelledby="area-{{ loop.index }}">
+  <h2 id="area-{{ loop.index }}">{{ area.name|ours }}</h2>
+  <ul class="settings-rows">
+  {% for s in area.subjects %}
+    <li><a href="{{ s.href }}"><span class="setting-name">{{ s.title|ours }}</span>{{ said(s.now) }}
+      <span class="setting-question">{{ s.question|ours }}</span></a>
+      {% if s.others %}<p class="setting-parts">{% for p in s.others %}<a href="{{ p.href }}">{{ p.title|ours }}</a>{% endfor %}</p>{% endif %}</li>
+  {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+<section aria-labelledby="area-you">
+  <h2 id="area-you">You</h2>
+  <ul class="settings-rows">
+  {% for s in mine %}
+    <li><a href="{{ s.href }}"><span class="setting-name">{{ s.title }}</span>
+      <span class="setting-question">{{ s.question }}</span></a></li>
+  {% endfor %}
+  </ul>
+</section>
+</div>
 </div>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='settings.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}

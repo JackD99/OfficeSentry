@@ -6,7 +6,8 @@
 {% macro held_note(waits, tenant, lead="Not ready to send yet.") -%}
 <div class="callout warn" id="held">{{ icon('clock') }}<div class="grow"><strong>{{ lead }}</strong> {{ waits.text }}{% if waits.so_far %} {{ waits.so_far }}{% endif %}
   {% if waits.why == 'name' and can_open('branding.settings') %}<div class="callout-actions"><a class="btn sm" href="{{ url_for('branding.settings') }}">Add your company name</a></div>
-  {% elif waits.why != 'name' and can_open('tenants.tenant', tenant_id=tenant.id) %}<div class="callout-actions"><a class="btn sm" href="{{ url_for('tenants.tenant', tenant_id=tenant.id) }}">See how it's going</a></div>{% endif %}</div></div>
+  {% elif waits.why == 'approval' and can_open('reporting.review', tenant_id=tenant.id, period=waits.month) %}<div class="callout-actions"><a class="btn sm" href="{{ url_for('reporting.review', tenant_id=tenant.id, period=waits.month) }}">Open the review</a></div>
+  {% elif waits.why not in ('name', 'approval') and can_open('tenants.tenant', tenant_id=tenant.id) %}<div class="callout-actions"><a class="btn sm" href="{{ url_for('tenants.tenant', tenant_id=tenant.id) }}">See how it's going</a></div>{% endif %}</div></div>
 {%- endmacro %}
 
 {#- The same for a client who has had reports: theirs still go out, so it's said and nothing is stopped. -#}

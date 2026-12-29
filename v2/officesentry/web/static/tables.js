@@ -359,11 +359,13 @@
     });
   }
   function foldOnPhones(root) {
-    // A long grouped table opens folded on a phone, as a list of headings; a linked group stays open.
+    // A long grouped table opens folded on a phone, as a list of headings; a linked group stays open, and so does the
+    // first one when it's short, so there's something to act on without opening anything.
     if (!window.matchMedia || !window.matchMedia('(max-width: 640px)').matches) return;
     root.querySelectorAll('table.grouped').forEach(function (table) {
       if (table.querySelectorAll('tbody.group tr:not(.group-head)').length <= 20) return;
-      table.querySelectorAll('tbody.group').forEach(function (body) {
+      table.querySelectorAll('tbody.group').forEach(function (body, i) {
+        if (!i && body.querySelectorAll('tr:not(.group-head):not(.row-note):not(.inspect-slot)').length <= FEW) return;
         if ('#' + body.id !== window.location.hash) fold(body, true);
       });
       var all = document.querySelector('button[data-groups="' + table.id + '"]');
@@ -611,7 +613,7 @@
   }
   function capRows(root) {
     // Grouped tables (several bodies) fold their groups instead.
-    var tables = Array.prototype.filter.call(root.querySelectorAll('table.stack-sm'), function (table) {
+    var tables = Array.prototype.filter.call(root.querySelectorAll('table.stack-sm, table.brief'), function (table) {
       return table.tBodies.length === 1 && !table.classList.contains('grouped') && !table.hasAttribute('data-cap') && !table.cap;
     });
     // A page of several long tables shows the first few rows of each, so the page reads as a summary

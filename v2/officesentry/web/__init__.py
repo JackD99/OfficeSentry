@@ -53,6 +53,7 @@ from . import (
     activity,
     admin,
     alerts,
+    all_reports,
     api,
     api_pages,
     appearance,
@@ -61,7 +62,6 @@ from . import (
     azure_client,
     backup_pages,
     bearer,
-    bills,
     board,
     branding,
     change_plan,
@@ -89,6 +89,7 @@ from . import (
     gate,
     grade,
     group_pages,
+    group_settings,
     groups,
     history,
     home,
@@ -121,6 +122,7 @@ from . import (
     saved_views,
     search_page,
     seats,
+    settings_now,
     settings_pages,
     setup_guide,
     share,
@@ -129,6 +131,7 @@ from . import (
     standard_answers,
     standards,
     stationery_pages,
+    style_files,
     styleguide,
     support,
     switcher,
@@ -181,9 +184,9 @@ class _DesignLoader(BaseLoader):
         self.inner = inner
 
     def get_source(self, environment, template):
-        if has_request_context() and not template.startswith("previous/") and appearance.previous():
+        if has_request_context() and not template.startswith("compact/") and appearance.compact():
             try:
-                return self.inner.get_source(environment, "previous/" + template)
+                return self.inner.get_source(environment, "compact/" + template)
             except TemplateNotFound:
                 pass
         return self.inner.get_source(environment, template)
@@ -200,7 +203,7 @@ class _DesignCache(dict):
         self._inner = inner if inner is not None else {}
 
     def _key(self, key):
-        design = "previous" if has_request_context() and appearance.previous() else "compare"
+        design = "compact" if has_request_context() and appearance.compact() else "modern"
         return (design, key)
 
     def get(self, key, default=None):
@@ -222,19 +225,19 @@ def _all_rows_href() -> str:
     return f"{request.path}?{urlencode([*rest, ('rows', 'all')])}"
 
 
-def _use_previous_templates(app: Flask) -> None:
-    """Jinja caches by name, so Compact asks for previous/<name> rather than swapping base.html in place."""
+def _use_compact_templates(app: Flask) -> None:
+    """Jinja caches by name, so Compact asks for compact/<name> rather than swapping base.html in place."""
     get_or_select = app.jinja_env.get_or_select_template
 
     def selected(template_name_or_list, parent=None, globals=None):
         names = [template_name_or_list] if isinstance(template_name_or_list, str) else list(template_name_or_list)
-        if has_request_context() and appearance.previous():
+        if has_request_context() and appearance.compact():
             mapped = []
             for name in names:
-                if isinstance(name, str) and not name.startswith("previous/"):
+                if isinstance(name, str) and not name.startswith("compact/"):
                     try:
-                        app.jinja_env.get_template("previous/" + name)
-                        mapped.append("previous/" + name)
+                        app.jinja_env.get_template("compact/" + name)
+                        mapped.append("compact/" + name)
                         continue
                     except TemplateNotFound:
                         pass
@@ -286,7 +289,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.jinja_environment = company_words.Words  # before jinja_env is made
     app.jinja_loader = _DesignLoader(app.jinja_loader)
     app.jinja_env.cache = _DesignCache(app.jinja_env.cache)
-    _use_previous_templates(app)
+    _use_compact_templates(app)
+    style_files.install(app)
     app.config.update(
         SECRET_KEY=cfg.secret_key,
         # "__Host-" makes browsers insist on Secure, path=/ and no Domain, so a
@@ -345,8 +349,6 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     @app.before_request
     def _csp_nonce():
         g.csp_nonce = secrets.token_urlsafe(16)
-        if request.endpoint == "bills.upload":  # a bill has a line for each licence at each client
-            request.max_content_length = bills.MAX_BODY
 
     csrf.init_app(app)
     filters.register(app)
@@ -465,7 +467,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         ),
         # One client's report menu: those with nothing to say apart, and which are new or couldn't be read.
         report_menu=report_menu.of,
-        # The report library: where one of its reports opens, and a topic's place on its area's page.
+        # Where a detailed report opens, and the icon of a group of reports.
         specific_href=specific.href,
         section_icon=specific.section_icon,
         specific_beside=specific.beside,
@@ -487,7 +489,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         client_switch=switcher.choices,
         report_areas_open=reports.report_groups,
         report_capability=reports.report_capability,
-        entry_capability=reports.entry_capability,
+        entry_capability=report_menu.entry_capability,
         # The MSP's custom reports and the person's saved views, as the report menus list them.
         custom_reports=reports.custom_reports,
         my_views=reports.my_views,
@@ -516,7 +518,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         clients_behind=across.behind,
         period_name=issued.period_label,
         client_grade=lambda tenant_id: grades.stored_letter(g.db, tenant_id) if g.get("db") is not None else None,
-        # Which page is this person's home page (Today, Costs by client or Helpdesk), for the menu's cue.
+        # Which page is this person's home page (Today, To propose or Helpdesk), for the menu's cue.
         home_key=lambda: home.home_key(g.user) if g.get("user") else None,
         home_pages=lambda: home.open_to(g.user) if g.get("user") else [],
         # The menu's places with more than one page, as this person has them (places.py), for the menu and the links
@@ -565,6 +567,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
             "no_way_back": reach.no_way_back(cfg),
             "settings_areas": settings_pages.areas() if a else [],
             "setting_here": settings_pages.here() if a else None,
+            "setting_now": lambda: settings_now.of(request.endpoint),
+            "settings_subject": settings_pages.subject_here() if a else None,
             "csp_nonce": g.get("csp_nonce", ""),
             "worker_down": worker_down,
             "expiring_certificates": certificates,
@@ -730,7 +734,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(board.bp)
     app.register_blueprint(admin.bp)
     app.register_blueprint(role_pages.bp)
-    app.register_blueprint(reports.bp)
+    app.register_blueprint(all_reports.bp)  # reports.bp, with the Reports page on it
     app.register_blueprint(expected_changes.bp)
     app.register_blueprint(finding.bp)
     app.register_blueprint(old_findings.bp)
@@ -739,7 +743,6 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(seats.bp)
     app.register_blueprint(stationery_pages.bp)
     app.register_blueprint(pdf_choices.bp)
-    app.register_blueprint(bills.bp)
     app.register_blueprint(renewals.bp)
     app.register_blueprint(year_plan.bp)
     app.register_blueprint(grade.bp)
@@ -795,6 +798,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(client_access.bp)
     app.register_blueprint(client_portal.bp)
     app.register_blueprint(client_overrides.bp)
+    app.register_blueprint(group_settings.bp)
     app.register_blueprint(domain_lookups.bp)
     app.register_blueprint(client_tools.bp)
     app.register_blueprint(setup_guide.bp)

@@ -4,7 +4,7 @@
 {% block title %}{{ title }}{% if tenant %} · {{ tenant.name }}{% endif %} · Office Sentry{% endblock %}
 {% block content %}
 {% if tenant %}{{ tenant_header(tenant, active, title=title) }}
-{% else %}<div class="page-head"><div><h2 class="page-title">{{ title }}</h2></div></div>{% endif %}
+{% else %}<div class="page-head"><div><h1 class="page-title">{{ title }}</h1></div></div>{% endif %}
 <div class="callout {{ 'bad' if danger else 'warn' }}" role="alert">{{ icon('alert') }}<span class="grow"><strong>Nothing has been saved yet.</strong> {{ lead }}</span></div>
 {% if changes %}
 <section class="card flush">
@@ -15,6 +15,20 @@
     {% for key, label, was, now in changes %}
     <tr><td><strong>{{ label }}</strong></td><td data-label="Now">{{ was|capitalize }}</td><td data-label="Would be">{{ now|capitalize }}</td>
       <td class="num"><button class="sm" form="agree" name="edit" value="{{ key }}" aria-label="Change {{ label|lower }} again">Change</button></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% if moved %}
+<section class="card flush">
+  <div class="card-head"><h2>Settings that would change</h2></div>
+  <table class="stack-sm">
+    <thead><tr><th>Setting</th><th>Now</th><th>Would be</th><th>For</th></tr></thead>
+    <tbody>
+    {% for x in moved %}
+    <tr><td><strong>{{ x.title|ours }}</strong></td><td class="wrap" data-label="Now">{{ x.was }}</td>
+      <td class="wrap" data-label="Would be">{{ x.now }}</td><td class="wrap" data-label="For">{{ x.clients }}</td></tr>
     {% endfor %}
     </tbody>
   </table>

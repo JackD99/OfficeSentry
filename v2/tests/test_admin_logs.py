@@ -19,12 +19,13 @@ from officesentry.adminlogs import devices, entries, provisioning, read, words
 from officesentry.collectors import REGISTRY, for_tenant
 from officesentry.graph import GraphClient
 from officesentry.reports import data_reports
-from officesentry.reports.specific import ENTRIES
+from officesentry.reports.specific import ENTRIES, RETIRED
 from officesentry.reports.specific.judge import judge
 from officesentry.worker import execute_run
 from tests import adminlogsdata as ms
 from tests import extradata
 from tests.adminlogsdata import ago
+from tests.library_rows import entry_of
 
 KEYS = [log.item for log in read.LOGS]
 MINE = {"intune-log-devices", "intune-log", "provisioning-log", "cloud-pc-log"}
@@ -443,13 +444,13 @@ def read_all(db, client, microsoft):
 
 
 def test_every_report_here_has_a_case():
-    assert set(CASES) == {e.key for e in ENTRIES.values() if e.report in MINE}
+    assert set(CASES) - RETIRED.keys() == {e.key for e in ENTRIES.values() if e.report in MINE}
 
 
 def test_each_report_finds_its_own(db, read_all):
     wrong = {}
     for key, wanted in CASES.items():
-        found = judge(report(db, read_all, ENTRIES[key].report), ENTRIES[key])
+        found = judge(report(db, read_all, entry_of(key).report), entry_of(key))
         assert not found.problem, (key, found.problem)
         at = next(
             i for i, c in enumerate(found.section.columns) if c in ("Device", "Devices", "Name", "Account", "Cloud PC")

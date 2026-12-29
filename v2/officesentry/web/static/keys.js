@@ -78,7 +78,7 @@
     if (waiting) {  // g, then a letter
       clearTimeout(waiting);
       waiting = null;
-      var target = /^[a-z]$/.test(e.key) && document.querySelector('a[data-go="' + e.key + '"]');
+      var target = /^[a-z]$/.test(e.key) && document.querySelector('a[data-go="' + e.key + '"], a[data-go-also="' + e.key + '"]');
       if (target) { e.preventDefault(); target.click(); }
       return;
     }

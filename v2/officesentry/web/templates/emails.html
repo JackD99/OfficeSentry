@@ -1,32 +1,32 @@
+{#- To send (email.overview): everything that goes out by itself or once it's approved, a row each, with Stop on the row
+    (web/sending.py). What went wrong comes first. Setting up more of it, who's on the team and what was sent are folded
+    under the list, each at the address it always had. -#}
 {% extends "base.html" %}
-{% from "_macros.html" import icon, ts, csrf %}
-{% from "_email.html" import people, schedule_item, left_out_card, deliveries_table, contact_checks, next_tile with context %}
+{% from "_macros.html" import icon, ts, csrf, show_rest %}
+{% from "_email.html" import people, left_out_card, deliveries_table, contact_checks with context %}
 {% from "_coverage.html" import coverage_card with context %}
-{% block title %}Email reports · Office Sentry{% endblock %}
+{% from "_groups.html" import group_picker with context %}
+{% from "_places.html" import tab_choices with context %}
+{% from "_sending.html" import send_table with context %}
+{% block title %}To send · Office Sentry{% endblock %}
+{% macro fold(id, icon_name, title, about='') -%}
+<details class="fold-card" id="{{ id }}">
+  <summary>{{ icon(icon_name) }}<h2>{{ title }}</h2>{% if about %}<span class="muted small">{{ about }}</span>{% endif %}{{ icon('chevron', 'chev') }}</summary>
+  <div class="fold-body">{{ caller() }}</div>
+</details>
+{%- endmacro %}
 {% block content %}
 <div class="page-head">
-  <div><h1>Email reports</h1>
-    <div class="sub">Every scheduled report, digest and alert, and whether they arrived.</div></div>
+  <div><h1>To send</h1>
+    <div class="sub">What goes to clients and your team, what's waiting for approval, and how to stop it.</div></div>
+  <div class="actions">{{ group_picker() }}{% if can_open('reporting.plans') %}<a class="btn" href="{{ url_for('reporting.plans') }}">Report plans</a>{% endif %}</div>
 </div>
+{{ tab_choices() }}
 
 {% if not mail_ready %}
 <div class="callout warn">{{ icon('alert') }}<div>Email isn't set up yet, so nothing will be sent.
   {% if admin %}<a href="{{ url_for('email.settings') }}">Set up email delivery</a>{% else %}Ask an admin to set it up.{% endif %}</div></div>
 {% endif %}
-
-{#- Four zeros say nothing: the figures start with the first scheduled email or alert. -#}
-{% if schedules or digests or coming_up or view_emails or ledgers or tenant_alerts or deliveries or sent or failed %}
-<div class="tiles">
-  {{ next_tile(upcoming, (tenants[upcoming.tenant_id].name if upcoming.tenant_id else upcoming.titles[0]) if upcoming else '') }}
-  <a href="#scheduled" class="tile link"><div class="label"><span>Scheduled emails</span>{{ icon('arrow', 'go') }}</div><div class="value">{{ (schedules + digests + coming_up + view_emails + ledgers)|selectattr('enabled')|list|length }}</div>
-    <div class="foot">{{ schedules|map(attribute='tenant_id')|unique|list|length }} of {{ tenants|length }} clients covered</div></a>
-  <a href="#history" class="tile link"><div class="label"><span>Sent in the last 30 days</span>{{ icon('arrow', 'go') }}</div><div class="value">{{ sent }}</div>
-    <div class="foot">{{ tenant_alerts }} client alert{{ 's' if tenant_alerts != 1 }} on</div></a>
-  <a href="#history" class="tile link"><div class="label"><span>Failed in the last 30 days</span>{{ icon('arrow', 'go') }}</div><div class="value {{ 'bad-text' if failed }}">{{ failed }}</div>
-    <div class="foot">{% if failing %}<span class="bad-text">{{ failing|length }} schedule{{ 's' if failing|length != 1 }} need{{ 's' if failing|length == 1 }} a look</span>{% elif failed %}alerts and other emails: see Delivery history{% else %}Everything arrived{% endif %}</div></a>
-</div>
-{% endif %}
-
 {% for s in failing %}{% set d = last.get(s.id) %}
 <div class="callout bad">{{ icon('alert') }}<div class="grow"><strong>{{ tenants[s.tenant_id].name ~ ': ' if s.tenant_id }}“{{ s.titles|join(' + ') }}” didn't send{% if d %} {{ ts(d.created_at) }}{% endif %}.</strong>
   {% if d and d.error %}<div class="small">{{ d.error }}</div>{% endif %}</div>
@@ -34,83 +34,52 @@
 </div>
 {% endfor %}
 
-{% for s in waiting %}<div class="callout warn">{{ icon('clock') }}<div class="grow"><strong>{{ tenants[s.tenant_id].name }}: the first report is waiting.</strong>
+{% for s in waiting %}<div class="callout warn">{{ icon('clock') }}<div class="grow"><strong>{{ tenants[s.tenant_id].name }}: {{ 'an email is waiting for its review to be approved' if s.held.why == 'approval' else 'the first report is waiting' }}.</strong>
   <div class="small">{{ s.held.text }} It goes by itself once that's done.</div></div>
   {% if can_open('email.tenant_emails', tenant_id=s.tenant_id) %}<a class="btn sm" href="{{ url_for('email.tenant_emails', tenant_id=s.tenant_id) }}">Open</a>{% endif %}</div>
 {% endfor %}
 
 {% if left_out %}{{ left_out_card(left_out, keeps) }}{% endif %}
 
-<div class="grid-main">
-<div>
-  {{ coverage_card(coverage, admin) }}
+<section class="card flush table-card has-lead" id="scheduled">
+  {% if shows[0][2] %}
+  <div class="card-head toolbar">
+    <nav class="strip" aria-label="What to show">
+      {% for key, label, n in shows if n or not key or key == show %}<a class="pick-one{{ ' warn' if key == 'approve' }}" href="{{ url_for('email.overview', show=key or None) }}"{% if key == show %} aria-current="true"{% endif %}>{{ label }} <span class="n">{{ n }}</span></a>{% endfor %}
+    </nav>
+    <h2 class="sr-only">Emails that go out <span class="count-badge">{{ rows|length }}</span></h2>
+    {% if rows|length > 8 %}<div class="toolbar-actions"><input class="search sm" type="search" data-filter="sending" placeholder="Filter…" aria-label="Filter by client, report or address"></div>{% endif %}
+  </div>
+  {% if rows %}{{ send_table(rows, 'overview') }}
+  {% else %}<div class="empty compact"><p>None now. <a href="{{ url_for('email.overview') }}">Show everything that goes out</a>.</p></div>{% endif %}
+  {% else %}
+  <div class="empty"><h3>Nothing goes out yet</h3>
+    <p>{% if can_open('reporting.new_plan') %}Put clients on a report plan, and each gets its report every month.{% else %}Open a client and use its <strong>Emails</strong> tab to send its reports every week, month or quarter.{% endif %}</p>
+    {% if can_open('reporting.new_plan') %}<a class="btn primary" href="{{ url_for('reporting.new_plan') }}">{{ icon('plus') }} Create a plan</a>{% else %}<a class="btn" href="{{ url_for('tenants.dashboard') }}">Go to Clients</a>{% endif %}</div>
+  {% endif %}
+</section>
+<p class="footnote">Stop is for that one client, or that one email to your team, until somebody starts it again. To send a client something else, use its Emails tab.</p>
 
-  <section class="card flush" id="scheduled">
-    <div class="card-head toolbar"><h2>Client report emails</h2><span class="meta">Add one from a client's Emails tab</span></div>
-    {% if schedules %}
-    <ul class="list sched-list">{% for s in schedules %}{{ schedule_item(s, True, tenants[s.tenant_id].name) }}{% endfor %}</ul>
-    {% else %}
-    <div class="empty"><h3>No client report emails yet</h3>
-      <p>Open a client and use its <strong>Emails</strong> tab to send its reports every week, month or quarter.</p>
-      <a class="btn" href="{{ url_for('tenants.dashboard') }}">Go to Clients</a></div>
-    {% endif %}
-  </section>
-
-  <section class="card flush" id="history">
-    <div class="card-head toolbar"><h2>Delivery history</h2>{% if deliveries %}<span class="meta">Last {{ deliveries|length }}</span>{% endif %}</div>
-    {% if deliveries %}{{ deliveries_table(deliveries, True, 'overview', stale) }}
-    {% else %}<div class="empty compact"><p>Nothing has been sent yet.</p></div>{% endif %}
-  </section>
-</div>
-
-<div>
-  {% if admin %}
-  <section class="card">
-    <div class="card-head"><h2>{{ icon('send') }} Client digest</h2></div>
-    {% if digests %}
-    <ul class="list sched-list compact-sched">{% for s in digests %}{{ schedule_item(s) }}{% endfor %}</ul>
-    <a class="btn sm" href="{{ url_for('email.new_digest') }}">{{ icon('plus') }} Another digest</a>
-    {% else %}
-    <p class="muted small">One email for your team with every client ranked worst first: what needs attention, what's new and what's fixed.</p>
-    <a class="btn sm" href="{{ url_for('email.new_digest') }}">{{ icon('plus') }} Set up a digest</a>
-    {% endif %}
-  </section>
-
-  <section class="card" id="coming-up">
-    <div class="card-head"><h2>{{ icon('calendar') }} Coming up</h2></div>
-    {% if coming_up %}
-    <ul class="list sched-list compact-sched">{% for s in coming_up %}{{ schedule_item(s) }}{% endfor %}</ul>
-    <a class="btn sm" href="{{ url_for('email.new_upcoming') }}">{{ icon('plus') }} Another one</a>
-    {% else %}
-    <p class="muted small">A weekly email for your team of what falls due in the next 90 days: renewals and trials, expiring app secrets and certificates, what Microsoft is switching off, mailboxes filling up, DMARC still at p=none and accepted risks to review. <a href="{{ url_for('upcoming.index') }}">See it now</a>.</p>
-    <a class="btn sm" href="{{ url_for('email.new_upcoming') }}">{{ icon('plus') }} Set up the weekly email</a>
-    {% endif %}
-  </section>
-
-  <section class="card" id="todays-ledger">
-    <div class="card-head"><h2>{{ icon('home') }} Today's ledger</h2></div>
-    {% if ledgers %}
-    <ul class="list sched-list compact-sched">{% for s in ledgers %}{{ schedule_item(s) }}{% endfor %}</ul>
-    <a class="btn sm" href="{{ url_for('email.new_ledger') }}">{{ icon('plus') }} Another one</a>
-    {% else %}
-    <p class="muted small">Every weekday morning, <a href="{{ url_for('home.today') }}">Today</a> in your team's inbox: what happened across your clients since the last email, worst first, with who each line is handed to. For people who start the day in their email.</p>
-    <a class="btn sm" href="{{ url_for('email.new_ledger') }}">{{ icon('plus') }} Set up the morning email</a>
-    {% endif %}
-  </section>
-
-  <section class="card" id="saved-views">
-    <div class="card-head"><h2>{{ icon('eye') }} Saved views</h2></div>
-    {% if view_emails %}
-    <ul class="list sched-list compact-sched">{% for s in view_emails %}{{ schedule_item(s) }}{% endfor %}</ul>
-    <a class="btn sm" href="{{ url_for('email.new_views') }}">{{ icon('plus') }} Another one</a>
-    {% else %}
-    <p class="muted small">Email your team a saved view of any report with every client's rows, or one group's: say, mailboxes forwarding outside, every Monday as a CSV. To send a view for one client, add it to that client's scheduled email.</p>
-    <a class="btn sm" href="{{ url_for('email.new_views') }}">{{ icon('plus') }} Email a saved view</a>
-    {% endif %}
-  </section>
-
-  <section class="card">
-    <div class="card-head"><h2>{{ icon('bell') }} Alerts for every client</h2>{% if global_alert %}<span class="pill ok">On</span>{% endif %}</div>
+<div class="fold-list">
+{% if coverage.total %}{% call fold('coverage', 'check', 'Who gets a monthly report', coverage.headline) %}{{ coverage_card(coverage, admin, bare=true) }}{% endcall %}{% endif %}
+{% if admin %}
+{% call fold('team-emails', 'plus', 'Send your team something more') %}
+  <div class="more-emails">
+  <section id="digests"><h3>Client digest</h3>
+    <p class="muted small">One email with every client ranked worst first: what needs attention, what's new and what's fixed.</p>
+    <a class="btn sm" href="{{ url_for('email.new_digest') }}">{{ icon('plus') }} {{ 'Another digest' if digests else 'Set up a digest' }}</a></section>
+  <section id="coming-up"><h3>Coming up</h3>
+    <p class="muted small">A weekly email of what falls due in the next 90 days, as on <a href="{{ url_for('upcoming.index') }}">Coming up</a>.</p>
+    <a class="btn sm" href="{{ url_for('email.new_upcoming') }}">{{ icon('plus') }} {{ 'Another one' if coming_up else 'Set up the weekly email' }}</a></section>
+  <section id="todays-ledger"><h3>Today's ledger</h3>
+    <p class="muted small">Every weekday morning, <a href="{{ url_for('home.today') }}">Today</a> in your team's inbox, for people who start the day in their email.</p>
+    <a class="btn sm" href="{{ url_for('email.new_ledger') }}">{{ icon('plus') }} {{ 'Another one' if ledgers else 'Set up the morning email' }}</a></section>
+  <section id="saved-views"><h3>Saved views</h3>
+    <p class="muted small">A saved view of any report with every client's rows, or one group's. To send a view for one client, add it to that client's scheduled email.</p>
+    <a class="btn sm" href="{{ url_for('email.new_views') }}">{{ icon('plus') }} {{ 'Another one' if view_emails else 'Email a saved view' }}</a></section>
+  </div>
+{% endcall %}
+{% call fold('alerts', 'bell', 'Alerts for every client', 'On' if global_alert and global_alert.enabled else 'Off') %}
     {% if global_alert %}
     <p class="small">Emails {{ people(global_alert.recipients) }} when any client gets a new <strong>{{ 'critical' if global_alert.min_severity == 'critical' else 'critical or high' }}</strong> finding.</p>
     <div class="form-actions">
@@ -133,11 +102,10 @@
     </form>
     {% if global_alert %}</details>{% endif %}
     <p class="footnote">One email per client per scan. To post the same alerts to Teams or Slack, use <a href="{{ url_for('alerts.settings') }}">Alerts</a>.</p>
-  </section>
-  {% endif %}
-
-  <section class="card" id="team">
-    <div class="card-head"><h2>{{ icon('users') }} Your team</h2><span class="meta">Shared by every client</span></div>
+{% endcall %}
+{% endif %}
+{% call fold('team', 'users', 'Your team', team|length|plural('address', 'addresses')) %}
+  <p class="muted small">People at your company who can get digests and alerts, or a hidden copy of client emails.</p>
     {% if team %}
     <ul class="list compact contacts">
       {% for c in team %}
@@ -145,7 +113,7 @@
         {% if admin %}<form method="post" action="{{ url_for('email.delete_contact', contact_id=c.id) }}" data-confirm="Remove {{ c.name or c.email }} from every email?" data-danger>{{ csrf() }}<input type="hidden" name="from" value="overview"><button class="sm ghost">Remove</button></form>{% endif %}</li>
       {% endfor %}
     </ul>
-    {% else %}<p class="muted small">People at your MSP who should get digests and alerts, or a hidden copy of client emails.</p>{% endif %}
+    {% endif %}
     {% if admin %}
     <form method="post" action="{{ url_for('email.add_team_contact') }}" class="add-contact">
       {{ csrf() }}
@@ -156,7 +124,13 @@
       <div class="form-actions"><button class="sm">{{ icon('plus') }} Add to team</button></div>
     </form>
     {% endif %}
-  </section>
+{% endcall %}
+{% call fold('history', 'clock', 'Delivery history', (sent ~ ' sent and ' ~ failed ~ ' failed in the last 30 days') if sent or failed else 'Nothing sent in the last 30 days') %}
+    {% if deliveries %}{{ deliveries_table(deliveries, True, 'overview', stale) }}
+    {% else %}<div class="empty compact"><p>Nothing has been sent yet.</p></div>{% endif %}
+{% endcall %}
 </div>
-</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
 {% endblock %}

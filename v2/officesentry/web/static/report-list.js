@@ -1,10 +1,11 @@
 /* A client's Reports page (report_index.html): the menu beside the list, or the picker on a narrow screen, shows one
  * group of it, or only the reports that need somebody. What's shown is in the address, so Back and a link work. The
- * search is tables.js's, and it looks in every group: typing goes back to all of them. No dependencies. */
+ * search is find-reports.js's: what it finds takes the list's place, and choosing from the menu brings the list back.
+ * No dependencies. */
 (function () {
   var root = document.querySelector('[data-report-list]');
   if (!root) return;
-  var list = document.getElementById('client-reports'), search = root.querySelector('[data-report-search]');
+  var list = document.getElementById('client-reports'), search = root.querySelector('[data-find-reports]');
   var picker = root.querySelector('[data-pick]'), links = Array.prototype.slice.call(root.querySelectorAll('[data-show]'));
   var groups = Array.prototype.slice.call(list.querySelectorAll('[data-group]'));
 
@@ -21,10 +22,9 @@
   }
   function show(key) {
     if (!known(key)) key = '';
-    if (search.value) { search.value = ''; search.dispatchEvent(new Event('input')); }  // every group and row is back
     mark(key);
     groups.forEach(function (group) {
-      var own = group.hasAttribute('data-search-only'), shown = 0;
+      var own = group.hasAttribute('data-picked'), shown = 0;
       group.querySelectorAll('.list-row').forEach(function (row) {
         row.hidden = key === 'needs' && !row.classList.contains('needs');
         if (!row.hidden) shown++;
@@ -39,7 +39,8 @@
     if (root.getBoundingClientRect().top < 0) root.scrollIntoView();
   }
   function choose(key) {
-    window.history.pushState(null, '', key ? '#' + key : window.location.pathname + window.location.search);
+    search.dispatchEvent(new Event('reports:list'));
+    window.history.pushState(null, '', window.location.pathname + (key ? '#' + key : ''));
     show(key);
     toTop();
   }
@@ -55,11 +56,6 @@
   picker.addEventListener('change', function () { choose(picker.value); });
   picker.parentNode.hidden = false;
   root.classList.add('ready');
-  search.addEventListener('input', function () {
-    if (!search.value) { show(''); return; }
-    mark('');
-    groups.forEach(function (group) { count(group, group.querySelectorAll('.list-row:not([hidden])').length); });
-  });
-  window.addEventListener('popstate', function () { show(fromAddress()); });
-  show(known(fromAddress()) ? fromAddress() : '');
+  window.addEventListener('popstate', function () { search.dispatchEvent(new Event('reports:list')); show(fromAddress()); });
+  show(fromAddress());
 })();

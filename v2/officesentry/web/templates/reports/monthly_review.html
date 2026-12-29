@@ -7,21 +7,19 @@
   {{ value|wrappable if not pdf and not print_view and value and '/' in value else value }}
 {%- endmacro -%}
 {%- macro money(v) -%}{{ v|money(cur, 2) }}{%- endmacro -%}
-{%- set es = summary.monthly(report) -%}
 {%- set whole_org = ('Tenant', 'Organisation') -%}
 {%- set since = report.period_start.day ~ ' ' ~ report.period_start.strftime('%B') -%}
 {#- month_end (optional, from month_end.report_context): the lead's commentary, curated recommendations and
     notes. Staff-only notes are only in it for staff on the page, never for clients or PDFs. -#}
 {%- set me = month_end if month_end is defined and month_end else none -%}
 {%- set tl_actions = me.actions if me else [] -%}
-{#- appendix false (the "summary only" report): the two summary pages without the detail after them. -#}
+{#- The top of the page is the Summary PDF's own text (top, from review_papers.page), so the two can't disagree. -#}
+{%- set es = top.month.es -%}
+{#- appendix false (the "summary only" report): the top without the detail after it. -#}
 {%- set with_appendix = appendix if appendix is defined and appendix is not none else true -%}
-{#- The summary on its own is the two-page executive summary: the cover is a band on page one, not a page. -#}
-{%- set compact_cover = not with_appendix -%}
-{#- What the month opens with, the same in the PDF, the email and the client's home page. -#}
-{%- set asked = summary.decisions(report, tl_actions, anchors=with_appendix, waiting=(me.waiting|default(false)) if me else false) -%}
-{%- set improved = first_reports.progress(report, tl_actions) -%}
-{%- set planned = asked.lead + asked.rest if asked.from_msp else [] -%}
+{%- set asked = top.month.asked -%}
+{%- set improved = top.month.since_first -%}
+{%- set planned = asked.lead + asked.rest if asked.from_msp or top.month.apart else [] -%}
 {%- set done_actions = tl_actions|selectattr('status', 'equalto', 'done')|list -%}
 {%- set urgent = report.failing|selectattr('severity', 'in', ['critical', 'high'])|list -%}
 {#- Who has each urgent check, once the month is approved and with its recommendations in it. -#}
@@ -32,27 +30,25 @@
 {#- Parts the month-end reviewer left out of this client's copy (part:<key>, month_end.PARTS). Checks and key
     figures they left out are already gone from report (monthly_review.leave_out). -#}
 {%- set off = me.hidden if me and me.hidden else [] -%}
-{%- set glance = 'part:summary' not in off or 'part:kpis' not in off or ('part:breakdown' not in off and report.failing) -%}
 {#- The client against its standard (our_standard.InReview), when its review is to say so. -#}
 {%- set promised = report.standard if report.standard and report.standard.items else none -%}
 {%- set did_on = 'part:did' not in off -%}
 {%- set asked_on = 'part:next' not in off and (asked.lead or asked.intro) -%}
-{#- What the lower-risk checks are called, once something else has had the first word. -#}
-{%- set also = 'Also worth fixing' if urgent or (asked_on and asked.heading in (summary.ATTENTION, summary.FIRST_STEPS)) else 'What needs attention' -%}
-{#- With nothing waiting on the client, the MSP's next steps are what the review opens with; the rest of them are
-    in the appendix. With something waiting, the others come under "This month". -#}
+{%- set also = 'Smaller things' if urgent else 'What needs attention' -%}
 {%- set passed = 'What passed' if report.withheld else 'In good shape' -%}
-{%- set starting = asked.heading == summary.FIRST_STEPS -%}
-{%- set next_on = asked_on and asked.rest and asked.heading == summary.ASKED -%}
-{%- set all_on = asked_on and planned|length > 3 and with_appendix -%}
+{%- set all_on = asked_on and planned|length > (top.first|length + top.then|length) and with_appendix -%}
 {%- set chart_on = 'part:month_chart' not in off and report.months_chart -%}
-{%- set this_month = chart_on or did_on or next_on -%}
+{%- set fold = not pdf and not print_view -%}
+{#- A part of the detail under the top: closed until somebody wants it, and all open in the review screen's preview,
+    which runs no script and is there to be read in full. -#}
+{%- macro part(id, title, count='', why='') -%}
+<details class="part" id="{{ id }}"{% if not fold or (preview is defined and preview) %} open{% endif %}><summary><h2>{{ title }}{% if count != '' %} <span class="count">{{ count }}</span>{% endif %}</h2>{% if why %}<span class="part-why">{{ why }}</span>{% endif %}</summary>
+{%- endmacro -%}
 {#- On the page each check opens and closes: all open on a laptop, and closed on a phone (client-review.js), where
     the evidence opens under the line it belongs to. A PDF and the print page have them all in full. -#}
-{%- set fold = not pdf and not print_view -%}
 {%- macro back_to(key) -%}
 {%- set n = asked.keys.get('check-' ~ key) if asked_on and fold else none -%}
-{%- if n %}<p class="back-ref"><a href="#decision-{{ n }}">Back to {{ 'the decision' if asked.heading == summary.ASKED else ('the summary' if asked.heading in (summary.ATTENTION, summary.FIRST_STEPS) else 'the recommendation') }}</a></p>{% endif %}
+{%- if n %}<p class="back-ref"><a href="#decision-{{ n }}">Back to what we suggest</a></p>{% endif %}
 {%- endmacro -%}
 {#- Which of a check's findings the client is asked about, when it isn't all of them. -#}
 {%- macro asked_about(key) -%}
@@ -87,47 +83,41 @@
 {% if review_href is defined and review_href %}<div class="staff-bar"><span class="who">Staff only</span><a href="{{ review_href }}">Review and annotate</a><span class="what">Commentary, recommendations and notes for this month</span></div>{% endif %}
 {% endblock %}
 {% block cover_meta %}
-  {{ ui.meta('Prepared by', brand.display_name) }}
-  {%- if compact_cover %}{# four across in a band: short months, as other compact covers have #}
-  {{ ui.meta('Report date', report.generated_at|day) }}
-  {{ ui.meta('Period covered', (report.period_start|day if report.period_start.year != report.generated_at.year else report.period_start.day ~ ' ' ~ report.period_start.strftime('%b')) ~ ' to ' ~ report.generated_at|day) }}
-  {%- else %}
-  {{ ui.meta('Report date', report.generated_at.day ~ ' ' ~ report.generated_at.strftime('%B %Y')) }}
   {{ ui.meta('Period covered', since ~ ' to ' ~ report.generated_at.day ~ ' ' ~ report.generated_at.strftime('%B %Y')) }}
-  {%- endif %}
-  {{ ui.meta('Microsoft 365 tenant', report.tenant.tenant_ref) }}
+  {{ ui.meta('Prepared by', brand.display_name) }}
 {% endblock %}
-{#- The account manager's words for the month. Under the verdict on a compact cover; on a full cover, whose
-    page has a fixed height and the contents list to fit, they open the page after it. -#}
-{%- macro commentary() -%}
-{%- if me and me.commentary %}
-<div class="tl-commentary" data-verbatim><div class="tl-label">From {{ brand.display_name }}</div>{% for p in me.commentary.split('\n\n') if p.strip() %}<p>{{ p.strip() }}</p>{% endfor %}</div>
-{%- endif %}
+{% block cover_status %}{{ ui.verdict(es.verdict, summary.explained(es.verdict.headline, es.verdict.detail, *es.verdict.said)) }}{% endblock %}
+
+{#- One thing suggested, with what goes beside it. lead false for those after the ones it opens with. -#}
+{%- macro suggestions(items, lead=true) -%}
+<ol class="actions decisions">
+  {% for s in items %}{% set d = s.decision %}<li id="{{ 'decision' if lead else 'next' }}-{{ loop.index }}">
+    <div class="act-title">{{ s.ask.title }}</div>
+    {% if s.ask.why %}<p class="act-why">{{ s.ask.why }}</p>{% endif %}
+    <dl class="terms">{% for name, words in s.terms %}<div><dt>{{ name }}</dt><dd>{{ words }}</dd></div>{% endfor %}</dl>
+    {% if d.anchor and with_appendix %}<p class="act-meta"><a class="ref" href="#{{ d.anchor }}">See what we found</a></p>{% endif %}
+  </li>{% endfor %}
+</ol>
 {%- endmacro -%}
-{% block cover_status %}{{ ui.verdict(es.verdict) }}{% if compact_cover %}{{ commentary() }}{% endif %}{% endblock %}
-{% block contents %}
-  {% if with_appendix %}
-  <li class="toc-group">Summary</li>
-  {% if asked_on %}<li><a href="#decide">{{ asked.heading }}</a></li>{% endif %}
-  {% if improved and did_on %}<li><a href="#since">Since your starting point</a></li>{% endif %}
-  {% if glance %}<li><a href="#summary">At a glance</a></li>{% endif %}
-  {% if this_month %}<li><a href="#month">{{ 'This month, and what we recommend next' if next_on else 'This month' }}</a></li>{% endif %}
-  <li class="toc-group">Appendix: the detail</li>
-  {% if promised %}<li><a href="#standard">What we promised</a></li>{% endif %}
-  {% if 'part:changes' not in off %}<li><a href="#changes">What changed since {{ since }}</a></li>{% endif %}
-  {% if urgent %}<li><a href="#fix-first">Fix first</a></li>{% endif %}
-  {% if other %}<li><a href="#also">{{ also }}</a></li>{% endif %}
-  {% if all_on %}<li><a href="#all-recommendations">Every recommendation</a></li>{% endif %}
-  {% if paid and 'part:licences' not in off %}<li><a href="#licences">Licences</a></li>{% endif %}
-  {% if report.passing and 'part:passing' not in off %}<li><a href="#passing">{{ passed }}</a></li>{% endif %}
-  {% if report.accepted and 'part:accepted' not in off %}<li><a href="#accepted">Accepted risks</a></li>{% endif %}
-  {% if report.unavailable and 'part:not_checked' not in off %}<li><a href="#not-checked">Not checked</a></li>{% endif %}
-  {% endif %}
-{% endblock %}
+{#- A short list from the Summary: (heading, lines, how many more). -#}
+{%- macro short_list(found, id, done=false) -%}
+<section id="{{ id }}" class="exec">
+  <h2>{{ found[0] }}</h2>
+  {{ caller() if caller }}
+  <ul class="{{ 'done-list' if done else 'owed-list' }}">{% for line in found[1] %}<li>{{ line }}</li>{% endfor %}</ul>
+  {% if found[2] %}<p class="muted small">{{ found[2]|replace('in the detailed report', 'below') }}</p>{% endif %}
+</section>
+{%- endmacro -%}
 
 {% block body %}
 {% if waits is defined and waits and (staff or waits.why == 'collecting') %}
 <div class="callout warn staff-note">{% if staff %}{{ waits.text }} {{ waits.so_far }} It can't be sent or downloaded until then.{% else %}We're still reading your Microsoft 365 for the first time, so this isn't the full picture yet.{% endif %}</div>
+{% endif %}
+{% if sees is defined and sees and sees.waits and not (sees.kept and sees.period == me.period) %}
+<div class="callout warn staff-note">{{ report.tenant.name }} doesn't see this one yet: it's for your team until it's approved.
+  {% if sees.nothing %}They're told their review is on its way.{% elif sees.kept %}They still see {{ period_name(sees.period) }}'s review, approved on {{ sees.approved_at[:10]|day }}.{% endif %}</div>
+{% elif sees is defined and sees and sees.kept %}
+<div class="callout staff-note">{{ report.tenant.name }} sees this month's review as it was approved on {{ sees.approved_at[:10]|day }}. What has changed since is only on this page, until you issue it again.</div>
 {% endif %}
 {% set out = off|reject('in', me.held_back)|list if me and me.staff else [] %}
 {% if out %}
@@ -138,27 +128,50 @@
 <div class="callout warn staff-note">{% set n = held_back|length %}{{ report.tenant.name }} doesn't see the findings of {{ n }} check{{ '' if n == 1 else 's' }}, since nobody picked {{ 'its report' if n == 1 else 'their reports' }} for them, so this page leaves {{ 'it' if n == 1 else 'them' }} out too. {{ "It's" if n == 1 else "They're" }} on Findings: {{ held_back|join('; ') }}.
   {% if can('reports.security', report.tenant.id) %}<a href="{{ url_for('client_portal.client', tenant_id=report.tenant.id) }}">Choose what they see</a>{% endif %}</div>
 {% endif %}
-{% if not compact_cover %}{{ commentary() }}{% endif %}
+{% if top.month.commentary %}
+<div class="tl-commentary" data-verbatim><div class="tl-label">From {{ brand.display_name }}</div>{% for p in top.month.commentary %}<p>{{ p }}</p>{% endfor %}</div>
+{% endif %}
 {#- Data that has stopped coming in is said before the figures it affects; what never came in is at the end. -#}
 {{ ui.out_of_date(report.freshness|selectattr('stale')|selectattr('finished_at')|list) }}
-{% if asked_on %}
-<section id="decide" class="exec">
-  <h2>{{ asked.heading }}</h2>
-  {% if asked.intro %}<p class="section-intro">{{ asked.intro }}</p>{% endif %}
-  {% if asked.lead %}{{ ui.decisions(asked.lead) }}{% endif %}
-  {{ ui.no_need(asked.notes) }}
-  {% if starting and asked.rest %}<h3 class="sub-head">{{ summary.PLANNED }}</h3>
-  {{ ui.decisions(asked.rest, lead=false) }}{% endif %}
-  {% if asked.rest and not next_on and not starting and with_appendix %}<p class="muted small">{{ asked.rest|length|plural('more recommendation') }}{% if all_on %} in <a href="#all-recommendations">the appendix</a>{% endif %}.</p>{% endif %}
+{% if top.found or top.bar %}
+<section id="summary" class="exec">
+  <h2>What we found</h2>
+  <div class="summary-text">{% for p in top.found %}<p>{{ p }}</p>{% endfor %}</div>
+  {% if top.bar %}{{ ui.breakdown('Of the ' ~ top.bar|sum(attribute=1) ~ ' things we checked', top.bar) }}{% endif %}
 </section>
 {% endif %}
-{#- The cover lists these with page numbers in a PDF; on the page they're links to go straight to a part. -#}
-{% if with_appendix and not pdf and not print_view %}
-<nav class="on-page" aria-label="In this review"><span class="who">In this review</span><ol>{{ self.contents() }}</ol></nav>
+{% if top.did %}
+{% call short_list(top.did, 'month', true) %}{% for p in top.better %}<p>{{ p }}</p>{% endfor %}{% endcall %}
+{% elif top.better %}
+<section id="month" class="exec"><h2>What got better</h2>{% for p in top.better %}<p>{{ p }}</p>{% endfor %}</section>
+{% elif did_on and report.ran and not report.first_report %}
+<section id="month" class="exec"><h2>What got better</h2><p>Nothing was put right since {{ since }}.</p></section>
 {% endif %}
+{% if asked_on %}
+<section id="decide" class="exec">
+  <h2>{{ top.paper.asking }}</h2>
+  {% if asked.intro %}<p class="section-intro">{{ asked.intro }}</p>{% endif %}
+  {% if top.first %}{{ suggestions(top.first) }}{% endif %}
+  {{ ui.no_need(asked.notes) }}
+  {% if can_reply is defined and can_reply and top.first %}<p class="reply-line"><a class="button primary" href="{{ url_for('tenants.tenant', tenant_id=report.tenant.id) }}#{{ top.first[0].decision.item }}">Answer, or ask a question</a></p>{% endif %}
+</section>
+{% endif %}
+{% if top.then %}
+<section id="next" class="exec">
+  <h2>{{ top.then_heading }}</h2>
+  {{ suggestions(top.then, lead=false) }}
+</section>
+{% endif %}
+{% if top.owed %}{{ short_list(top.owed, 'owed') }}{% endif %}
+
+{% if with_appendix %}
+<div class="appendix-start" id="appendix">
+  <h2>The detail</h2>
+  <p class="section-intro">You don't need this part to decide anything. It's everything behind the page above: open what you want to look at.</p>
+</div>
+
 {% if improved and did_on %}
-<section id="since" class="exec">
-  <h2>Since your starting point</h2>
+{{ part('since', 'Since your starting point') }}
   <p class="section-intro">Compared with your first report, on {{ improved.since|day }}.</p>
   <p><strong>{{ improved.headline }}</strong></p>
   {% if improved.lines %}<ul>{% for line in improved.lines %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
@@ -172,14 +185,10 @@
     <tbody>{% for k in improved.figures %}<tr><td>{{ k.label }}</td>{% for v in (k.previous, k.value) %}<td>{{ money(v) if k.unit == 'currency' else '%g'|format(v) ~ k.unit }}</td>{% endfor %}</tr>{% endfor %}</tbody>
   </table></div>
   {% endif %}
-</section>
+</details>
 {% endif %}
-{% if glance %}
-<section id="summary" class="exec">
-  <h2>At a glance</h2>
-  {% if 'part:summary' not in off %}<div class="summary-text">{% for p in es.paragraphs %}<p>{{ p }}</p>{% endfor %}</div>{% endif %}
   {% if 'part:kpis' not in off and report.kpis %}
-  <h3 class="sub-head">Key figures</h3>
+{{ part('figures', 'The figures', why="Microsoft's own score, sign-in steps and licences") }}
   <div class="kpis quiet">
     {% for k in report.kpis %}
       {%- if k.value is none and k.key == 'waste' and k.note -%}{% set value = k.note %}
@@ -195,22 +204,11 @@
       {{ ui.kpi(k.label, value, delta_text, trend, k.shown_note) }}
     {% endfor %}
   </div>
+  </details>
   {% endif %}
-  {% set failing = report.failing %}
-  {% if failing and 'part:breakdown' not in off %}
-  {% set items = [] %}
-  {% for key, label in ui.SEVERITIES %}{% set n = failing|selectattr('severity', 'equalto', key)|list|length %}{% if n %}{% set _ = items.append((label, n, key)) %}{% endif %}{% endfor %}
-  {% set counted, uncounted = es.tally %}{{ ui.breakdown(counted, items, uncounted) }}
-  <p class="muted small">{{ summary.joined(report) }}</p>
-  {% endif %}
-</section>
-{% endif %}
-
-{% if this_month %}
-{#- Follows on, without a page of its own: a few lines left over from At a glance would leave a page nearly empty. -#}
-<section class="exec" id="month">
-  <h2>This month</h2>
-  {% set chart = report.months_chart if with_appendix else report.months_columns(height=105) %}
+{% if chart_on or (report.secure_score_chart and 'part:secure_score' not in off) %}
+{{ part('charts', 'Month by month') }}
+{% set chart = report.months_chart %}
   {% if chart_on %}
   {%- set shown = report.months|selectattr('found', 'ne', none)|list -%}
   <div class="chart-card keep month-chart">
@@ -221,53 +219,25 @@
   </div>
   {% endif %}
 
-  {% if did_on %}
-  {#- The summary names no items and fewer checks, to stay two pages. -#}
-  {%- set shown_fixes = 6 if with_appendix else 3 %}
-  <h3 class="sub-head">{{ 'What we did' if done_actions or not report.fixed else 'What was fixed' }}</h3>
-  {% if report.fixed or done_actions %}
-  {% if done_actions %}
-  <ul class="did">
-    {% for a in done_actions %}<li><span class="chg chg-resolved">Done</span> <strong>{{ a.title }}</strong></li>{% endfor %}
-  </ul>
-  {% endif %}
-  {#- What a collection no longer found: it doesn't say who put it right, so it isn't listed as the team's work. -#}
-  {% if report.fixed %}
-  <p class="muted">{{ 'Also no' if done_actions else 'No' }} longer found in Microsoft 365 since {{ since }}, by check:</p>
-  <ul class="did">
-    {% for g in report.fixed[:shown_fixes] %}<li>{{ ui.change_tag('fixed') }} <strong>{{ g.title }}</strong> <span class="muted">· {{ g.subjects|length|plural('item') }}{% if g.still_open %} fixed, {{ g.still_open }} still open{% endif %}{% if with_appendix and g.subjects|length <= 3 %}: {{ g.subjects|map('subject_label')|join(', ') }}{% endif %}</span></li>{% endfor %}
-    {% if report.fixed|length > shown_fixes %}<li class="muted">…and {{ (report.fixed[shown_fixes:]|sum(attribute='subjects', start=[]))|length|plural('more fix', 'more fixes') }}{% if with_appendix %}, listed in the appendix{% endif %}.</li>{% endif %}
-  </ul>
-  {% endif %}
-  {% elif report.never_read %}
-  <p class="muted">Nothing has been collected for your organisation yet, so there are no fixes to show.</p>
-  {% elif report.first_report %}
-  <p class="muted">Collection for your organisation started in this period, so fixes are tracked from here on.</p>
-  {% else %}
-  <p class="muted">Nothing was fixed since {{ since }}.</p>
-  {% endif %}
-  {% endif %}
-
-  {% if next_on %}
-  <h3 class="sub-head" id="next">What we recommend next</h3>
-  {{ ui.decisions(asked.rest[:3], lead=false) }}
-  {% if asked.rest|length > 3 and with_appendix %}<p class="muted small">{{ (asked.rest|length - 3)|plural('more recommendation') }} in the appendix.</p>{% endif %}
-  {% endif %}
-</section>
+{% if report.secure_score_chart and 'part:secure_score' not in off %}
+  <h3 class="sub-head">Microsoft's own security score</h3>
+  <p class="section-intro">How many of the settings Microsoft recommends are turned on. Higher is better.</p>
+  <div class="chart-card">{{ report.secure_score_chart|safe }}</div>
 {% endif %}
-
-{% if with_appendix %}
-<div class="appendix-start page-break" id="appendix">
-  <div class="eyebrow">Appendix</div>
-  <h2>The detail</h2>
-  <p class="section-intro">Everything behind the summary: what changed, each finding with the accounts or settings it affects, and licences line by line. The XLSX export has every row.</p>
-</div>
-
+</details>
+{% endif %}
+{% if report.fixed and did_on %}
+{{ part('fixed', 'Everything put right', report.fixed|map(attribute='subjects')|map('length')|sum) }}
+  <p class="section-intro">No longer found in Microsoft 365 since {{ since }}.</p>
+  <ul class="did">
+    {% for g in report.fixed %}<li>{{ ui.change_tag('fixed') }} <strong>{{ g.title }}</strong> <span class="muted">· {{ g.subjects|length|plural('item') }}{% if g.still_open %} fixed, {{ g.still_open }} still open{% endif %}{% if g.subjects|length <= 3 %}: {{ g.subjects|map('subject_label')|join(', ') }}{% endif %}</span></li>{% endfor %}
+  </ul>
+</details>
+{% endif %}
 {% if promised %}
 {%- set missing = promised.having('missing') -%}{%- set agreed = promised.having('exception') -%}
 {%- set unread = promised.having('unread') -%}{%- set met = promised.having('met') %}
-<section id="standard">
-  <h2>What we promised <span class="count">{{ promised.standard }}</span></h2>
+{{ part('standard', 'What we promised', promised.standard) }}
   <p class="section-intro">{% if promised.total %}Our standard for you has {{ promised.total|plural('check') }}: {{ promised.counted }}.{% else %}There's nothing to check here for your standard yet.{% endif %}{% if promised.left_out %} {{ promised.left_out|plural('more check') }} in it {{ "isn't" if promised.left_out == 1 else "aren't" }} covered by this report.{% endif %}</p>
   {% if missing %}
   <h3>Missing</h3>
@@ -285,12 +255,11 @@
   <h3>Met</h3>
   <ul class="passing">{% for i in met %}<li>{{ i.title }}</li>{% endfor %}</ul>
   {% endif %}
-</section>
+</details>
 {% endif %}
 
 {% if 'part:changes' not in off %}
-<section id="changes">
-  <h2>What changed since {{ since }}</h2>
+{{ part('changes', 'What changed since ' ~ since) }}
   {% if report.never_read %}
   <p class="muted">Nothing has been collected for your organisation yet, so there is nothing to compare.</p>
   {% elif report.first_report and not report.changes and not report.resolved and not report.new_count %}
@@ -317,20 +286,11 @@
   </ul>
   {% endif %}
   {% endif %}
-</section>
-{% endif %}
-
-{% if report.secure_score_chart and 'part:secure_score' not in off %}
-<section class="keep">
-  <h2>Microsoft Secure Score</h2>
-  <p class="section-intro">Microsoft's own measure of how many recommended security settings are turned on. Higher is better.</p>
-  <div class="chart-card">{{ report.secure_score_chart|safe }}</div>
-</section>
+</details>
 {% endif %}
 
 {% if urgent %}
-<section id="fix-first">
-  <h2>Fix first <span class="count">{{ urgent|length }}</span></h2>
+{{ part('fix-first', 'Serious problems', urgent|length) }}
   {% if named_on %}{% set nobody = urgent|rejectattr('key', 'in', owners)|list|length %}
   {% if nobody %}<p class="section-intro">{{ 'Owner to confirm: nobody is named for ' ~ ('this one' if urgent|length == 1 else 'any of these') if nobody == urgent|length else 'Owner to confirm for ' ~ nobody ~ ' of these. The others say who has them' }}.</p>{% endif %}{% endif %}
   {% for r in urgent %}
@@ -353,12 +313,11 @@
     {{ back_to(r.key) }}
   </{{ 'details' if fold else 'div' }}>
   {% endfor %}
-</section>
+</details>
 {% endif %}
 
 {% if other %}
-<section id="also">
-  <h2>{{ also }} <span class="count">{{ other|length }}</span></h2>
+{{ part('also', also, other|length) }}
   <p class="section-intro">Lower-risk items. Each one lists the accounts or settings affected; the XLSX export has the full detail.</p>
   <div class="tidy">
   {% for r in other %}
@@ -375,12 +334,11 @@
   </{{ 'details' if fold else 'div' }}>
   {% endfor %}
   </div>
-</section>
+</details>
 {% endif %}
 
 {% if all_on %}
-<section id="all-recommendations">
-  <h2>Every recommendation</h2>
+{{ part('all-recommendations', 'Every recommendation', planned|length) }}
   <ol class="actions">
     {% for d in planned %}<li>
       <div class="act-title">{{ d.title }}</div>
@@ -388,12 +346,11 @@
       <div class="act-meta"><span class="act-status st-{{ d.status }}">{{ d.status_label }}</span>{% if d.target %}<span>Target: {{ d.target }}</span>{% endif %}</div>
     </li>{% endfor %}
   </ol>
-</section>
+</details>
 {% endif %}
 
 {% if paid and 'part:licences' not in off %}
-<section id="licences"{% if paid|length <= 8 %} class="keep"{% endif %}>
-  <h2>Licences</h2>
+{{ part('licences', 'Licences') }}
   {% if report.licences.monthly_waste %}
   {{ ui.waste(report.licences.monthly_waste, report.licences, cur) }}
   {% endif %}
@@ -413,21 +370,19 @@
       <td class="num">{{ paid|sum(attribute='on_stale_users') if report.licences.stale_available and report.licences.users_known else 'n/a' }}</td>
       <td class="num">{% if report.licences.monthly_waste is none %}{{ 'Users not collected yet' if not report.licences.users_known else 'Trial status wasn\'t read' if not report.licences.trials_known else 'Not priced' }}{% else %}{{ money(report.licences.monthly_waste) }}{% endif %}</td></tr></tfoot>{% endif %}
   </table></div>
-</section>
+</details>
 {% endif %}
 
 {% if report.passing and 'part:passing' not in off %}
-<section class="keep" id="passing">
-  <h2>{{ passed }} <span class="count">{{ report.passing|length }}</span></h2>
+{{ part('passing', passed, report.passing|length) }}
   <ul class="passing">
     {% for r in report.passing %}<li>{{ r.title }}</li>{% endfor %}
   </ul>
-</section>
+</details>
 {% endif %}
 
 {% if report.accepted and 'part:accepted' not in off %}
-<section class="keep" id="accepted">
-  <h2>Accepted risks <span class="count">{{ report.accepted|length }}</span></h2>
+{{ part('accepted', 'Accepted risks', report.accepted|length) }}
   <p class="section-intro">Exceptions that have been reviewed and agreed. They come back into the report when the acceptance ends.</p>
   <div class="table-wrap"><table class="findings">
     <thead><tr><th>Check</th><th>Account or item</th><th>Accepted by</th><th>Reason</th></tr></thead>
@@ -437,18 +392,17 @@
       <td>{{ life.accepted_note }}</td></tr>{% endfor %}
     </tbody>
   </table></div>
-</section>
+</details>
 {% endif %}
 
 {% if report.unavailable and 'part:not_checked' not in off %}
 {% set absent = report.unavailable|selectattr('absent')|list|length %}
-<section class="keep" id="not-checked">
-  <h2>Not checked <span class="count">{{ report.unavailable|length }}</span></h2>
+{{ part('not-checked', 'Not checked', report.unavailable|length) }}
   <p class="section-intro">These checks need data or a Microsoft licence that isn't available, so they're neither a pass nor a fail.{% if absent %} {{ absent }} of them {{ 'doesn\'t' if absent == 1 else 'don\'t' }} apply to your organisation's licences and setup.{% endif %}</p>
   <ul class="unavailable">
     {% for r in report.unavailable %}<li><strong>{{ r.title }}.</strong> <span class="muted">{{ r.summary }}{% if r.findings %} ({{ r.findings|length|plural('earlier finding') }} still open){% endif %}</span></li>{% endfor %}
   </ul>
-</section>
+</details>
 {% endif %}
 
 {% endif %}
@@ -456,7 +410,8 @@
 <footer class="about keep{{ ' short' if not with_appendix }}">
   {% if with_appendix %}<h2>About this report</h2>{% endif %}
   {%- set stale = report.freshness|selectattr('stale')|list %}
-  <p>Prepared by {{ brand.display_name }}{% if brand.contact %} ({{ brand.contact }}){% endif %}. Everything here was read from Microsoft 365 with read-only access; nothing was changed. Changes are compared with the closest data from at least 30 days earlier.
+  {% if report.failing and 'part:breakdown' not in off %}<p>{{ summary.joined(report) }}</p>{% endif %}
+  <p>Prepared by {{ brand.display_name }}{% if brand.contact %} ({{ brand.contact }}){% endif %}. Everything here was read from Microsoft 365 ({{ report.tenant.tenant_ref }}) with read-only access; nothing was changed. Changes are compared with the closest data from at least 30 days earlier.
   {%- set fresh = [] %}{% for f in report.freshness if not f.stale %}{% set _ = fresh.append((f.title, f.finished_at)) %}{% endfor %}
   {{ ui.collected(fresh) }}</p>
   {% if not with_appendix %}<p>This is the summary of the monthly review. Ask {{ brand.display_name }} for the full report, with every check, change and licence in detail.</p>{% endif %}

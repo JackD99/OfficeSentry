@@ -11,9 +11,8 @@ from playwright.sync_api import expect
 from tests.browser.test_pages import _axe
 
 MAIN = ["/today", "/upcoming", "/", "/reports"]
-MORE = ["/seats", "/bills", "/emails"]
-NO_KEY = ["/clients", "/today", "/upcoming", "/reports", "/bills"]  # may have no shortcut, which marks the rest
-ORDER = [*MAIN, *MORE]
+NO_KEY = ["/clients", "/today", "/upcoming", "/reports"]  # may have no shortcut, which marks the rest
+ORDER = MAIN
 
 
 @contextmanager
@@ -48,20 +47,20 @@ def _places(page) -> list[str]:
 def test_the_same_places_in_the_same_order_at_every_width(browser, site, layout):
     with signed_in(browser, site, layout, 1366) as (page, url, _, save):
         save("/account/home", home="clients")  # "Home" beside Planning, which opens on it
-        longest = ["/today", "/clients", "/", "/reports", *MORE, "/admin/settings"]
+        longest = ["/today", "/clients", "/", "/reports", "/admin/settings"]
         for width in (320, 390, 640, 641, 720, 960, 961, 1025, 1064, 1121, 1279, 1280, 1366):
             page.set_viewport_size({"width": width, "height": 844})
             page.goto(url + "/upcoming")
             page.evaluate("document.fonts.ready")
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
-            opens = page.locator(".mobile-bar > summary:visible, .more-nav > summary:visible")
+            if width > 640:  # every label in the bar is whole, and nothing in it runs into the next thing
+                ends = page.locator(".topbar > *:visible, .bar-nav > *:visible").evaluate_all(
+                    "els => els.filter(e => !e.matches('.bar-nav')).map(e => e.getBoundingClientRect())"
+                    ".sort((a, b) => a.left - b.left).map(r => [r.left, r.right])"
+                )
+                assert all(a[1] <= b[0] + 0.5 for a, b in zip(ends, ends[1:], strict=False)), (width, ends)
+            opens = page.locator(".mobile-bar > summary:visible")
             if opens.count():
-                if width > 640:  # every label in the bar is whole, and nothing in it runs into the next thing
-                    ends = page.locator(".topbar > *:visible, .bar-nav > *:visible").evaluate_all(
-                        "els => els.filter(e => !e.matches('.bar-nav')).map(e => e.getBoundingClientRect())"
-                        ".sort((a, b) => a.left - b.left).map(r => [r.left, r.right])"
-                    )
-                    assert all(a[1] <= b[0] + 0.5 for a, b in zip(ends, ends[1:], strict=False)), (width, ends)
                 opens.click()
                 expect(page.locator(".menu-panel:visible, .phone-panel:visible")).to_have_count(1)
                 # menu.js moves it inside the window just after it opens (a closed one measures nought)
@@ -93,8 +92,6 @@ def test_find_reports_settings_and_appearance_and_come_back(browser, site, layou
         expect(menu).to_be_focused()
         if phone:
             menu.click()
-        elif width == 641:
-            page.locator(".more-nav > summary").click()
         expect(page.locator(".nav").get_by_role("link", name="Settings")).to_be_visible()
         page.locator(".nav").get_by_role("link", name="Reports", exact=True).click()
         expect(page).to_have_url(url + "/reports")
@@ -103,18 +100,15 @@ def test_find_reports_settings_and_appearance_and_come_back(browser, site, layou
         expect(page.locator("details.menu[open], .mobile-bar[open]")).to_have_count(0)
 
 
-def test_only_one_menu_opens_and_more_keeps_its_place(browser, site):
+def test_only_one_menu_opens(browser, site):
     with signed_in(browser, site, "compare", 1366) as (page, url, _, _save):
         page.goto(url + "/emails")
-        more, mine = page.locator(".more-nav > summary"), page.locator(".topbar .account-menu > summary")
-        line = more.evaluate("el => getComputedStyle(el).boxShadow")
-        assert line != "none"  # the open page is under More
-        more.click()
-        assert more.evaluate("el => getComputedStyle(el).boxShadow") == line  # still, and it's filled as well
-        expect(page.locator(".more-nav a.active")).to_contain_text("Email reports")
+        mine = page.locator(".topbar .account-menu > summary")
+        expect(page.locator(".bar-nav a.active")).to_contain_text("Planning")
+        page.locator(".line-actions > summary").first.click()
         mine.focus()
         page.keyboard.press("Enter")
-        expect(page.locator(".topbar details[open]")).to_have_count(1)
+        expect(page.locator("details.menu[open]")).to_have_count(1)
         assert not _axe(page)
         # Tabbing on from the last thing in it closes it.
         page.locator(".account-menu .links button").focus()

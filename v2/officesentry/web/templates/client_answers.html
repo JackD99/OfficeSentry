@@ -27,6 +27,7 @@
   </div>
 </div>
 {% endmacro %}
+<div data-changes-forms>
 {% for state, title, about, rows in groups %}
 {% set shown = 5 if state == 'none' else rows|length %}
 <section class="card flush answers" id="answers-{{ state }}">
@@ -36,4 +37,6 @@
   {% if rows|length > shown %}<details class="more-answers"><summary>Show the other {{ rows|length - shown }}</summary>{% for a in rows[shown:] %}{{ one(a, state) }}{% endfor %}</details>{% endif %}
 </section>
 {% endfor %}
+</div>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}

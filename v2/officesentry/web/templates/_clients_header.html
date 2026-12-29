@@ -3,12 +3,12 @@
 <div class="clients-intro">
   <div>
     <h1>Clients</h1>
-    <p class="clients-guide">{% if group_scope and group_scope.group %}Showing the {{ rollup.rows|length|plural('client') }} in {{ group_scope.group.name }}. {% endif %}{% if look.design == 'previous' %}All figures in one table, highest risk first. Select a client to open their overview.{% elif rollup.rows|length > 1 %}Select a row to inspect a client. Select their name to open the full overview.{% endif %}</p>
+    <p class="clients-guide">{% if group_scope and group_scope.group %}Showing the {{ rollup.rows|length|plural('client') }} in {{ group_scope.group.name }}. {% endif %}{% if look.layout == 'compact' %}All figures in one table, highest risk first. Select a client to open their overview.{% elif rollup.rows|length > 1 %}Select a row to inspect a client. Select their name to open the full overview.{% endif %}</p>
   </div>
   {% if public_demo %}
   {% for row in rollup.rows if row.tenant.consented_at and not row.note and can('reports.security', row.tenant.id) %}
   {# Keep destinations server-rendered. Modern only toggles which link is visible. #}
-  {% if loop.first or look.design == 'compare' %}
+  {% if loop.first or look.layout == 'modern' %}
   <a class="btn primary" data-demo-review="{{ row.tenant.id }}"{% if not loop.first %} hidden{% endif %}
      href="{{ url_for('reports.tenant_report', tenant_id=row.tenant.id) }}">{{ icon('doc') }} Monthly review for {{ row.tenant.name }} {{ icon('arrow') }}</a>
   {% endif %}

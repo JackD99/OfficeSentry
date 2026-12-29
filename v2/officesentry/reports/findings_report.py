@@ -279,8 +279,7 @@ def build(
         ],
         "Accepted on purpose, so they're left out of the totals and the monthly review's findings. "
         "Each one comes back on its review date.",
-        "No accepted risks. When something is intentional, accept the risk from its row above and "
-        "it moves here with the reason.",
+        "Nothing has been accepted on purpose.",
     )
     findings.groupings = _groupings(b, findings, open_rows, opens, judged)
     findings.optional = aside.get(OPEN, ())
@@ -288,6 +287,7 @@ def build(
     report.sections = [findings, risks]
 
     severe = sum(1 for f in open_rows if f["severity"] in ("critical", "high"))
+    serious = len({f["rule_key"] for f in open_rows if f["severity"] in ("critical", "high")})  # as the review counts
     since = now - timedelta(days=30)
     new = sum(_aged(f["first_seen"], "lt30", now) for f in open_rows)
     old = sum(_aged(f["first_seen"], "gt90", now) for f in open_rows)
@@ -320,7 +320,13 @@ def build(
         Tile(
             "Critical or high",
             known(severe),
-            "fix these first" if severe else partly if left_out else NOT_CHECKED if partly else "",
+            f"in {plural(serious, 'serious problem')}, fix these first"
+            if severe
+            else partly
+            if left_out
+            else NOT_CHECKED
+            if partly
+            else "",
             "bad" if severe else None if partly else "ok",
             rows=Rows(OPEN, {SEVERITY: ["critical", "high"]}) if severe or not partly else None,
         ),

@@ -2,6 +2,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf, ts %}
 {% from "_device_code.html" import device_code %}
+{% from "_fold.html" import fold_head %}
 {% from "_scope.html" import scope_here with context %}
 {% block title %}Audit log · Office Sentry{% endblock %}
 {% block content %}
@@ -9,7 +10,7 @@
 {% set status = sign_in.status if sign_in else none %}
 {% set active = status in ('waiting', 'working') %}
 {% set returns = back.id if back else none %}{# the client whose page led here, kept through every step #}
-<div class="page-head"><div><h2 class="page-title">Audit log {% if on %}<span class="pill ok">On</span>{% else %}<span class="pill">Off</span>{% endif %}</h2>
+<div class="page-head"><div><h1 class="page-title">Audit log</h1>
   <div class="sub">Who deleted, downloaded and shared files, and who opened someone else's mailbox, from each client's Microsoft 365 audit log. It uses an app of its own, with one read-only permission, which each client approves from the same link as the rest. Until they do, every other report carries on.</div></div>
   {% if back %}<div class="actions"><a class="btn" href="{{ url_for('audit_addon.client', tenant_id=back.id) if on else url_for('tenants.tenant', tenant_id=back.id) }}">Back to {{ back.name }}</a></div>{% endif %}</div>
 {{ scope_here() }}
@@ -107,9 +108,8 @@
 </section>
 
 {% if on %}
-<section class="card flush" id="clients">
-  <div class="card-head"><h2>Clients</h2>
-    <span class="meta">{% for key, (label, tone) in states.items() if key != 'not_sent' and counts[key] %}<span class="pill {{ tone }}">{{ counts[key] }} {{ label|lower }}</span> {% endfor %}</span></div>
+<details class="card flush fold" id="clients"{% if clients|length <= 8 %} open{% endif %}>{{ fold_head('Clients', clients|length|plural('client')) }}
+  <p class="intro">{% for key, (label, tone) in states.items() if key != 'not_sent' and counts[key] %}<span class="pill {{ tone }}">{{ counts[key] }} {{ label|lower }}</span> {% endfor %}</p>
   {% if clients %}
   {% if not counts.values()|sum %}<p class="intro muted">No client has been asked yet. Choose one to send its Global Administrator the link.</p>{% endif %}
   <table class="stack-sm">
@@ -125,7 +125,7 @@
   {% else %}
   <p class="intro muted">No clients yet.</p>
   {% endif %}
-</section>
+</details>
 {% endif %}
 
 <details class="card part">

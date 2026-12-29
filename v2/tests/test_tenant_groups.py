@@ -349,3 +349,49 @@ def test_group_page_names_analysts_who_see_it(client, db, three):
     tenant_groups.set_user_groups(db, ann, [gold])
     page = _text(client.get(f"/admin/groups/{gold}"))
     assert "1 analyst can see every client in this group" in page and "ann" in page
+
+
+@pytest.fixture(params=["taken away on one", "given on one"])
+def manages_some(request, client, db, three):
+    """Somebody who sees every client but manages only some: Alpha yes, Bravo no."""
+    from officesentry import permissions, roles
+    from tests.conftest import make_user
+
+    alpha, bravo, *_ = three
+    taken = request.param == "taken away on one"
+    caps = ("reports.security", *(("clients.manage",) if taken else ()))
+    role = roles.create(db, "x", "Some", "", permissions.STAFF, permissions.ALL_CLIENTS, caps)
+    uid = make_user(db, "sam", role="analyst", all_tenants=True)
+    db.execute("UPDATE users SET role_id = ? WHERE id = ?", (getattr(role, "id", role), uid))
+    db.execute(
+        "INSERT INTO user_access (user_id, tenant_id, capability, allow, created_at) VALUES (?, ?, ?, ?, '')",
+        (uid, bravo if taken else alpha, "clients.manage", int(not taken)),
+    )
+    login(client, "sam")
+    return client
+
+
+def test_groups_are_for_whoever_manages_every_client(manages_some, db, three):
+    """A group decides which clients people are given and what clients' people see, so managing some of the clients
+    isn't enough to fill, delete or make one."""
+    from officesentry import client_portal as portal
+
+    client, (alpha, bravo, *_) = manages_some, three
+    make_user(db, "ana", role="analyst")
+    shown = portal.Choice(frozenset({"history", "changes"}))
+    group = tenant_groups.create(db, {"name": "Shared", "category": "", "description": ""}, "admin")
+    portal.save(db, shown, "admin", group_id=group)
+    db.execute(
+        "INSERT INTO user_tenant_groups (user_id, group_id) SELECT id, ? FROM users WHERE username = 'ana'", (group,)
+    )
+    assert client.post(f"/tenants/{bravo}/groups", data={"groups": [str(group)]}).status_code == 403
+    was = portal.for_tenant(db, bravo).choice
+    r = client.post(f"/admin/groups/{group}", data={"name": "Shared", "tenants": [str(bravo)]})
+    assert r.status_code == 403 and tenant_groups.members(db, group) == set()
+    assert portal.for_tenant(db, bravo).choice == was
+    tenant_groups.set_members(db, group, {bravo})
+    assert client.post(f"/admin/groups/{group}/delete").status_code == 403 and tenant_groups.get(db, group)
+    assert client.post("/admin/groups", data={"name": "New"}).status_code == 403
+    assert client.post(f"/tenants/{alpha}/groups", data={"groups": [str(group)]}).status_code == 403
+    page = client.get(f"/tenants/{alpha}/manage")
+    assert page.status_code == 200 and f'name="groups" value="{group}"' not in page.get_data(as_text=True)

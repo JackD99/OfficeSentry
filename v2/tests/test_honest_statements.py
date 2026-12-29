@@ -10,7 +10,7 @@ import pytest
 
 from officesentry import grades, store
 from officesentry.checks import evaluate
-from officesentry.checks.base import RuleResult
+from officesentry.checks.base import Finding, RuleResult
 from officesentry.licences import SHARED_FREE_BYTES, why_licensed
 from officesentry.reports import data_reports, findings_report, monthly_review, summary, views
 from officesentry.reports.sharepoint import storage_points
@@ -149,7 +149,8 @@ def test_an_a_says_what_it_rests_on():
 
 
 def test_a_check_with_more_to_fix_says_so_beside_what_was_fixed():
-    result = RuleResult("stale_users", "No inactive accounts", "Identity", "fail", "2 accounts", "", [1, 2])
+    still = [Finding("medium", "b@x.com", ""), Finding("medium", "c@x.com", "")]
+    result = RuleResult("stale_users", "No inactive accounts", "Identity", "fail", "2 accounts", "", still)
     rows = [{"rule_key": "stale_users", "subject": "a@x.com", "severity": "medium"}]
     (group,) = monthly_review.fixed_groups(rows, [result])
     assert len(group.subjects) == 1 and group.still_open == 2

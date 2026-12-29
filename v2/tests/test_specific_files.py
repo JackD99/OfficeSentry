@@ -9,8 +9,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from officesentry.reports import data_reports
-from officesentry.reports.specific import ENTRIES
 from officesentry.reports.specific.judge import judge
+from tests.library_rows import entry_of
 from tests.test_answers_email_files import ago, month  # noqa: F401 (month is a fixture)
 
 MB, GB = 1024**2, 1024**3
@@ -196,7 +196,7 @@ def filled(usual: dict, name: str, more: dict) -> dict:
 
 
 def found(month, key: str, column: int = 0) -> set[str]:  # noqa: F811
-    entry = ENTRIES[key]
+    entry = entry_of(key)
     report = data_reports.build(month.db, month.tenant, entry.report, datetime.now(UTC), opens=data_reports.everything)
     says = judge(report, entry)
     assert not says.problem, says.problem

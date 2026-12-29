@@ -1,5 +1,6 @@
 {#- Keyboard shortcuts (static/keys.js): "?" opens this list over any staff page. The "Go to" part is filled from
-    the menu's own links and the pages inside its places (data-go), so it lists only what this person has. From a client's pages the report library opens for that client. -#}
+    the menu's own links and the pages inside its places (data-go), so it lists only what this person has. g then l, the report library until 2.32, opens
+    Reports too, without being listed (data-go-also), and from a client's pages Reports opens for that client. -#}
 {% from "_macros.html" import icon %}
 <dialog id="keys" class="keys-box" aria-labelledby="keys-title">
   <div class="keys-head">
@@ -8,12 +9,12 @@
   </div>
   <dl class="keys-list">
     <dt><kbd>/</kbd> <kbd>Ctrl</kbd><kbd>K</kbd></dt><dd>Jump to a client, report, person or setting</dd>
-    <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Next or previous row of a table</dd>
+    <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Next or previous row of a table, or of the details open beside it</dd>
     <dt><kbd>Enter</kbd> <kbd>o</kbd></dt><dd>Open the row</dd>
     <dt><kbd>Esc</kbd></dt><dd>Close a menu, a finding or this list</dd>
     <dt><kbd>?</kbd></dt><dd>Show or hide this list</dd>
   </dl>
   <h3>Go to</h3>
   <dl class="keys-list" data-keys-go></dl>
-  <div hidden>{% for v in work_places().keys() %}<a href="{{ url_for(v.endpoint, tenant=open_client.id) if v.endpoint == 'specific.index' and open_client else url_for(v.endpoint) }}" data-go="{{ v.go }}"><span>{{ v.title }}</span></a>{% endfor %}</div>
+  <div hidden>{% for v in work_places().keys() %}<a href="{{ url_for(v.endpoint, tenant=open_client.id) if v.endpoint == 'reports.overview' and open_client else url_for(v.endpoint) }}" data-go="{{ v.go }}"{% if v.endpoint == 'reports.overview' %} data-go-also="l"{% endif %}><span>{{ v.title }}</span></a>{% endfor %}</div>
 </dialog>

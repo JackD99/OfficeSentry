@@ -58,7 +58,7 @@ def tenants(db):
 def states(db) -> dict[int, str]:
     backlog = old_findings.collect(db, tenants(db))
     # The menu's figure is counted without reading each one, and is always this page's.
-    assert old_findings.to_decide(db, tenants(db)) == backlog.count(NEEDS)
+    assert old_findings.to_decide(db, tenants(db)) == len(backlog.groups(NEEDS))
     return {o.id: o.state for o in backlog.found}
 
 

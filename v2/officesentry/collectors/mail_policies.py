@@ -8,12 +8,22 @@ for an empty one. Only the fields named here are kept. Each list has a limit, an
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from ..exchange import ExchangeAccessDenied, ExchangeError
 from .base import Collector, RunContext, register
 
 READ, FAILED, REFUSED = "read", "failed", "refused"
+# What Exchange answers Get-ApplicationAccessPolicy with in a client that has none: it looks for everything under the
+# client's own unit ("...DC=COM\*") and says that it can't find that. Microsoft documents no answer for it. A moderator
+# of theirs got the same one in a tenant without a policy, and whoever asked got a list once they had made a policy:
+# learn.microsoft.com/answers/a/1249681. Anything else that isn't found, such as a named object, is still a failure.
+NONE_THERE = re.compile(
+    r"\|Microsoft\.Exchange\.Configuration\.Tasks\.ManagementObjectNotFoundException\|.*\bobject '"
+    r"OU=[^',]+,OU=Microsoft Exchange Hosted Organizations,DC=[^'\\]+\\\*'",
+    re.IGNORECASE,
+)
 LIMIT = 500  # rows kept of a list, unless it says otherwise
 ITEMS = 200  # items kept of a setting that is itself a list
 TEXT = 300  # characters kept of a setting that is text
@@ -28,6 +38,7 @@ class Part:
     fields: tuple[str, ...]
     key: tuple[str, ...] = ("Name",)
     limit: int = LIMIT
+    none_there: bool = False  # Exchange answers with an error when a client has none (``NONE_THERE``)
 
 
 _SCOPE = ("From", "FromMemberOf", "SenderDomainIs")
@@ -51,6 +62,7 @@ PARTS = (
         "Get-ApplicationAccessPolicy",
         ("AppId", "AccessRight", "ScopeName", "ScopeIdentity", "Description"),
         ("Identity",),
+        none_there=True,
     ),
     Part(
         "outbound_spam_rule",
@@ -253,9 +265,11 @@ class MailPolicies(Collector):
                 ctx.log(f"Exchange refused {part.cmdlet}: {exc.message}")
                 continue
             except ExchangeError as exc:
-                parts[part.kind] = FAILED
-                ctx.warn(f"Couldn't read {part.cmdlet}: {exc.message}")
-                continue
+                if not (part.none_there and NONE_THERE.search(exc.message)):
+                    parts[part.kind] = FAILED
+                    ctx.warn(f"Couldn't read {part.cmdlet}: {exc.message}")
+                    continue
+                rows = {}
             parts[part.kind], answered = READ, True
             if len(rows) > part.limit:
                 cut[part.kind] = len(rows)

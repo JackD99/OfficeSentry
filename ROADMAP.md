@@ -1,7 +1,7 @@
 # Roadmap
 
 Office Sentry is a read-only Microsoft 365 reporting tool for MSPs. This page says what's
-planned, roughly in order. It has no dates, and it changes as I learn what other MSPs need.
+planned for at least the next year, roughly in order. It has no dates, and it changes as I learn what other MSPs need.
 Ideas and questions are welcome in
 [Discussions](https://github.com/JackD99/OfficeSentry/discussions).
 
@@ -58,9 +58,8 @@ It also holds everything planned for 2.28, which wasn't released by itself.
 
 It also holds everything planned for 2.19 to 2.24, which weren't released by themselves.
 
-2.18 is about running the work: one list of everything handed to you, every client against the checks you
-promise, and distributors' bills compared with the licences each client really has. Nearly every report opens with its
-answer, and graphs say what moved a figure.
+2.18 is about running the work: one list of everything handed to you, and every client against the
+checks you promise. Nearly every report opens with its answer, and graphs say what moved a figure.
 
 2.15 reads security data through the day, so you hear about a risky user or a Defender alert
 usually within half an hour. It says when each report was last read, and keeps more of the history Microsoft deletes.

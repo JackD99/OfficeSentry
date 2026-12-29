@@ -135,7 +135,7 @@ def test_client_home_leads_with_the_report_then_recommendations_then_contact(cli
         page.index("Questions about your reports?"),
     )
     assert report < recs < contact
-    assert f'href="/tenants/{alpha}/report.pdf?as=summary"' in page and "Based on data collected" in page
+    assert f'href="/tenants/{alpha}/report.pdf?as=summary"' in page and "Based on what we read" in page
     assert "Harbour service desk" in page and 'href="mailto:help@harbour.it"' in page
     assert 'href="tel:01234567890"' in page
     assert ">Open</span>" in page or ">New</span>" in page  # each recommendation shows its status
@@ -147,7 +147,7 @@ def test_client_home_without_support_details_has_no_contact_card(client, db, two
     make_user(db, "client", role="client", tenants=[alpha])
     login(client, "client")
     page = client.get("/").get_data(as_text=True)
-    assert "Questions about your reports?" not in page and "Open your monthly review" in page
+    assert "Questions about your reports?" not in page and "Your first review comes after we have" in page
 
 
 def test_report_footer_prints_on_client_reports(client, db, two_tenants, monkeypatch):

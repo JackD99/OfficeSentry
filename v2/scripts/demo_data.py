@@ -56,7 +56,6 @@ from scripts import (  # noqa: E402
     demo_azure,
     demo_backups,
     demo_baseline,
-    demo_bills,
     demo_details,
     demo_domains,
     demo_files,
@@ -3582,7 +3581,6 @@ def populate(
         projects.set_status(db, ids[0], rec.project.key, status, "Discussed on the quarterly call", "demo")
     prospect(db, now)
     demo_seats.fill(db, ids, now=now)
-    demo_bills.fill(db, ids, now=now)
     demo_renewals.fill(db, ids[1], now=now)
     demo_year_plan.fill(db, ids[0], now=now)
     own_checks(db, ids, "demo")

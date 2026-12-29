@@ -203,6 +203,7 @@ RESOLVERS = {
     ),
     "standard_id": lambda site, browser, page, tenant: site.query("SELECT id FROM standards ORDER BY id LIMIT 1"),
     "draft_id": _draft,
+    "rest": lambda site, browser, page, tenant: "new",  # an old /bills address, which goes to Seats to bill
     "topic": lambda site, browser, page, tenant: "backups",
     "role_id": lambda site, browser, page, tenant: site.query("SELECT id FROM roles WHERE key = 'first_line'"),
     "plan_id": lambda site, browser, page, tenant: site.query(
@@ -217,7 +218,6 @@ RESOLVERS = {
     ),
     "sign_id": lambda site, browser, page, tenant: site.query("SELECT id FROM own_app_signs ORDER BY id LIMIT 1"),
     "period": _period,
-    "bill_id": lambda site, browser, page, tenant: site.query("SELECT MAX(id) FROM bills WHERE state = 'kept'"),
     "secret": _shared_link,
     "signed": _client_page,
     "code": _stop_code,

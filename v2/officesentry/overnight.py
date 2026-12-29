@@ -841,9 +841,6 @@ def _data_state(d: dict) -> str | None:
     return d.get("state") if isinstance(d.get("state"), str) else None
 
 
-_NOT_SAID = ("on", "state", "guid", "key", "immutableId", "policyId", "placesKnown")  # said another way, or an id
-
-
 def data_rule_changes(looked: Looked) -> Iterator[tuple]:
     """(the night, change, kind of rule, its name, before, after)."""
     for kind, (_, title) in DATA_KINDS.items():

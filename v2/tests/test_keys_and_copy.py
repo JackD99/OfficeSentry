@@ -24,7 +24,7 @@ def test_staff_get_the_shortcuts_list_and_each_menu_entry_has_its_own_letter(cli
     page = client.get("/").get_data(as_text=True)
     assert '<dialog id="keys"' in page and "/static/keys.js" in page
     letters = re.findall(r'<a href="[^"]+" data-go="([a-z])"', _menu(page))
-    assert {"h", "c", "b", "e", "s"} <= set(letters)
+    assert {"h", "c", "s"} <= set(letters)
     # The pages inside the menu's places keep the letters they had when each was in the menu itself.
     inside = dict(re.findall(r'<a href="([^"]+)" data-go="([a-z])"', page[page.index('<dialog id="keys"') :]))
     assert inside == {
@@ -32,10 +32,12 @@ def test_staff_get_the_shortcuts_list_and_each_menu_entry_has_its_own_letter(cli
         "/changes": "w",
         "/upcoming": "u",
         "/projects": "p",
+        "/emails": "e",
+        "/seats": "b",
         "/reporting": "m",
         "/reports": "r",
-        "/library": "l",
     }
+    assert re.search(r'<a href="/reports" data-go="r" data-go-also="l"', page)  # where the report library was
     letters += inside.values()
     assert len(letters) == len(set(letters))
     assert "data-keys-go" in page  # keys.js fills "Go to" from the menu and those

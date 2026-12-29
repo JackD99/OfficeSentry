@@ -2,6 +2,7 @@
     wording, where anything left alone follows the one for all clients. -#}
 {% extends "base.html" %}
 {% from "_macros.html" import csrf, icon, tenant_header with context %}
+{% from "_fold.html" import fold_head %}
 {% from "_scope.html" import scope, scope_here with context %}
 {% from "_overrides.html" import differing as clients_that_differ with context %}
 {% from "_pdf_looks.html" import look_picture %}
@@ -37,7 +38,7 @@
 {{ tenant_header(tenant, 'overrides', title='Report covers and wording', back=('Defaults and overrides', url_for('client_overrides.page', tenant_id=tenant.id))) }}
 {{ scope('Applies to ' ~ tenant.name ~ ' only.', 'Anything you leave alone follows the setting for all clients.') }}
 {% else %}
-<div class="page-head"><div><h2 class="page-title">Report covers and wording</h2>
+<div class="page-head"><div><h1 class="page-title">Report covers and wording</h1>
   <div class="sub">The cover, letter, small print and company details on the PDFs your clients get. Your name, logo and colour are under <a href="{{ url_for('branding.settings') }}">Branding</a>.</div></div></div>
 {{ scope_here() }}
 {% endif %}
@@ -63,8 +64,7 @@
   </section>
   {% endif %}
 
-  <section class="card" id="letter">
-    <h2>Cover letter</h2>
+  <details class="card fold" id="letter">{{ fold_head('Cover letter', ('Sent with reports' if (own.letter if tenant and 'letter' in own else (shared if tenant else s).letter) else 'Off')) }}
     {% if tenant %}
     <label>Letter <select name="letter">{% for key, label in k.LETTER_CHOICES.items() %}<option value="{{ key }}"{% if key == ('' if 'letter' not in own else 'on' if own.letter else 'off') %} selected{% endif %}>{{ label }}{% if not key %} ({{ 'with a letter' if shared.letter else 'no letter' }}){% endif %}</option>{% endfor %}</select></label>
     {% else %}
@@ -81,10 +81,9 @@
     </div>
     {% if tenant %}<p class="footnote">With somebody else's name here, the saved signature is left off and there's space to sign by hand.</p>
     {% else %}{{ picture('signature', 'Signature', 'A picture of it, ideally with a transparent background. Without one there\'s space to sign by hand.', s.signature) }}{% endif %}
-  </section>
+  </details>
 
-  <section class="card" id="wording">
-    <h2>Legal wording</h2>
+  <details class="card fold" id="wording">{{ fold_head('Legal wording', 'The small print at the end of every client report') }}
     <p>Printed at the end of every client report. The wording here is only a starting point and isn't legal advice, so have your own legal adviser check what you use.</p>
     {% for n in k.NOTICES %}
     {% set mine = (own.notices or {}).get(n.key, {}) %}
@@ -101,11 +100,10 @@
     {% endif %}
     </div>
     {% endfor %}
-  </section>
+  </details>
 
   {% if not tenant %}
-  <section class="card" id="company">
-    <h2>Company details</h2>
+  <details class="card fold" id="company">{{ fold_head('Company details', s.legal_name or 'Registered name, number and office') }}
     <p class="footnote">Printed at the foot of the letter and the end of each report. Fill in what your country asks for on business letters; blank ones are left out.</p>
     <label>Registered name <input name="legal_name" maxlength="{{ k.SHORT.legal_name }}" value="{{ s.legal_name }}" placeholder="e.g. Harbour IT Services Ltd"></label>
     <div class="form-row">
@@ -114,7 +112,7 @@
     </div>
     <label>Registered office <input name="address" maxlength="{{ k.SHORT.address }}" value="{{ s.address }}"></label>
     <label>VAT or tax number <input name="tax" maxlength="{{ k.SHORT.tax }}" value="{{ s.tax }}"></label>
-  </section>
+  </details>
   {% endif %}
   <div class="form-actions"><button class="primary">Save</button></div>
 </form>
@@ -122,9 +120,10 @@
   <h2>See it on a PDF</h2>
   <p>A short made-up report{% if tenant %} for {{ tenant.name }}{% endif %}, with what's saved now.</p>
   {% if can_open(sample) %}<p><a class="btn" href="{{ sample }}">{{ icon('download') }} Sample PDF</a></p>{% else %}<p class="muted small">The sample isn't part of the demo. Any client's report shows the same cover and wording.</p>{% endif %}
-  <h3>Words that fill themselves in</h3>
+  <details class="fold" id="fill-in">{{ fold_head('Words that fill themselves in', 'For the letter and the legal wording') }}
   <dl class="kv stacked">{% for word, what in placeholders.items() %}<dt><code>{{ word }}</code></dt><dd>{{ what|capitalize }}</dd>{% endfor %}</dl>
   <p class="muted small">Use them in the letter and the legal wording, braces included. <code>{report}</code> and <code>{about}</code> work in the letter only.</p>
+  </details>
 </aside>
 </div>
 {% if not tenant %}{{ clients_that_differ(differing, 'letter, logo or wording', 'stationery') }}{% endif %}

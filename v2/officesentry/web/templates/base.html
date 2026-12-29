@@ -2,7 +2,7 @@
 {% from "_demo_tour.html" import tour_bar, tour_picker, tour_words %}
 <!doctype html>
 {#- The person's own light or dark and colour theme (Account, Appearance; web/appearance.py). -#}
-<html lang="en" data-design="{{ look.design }}"{% if look.rows %} data-rows="{{ look.rows }}"{% endif %}{% if look.theme %} data-theme="{{ look.theme }}"{% endif %}{% if look.accent %} data-accent="{{ look.accent }}"{% endif %}>
+<html lang="en" data-design="{{ look.layout }}"{% if look.rows %} data-rows="{{ look.rows }}"{% endif %}{% if look.theme %} data-theme="{{ look.theme }}"{% endif %}{% if look.accent %} data-accent="{{ look.accent }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,7 +10,7 @@
   <link rel="icon" href="{{ url_for('branding.logo', v=brand.version) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='tokens.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='themes.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='app-previous.css' if look.design == 'previous' else 'app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='shared.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='menu.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='pages.css') }}">
@@ -21,19 +21,16 @@
   {% if public_demo %}<link rel="stylesheet" href="{{ url_for('static', filename='public-demo.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='demo-tour.css') }}">{% endif %}
   {#- Compact's menu folded to its icons stays folded (menu.js), set before the page draws so it doesn't jump. -#}
-  {% if look.design == 'previous' %}<script nonce="{{ csp_nonce }}">try { if (localStorage.getItem('menu') === 'folded') document.documentElement.classList.add('menu-folded'); } catch (e) {}</script>{% endif %}
+  {% if look.layout == 'compact' %}<script nonce="{{ csp_nonce }}">try { if (localStorage.getItem('menu') === 'folded') document.documentElement.classList.add('menu-folded'); } catch (e) {}</script>{% endif %}
   {% set layout_guide = setup_guide() if current_user else none %}
   {% if layout_guide %}<link rel="stylesheet" href="{{ url_for('static', filename='setup-guide.css') }}">{% endif %}
   {% block head %}{% endblock %}
 </head>
 <body{% if not brand.is_default %} class="branded"{% endif %}>
-{#- SETTINGS, the list of settings pages, is in web/settings_pages.py: add a new page there. It gives this template
-    settings_areas (the pages this person may open, in their groups) and setting_here (the one that's open). The
-    menu's entry shows once there's a page beyond the client list. -#}
+{#- Settings pages are listed in web/settings_pages.py: add a new page there. It gives this template settings_areas
+    (what this person may open, by subject) and setting_here (the page that's open). The menu's entry shows once
+    there's a page beyond the client list. -#}
 {% set MENU_SETTINGS = settings_areas|length > 0 %}
-{% macro menu_setting_link(s) -%}
-<a href="{{ s.href }}"{% if s == setting_here %} class="active" aria-current="page"{% endif %}>{{ s.title|ours }}</a>
-{%- endmacro %}
 {#- A menu entry is highlighted on its own page and on every page under the paths it owns ("/tenants" owns each
     client's pages, "/admin" every settings page), so a page added under one later is highlighted without being
     listed here. A path under one entry that belongs to another (custom reports, at /reporting/designs, are
@@ -47,11 +44,10 @@
 {#- The menu. One list of places, in one order, drawn three ways: labels across the top (Modern, and Compact on a
     narrow window), down the side (Compact on a laptop) and behind Menu on a phone. menu.css picks the one that shows.
     An entry is (endpoint, label, icon, the letter that opens it after "g" (static/keys.js), whether it's open now,
-    what it's for, whether it's this person's home page). -#}
+    whether it's this person's home page). -#}
 {% set MENU_MAIN = [] %}
-{% set MENU_MORE = [] %}
-{% macro menu_entry(place, endpoint, label, ico, go='', under=(), unless=(), about='', home=false) -%}
-{% set _ = place.append((endpoint, label, ico, go, menu_on_path(endpoint, under, unless)|trim == 'on', about, home)) %}
+{% macro menu_entry(place, endpoint, label, ico, go='', under=(), unless=()) -%}
+{% set _ = place.append((endpoint, label, ico, go, menu_on_path(endpoint, under, unless)|trim == 'on', false)) %}
 {%- endmacro %}
 {% set menu_staff = current_user and current_user.role != 'client' %}
 {% set menu_across = menu_staff and can('clients.compare') %}
@@ -60,24 +56,20 @@
 {% set _ = menu_entry(MENU_MAIN, 'reports.overview', 'All reports', 'library', under=('/reports',)) %}
 {% elif menu_staff %}
 {#- Staff: Today, Planning, the clients and Reports (web/places.py holds all of them but the clients, with their names,
-    order and pages), and under More what's looked at once a month. Keep it to these: a new page goes inside a place. Each entry needs the capability its page needs
+    order and pages). Keep it to these: a new page goes inside a place. Each entry needs the capability its page needs
     (web/access.py), so the menu only offers what opens. "g h" and the logo open the person's home page. -#}
 {% set menu_both = menu_across and can('reports.tenant') %}
-{% macro menu_place(p) %}{% set _ = MENU_MAIN.append((p.endpoint, p.title, p.icon, 'h' if p.home else '', p.here is not none, '', menu_both and p.home is not none)) %}{% endmacro %}
+{% macro menu_place(p) %}{% set _ = MENU_MAIN.append((p.endpoint, p.title, p.icon, 'h' if p.home else '', p.here is not none, menu_both and p.home is not none)) %}{% endmacro %}
 {% for p in work_places().places if not p.reports %}{% set _ = menu_place(p) %}{% endfor %}
 {% set _ = menu_entry(MENU_MAIN, 'tenants.dashboard', 'Your company' if one_company() else 'Clients', 'tenants', go='c', under=('/', '/across', '/tenants', '/runs', '/schedules', '/alerts', '/search'), unless=('/across/old-findings', '/across/library')) %}
 {% for p in work_places().places if p.reports %}{% set _ = menu_place(p) %}{% endfor %}
-{% if menu_across and can('billing.view') and not one_company() %}{% set _ = menu_entry(MENU_MORE, 'seats.index', 'Seats to bill', 'price', go='b', under=('/seats',), about='People and computers, beside what was agreed') %}{% endif %}
-{% if can('bills.manage') and not one_company() %}{% set _ = menu_entry(MENU_MORE, 'bills.index', "Distributors' bills", 'doc', under=('/bills',), about='What you pay for, beside what clients have') %}{% endif %}
-{% if can('emails.view') %}{% set _ = menu_entry(MENU_MORE, 'email.overview', 'Email reports', 'send', go='e', under=('/emails',), about='Schedules, and what was sent') %}{% endif %}
 {% endif %}
 {% set menu_settings_on = MENU_SETTINGS and menu_on_path('settings.index', ('/admin',))|trim == 'on' %}
-{% set menu_more_on = MENU_MORE|selectattr(4)|list|length > 0 %}
-{% macro menu_nav_link(e, about=false) -%}
-<a href="{{ url_for(e[0]) }}"{% if e[3] %} data-go="{{ e[3] }}"{% endif %}{% if e[4] %} class="active" aria-current="page"{% endif %}>{{ icon(e[2]) }}<span>{{ e[1] }}</span>{% if e[6] %} <span class="home-mark">Home</span>{% endif %}{% if about and e[5] %} <span class="about">{{ e[5] }}</span>{% endif %}</a>
+{% macro menu_nav_link(e) -%}
+<a href="{{ url_for(e[0]) }}"{% if e[3] %} data-go="{{ e[3] }}"{% endif %}{% if e[4] %} class="active" aria-current="page"{% endif %}>{{ icon(e[2]) }}<span>{{ e[1] }}</span>{% if e[5] %} <span class="home-mark">Home</span>{% endif %}</a>
 {%- endmacro %}
-{% macro menu_settings_link(cls='', about=false) -%}
-<a href="{{ url_for('settings.index') }}" data-go="s" class="{{ ('active ' if menu_settings_on) ~ cls }}"{% if menu_settings_on %} aria-current="page"{% endif %}>{{ icon('settings') }}<span>Settings</span>{% if about %} <span class="about">Clients, branding, team and system</span>{% endif %}</a>
+{% macro menu_settings_link() -%}
+<a href="{{ url_for('settings.index') }}" data-go="s" class="to-settings{{ ' active' if menu_settings_on }}"{% if menu_settings_on %} aria-current="page"{% endif %}>{{ icon('settings') }}<span>Settings</span></a>
 {%- endmacro %}
 {#- The jump box (jump.js) opens from the button; "/", Ctrl+K and ⌘K open it too. Without script it's the search
     form (/search) instead, or a link to it where a box doesn't fit. -#}
@@ -91,7 +83,7 @@
 {% endif %}
 {% if menu_staff %}<button type="button" class="nav-search-btn" data-jump-open hidden aria-keyshortcuts="/ Control+K Meta+K">{{ icon('search') }}<span>{{ words }}</span><kbd aria-hidden="true">/</kbd></button>{% endif %}
 {%- endmacro %}
-{#- Every place in order, for the side menu and the phone's: nothing is folded away behind More. -#}
+{#- Every place in order, for the side menu and the phone's: none is folded away. -#}
 {% macro menu_places() -%}
 {% for e in MENU_MAIN %}
 {{ menu_nav_link(e) }}
@@ -99,9 +91,6 @@
 <a class="nav-client" href="{{ url_for('tenants.tenant', tenant_id=open_client.id) }}">{{ icon('arrow') }}<span><span class="sr-only">Open now: </span>{{ open_client.name }}</span></a>
 {%- endif %}
 {% endfor %}
-{% if MENU_MORE %}<div class="nav-more" role="group" aria-label="More">
-{% for e in MENU_MORE %}{{ menu_nav_link(e) }}
-{% endfor %}</div>{% endif %}
 {% if MENU_SETTINGS %}{{ menu_settings_link() }}{% endif %}
 {%- endmacro %}
 {#- Who is signed in and what is theirs alone. Sign out sits apart, after a line. -#}
@@ -158,19 +147,9 @@
     <nav class="nav bar-nav" aria-label="Main">
       {% for e in MENU_MAIN %}{{ menu_nav_link(e) }}
       {% endfor %}
-      {% if MENU_MORE or MENU_SETTINGS %}
-      <details class="menu more-nav{{ ' only-narrow' if not MENU_MORE }}">
-        <summary class="{{ 'active' if menu_more_on else 'holds-settings' if menu_settings_on }}">More{% if menu_more_on %}<span class="sr-only">, open now: {{ (MENU_MORE|selectattr(4)|first)[1] }}</span>{% endif %} {{ icon('chevron', 'turns') }}</summary>
-        <div class="menu-panel">
-          {% for e in MENU_MORE %}{{ menu_nav_link(e, about=true) }}
-          {% endfor %}
-          {% if MENU_SETTINGS %}{{ menu_settings_link('narrow-only', about=true) }}{% endif %}
-        </div>
-      </details>
-      {% endif %}
       <div class="bar-end">
         {{ menu_find(form=false) }}
-        {% if MENU_SETTINGS %}{{ menu_settings_link('wide-only') }}{% endif %}
+        {% if MENU_SETTINGS %}{{ menu_settings_link() }}{% endif %}
       </div>
     </nav>
     {{ menu_account_list() }}
@@ -184,7 +163,7 @@
       </div>
     </details>
   </header>
-  {% if look.design == 'previous' %}
+  {% if look.layout == 'compact' %}
   <aside class="sidebar" aria-label="Menu and account">
     {{ menu_brand_mark() }}
     <nav class="nav" aria-label="Main">{{ menu_find() }}{{ menu_places() }}</nav>
@@ -214,32 +193,8 @@
         Clients won't be collected and scheduled emails won't be sent until it is. With Docker, run <code class="nowrap">docker compose up -d</code> on the server.</span>{% if can_open('system.status') %}<a class="btn sm" href="{{ url_for('system.status') }}">System status</a>{% endif %}</div>{% endif %}
       {% for e in expiring_certificates %}<div class="callout {{ e.tone }}" role="status">{{ icon('alert') }}<span class="grow"><strong>{{ e.headline }}</strong>
         {{ e.consequence }}</span>{% if e.kind == 'mail' %}<a class="btn sm" href="{{ url_for('email.settings') }}">Renew it</a>{% elif e.kind == 'sign_in' %}<a class="btn sm" href="{{ url_for('sso.settings_page') }}">{{ 'Finish replacing it' if e.replacing else 'Replace it' }}</a>{% elif e.replacing %}<a class="btn sm" href="{{ url_for('admin.connections') }}#conn-{{ e.id }}">Finish replacing it</a>{% else %}<a class="btn sm" href="{{ url_for('admin.connections') }}#conn-{{ e.id }}">Replace it</a>{% endif %}</div>{% endfor %}
-      {#- A settings page: the way back to the directory, then every page beside it where there's room (settings.css),
-          or this group's pages behind its name where there isn't. The page's own title is an <h2 class="page-title">. -#}
-      {% if setting_here %}
-      <div class="settings">
-      <header class="settings-head">
-        <h1><a href="{{ url_for('settings.index') }}">{{ icon('arrow', 'back') }} Settings</a></h1>
-        {% for area in settings_areas if area.name == setting_here.area %}
-        <details class="menu settings-group">
-          <summary class="btn sm">{{ area.name }} {{ icon('chevron', 'chev') }}</summary>
-          <nav class="menu-panel" aria-label="{{ area.name }} settings">
-            {% for s in area.pages %}{{ menu_setting_link(s) }}{% endfor %}
-          </nav>
-        </details>
-        {% endfor %}
-      </header>
-      <nav class="settings-nav" aria-label="Settings">
-        {% for area in settings_areas %}
-        <p id="settings-{{ loop.index }}">{{ area.name }}</p>
-        <ul aria-labelledby="settings-{{ loop.index }}">
-          {#- A page under another is listed while either of them is open. -#}
-          {% for s in area.pages if not s.under or s.under in (setting_here.endpoint, setting_here.under) %}<li{% if s.under %} class="under"{% endif %}>{{ menu_setting_link(s) }}</li>{% endfor %}
-        </ul>
-        {% endfor %}
-      </nav>
-      <div class="settings-body">
-      {% endif %}
+      {#- A settings page: the way back, the other subjects beside it and its own subject's pages above it. -#}
+      {% if setting_here %}{% include "_settings_frame.html" %}{% endif %}
       {#- The other pages of the place that's open (web/places.py), with how much is waiting on each. Today draws it beside its own controls. -#}
       {% block places %}{% if menu_staff and work_places().here %}{% with links = work_places().links() %}{% if links %}
       <nav class="tab-pages places" aria-label="{{ work_places().here.title }}">
@@ -281,8 +236,9 @@
 <script src="{{ url_for('static', filename='menu.js') }}" nonce="{{ csp_nonce }}"></script>
 <script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
 <script src="{{ url_for('static', filename='rows.js') }}" nonce="{{ csp_nonce }}"></script>
+<script src="{{ url_for('static', filename='save.js') }}" nonce="{{ csp_nonce }}"></script>
 <script src="{{ url_for('static', filename='return.js') }}" nonce="{{ csp_nonce }}"></script>
-{% if look.design != 'previous' %}<script src="{{ url_for('static', filename='compare.js') }}" nonce="{{ csp_nonce }}"></script>{% endif %}
+{% if look.layout != 'compact' %}<script src="{{ url_for('static', filename='compare.js') }}" nonce="{{ csp_nonce }}"></script>{% endif %}
 <script src="{{ url_for('static', filename='place.js') }}" nonce="{{ csp_nonce }}"></script>
 {% if current_user and current_user.role != 'client' %}
 {% include "_jump.html" %}

@@ -5,6 +5,7 @@ from dataclasses import replace
 
 from officesentry.reports.specific import ENTRIES, Entry
 from officesentry.reports.views import View
+from tests.library_rows import entry_of
 
 # name -> (the entry its table is on, [(kind of filter as in the address, column, values)])
 FILTERS = {
@@ -123,7 +124,7 @@ FILTERS = {
 def asked(name: str) -> Entry:
     """The entry of that name, or the one whose table the filter is for, with the filter on."""
     if name not in FILTERS:
-        return ENTRIES[name]
+        return entry_of(name)
     key, filters = FILTERS[name]
     entry = ENTRIES[key]
     view = View.parse([(kind, f"{entry.table}/{column}:{v}") for kind, column, *values in filters for v in values])

@@ -63,7 +63,7 @@ def first_month_kept(conn, tenant_id: int, now: datetime | None = None) -> str:
     it, so nothing waits for the daily prune to go. ``retention`` reads the same setting for the prune (it can't be
     asked here, because it needs the collectors)."""
     key = client_settings.RETENTION + "call_months"
-    raw = client_settings.own(conn, tenant_id, (key,)).get(key)
+    raw = client_settings.given(conn, tenant_id, (key,)).get(key)
     if raw is None:
         row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
         raw = row["value"] if row else PEOPLE_MONTHS

@@ -141,7 +141,7 @@ def test_where_they_list(admin, db, two_tenants):
         shown.index(f'href="{h}"') for _, _, h in (mfa, domains, licences)
     )
     assert "Bravo Inc" in shown and "All clients" in shown
-    assert "Recently viewed" not in _html(admin, "/reports?use=offboarding")
+    assert "Recently viewed" not in _html(admin, "/reports/for/offboarding")
     # On one client: the same reports there, whichever client they were opened on.
     for shown in (_section(_html(admin, f"/reports?tenant={alpha}")), _viewed(admin, alpha)):
         for key in ("mfa", "domains", "licences"):
@@ -337,9 +337,8 @@ def test_new_reports_are_a_job_of_their_own(admin, db, two_tenants, monkeypatch)
     alpha, _ = two_tenants
     monkeypatch.setattr(library, "__version__", "2.10.3")
     page = _html(admin, "/reports")
-    assert "New in 2.10" in page and page.index("New in 2.10") < page.index("Has a leaver lost all access?")
+    assert 'use=new">New in 2.10<span class="n">' in page
     page = _html(admin, f"/reports?tenant={alpha}&use=new")
-    assert "The reports version 2.10 added." in page
     assert f'href="/tenants/{alpha}/data/laptop-protection"' in page
     assert f'href="/tenants/{alpha}/data/mfa"' not in page
     monkeypatch.setattr(library, "__version__", "2.99.0")  # a release that added none

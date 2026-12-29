@@ -65,7 +65,7 @@ def enabled(conn) -> bool:
 def left_out(conn, tenant_id: int) -> bool:
     """Whether this client's evidence is never shared by a link, whatever holds for the rest."""
     key = client_settings.SHARE_KEY
-    return key in client_settings.own(conn, tenant_id, (key,))
+    return client_settings.given(conn, tenant_id, (key,)).get(key) == client_settings.OUT
 
 
 def allowed(conn, tenant_id: int) -> bool:

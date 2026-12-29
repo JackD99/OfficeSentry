@@ -1,0 +1,29 @@
+{#- Round every settings page (base.html): the way back to all of them, every subject down the side where there's room
+    (settings.css) or this group's behind its name where there isn't, and the pages of the open subject above its own.
+    base.html closes the two divs. The page's own title is an <h1 class="page-title">. -#}
+{% macro subject_link(s) -%}
+<a href="{{ s.href }}"{% if s == settings_subject %} class="active" aria-current="true"{% endif %}>{{ s.title|ours }}</a>
+{%- endmacro %}
+<div class="settings">
+<div class="settings-head">
+  <a class="settings-back" href="{{ url_for('settings.index') }}">{{ icon('arrow', 'back') }} Settings</a>
+  <details class="menu settings-group">
+    <summary class="btn sm">{{ settings_subject.area }} {{ icon('chevron', 'chev') }}</summary>
+    <nav class="menu-panel" aria-label="{{ settings_subject.area }} settings">
+      {% for area in settings_areas if area.name == settings_subject.area %}{% for s in area.subjects %}{{ subject_link(s) }}{% endfor %}{% endfor %}
+    </nav>
+  </details>
+</div>
+<nav class="settings-nav" aria-label="Settings">
+  {% for area in settings_areas %}
+  <p id="settings-{{ loop.index }}">{{ area.name }}</p>
+  <ul aria-labelledby="settings-{{ loop.index }}">{% for s in area.subjects %}<li>{{ subject_link(s) }}</li>{% endfor %}</ul>
+  {% endfor %}
+</nav>
+<div class="settings-body">
+{% if settings_subject.parts|length > 1 %}
+<nav class="tab-pages" aria-label="{{ settings_subject.title|ours }}">
+  {% for p in settings_subject.parts %}<a href="{{ p.href }}"{% if p == setting_here %} class="active" aria-current="page"{% endif %}>{{ p.title|ours }}</a>
+  {% endfor %}
+</nav>
+{% endif %}

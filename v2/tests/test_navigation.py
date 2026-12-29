@@ -81,12 +81,12 @@ def test_every_tenant_page_opens_one_tab(client, db, seeded):
         f"/tenants/{alpha}/sites": ("People", "Sites"),
         f"/tenants/{alpha}/sites/{sd.SITE_USAGE[0]['siteId']}": ("People", "Sites"),
         f"/tenants/{alpha}/schedules": ("Emails", None),
-        f"/tenants/{alpha}/collection": ("Settings", "Data collection"),
+        f"/tenants/{alpha}/collection": ("Settings", "Collection"),
         f"/tenants/{alpha}/manage": ("Settings", "Manage"),
         f"/tenants/{alpha}/offboard": ("Settings", "Manage"),
         f"/tenants/{alpha}/report-history": ("Emails", None),
         f"/tenants/{alpha}/schedules/new": ("Emails", None),
-        _run_href(client, alpha): ("Settings", "Data collection"),
+        _run_href(client, alpha): ("Settings", "Collection"),
     }
     for url, (tab, sub) in pages.items():
         resp = client.get(url)
@@ -206,13 +206,13 @@ def test_reports_tab_opens_on_the_catalogue(client, db, vault, seeded):
         directory = _directory(page)
         hrefs = re.findall(r'href="(/tenants/[^"]+)"', directory)
         first = hrefs.index(f"/tenants/{alpha}/report")
-        assert hrefs[first + 1 : first + 3] == [f"/tenants/{alpha}/evidence", f"/tenants/{alpha}/projects"]
+        assert hrefs[first + 1 : first + 3] == [f"/tenants/{alpha}/evidence", f"/tenants/{alpha}/changes"]
         assert {f"/tenants/{alpha}/data/{k}" for k in data_reports.REPORTS if registry.main_of(k) == k} <= set(hrefs)
         assert f"/tenants/{alpha}/designs/{did}" in hrefs
         view = f"/tenants/{alpha}/data/mailboxes?f=forwarding%2Foutside-the-organisation%3AYes"
         assert any(h.startswith(view) for h in hrefs)
         assert "New custom report" in directory and 'href="/reporting/designs"' in directory
-        assert re.search('data-report-search="(report-directory|client-reports)"', page)
+        assert re.search('data-find-reports="client-reports"', page)
         assert re.search(r"Your views</h[23]>", directory)
     page = client.get(f"/tenants/{alpha}/data").get_data(as_text=True)
     assert _active(_tab_bar(page)) == ["Reports"] and '<nav class="report-menu"' not in page
@@ -280,7 +280,7 @@ def _menu(page: str) -> tuple[list[str], list[str]]:
 
     top = page[page.index('<header class="topbar') : page.index("</header>")]
     bar, listed = (lit(nav) for nav in re.findall(r'<nav class="nav[^"]*" aria-label="Main">(.*?)</nav>', top, re.S))
-    assert listed == list(dict.fromkeys(bar)), (bar, listed)  # Settings is under More and at the end of the bar
+    assert listed == list(dict.fromkeys(bar)), (bar, listed)  # Settings is in both
     accounts = [lit(part) for part in re.findall(r'<div class="account">(.*?)<p class="powered-by">', top, re.S)]
     assert len(accounts) == 2 and accounts[0] == accounts[1]
     return listed, accounts[0]
@@ -323,9 +323,9 @@ def test_every_page_lights_the_menu_entry_it_belongs_to(client, db, seeded):
         "/renewals": "Planning",
         "/microsoft-changes": "Planning",
         "/microsoft-changes/text-codes": "Planning",
-        "/emails": "Email reports",
-        "/emails/digests/new": "Email reports",
-        "/emails/views/new": "Email reports",
+        "/emails": "Planning",
+        "/emails/digests/new": "Planning",
+        "/emails/views/new": "Planning",
         "/reporting": "Planning",
         "/reporting/plans/new": "Planning",
         "/projects": "Planning",
@@ -385,9 +385,7 @@ def test_a_page_opened_from_a_list_says_where_it_came_from(client, db, seeded):
         assert f'<div class="crumbs"><a href="/tenants/{alpha}/schedules">&larr; Emails</a></div>' in page, url
         assert _active(_tab_bar(page)) == ["Emails"] and ">Back</a>" not in page, url
     digest = client.get("/emails/digests/new").get_data(as_text=True)
-    assert (
-        '<div class="crumbs"><a href="/emails">Email reports</a><span>/</span><span>New digest</span></div>' in digest
-    )
+    assert '<div class="crumbs"><a href="/emails">To send</a><span>/</span><span>New digest</span></div>' in digest
     plan = client.get("/reporting/plans/new").get_data(as_text=True)
     assert (
         "<span>/</span><span>New report plan</span></div>" in plan

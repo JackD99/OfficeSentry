@@ -2,10 +2,13 @@
 {% extends "base.html" %}
 {% from "_macros.html" import csrf, icon with context %}
 {% from "_extra_data.html" import listed %}
+{% from "_fold.html" import fold_head %}
+{% from "_scope.html" import scope_here with context %}
 {% block title %}What's collected · Office Sentry{% endblock %}
 {% block content %}
-<div class="page-head"><div><h2 class="page-title">What's collected</h2>
+<div class="page-head"><div><h1 class="page-title">What's collected</h1>
   <p class="sub">Everything is on for a client unless somebody switches it off. Open one to see how it stands.</p></div></div>
+{{ scope_here() }}
 
 {% if to_make %}
 <div class="callout" role="status" id="setup">{{ icon('shield') }}<span class="grow"><strong>Set up {{ names[to_make[1][0]] }}{% if to_make[1]|length > 1 %} and {{ names[to_make[1][1]] }}{% endif %}.</strong>
@@ -13,8 +16,8 @@
   {% if acting %}<form method="post" action="{{ url_for('audit_addon.start_setup' if to_make[1][0] == 'audit' else 'defender_app.start_setup') }}">{{ csrf() }}<input type="hidden" name="cloud" value="{{ to_make[0] }}"><button class="primary sm">Sign in to Microsoft</button></form>{% endif %}</div>
 {% endif %}
 
-<section class="card flush" id="clients">
-  <div class="card-head"><h2>Clients</h2></div>
+{% set off, to_ask = clients|rejectattr(1)|list|length, clients|selectattr(4)|list|length %}
+<details class="card flush fold" id="clients"{% if clients|length <= 8 %} open{% endif %}>{{ fold_head('Clients', '%s, extra detail off for %d%s'|format(clients|length|plural('client'), off, ', %d to send a link'|format(to_ask) if to_ask else '')) }}
   {% if clients %}
   <form method="post" action="{{ url_for('extra_data.save_many') }}" id="many">{{ csrf() }}</form>
   <table class="stack-sm">
@@ -40,7 +43,7 @@
   {% else %}
   <p class="intro muted">No clients yet.</p>
   {% endif %}
-</section>
+</details>
 
 <section class="card" id="list">
   <h2>The extra detail</h2>

@@ -39,8 +39,6 @@ If the number of licences to renew changes after you price it, the old price sto
 - **Not priced** means nobody has given a price. It's never shown as £0, and every total says how many lines it leaves out.
 - **Nothing to pay** is a licence you've decided not to renew.
 
-What your distributor bills you isn't used here.
-
 ## The client's version
 
 1. Under **Client sees**, tick **Line** for each line they should see.

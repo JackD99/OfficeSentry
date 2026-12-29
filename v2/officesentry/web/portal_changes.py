@@ -1,5 +1,6 @@
 """Changes that alter what clients' people see in their portal: the portal's own settings, and a client joining or
-leaving a group that has a choice of its own (``client_portal.for_tenant`` works out who sees what).
+leaving a group that has a choice of its own (``client_portal.for_tenant`` works out who sees what). A group's other
+settings change the same ways, so what that does to its clients is asked about here too (``settings_reach.py``).
 
 ``saved`` makes the change, compares what every client with people of its own sees before and after, and takes it
 back if that differs for anyone until whoever is making it has agreed to exactly that (``web/confirm_change.py``). It
@@ -14,14 +15,14 @@ import json
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 
-from flask import g
+from flask import flash, g, redirect
 
 from .. import client_portal as portal
 from ..db import transaction
 from ..reports import data_reports, schemes
 from ..reports.registry import DECLARED
 from ..text import plural
-from . import confirm_change, portal_people
+from . import client_overrides, confirm_change, portal_people, settings_reach
 
 LISTED = 8  # titles named before "and N more"
 ROLES = "Their role still limits what each person can open. Nothing is emailed to them about this."
@@ -41,8 +42,8 @@ class Effect:
 class _Ask(Exception):
     """Takes the change back (the transaction rolls back) and carries what to show."""
 
-    def __init__(self, effects: list[Effect], gains: int, token: str):
-        self.effects, self.gains, self.token = effects, gains, token
+    def __init__(self, effects: list[Effect], gains: int, token: str, reach: settings_reach.Reach):
+        self.effects, self.gains, self.token, self.reach = effects, gains, token, reach
 
 
 def _keys() -> tuple[tuple[str, ...], tuple[str, ...]]:
@@ -95,18 +96,66 @@ def saved(
     less: tuple[str, str] | None = None,
     about: str = "",
     always: bool = False,
+    settings_ask: bool = True,
     **page,
 ):
     """Make ``change`` (which also audits itself) and return None, or the page to show instead when it would change
     what any client's people see and that hasn't been agreed to. ``about`` says what else the change means there,
     ``less`` is the title and button when nobody would see more than now, and ``always`` asks even when nobody would
-    see anything different."""
+    see anything different. It also asks when a client's settings would change through its groups or, without
+    ``settings_ask``, only when that would delete history."""
+    asked = _tried(change, always, settings_ask, "")
+    if asked is None:
+        return None
+    if isinstance(asked, settings_reach.Refused):
+        flash(str(asked), "error")
+        return redirect(back)
+    lost = asked.reach.losses()
+    if not (lost or asked.effects or always or settings_ask):  # nothing is that old, so there's nothing to ask about
+        asked = _tried(change, always, settings_ask, asked.token)
+        if asked is None:
+            return None
+        if isinstance(asked, settings_reach.Refused):
+            flash(str(asked), "error")
+            return redirect(back)
+        lost = asked.reach.losses()  # somebody else changed something meanwhile
+    n = asked.gains
+    if not n and less:
+        title, button = less
+    moved = asked.reach.rows()
+    lead = f"This would show {plural(n, 'client')} more than {'it sees' if n == 1 else 'they see'} now." if n else ""
+    if moved:
+        reached = len(asked.reach.clients())
+        lead = f"{lead} It changes the settings of {plural(reached, 'client')}.".strip()
+    if lost:
+        lead += " Some of their older history would be deleted."
+    return confirm_change.ask(
+        title,
+        token=asked.token,
+        button=button,
+        back=back,
+        danger=bool(lost),
+        lead=lead or "Nobody would see more than they do now.",
+        notes=[x for x in (about, ROLES if n else "", *(client_overrides.RETENTION_NOTES if lost else ())) if x],
+        effects=asked.effects,
+        moved=moved,
+        losses=lost,
+        **page,
+    )
+
+
+def _tried(change, always: bool, settings_ask: bool, harmless: str) -> _Ask | settings_reach.Refused | None:
+    """Make the change, or take it back and say what has to be agreed to first. ``harmless`` is the token of a change
+    that turned out to delete nothing."""
     reports, evidence = _keys()
     people = portal.people(g.db)
     try:
         with transaction(g.db):
             before = {t: portal.for_tenant(g.db, t).choice for t in people}
+            settings_before = settings_reach.look()
             change()
+            reach = settings_reach.Reach(settings_before)
+            reach.check()
             gains, losses = {}, {}
             for tenant_id, was in before.items():
                 now = portal.for_tenant(g.db, tenant_id).choice
@@ -114,9 +163,9 @@ def saved(
                     gains[tenant_id] = found
                 if gone := portal.added(now, was, reports, evidence):
                     losses[tenant_id] = gone
-            if gains or losses or always:
-                token = _token(gains, losses)
-                if not confirm_change.agreed(token):
+            if gains or losses or always or (reach and settings_ask) or reach.shortens:
+                token = _token(reach.fingerprint(), gains, losses)
+                if token != harmless and not confirm_change.agreed(token):
                     names = dict(g.db.execute("SELECT id, name FROM tenants").fetchall())
                     effects = [
                         Effect(
@@ -130,28 +179,15 @@ def saved(
                         )
                         for t in gains.keys() | losses.keys()
                     ]
-                    raise _Ask(sorted(effects, key=lambda x: x.tenant.lower()), len(gains), token)
-    except _Ask as asked:
+                    raise _Ask(sorted(effects, key=lambda x: x.tenant.lower()), len(gains), token, reach)
+            reach.settle()
+    except (_Ask, settings_reach.Refused) as asked:
+        return asked
+    finally:
         g.pop("portals", None)
-        n = asked.gains
-        if not n and less:
-            title, button = less
-        return confirm_change.ask(
-            title,
-            token=asked.token,
-            button=button,
-            back=back,
-            lead=f"This would show {plural(n, 'client')} more than {'it sees' if n == 1 else 'they see'} now."
-            if n
-            else "Nobody would see more than they do now.",
-            notes=[x for x in (about, ROLES if n else "") if x],
-            effects=asked.effects,
-            **page,
-        )
-    g.pop("portals", None)
     return None
 
 
-def _token(*found: dict[int, portal.Added]) -> str:
-    text = json.dumps([[(t, asdict(x)) for t, x in sorted(d.items())] for d in found], sort_keys=True)
+def _token(settings: list, *found: dict[int, portal.Added]) -> str:
+    text = json.dumps([settings, *([(t, asdict(x)) for t, x in sorted(d.items())] for d in found)], sort_keys=True)
     return hashlib.sha256(text.encode()).hexdigest()[:32]

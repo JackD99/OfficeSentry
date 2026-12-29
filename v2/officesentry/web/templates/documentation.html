@@ -4,13 +4,13 @@
 {% from "_scope.html" import scope_here with context %}
 {% from "_signin_check.html" import signin_check %}
 {% from "_progress.html" import progress_script with context %}
+{% from "_fold.html" import fold_head, ticked %}
 {% from "_overrides.html" import differing as differing_list with context %}
 {% block title %}Hudu and IT Glue · Office Sentry{% endblock %}
 {% block content %}
 {% set label = tool.label if tool else 'Hudu or IT Glue' %}
 {% set matched = rows|selectattr('row')|list|length %}
-<div class="page-head"><div><h2 class="page-title">Hudu and IT Glue</h2><div class="sub">Keep one record per client in your documentation tool, saying how their Microsoft 365 is set up. Off until you switch a client on, after seeing exactly what its record will say.</div></div>
-  {% if on %}<span class="pill ok">On for {{ on }}</span>{% else %}<span class="pill">Off</span>{% endif %}</div>
+<div class="page-head"><div><h1 class="page-title">Hudu and IT Glue</h1><div class="sub">Keep one record per client in your documentation tool, saying how their Microsoft 365 is set up. Off until you switch a client on, after seeing exactly what its record will say.</div></div></div>
 {{ scope_here() }}
 <div class="callout" role="note">{{ icon('info') }}<div><strong>New, and not yet tried on a real account.</strong> This was built from Hudu's and IT Glue's own API documentation. Start with one client and look at its record there before you switch on the rest.</div></div>
 {{ signin_check(check, url_for('documentation.progress', check=check.id) if check else '') }}
@@ -21,7 +21,6 @@
 {% if not_emptied %}<div class="callout bad" role="alert">{{ icon('alert') }}<div><strong>{{ not_emptied|counted('old record') }} may still hold a client's details in the wrong place.</strong> It hasn't been emptied: see <a href="#leftovers">Old records</a>.</div></div>{% endif %}
 
 <section class="card" id="now">
-  <h2>Now</h2>
   <dl class="kv">
     <dt>Connection</dt><dd>{% if connected %}{{ label }}{% if tool.key == 'hudu' %} at <span class="mono">{{ s['documentation.address'] }}</span>{% else %}, {{ regions[s['documentation.address']][0] }}{% endif %}, checked {{ ts(s['documentation.checked_at']) }}{% elif check and check.pending %}{{ label }}, being checked{% elif tool %}{{ label }}, saved but not working yet{% else %}Not set up{% endif %}</dd>
     <dt>Record type</dt><dd>{% if s['documentation.type_id'] %}“{{ type_name }}” is there{% elif connected %}Not made yet{% else %}Connect first{% endif %}</dd>
@@ -30,9 +29,9 @@
 </section>
 
 <div class="grid-main">
-<form method="post" action="{{ url_for('documentation.save') }}" class="card" id="connection">
+<details class="card fold" id="connection"{% if not connected %} open{% endif %}>{{ fold_head('Connection', label ~ ', connected' if connected else label ~ ', not working yet' if tool else 'Not set up') }}
+<form method="post" action="{{ url_for('documentation.save') }}" data-changes>
   {{ csrf() }}
-  <h2>Connection</h2>
   <fieldset class="choices"><legend>Which one do you use?</legend><div class="check-list">
     {% for key, t in every_tool.items() %}<label class="check"><input type="radio" name="tool" value="{{ key }}" {% if (tool.key if tool else 'hudu') == key %}checked{% endif %}> {{ t.label }}</label>{% endfor %}
   </div></fieldset>
@@ -51,6 +50,7 @@
   <p class="footnote">Removing it, or moving to another address, forgets the key and every match. Records already made stay there and nothing updates them. To have them marked or emptied, switch the clients off first. Then revoke the key in {{ label }} too: removing it here doesn't.</p>{% endif %}
   <div class="form-actions"><button class="primary">Save and check</button></div>
 </form>
+</details>
 <div class="stack">
 <section class="card" id="check">
   <h2>Check the connection</h2>
@@ -66,14 +66,15 @@
   <div class="form-actions"><button class="primary" {% if check and check.pending %}disabled{% endif %}>Make it</button></div>
 </form>
 {% endif %}
-<form method="post" action="{{ url_for('documentation.parts') }}" class="card" id="sends">
+<details class="card fold" id="sends">{{ fold_head('What each record says', ticked(parts|select('in', chosen)|list|length, parts|length)) }}
+<form method="post" action="{{ url_for('documentation.parts') }}" data-changes>
   {{ csrf() }}
-  <h2>What each record says</h2>
   <div class="check-list">{% for key, part in parts.items() %}<label class="check"><input type="checkbox" name="parts" value="{{ key }}" {% if key in chosen %}checked{% endif %}> <span><strong>{{ part.title }}</strong><span class="hint">{{ part.sends }}{% if part.careful %} {{ part.careful }} Everyone who can open the {{ tool.company if tool else 'company' }} in {{ label }} can read it, and that may include the client.{% endif %}</span></span></label>
   {% endfor %}</div>
   <p class="footnote">Never sent: passwords, keys, findings, who has no MFA, which accounts are break-glass, and anyone a Conditional Access policy leaves out. Names are sent as they are.</p>
   <div class="form-actions"><button>Save parts</button></div>
 </form>
+</details>
 </div>
 </div>
 
@@ -95,9 +96,9 @@
 </section>
 {% endif %}
 
-<form method="post" action="{{ url_for('documentation.match') }}" class="card" id="clients">
+<details class="card fold" id="clients"{% if rows|length <= 8 %} open{% endif %}>{{ fold_head('Clients and their ' ~ (tool.companies_word if tool else 'companies'), '%d of %d matched, %d switched on'|format(matched, rows|length, on)) }}
+<form method="post" action="{{ url_for('documentation.match') }}" data-changes>
   {{ csrf() }}
-  <h2>Clients and their {{ tool.companies_word if tool else 'companies' }}</h2>
   {% if not companies %}
   <p class="muted small">Connect {{ label }} to read your {{ tool.companies_word if tool else 'companies' }}, then match each client to one here.</p>
   {% elif not rows %}
@@ -125,9 +126,10 @@
   <div class="form-actions sticky-actions"><button class="primary">Save {{ tool.companies_word }}</button></div>
   {% endif %}
 </form>
+</details>
 {{ differing_list(differing, 'record', 'documentation.parts') }}
 {% endblock %}
-{% block scripts %}
+{% block scripts %}<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>
 {% if check and check.pending %}{{ progress_script() }}{% endif %}
 <script nonce="{{ csp_nonce }}">
 (function () {

@@ -102,7 +102,7 @@
 {%- if op == 'undo' and said %}<span class="sub">By {{ said.by }}, {{ said.at|day }}</span>{% endif %}
 {%- endif %}
 {% endcall %}
-{% else %}{{ report_table(tv, csv, lead=lead, **({'compare': key == 'mfa' and tv.section.columns and tv.section.columns[0] in ('Account', 'Guest')} if look.design != 'previous' else {})) }}
+{% else %}{{ report_table(tv, csv, lead=lead, **({'compare': key == 'mfa' and tv.section.columns and tv.section.columns[0] in ('Account', 'Guest')} if look.layout != 'compact' else {})) }}
 {% endif %}
 {% endif %}
 {% endmacro %}
@@ -233,7 +233,7 @@
   {% for part in report.joined if not part.unavailable and (part.tiles or part.highlights) %}<h3>{{ part.heading }}</h3>{{ headline(part, links[part.key]) }}{% endfor %}
 </details>
 {% endif %}
-{#- For the team: what the report library has on the same data, with this client's numbers. -#}
+{#- For the team: the detailed reports on the same data, with this client's numbers. -#}
 {% set more = specific_beside(tenant.id, report) if current_user.role != 'client' and not day.on and not strip else none %}
 {% if more %}
 <nav class="fam-next" aria-label="Detailed reports">

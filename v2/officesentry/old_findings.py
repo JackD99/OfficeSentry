@@ -192,22 +192,25 @@ def with_plans(conn, tenants) -> list:
 
 
 def to_decide(conn, tenants, now: datetime | None = None) -> int:
-    """``collect(...).count(NEEDS)``, for a page that shows only that figure: it counts them without reading each."""
+    """How many checks have old findings that still need a decision, which is how many decisions there are to make:
+    ``len(collect(...).groups(NEEDS))``, for a page that shows only that figure, without reading each finding."""
     now = now or datetime.now(UTC)
     ids = [t["id"] for t in tenants]
     rows = conn.execute(
-        "SELECT tenant_id, rule_key, handed_to, COUNT(*) AS n FROM findings"
+        "SELECT DISTINCT tenant_id, rule_key, handed_to FROM findings"
         f" WHERE tenant_id IN ({','.join('?' * len(ids))}) AND {findings.IS_OPEN} AND first_seen < ?"
-        " AND outside_at IS NULL GROUP BY tenant_id, rule_key, handed_to",
+        " AND outside_at IS NULL",
         (*ids, now.strftime(findings.ISO), before(now)),
     ).fetchall()
     places, _ = _projects(conn, with_plans(conn, tenants))
     planned = {at for at, rec in places.items() if rec.status in PLANS}
     holds = _holds(conn)
-    return sum(
-        r["n"]
-        for r in rows
-        if (r["tenant_id"], r["rule_key"]) not in planned and not holds(r["handed_to"], r["tenant_id"])
+    return len(
+        {
+            r["rule_key"]
+            for r in rows
+            if (r["tenant_id"], r["rule_key"]) not in planned and not holds(r["handed_to"], r["tenant_id"])
+        }
     )
 
 
@@ -462,11 +465,11 @@ def _as_it_was(conn, was: dict) -> dict:
 
 def summary(backlog: Backlog) -> str:
     """The page's opening line."""
-    total, left = len(backlog.found), backlog.count(NEEDS)
+    total, left = len(backlog.found), backlog.groups(NEEDS)
     if not total:
         return f"Nothing has been open for over {DAYS} days."
-    said = f"{counted(total, 'finding')} {'has' if total == 1 else 'have'} been open for over {DAYS} days."
     if not left:
-        return f"{said} Each one has a decision."
-    severe = f", {backlog.severe:,} of them critical or high" if backlog.severe else ""
-    return f"{said} {left:,} still {'needs' if left == 1 else 'need'} a decision{severe}."
+        return f"Every old finding has a decision. {counted(total, 'finding')} open for over {DAYS} days."
+    severe = sum(any(o.severe for o in g.found) for g in left)
+    worst = f", {severe:,} of them critical or high" if severe else ""
+    return f"{counted(len(left), 'decision')} to make, one for each check{worst}."

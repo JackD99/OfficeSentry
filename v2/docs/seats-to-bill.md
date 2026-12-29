@@ -39,6 +39,10 @@ You can count anyone who can sign in, licence or not, count only computers in In
 
 One client can have rules of its own: on its page, **Change the rules for this client**. Anything you leave the same as all clients follows that when it changes.
 
+<!-- since 2.32.0 -->
+Several clients that need the same can get it from their client group instead: [Settings for a group of clients](client-overrides.md#settings-for-a-group-of-clients).
+<!-- /since -->
+
 **One account or computer:** press **Change** beside it on the client's page to always count it or never count it, whatever the rules say, with a note of why.
 
 Two things to know:

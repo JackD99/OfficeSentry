@@ -259,10 +259,6 @@ extras.add(
     words="add-ons apps bought standalone visio project power bi power apps "
     "automate dynamics 365 crm teams phone calling security",
 )  # fmt: skip
-extras.add(
-    "extras-free", "Free", "People with a free licence", "They usually signed up for it themselves.",
-    only={"paid-or-free": "Free"}, words="self service sign-up viral trial",
-)  # fmt: skip
 
 # -- How much it's used ----------------------------------------------------------------------------
 

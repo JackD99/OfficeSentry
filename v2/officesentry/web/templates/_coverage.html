@@ -1,9 +1,10 @@
 {# Which clients get a monthly report, and a fix for each gap (month_end.coverage). #}
 {% from "_macros.html" import icon %}
-{% macro coverage_card(cov, admin) -%}
-<section class="card flush" id="coverage">
-  <div class="card-head toolbar"><h2>{{ icon('check') }} Monthly report coverage</h2>
-    {% if admin %}<a class="btn sm" href="{{ url_for('reporting.plans') }}">Report plans</a>{% endif %}</div>
+{#- bare: inside something that has its own title. -#}
+{% macro coverage_card(cov, admin, bare=false) -%}
+<section class="{{ 'coverage' if bare else 'card flush' }}"{% if not bare %} id="coverage"{% endif %}>
+  {% if not bare %}<div class="card-head toolbar"><h2>{{ icon('check') }} Monthly report coverage</h2>
+    {% if admin %}<a class="btn sm" href="{{ url_for('reporting.plans') }}">Report plans</a>{% endif %}</div>{% endif %}
   <p class="intro"><strong>{{ cov.headline }}.</strong>{% if cov.paused %} {{ cov.paused }} paused {{ 'client is' if cov.paused == 1 else 'clients are' }} not counted.{% endif %}</p>
   {% if cov.gaps %}
   <table class="stack-sm coverage-gaps">

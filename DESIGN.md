@@ -52,6 +52,33 @@ kept for what needs someone.
 - **Both layouts show the same things in the same places.** They differ in where the menu is, the size of the text and
   the height of a row. Never build a page twice.
 
+## Where a rule goes
+
+Compact and Modern load the same style files, in this order (`base.html`). There is never a second copy of a file for a
+layout (`v2/tests/test_one_style_file.py` checks).
+
+| File (`v2/officesentry/web/static/`) | What belongs in it |
+|---|---|
+| `tokens.css` | every colour, size and space, and the sizes the two layouts set differently |
+| `themes.css` | the colour themes: the Accent and Sidebar tokens only |
+| `app.css` | the basics (text, tables, forms, buttons, cards) and the parts most pages use |
+| `shared.css` | parts added since, for staff and for the clients' own pages: report lists, rows to pick from, helpdesk |
+| `menu.css` | the menu |
+| `pages.css` | how a page is put together: a client's header, the bar above a list, a report's title line |
+| `layouts.css` | staff only: the Clients comparison, the Appearance choices, tables that become cards |
+| `graphs.css`, `settings.css`, `designer.css`, `setup-guide.css` | those pages |
+| `report.css` | client reports, on the page and as PDFs, which load none of the others but `tokens.css` |
+
+- **Look for the rule first.** Change the one that's there rather than add another further down that beats it.
+- **A size that differs between the layouts is a token.** Modern's value goes under "The two layouts" in `tokens.css`,
+  Compact's in the block below it, and one rule uses it. `/styleguide` lists them side by side.
+- **A rule that differs names its layout**, `[data-design="compact"]` or `[data-design="modern"]`, right beside the
+  rule it changes. In `app.css` put it in `:where()`, so it is as easy to override as the rule itself.
+- **Most rules name no layout.** If a fix seems to need one, first ask whether both are wrong.
+- **Say why in a comment.** They never reach the browser (`web/style_files.py`), so they cost nobody a slower page.
+- The saved choice still says `previous` for Compact and `compare` for Modern, in accounts and browsers. Only
+  `web/appearance.py` needs to know.
+
 ## Colour
 
 All colours are tokens; `app.css` and `report.css` define none of their own (`v2/tests/test_styleguide.py`
@@ -149,9 +176,11 @@ same family; its build copies the font files from the same folder.
 | `--fs-sm` | 14px | secondary text, column headings, form labels, figure labels |
 | `--fs-table` | 15px | table cells (Compact: 14px) |
 | `--fs-base` | 16px | body text, form fields, buttons |
+| `--fs-h2` | 20px | a section's title |
 | `--fs-md` | 18px | lead answers and small headings |
 | `--fs-lg` | 18px | a page's own title under tabs; client reports keep this size |
-| `--fs-xl` | 24px | page titles and headline figures on phones |
+| `--fs-xl` | 24px | headline figures on phones |
+| `--fs-h1-phone` | 24px | page titles on phones, in both layouts |
 | `--fs-2xl` | 28px | page titles |
 | `--fs-figure` | 28px | headline figures |
 | `--fs-3xl` | 32px | client reports' cover figures only |
@@ -196,47 +225,54 @@ Rules:
 `/styleguide` shows each one; `v2/officesentry/web/templates/_macros.html` builds most of them.
 
 - **The menu** (`base.html`, `menu.css`, `menu.js`): one list of places in one order, whatever the width or layout: search;
-  Today, Planning, Clients and Reports; then Seats to bill, Distributors' bills and Email reports; then Settings; then what
+  Today, Planning, Clients and Reports; then Settings; then what
   is theirs alone, with *Sign out* after a line.
-  - Four places and *More* is the limit across the top, so the bar has room on a tablet held upright. A new page goes
+  - Four places is the limit across the top, so the bar has room on a tablet held upright. A new page goes
     inside a place, not beside them.
   - A list of work belongs to Today when somebody has to act now, and to Planning when it's coming or goes to a client.
     Add its page to `PLACES` in `web/places.py` once, and the menu, the links between a place's pages and the shortcuts have it.
-    What's looked at about once a month goes under *More*, in `base.html`.
   - A place's pages are linked in one row at the top of each (`.places`), with how many are waiting where that's quick
     to work out. The number is the one the page gives itself, or there isn't one. On a phone the row stays on one line
     and scrolls sideways.
   - Up to 640px it is *Menu*, which opens over the page. The page behind can't be reached or scrolled until it closes. On a
     client's pages the bar names the client.
-  - From 641px it is labels across the top. The second group is under *More*, each with a few words on what it's for.
-    Below 960px search is its icon, and *Settings* joins *More*.
+  - From 641px it is labels across the top. *Settings* comes after the places.
+    Below 960px search is its icon.
   - In Compact from 961px it is down the side, and folds to icons. A folded entry shows its name beside it on hover and
     on keyboard focus.
-  - Where you are is a line (under a label, or beside an entry in a list) with the name at 600. What is open is a fill, so
-    *More* can show both. One menu is open at a time, and Escape closes it and goes back to what opened it.
+  - Where you are is a line (under a label, or beside an entry in a list) with the name at 600. What is open is a fill.
+    One menu is open at a time, and Escape closes it and goes back to what opened it.
   - Entries are ordinary links, not a command menu: Tab moves between them. Use a page's menu name in its heading,
     browser title and back links.
-- **The report library** (`web/specific.py`, `_specific.html`, "The report library" in `shared.css`): category, topic, then
-  a line for each page. What varies on one page is a row of buttons, so a long list of near-variations never shows.
-  - A button has its number after it. It's orange only when some of its rows need somebody, and *Couldn't be read* or
-    *Not available* replaces a number that can't be told. Never show 0 for not known.
+- **Reports** (`web/all_reports.py`, `web/specific.py`, `_specific.html`, "Reports" in `pages.css` and "The report
+  library" in `shared.css`): one page and one search. The main reports come first, always, and the detailed ones are
+  behind them: a link under each group, and *In more detail* in a search. A detailed one is called that wherever it's
+  beside a main one.
+  - A group of detailed ones has a line for each page. What varies on one page is a row of buttons, so a long list
+    of near-variations never shows.
+  - A button has its number after it. It's orange only when some of its rows need somebody, and *Couldn't be read*
+    or *Not available* replaces a number that can't be told. Never show 0 for not known.
   - A report has one home. Another topic can list it, in one row at that topic's end, by its full name.
   - A report opens with what it comes to in a sentence, then the buttons beside it, then the table.
-  - The front page points at a few things to look at, one from each category at most, so one bad table can't fill it.
-- **Settings pages** (`web/settings_pages.py`, `settings.css`): *Settings* opens one list of every page, each with the
-  question it answers and who a change there reaches. Add a page to `SETTINGS` once: the list, the links beside each
-  page and the jump box all read it.
-  - Under its title a page says who a change reaches (`scope_here()`, or `scope()` for one client or group). It then
-    shows how things stand now, before the form.
-  - A long form carries `data-changes` (`changes.js`): once something is edited, its own Save stays in view with a
-    count and *Undo changes*. A short form keeps its ordinary button.
+  - *Worth a look* points at a few things, one from each category at most, so one bad table can't fill it.
+  - The number of reports is the main ones. Never add the detailed ones to it.
+- **Settings pages** (`web/settings_pages.py`, `settings_now.py`, `settings.css`): *Settings* opens with what needs
+  attention, then every subject with how it's set now. To add a page, put it in `SETTINGS`, in a subject in
+  `SUBJECTS`, and how it's set in `NOW`. Name the things inside it in `OPTIONS`, so the box finds them by what they
+  do. The front page, the links beside each page and the jump box all read these.
+  - A page has one `h1`. Under it, `scope_here()` says who a change reaches and how it's set now, then come the
+    choices.
+  - Everyday choices stay in view. Rare ones go in a fold (`_fold.html`) whose line says what's inside or how it's
+    set. A page stays under five phone screens before anything is opened.
+  - Every settings form carries `data-changes` (`changes.js`): once something is edited, Save stays in view with a
+    count and *Undo changes*, and leaving asks first.
   - A preview changes nothing and uses the made-up client Northwind Traders. A test that reaches somebody says whom, in
     a `sends()` line above its button.
   - A change to who sees what, or one that deletes history, asks first (`confirm_change`): before and after, who it
     touches and a way back to the field. Colours and wording don't ask.
   - What can't be undone sits last, apart from the routine settings.
 - **The answer** (`.callout.lead-answer`, `.page-says`): the one sentence above a list, where the list doesn't say it by
-  itself (Costs by client, Coming up, a client's overview, Today when nothing is new). `.lead-answer` is at `--fs-md` and
+  itself (To propose, Coming up, a client's overview, Today when nothing is new). `.lead-answer` is at `--fs-md` and
   600, with one icon in the tone of the worst thing it counts and a line of detail under it in `--muted`. It sits on the
   page itself, never boxed or tinted. Tinted notices (`.callout`, `.warn`, `.bad`) are for things that stop work, such as
   a worker that isn't running.
@@ -258,7 +294,7 @@ Rules:
   itself, with a short note under each, and no box: they are read, not worked in. Put the figure that answers the page's
   question first; it is not set larger. Figures are in the text colour; one that needs someone has a dot in its status
   colour before its label (`tone-bad`, `tone-warn`). Words in a figure's place ("Not enough history") are set as text
-  (`_figure.html`). Inside a card, a few figures (`.mini-stats`) are one row split by lines. Figures that count the rows of a list on the same page are its choices instead (below).
+  (`_figure.html`). Figures that count the rows of a list on the same page are its choices instead (below).
 - **Choices** (`.strip` of `.pick-one`): which rows a list shows, in the list's own head beside its search, filters and
   download. *All* is first, then one for each figure that counts some of the rows, with how many. The one that's on is
   marked, and each is a link, so it can be sent to somebody. `list_choices` and `figure_choices` in `_summary.html` draw
@@ -280,6 +316,11 @@ Rules:
   in the row keeps its own link. Never send someone to a person's page when they selected something that
   happened to that person. A key figure and a line under *Needs attention* go to the part of the page they
   count.
+- **A row's details** (`_row.html`) answer in this order: what the row says, what it means or what to do, the sign-ins it counts,
+  the report's other rows about the same thing, then the top of the page of who or what it's about. Each is short and says how
+  many more there are. What only the team gets is added in `web/row_extras.py`, where each part takes the access its own page
+  does. A part with nothing to say isn't there. The buttons are the same everywhere: the page in Office Sentry, *Copy for a
+  ticket*, then Microsoft's.
 - **A page about one person or device** (`_glance.html`): the answer in a sentence and the facts behind it, then what's
   wrong beside what they use and what changed lately. All of that has to fit a phone's first screen as far as the
   first problem, so nothing goes above it without something leaving. The rest is one card of folded parts (`.folds`), each

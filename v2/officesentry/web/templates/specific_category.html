@@ -2,12 +2,14 @@
 {% from "_macros.html" import icon with context %}
 {% from "_specific.html" import finder, family_line, button, crumbs with context %}
 {% set ALSO = 6 %}
-{% block title %}{{ category.title }} · Report library · Office Sentry{% endblock %}
+{% block title %}{{ category.title }} · Reports · Office Sentry{% endblock %}
 {% block content %}
 {% set tid = tenant.id if tenant else none %}
-<div class="page-head"><div>{{ crumbs(tid) }}<h1 class="lib-title">{{ icon(category.icon) }}{{ category.title }}</h1><div class="sub">{{ count|plural('report') }}. {{ category.about|ours }}</div></div></div>
+<div class="page-head"><div>{{ crumbs(tid) }}<h1 class="lib-title">{{ icon(category.icon) }}{{ category.title }}</h1><div class="sub">{{ category.about|ours }}</div></div></div>
 {{ finder(tenant, tenants, compares, here=request.path) }}
-<div id="specific-results">
+<div id="report-results">
+{% if reports %}<div class="card lib-main"><h2>Reports</h2><ul>{% for title, page, about in reports %}<li><a href="{{ page }}">{{ title }}</a><p>{{ about|ours }}</p></li>{% endfor %}</ul></div>{% endif %}
+<h2 class="lib-near">{{ count|plural('detailed report') }}</h2>
 <div class="lib-area-page">
 <nav class="lib-topics" aria-label="Topics">
   {% for topic, _, _ in topics %}<a href="#{{ topic.key }}">{{ topic.title }}</a>{% endfor %}
@@ -32,4 +34,4 @@
 </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='specific.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='find-reports.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}

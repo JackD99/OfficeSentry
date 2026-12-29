@@ -172,3 +172,14 @@ def test_a_list_cut_short_says_so(db, two_tenants, monkeypatch):
     collect(db, alpha)
     report, _, _ = admins(db, alpha)
     assert any("Branch managers (the first 1 of 2)" in n for n in report.notes)
+
+
+@pytest.mark.parametrize("group, listed", [("Help Desk", 0), (VIEW_ONLY, 0), ("Recipient Management", 1)])
+def test_the_helpdesk_role_is_left_out_of_both_groups_microsoft_puts_it_in(db, two_tenants, group, listed):
+    alpha, _ = two_tenants
+    name = "HelpdeskAdmins_-1034567893"
+    groups = [xd._role_group(name, name, [], []), xd._role_group("rg-x", group, [name], ["View-Only Recipients"])]
+    inside = [xd._role_member("", name, kind="RoleGroup") | {"DisplayName": "Helpdesk Administrator"}]
+    collect(db, alpha, groups=groups, members={"rg-x": inside})
+    _, section, figure = admins(db, alpha)
+    assert len(section.rows) == listed

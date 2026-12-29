@@ -1,9 +1,10 @@
 """A client's Reports page: every report the person opens there as one line, with what it says about the client, in the
-library's groups. The menu beside the list and its search narrow it in place (static/report-list.js), and
-``report_index.html`` draws it.
+Reports page's groups and as many. The menu beside the list narrows it in place (static/report-list.js), its search is
+the Reports page's (static/find-reports.js), and ``report_index.html`` draws it.
 
-What each report says is ``reports/report_lines.py``. The first group is what's made for the client or for planning with
-them. Those have pages of their own, so their lines are made here, each from what the client's other pages already keep.
+What each report says is ``reports/report_lines.py``. The first group is the summaries. The pages for planning with the
+client come after the reports and aren't counted as any (``Page.total``). Both have pages of their own, so their lines
+are made here, each from what the client's other pages already keep.
 A client's own people get each report's description instead of its sentence, and nothing says what the MSP should do.
 """
 
@@ -36,7 +37,6 @@ class Row:
     needs: bool = False
     tag: str = ""  # "New", or where it's from
     title: str = ""  # what the report is, for the pointer
-    search: str = ""  # the words a search finds it by; without them it's on the page twice, and only found once
 
 
 @dataclass
@@ -45,6 +45,7 @@ class Group:
     title: str
     rows: list[Row] = field(default_factory=list)
     icon: str = ""
+    counted: bool = True  # as reports
     picked: bool = False  # only shown when it's chosen: it repeats reports that are in the list
 
 
@@ -68,17 +69,18 @@ def of(tenant) -> Page:
     if not all_there:
         precomputed.queue_missing(g.db, [tid])
     groups = []
-    send = _to_send(tenant, menu.areas[0].entries if menu.areas else [])
-    if send:
-        groups.append(Group("send", "To send or plan", send, "send"))
-    for area in menu.areas[1:]:
-        rows = [_row(tenant, e, lines.get(e.key), staff) for e in area.entries if e.kind == "data"]
+    if send := _summaries(tenant, [e for area in menu.areas for e in area.entries if e.kind != "data"]):
+        groups.append(Group("send", "Summaries", send, "send"))
+    for area in menu.areas:
+        rows = [row(tenant, e, lines.get(e.key), staff) for e in area.entries if e.kind == "data"]
         if rows:
             groups.append(Group(area.key, area.title, rows, section_icon(area.key)))
     if menu.aside:
-        aside = [Row(e.title, _href(tid, e.key), unit=e.why, title=e.description, search=e.search) for e in menu.aside]
+        aside = [Row(e.title, _href(tid, e.key), unit=e.why, title=e.description) for e in menu.aside]
         groups.append(Group("aside", "Nothing to show", aside, "hide"))
     rows = [r for group in groups for r in group.rows]
+    if plan := _planning(tenant):
+        groups.append(Group("plan", "Plan with them", plan, "projects", counted=False))
     return Page(groups, _own(tenant, rows), len(rows), sum(r.needs for r in rows), not all_there)
 
 
@@ -86,10 +88,10 @@ def _href(tid: int, key: str) -> str:
     return url_for("reports.data_report", tenant_id=tid, key=key)
 
 
-def _row(tenant, e: library.Entry, line: report_lines.Line | None, staff: bool) -> Row:
+def row(tenant, e: library.Entry, line: report_lines.Line | None, staff: bool) -> Row:
     from .report_menu import UNREAD, licence_gap
 
-    row = Row(e.title, _href(tenant["id"], e.key), title=e.description, search=e.search)
+    row = Row(e.title, _href(tenant["id"], e.key), title=e.description)
     mark = getattr(e, "mark", "")
     if mark == UNREAD:
         row.unit = mark
@@ -105,38 +107,56 @@ def _row(tenant, e: library.Entry, line: report_lines.Line | None, staff: bool) 
     return row
 
 
-# -- To send or plan ------------------------------------------------------------------------------------------------
+# -- Summaries, and planning ----------------------------------------------------------------------------------------
 
 
-def _to_send(tenant, summaries: list[library.Entry]) -> list[Row]:
-    """The pages made for the client, and those for planning with them, each when the person opens it."""
-    tid, staff, out = tenant["id"], is_staff(), []
+def _page_row(tenant, name: str, href: str, about: str, say=None) -> Row:
+    """A page with a line of its own (``say``), for staff; a client's people get what it's about."""
+    row = Row(name, href, about, title=about)
+    if say is None or not is_staff():
+        return row
+    try:
+        row.say, row.figure, row.unit = say(tenant)
+    except Exception:  # what one page says mustn't take the list with it
+        log.exception("The line of %s failed for client %s", name, tenant["id"])
+        row.say = ""
+    return row
 
-    def add(name: str, endpoint: str, say, search: str, about: str = "") -> None:
-        row = Row(name, url_for(endpoint, tenant_id=tid), title=about, search=f"{name} | {search} | {about}".lower())
-        try:
-            row.say, row.figure, row.unit = say(tenant) if staff else (about, "", "")
-        except Exception:  # what one page says mustn't take the list with it
-            log.exception("The line of %s failed for client %s", name, tid)
-        out.append(row)
 
-    for e in summaries:
-        if e.kind == "review":
-            about = e.description if staff else "Where your security and licences stand, and what to do next."
-            add(e.title, "reports.tenant_report", _review, "summary pdf client report", about)
-        elif e.kind == "evidence":
-            add(e.title, "reports.evidence_pack", _evidence, "cyber insurance essentials forms", e.description)
+def _summaries(tenant, entries: list[library.Entry]) -> list[Row]:
+    says = {"review": _review, "evidence": _evidence}
+    out = []
+    for e in entries:
+        about = e.description
+        if e.kind == "review" and not is_staff():
+            about = "Where your security and licences stand, and what to do next."
+        out.append(_page_row(tenant, e.title, e.href or _summary_href(tenant["id"], e), about, says.get(e.kind)))
+    return out
+
+
+def _summary_href(tid: int, e: library.Entry) -> str:
+    from .reports import _library_href
+
+    return _library_href(e, tid)
+
+
+def _planning(tenant) -> list[Row]:
+    """The pages for planning with the client, each when the person opens it."""
+    tid, out = tenant["id"], []
+
+    def add(name: str, endpoint: str, say, about: str) -> None:
+        out.append(_page_row(tenant, name, url_for(endpoint, tenant_id=tid), about, say))
+
     if can("projects.view", tid):
-        add("Recommended projects", "projects.tenant", _projects, "proposal quote work",
+        add("Recommended projects", "projects.tenant", _projects,
             "Work the findings call for, to propose to the client.")  # fmt: skip
     if can("billing.view", tid):
         if can("reports.tenant", tid):
-            add("Renewals to prepare", "renewals.client", _renewals, "subscriptions licences quantity cost term",
+            add("Renewals to prepare", "renewals.client", _renewals,
                 "How many licences to renew, and what that costs.")  # fmt: skip
-            add("Year plan", "year_plan.client", _year_plan, "budget next year quarters costs roadmap laptops forecast",
+            add("Year plan", "year_plan.client", _year_plan,
                 "What to replace, renew and do each quarter, with costs.")  # fmt: skip
-        add("Seats to bill", "seats.client", _seats, "billing count people computers agreed contract invoice",
-            "People and computers, beside what was agreed.")  # fmt: skip
+        add("Seats to bill", "seats.client", _seats, "People and computers, beside what was agreed.")
     return out
 
 
@@ -200,8 +220,8 @@ def _seats(tenant) -> tuple[str, str, str]:
 
 
 def _own(tenant, rows: list[Row]) -> list[Group]:
-    from . import favourites, recent  # these ask reports.py, which shows this page
-    from .reports import custom_reports, my_views
+    from . import favourites, recent, specific  # these ask reports.py, which shows this page
+    from .reports import _library_href, custom_reports, my_views
 
     tid = tenant["id"]
     by_href = {r.href: r for r in rows}
@@ -213,25 +233,24 @@ def _own(tenant, rows: list[Row]) -> list[Group]:
             return Row(row.name, row.href, row.say, row.figure, row.unit, row.needs, row.tag, row.title)
         return Row(name, href, about, tag=tag)
 
-    if starred := favourites.entries(tid):
-        pages = {"review": "reports.tenant_report", "evidence": "reports.evidence_pack"}
-        hrefs = [url_for(pages[e.kind], tenant_id=tid) if e.kind in pages else _href(tid, e.key) for e in starred]
-        found = [again(h, e.title, e.description) for h, e in zip(hrefs, starred, strict=True)]
+    starred = [again(_library_href(e, tid), e.title, e.description) for e in favourites.entries(tid)]
+    if is_staff():
+        starred += [again(e.href, e.title, e.description, "Detailed") for e in specific.favourites(tid)]
+    if starred:
+        found = starred
         out.append(Group("favourites", "Your favourites", found, "star", picked=True))
     if opened := recent.on_client(tid, tenant["name"]):
-        found = [again(r.href, r.title, r.description, "Library" if r.kind == "specific" else "") for r in opened]
+        found = [again(r.href, r.title, r.description, "Detailed" if r.kind == "specific" else "") for r in opened]
         out.append(Group("recent", "Recently viewed", found, "clock", picked=True))
     if is_staff() and can("reports.security", tid):
         made = [
-            Row(c["name"], c["href"], c["description"], unit=_sent(c["sent_by"]), tag=c["apart"], search=c["search"])
+            Row(c["name"], c["href"], c["description"], unit=_sent(c["sent_by"]), tag=c["apart"])
             for c in custom_reports(tid)
         ]
         if made or can_open("designs.index"):
             out.append(Group("custom", "Custom reports", made, "edit", picked=True))
     if views := my_views(tid):
-        found = [
-            Row(v["name"], v["href"], f"{v['report']}: {', '.join(v['words'])}", search=v["search"]) for v in views
-        ]
+        found = [Row(v["name"], v["href"], f"{v['report']}: {', '.join(v['words'])}") for v in views]
         out.append(Group("views", "Your views", found, "filter", picked=True))
     return out
 
