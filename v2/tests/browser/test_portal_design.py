@@ -342,12 +342,10 @@ def test_open_menus_and_selection_across_breakpoint(browser, site):
         page.goto(server.url + "/across/mfa")
         pick = page.locator("[data-compare] [data-pick]").nth(1)
         pick.click()
-        for menu in (".more-nav", ".account-menu", ".mobile-bar"):
+        for menu in (".account-menu", ".mobile-bar"):
             if menu == ".mobile-bar":
                 page.set_viewport_size({"width": 390, "height": 844})
             page.locator(f"{menu} > summary").click()
-            if menu == ".more-nav":
-                page.locator(".more-nav a").first.hover()
             assert not _axe(page)
             page.locator(f"{menu} > summary").click()
             expect(pick).to_have_attribute("aria-pressed", "true")

@@ -12,8 +12,9 @@
 {%- elif not r.news.compared %}<span class="muted small">No earlier report to compare with</span>{% if r.new_severe %}<span class="sub">{{ r.new_severe|plural('new critical or high finding') }}</span>{% endif %}
 {%- elif r.news.nothing %}<span class="muted small">Nothing new{% if r.news.fixed %}, {{ r.news.fixed }} fixed{% endif %}</span>
 {%- else %}{% set lines = r.news.lines %}<ul class="new-lines">{% for line in lines[:2] %}<li>{{ line|truncate(110) }}</li>{% endfor %}</ul>
-{%- if lines|length > 2 %}<a class="small" href="{{ url_for('reporting.review', period=period, tenant_id=r.tenant.id, show=show or none) }}#notes">And {{ lines|length - 2 }} more</a>{% endif %}{% endif %}
+{%- if lines|length > 2 %}<a class="small" href="{{ url_for('reporting.evidence', period=period, tenant_id=r.tenant.id, show=show or none) }}#notes">And {{ lines|length - 2 }} more</a>{% endif %}{% endif %}
 {%- endmacro %}
+{% from "_places.html" import tab_choices with context %}
 {% block title %}Reviews · {{ label }} · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head month-head">
@@ -30,6 +31,7 @@
   </div>
 </div>
 
+{{ tab_choices() }}
 {#- What's left to do, or why nothing is and when the next ones go. With nobody on a plan the empty state says it. -#}
 {% if all_rows %}<p class="intro-line" id="lead">{{ lead }}</p>{% endif %}
 {% include "_grades_waiting.html" %}
@@ -67,25 +69,25 @@
     {{ csrf() }}<input type="hidden" name="show" value="{{ show }}">
   </form>{% endif %}
   <div class="table-scroll">
-  <table class="stack-sm queue-table">
+  <table class="brief queue-table">
     <thead><tr>{% if admin %}<th><span class="sr-only">Select</span></th>{% endif %}<th>Client</th><th>State</th><th>Verdict</th><th>New since the last report</th><th>Needs your eyes</th><th>Goes to</th><th>Reviewer</th></tr></thead>
     <tbody>
     {% for r in rows %}
     <tr>
       {#- A month whose email failed can be ticked too: it's sent again, the same files. Not one that may have arrived. -#}
-      {% if admin %}<td>{% if ((r.state in ('draft', 'in_review') and not r.blocked and not r.first and not r.undecided) or (r.state == 'approved' and r.error and not not_confirmed(r.error))) and not r.paused and not r.approving and not r.pending %}{% set tickable.any = true %}{% if r.quiet %}{% set tickable.same = tickable.same + 1 %}{% endif %}<input type="checkbox" name="tenants" value="{{ r.tenant.id }}" form="bulk" aria-label="Select {{ r.tenant.name }}"{% if r.quiet %} data-same{% endif %}><input type="hidden" name="seen-{{ r.tenant.id }}" value="{{ r.seen }}" form="bulk" autocomplete="off">{% endif %}</td>{% endif %}
-      <td data-label="Client"><a class="strong" href="{{ url_for('reporting.review', period=period, tenant_id=r.tenant.id, show=show or none) }}">{{ r.tenant.name }}</a>
+      {% if admin %}<td class="tick">{% if ((r.state in ('draft', 'in_review') and not r.blocked and not r.first and not r.undecided) or (r.state == 'approved' and r.error and not not_confirmed(r.error))) and not r.paused and not r.approving and not r.pending %}{% set tickable.any = true %}{% if r.quiet %}{% set tickable.same = tickable.same + 1 %}{% endif %}<input type="checkbox" name="tenants" value="{{ r.tenant.id }}" form="bulk" aria-label="Select {{ r.tenant.name }}"{% if r.quiet %} data-same{% endif %}><input type="hidden" name="seen-{{ r.tenant.id }}" value="{{ r.seen }}" form="bulk" autocomplete="off">{% endif %}</td>{% endif %}
+      <td class="name" data-label="Client"><a class="strong" href="{{ url_for('reporting.review', period=period, tenant_id=r.tenant.id, show=show or none) }}">{{ r.tenant.name }}</a>
         <span class="sub">{{ r.plan.name }}{% if r.paused %} · paused{% endif %}</span></td>
-      <td data-label="State">{% if r.approving %}<span class="pill accent">{{ 'Approving…' if r.task.status == 'running' else 'Waiting to approve' }}</span>
+      <td class="fig-sm" data-label="State">{% if r.approving %}<span class="pill accent">{{ 'Approving…' if r.task.status == 'running' else 'Waiting to approve' }}</span>
         {% else %}<span class="pill {{ STATE_PILLS[r.state] }}">{{ r.state_label }}</span>{% endif %}
         {% if r.approval_failed %}<span class="sub bad-text" title="{{ r.approval_failed }}">Approval failed</span>
         {% elif r.error %}<span class="sub {{ 'warn-text' if not_confirmed(r.error) else 'bad-text' }}">{{ 'Not confirmed' if not_confirmed(r.error) else 'Send failed' }}</span>{% elif r.sent_at %}<span class="sub">{{ ts(r.sent_at) }}</span>{% endif %}</td>
-      <td data-label="Verdict">{% if r.pending %}<span class="muted">Not ready yet</span>{% else %}<span class="pill {{ TONES.get(r.verdict.tone, '') }}">{{ r.verdict.label }}</span>{% endif %}</td>
-      <td data-label="New since the last report" class="wrap whats-new">{{ whats_new(r) }}</td>
-      <td data-label="Needs your eyes" class="wrap">{% if r.flags and r.state in ('draft', 'in_review') %}<div class="flags">{% for f in r.flags %}<span class="pill warn">{{ f }}</span>{% endfor %}</div>{% elif r.pending %}<span class="muted small">Still being worked out</span>{% elif r.state in ('draft', 'in_review') %}<span class="muted small">{{ 'Nothing else' if r.new_severe or (r.news and r.news.compared and not r.news.nothing) else 'Nothing flagged' }}</span>
+      <td class="wide" data-label="Verdict">{% if r.pending %}<span class="muted">Not ready yet</span>{% else %}<span class="pill {{ TONES.get(r.verdict.tone, '') }}">{{ r.verdict.label }}</span>{% endif %}</td>
+      <td data-label="New since the last report" class="wrap whats-new say">{{ whats_new(r) }}</td>
+      <td data-label="Needs your eyes" class="wrap wide">{% if r.flags and r.state in ('draft', 'in_review') %}<div class="flags">{% for f in r.flags %}<span class="pill warn">{{ f }}</span>{% endfor %}</div>{% elif r.pending %}<span class="muted small">Still being worked out</span>{% elif r.state in ('draft', 'in_review') %}<span class="muted small">{{ 'Nothing else' if r.new_severe or (r.news and r.news.compared and not r.news.nothing) else 'Nothing flagged' }}</span>
         {% elif r.edited %}<div class="flags"><span class="pill warn" title="The client still sees the approved version until a new version is issued">Changed since approval</span></div>{% endif %}</td>
-      <td data-label="Goes to" class="small">{% if r.going %}<span{% if r.going.nobody %} class="warn-text"{% endif %}>{{ r.going.to }}</span><span class="sub">{{ next_run(r.going) if r.state != 'sent' or r.going.next else 'Gone for ' ~ label }}. {% if r.going.last %}<span title="For {{ period_name(r.going.last.period) }}">Last sent {{ r.going.last.at|day }}</span>{% else %}Never sent{% endif %}</span>{% endif %}</td>
-      <td data-label="Reviewer">{% if r.reviewer %}{{ r.reviewer }}{% elif r.state not in ('draft', 'in_review') %}–{% else %}
+      <td data-label="Goes to" class="small wide">{% if r.going %}<span{% if r.going.nobody %} class="warn-text"{% endif %}>{{ r.going.to }}</span><span class="sub">{{ next_run(r.going) if r.state != 'sent' or r.going.next else 'Gone for ' ~ label }}. {% if r.going.last %}<span title="For {{ period_name(r.going.last.period) }}">Last sent {{ r.going.last.at|day }}</span>{% else %}Never sent{% endif %}</span>{% endif %}</td>
+      <td class="wide" data-label="Reviewer">{% if r.reviewer %}{{ r.reviewer }}{% elif r.state not in ('draft', 'in_review') %}–{% else %}
         <form method="post" action="{{ url_for('reporting.assign', period=period, tenant_id=r.tenant.id) }}">{{ csrf() }}<input type="hidden" name="reviewer" value="me"><input type="hidden" name="from" value="queue"><input type="hidden" name="show" value="{{ show }}"><button class="sm ghost">Assign to me</button></form>{% endif %}</td>
     </tr>
     {% endfor %}
@@ -112,7 +114,7 @@
   {% endif %}
 </section>
 {% if paused %}
-<p class="muted small" id="paused">Paused, so nothing goes out for {{ 'it' if paused|length == 1 else 'them' }} until resumed:
+<p class="muted small" id="paused">Paused or stopped, so nothing goes out for {{ 'it' if paused|length == 1 else 'them' }} until that's undone:
   {% for r in paused %}<a href="{{ url_for('reporting.review', period=period, tenant_id=r.tenant.id) }}">{{ r.tenant.name }}</a>{{ ', ' if not loop.last }}{% endfor %}.</p>
 {% endif %}
 {% endblock %}

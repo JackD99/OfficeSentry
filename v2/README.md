@@ -277,13 +277,15 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   down and up the rows of a table, Enter or `o` opens the row (a finding's
   sheet on Findings), and `g` then a letter opens an entry of the menu or a page
   inside one (`g c` Clients, `g r` Reports, `g y` My work).
-- **A short menu** (staff): *Today*, *Planning*, *Clients* and *Reports*, then *More* and *Settings*.
-  *Today* has Today, My work, Old findings and What changed. *Planning* has Coming up, Renewals to prepare,
-  Microsoft's changes, Costs by client, Projects and Reviews. *Reports* is one page. *More* has
-  Seats to bill and Email reports (down the side in Compact, they're listed). The pages of a place are linked
-  at the top of each, with how many are waiting: *My work 28*, *Renewals to prepare 5*. There's no number while the
-  figures are being worked out. You only see the pages your role opens. First line's first place is *Helpdesk*. Every
-  address is the one it had.
+- **A short menu** (staff): *Today*, *Planning*, *Clients* and *Reports*, then *Settings*.
+  *Today* has Today, My work, Old findings and What changed. *Planning* has *Coming up* (everything, or only
+  renewals or Microsoft's changes), *To propose* (by client or by project), *To send* (what goes out, and reviews to
+  approve) and *Seats to bill*. *Reports* is one page. The pages of a place are linked at the top of each, with how many are waiting:
+  *My work 28*, *To send 5*. There's no number while the figures are being worked out. You only see the pages your
+  role opens. First line's first place is *Helpdesk*. Every address is the one it had, and search finds each page by
+  the name it used to have.
+- **Changes save as you choose them**, with *Undo*: a project's status, who a job is handed to, a review's reviewer.
+  Tick several projects to change them together. *Hand to* also lists colleagues who can't be picked, and why.
 - **Home pages** (staff): **Today** (`/today`, for technicians) is one list
   with a line for each thing: how serious it is, the client, what happened and
   when. Press a line to deal with it, *Seen* to clear it, or "…" to hand it on or
@@ -297,10 +299,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   sees it on that client, or snoozes it until tomorrow morning or for a week:
   snoozed lines leave the list and the counts until the snooze ends, and a hand-off
   on a failed collection or a renewal goes once that line clears.
-  **Costs by client** (`/clients`, for account managers) opens with
-  subscriptions that have lapsed and need a decision, then shows each client's
-  licence waste, renewals in the next 30 days, this month's reports to approve
-  (when a client has a report plan) and projects to propose. Pick yours on the
+  **To propose** (`/clients`, for account managers) is what to raise with each client: subscriptions that have
+  lapsed, projects to propose, renewals in the next 30 days and unused licences, with how many reviews are waiting to
+  be approved above it. Pick yours on the
   *My account* page or with *Make this my home page*: the logo opens it, signing
   in lands there, and the menu marks the place it's in with *Home*. A new
   account manager starts on it.
@@ -352,7 +353,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   job: a lapsing subscription, a nearly full mailbox, an app's last secret, or a
   domain whose DMARC isn't enforced. Hand it on, set its date, snooze it or mark
   it as in hand on any page, and every page says the same: Today, Coming up, My
-  work, the client's Findings, *Costs by client*, *Renewals to prepare* and the
+  work, the client's Findings, *To propose*, *Renewals* and the
   client's own report, for staff. It's counted once on My work and once in
   Today's total. A finding can be marked as in hand too, from its sheet. When you
   update, a job that two people had goes to whoever was handed it last. Both see
@@ -376,7 +377,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   handed a client can mark that one. Everything is
   in the XLSX and CSV downloads (migration 0104).
 - **Today by email**: an admin can send Today's ledger to the team every weekday
-  morning (*Email reports → Today's ledger*), below.
+  morning (*To send → Today's ledger*), below.
 - **Office board** (`/board`, *Office board* on the Clients page): every client
   on one dark, full-screen page for the office TV, without the menu. Each client
   is a tile with its grade, open critical and high findings and Secure Score, or
@@ -413,7 +414,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   no client in it. When it started with an update of Office Sentry, it says that instead. A client's own people don't see it.
 - **Licence prices** (*Settings → Licence prices*): what a client pays for each
   licence a month, used to cost licence waste, right-sizing savings, renewals
-  and the Costs by client page. A licence's price is your own price for it when you've
+  and the To propose page. A licence's price is your own price for it when you've
   entered one, else Microsoft's list price, plus your margin. Microsoft's US
   list prices are built in and dated (`officesentry/list_prices.py`, updated in
   a release when Microsoft changes them); they apply when the currency is USD,
@@ -542,7 +543,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   disabled and deleted accounts, licences people were given or lost, and
   Conditional Access policies added, switched or edited, compared with the
   snapshot from 4+ weeks earlier.
-- **Emailed reports** (a client's *Emails* tab, and *Email reports* in the menu
+- **Emailed reports** (a client's *Emails* tab, and *To send* under *Planning*
   for every client at once):
   - Send any mix of reports (the monthly review, the evidence pack, any detail
     report) weekly, monthly or quarterly, at a time in the schedule's own timezone.
@@ -564,7 +565,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
     is a column you hide. One that came and went between two checks isn't seen.
     - The first email only says how many rows there are now. The file has the whole list, with what's new first.
     - When something couldn't be read, nothing is called new and nothing is lost: the next check that works compares
-      with the last one that did. Your team is told once if that goes on for over 3 days, and *Email reports* always
+      with the last one that did. Your team is told once if that goes on for over 3 days, and *To send* always
       shows when each list was last checked. Something missing for 14 days becomes the new starting point, and the
       email says so.
     - It isn't offered for tables of settings, totals or events, views of the first few rows, or lists of over 10,000
@@ -573,7 +574,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   - **Who may get an email is checked each time it goes.** An address that belongs to a disabled or deleted account, or
     to one that can't open everything the email sends, is left out, and the delivery history says who and why. An email
     across clients needs them all. An address with no account, such as a shared mailbox, still gets it, and so does a
-    client's contact whose own sign-in was never for that client. *Email reports* and *Today* list who is left out: give
+    client's contact whose own sign-in was never for that client. *To send* and *Today* list who is left out: give
     them access, remove the address, or keep sending.
     - **Look at that list soon after updating.** An email that has already gone isn't sent again to somebody you give
       access or keep on later: they get the next one.
@@ -2155,7 +2156,7 @@ timezone, the subject and message with `{client}` and `{month}`) applied to
 many clients at once. It gives each client an ordinary email schedule, so it
 sends like any other. A plan either sends by itself or waits for approval, and
 either emails the client's contacts or only publishes to the client portal.
-The Email reports and Report plans pages show which clients have no monthly
+The To send and Report plans pages show which clients have no monthly
 report, or nobody to send it to, with a fix for each.
 
 The **queue** (`/reporting/<yyyy-mm>`) lists every client on a plan for the
@@ -2164,8 +2165,9 @@ needing review and those ready to approve. Its first line says how many still
 need a look, or why nothing is due and when the next one goes. Each row names who
 it goes to and when the last one was sent. It flags new critical findings
 since the last report, data more than 36 hours old, a data source not collected,
-checks that couldn't run and nobody to email. A client's **review** screen has the month's verdict and commentary,
-*What we recommend next* (kept from month to month, and what the report opens
+checks that couldn't run and nobody to email. A client's **review** is one short page: what's changed, what the
+client will read, what they won't see, who gets it and when, and the button to approve it. *Evidence and wording* is a
+press away, and has every check with what it found, *What happened*, the commentary, *What we recommend next* (kept from month to month, and what the report opens
 with once you've picked something), notes on failing checks
 (for the client or for staff only), who is reviewing it, what's in the report
 (see Report designs below) and a preview of the client's copy. **Approving**
@@ -2204,10 +2206,19 @@ been going on.
 **Deciding about what the client won't see.** A critical or high problem can be missing from the client's copy because
 nobody picked its report for them, or because somebody left it out. The review lists each one first, and the month can't
 be approved until somebody decides: **Put it in this review**, or **Leave it out** and say why. The reason is for your
-team only. Last month's answer is filled in, and still has to be saved. If more of it turns up, or it gets more serious,
+team only, and it's chosen again each month, one problem at a time: last month's reason is there to read, with how many
+months running the problem has been left out. If more of it turns up, or it gets more serious,
 the review asks again. Putting in a problem whose report nobody picked takes the right to approve, and shows it in that
 month's review and on their Findings page, for that month only. On the queue, *Needs your eyes* counts these problems, and the client can't be ticked to approve with
 others until they're decided.
+
+**Asking an engineer.** Not sure whether something is safe to leave out? Ask a colleague from the review. You can pick
+anybody who can open that client's review. The question waits on their *My work*, and the answer comes back to the
+review. An open question warns whoever approves, but doesn't stop them. Clients never see either (migration 0136).
+
+**Stopping what a client is sent.** *Planning → To send* lists everything that goes out, for every client and your team.
+*Stop* holds a client's reports or alerts until somebody presses *Start*, even if its report plan is saved again
+meanwhile. While a client is stopped its review can't be approved, because nothing would go.
 
 **The client is told that something was left out.** If their copy leaves out a problem you found, whatever its severity,
 it says so beside the verdict: *Some of what we found isn't listed in this copy. We're keeping track of it, and can go through it with you.* It never says what. The
@@ -2569,7 +2580,7 @@ started card has the same steps.
 ### For one company
 
 With *For our own company* chosen and one tenant, the menu says *Your company* and opens straight on it, and leaves out
-Costs by client and Projects. Settings leaves out onboarding, client groups, standards, the client portal, seats to
+To propose. Settings leaves out onboarding, client groups, standards, the client portal, seats to
 bill and the Autotask and ConnectWise connections, unless something is set there: a client sign-in, a group, a standard
 or a saved connection keeps its page listed. Their pages still work from a saved link. Nothing is deleted, no
 permission changes and nobody approves anything again: *Settings → Setup guide → For clients we look after* brings

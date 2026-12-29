@@ -129,7 +129,7 @@ CAPABILITIES: tuple[Capability, ...] = (
     Capability(
         "clients.compare",
         "Across clients",
-        "All clients, What changed across clients, Coming up, search, Today, and Costs by client.",
+        "All clients, What changed across clients, Coming up, search, Today, and what to propose to each client.",
         "see",
     ),
     Capability(

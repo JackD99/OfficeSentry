@@ -1,0 +1,9 @@
+{#- The pages that share a link at the top (web/places.py), as choices over the list: Coming up is everything, the
+    renewals or Microsoft's changes. Drawn by each of those pages under its heading. -#}
+{% macro tab_choices() -%}
+{% with choices = work_places().choices() %}{% if choices %}
+<nav class="strip tab-choices" aria-label="{{ work_places().here.here.link }}">
+  {% for c in choices %}<a class="pick-one" href="{{ c.href }}"{% if c.on %} aria-current="page"{% endif %}{% if c.count %} title="{{ c.words }}"{% endif %}>{{ c.title }}{% if c.count %} <span class="n" aria-hidden="true">{{ '{:,}'.format(c.count) }}</span><span class="sr-only">, {{ c.words }}</span>{% endif %}</a>
+  {% endfor %}
+</nav>{% endif %}{% endwith %}
+{%- endmacro %}

@@ -75,7 +75,7 @@ def _alone(report, key: str):
 def test_the_client_is_asked_until_an_engineer_confirms_the_account(client, db, alpha):
     make_user(db, "engineer")
     login(client, "engineer")
-    review = f"/reporting/{this_month()}/{alpha}"
+    review = f"/reporting/{this_month()}/{alpha}/evidence"
     assert _plan(client, [alpha]).status_code == 302
     page = _text(client.get(review))
     assert "Looks like your client's emergency account" in page and "Has a second sign-in step" in page
@@ -128,7 +128,7 @@ def test_the_engineer_is_told_when_confirming_does_not_stop_the_question(client,
     make_user(db, "engineer")
     login(client, "engineer")
     assert _plan(client, [alpha]).status_code == 302
-    page = lambda resp=None: _text(resp or client.get(f"/reporting/{this_month()}/{alpha}"))  # noqa: E731
+    page = lambda resp=None: _text(resp or client.get(f"/reporting/{this_month()}/{alpha}/evidence"))  # noqa: E731
     done, still = "The client isn't asked about this account any more.", "The client is still asked about this account"
 
     def confirmed() -> str:

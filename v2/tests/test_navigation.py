@@ -280,7 +280,7 @@ def _menu(page: str) -> tuple[list[str], list[str]]:
 
     top = page[page.index('<header class="topbar') : page.index("</header>")]
     bar, listed = (lit(nav) for nav in re.findall(r'<nav class="nav[^"]*" aria-label="Main">(.*?)</nav>', top, re.S))
-    assert listed == list(dict.fromkeys(bar)), (bar, listed)  # Settings is under More and at the end of the bar
+    assert listed == list(dict.fromkeys(bar)), (bar, listed)  # Settings is in both
     accounts = [lit(part) for part in re.findall(r'<div class="account">(.*?)<p class="powered-by">', top, re.S)]
     assert len(accounts) == 2 and accounts[0] == accounts[1]
     return listed, accounts[0]
@@ -323,9 +323,9 @@ def test_every_page_lights_the_menu_entry_it_belongs_to(client, db, seeded):
         "/renewals": "Planning",
         "/microsoft-changes": "Planning",
         "/microsoft-changes/text-codes": "Planning",
-        "/emails": "Email reports",
-        "/emails/digests/new": "Email reports",
-        "/emails/views/new": "Email reports",
+        "/emails": "Planning",
+        "/emails/digests/new": "Planning",
+        "/emails/views/new": "Planning",
         "/reporting": "Planning",
         "/reporting/plans/new": "Planning",
         "/projects": "Planning",
@@ -385,9 +385,7 @@ def test_a_page_opened_from_a_list_says_where_it_came_from(client, db, seeded):
         assert f'<div class="crumbs"><a href="/tenants/{alpha}/schedules">&larr; Emails</a></div>' in page, url
         assert _active(_tab_bar(page)) == ["Emails"] and ">Back</a>" not in page, url
     digest = client.get("/emails/digests/new").get_data(as_text=True)
-    assert (
-        '<div class="crumbs"><a href="/emails">Email reports</a><span>/</span><span>New digest</span></div>' in digest
-    )
+    assert '<div class="crumbs"><a href="/emails">To send</a><span>/</span><span>New digest</span></div>' in digest
     plan = client.get("/reporting/plans/new").get_data(as_text=True)
     assert (
         "<span>/</span><span>New report plan</span></div>" in plan

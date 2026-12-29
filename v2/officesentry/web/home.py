@@ -48,7 +48,7 @@ from ..reports import precomputed, views
 from ..reports.data_reports import Rows
 from ..reports.monthly_review import setting
 from ..text import plural
-from . import finding, outages, own_checks, public_demo, recent, shared_faults
+from . import finding, outages, own_checks, public_demo, recent, saving, shared_faults
 from .access import (
     access_of,
     can,
@@ -99,7 +99,7 @@ def open_to(user) -> list[str]:
 
 
 def home_key(user) -> str | None:
-    """This person's home page: Today or Costs by client as they chose, or the other when their choice is closed
+    """This person's home page: Today or To propose as they chose, or the other when their choice is closed
     to them. Helpdesk for someone with neither who may search their clients, and None for anyone else."""
     pages = open_to(user)
     if not pages:
@@ -213,10 +213,6 @@ def helpdesk():
     )
 
 
-def _homes() -> dict:
-    return {k: v for k, v in home.HOMES.items() if k in open_to(g.user)}
-
-
 def _today(tenants, seen_at: datetime | None) -> home.Today:
     """Today for the signed-in person, over ``tenants``: with their own marks at ``seen_at``, or without any (the
     public demo), where new means the last day."""
@@ -306,6 +302,7 @@ def today():
         for e in data.entries + data.snoozed
         if e.acts and can("findings.manage", e.tenant["id"])
     ]
+    holders, cannot = ({}, {}) if demo else hands_of(lines)
     return render_template(
         "home_today.html",
         data=data,
@@ -319,14 +316,15 @@ def today():
         made_at=now.strftime(findings.ISO),
         due_title=home.due_title,
         due_href=_due_soon(data) if data.due else "",
-        homes=_homes(),
         mine=home.home_of(g.user),
+        reviews=None if demo else reviews_waiting(),
         get_started=(steps := get_started()),
         get_started_alone=bool(steps) and first_run.alone(g.db),
         ledger_groups=_ledger_groups,
         fold_name=_fold_name,
         fold_title=home.fold_title,
-        holders={} if demo else holders_of(lines),
+        holders=holders,
+        cannot=cannot,
         # The addresses that no longer get some emails, for whoever can do something about it.
         left_out=(
             left_out.everything(g.db, visible_tenants(g.db, g.user), across=can("settings.manage")).to_look_at
@@ -363,16 +361,41 @@ def can_hold(user, tenant_id: int, kind: str) -> bool:
 def holders_of(lines) -> dict[tuple[int, str], list]:
     """For each client and kind of line in ``lines``: the colleagues it can be handed to, as ``finding.holders``
     gives them."""
+    return hands_of(lines)[0]
+
+
+# Why a colleague who sees a client can't be handed a kind of line there: what their role doesn't open.
+SHUT = {
+    "reports.security": "their role doesn't open findings",
+    "reports.tenant": "their role doesn't open tenant reports",
+    "collect": "their role doesn't refresh data",
+    leaving.NEEDS: "their role doesn't open people",
+}
+
+
+def hands_of(lines) -> tuple[dict[tuple[int, str], list], dict[tuple[int, str], list[dict]]]:
+    """``holders_of``, and for the same places the colleagues who see the client but can't be handed that kind of line,
+    each with why. Somebody who doesn't see the client isn't named."""
     staff = g.db.execute(
         "SELECT * FROM users WHERE role <> 'client' AND disabled = 0 ORDER BY username COLLATE NOCASE"
     ).fetchall()
     rights = [(u, access_of(u, g.db)) for u in staff]
-    out = {}
+    out, cannot = {}, {}
     for tenant_id, kind in set(lines):
-        out[(tenant_id, kind)] = [
-            u for u, r in rights if can_see_tenant(g.db, u, tenant_id) and r.can(LINE_NEEDS[kind], tenant_id)
+        need = LINE_NEEDS[kind]
+        here = [(u, r.can(need, tenant_id)) for u, r in rights if can_see_tenant(g.db, u, tenant_id)]
+        out[(tenant_id, kind)] = [u for u, may in here if may]
+        cannot[(tenant_id, kind)] = [
+            {"id": u["id"], "name": u["username"], "need": need, "why": SHUT[need]} for u, may in here if not may
         ]
-    return out
+    return out, cannot
+
+
+def refused(who) -> str:
+    """Why a job wasn't handed on. ``who`` is None unless they hold this kind of line, so then it's an accepted risk."""
+    if who is None:
+        return "Pick someone who can open this at the client."
+    return f"{who['username']} can't take the review of an accepted risk: their role doesn't open findings."
 
 
 def snooze_until(choice: str, now: datetime, zone: ZoneInfo) -> str | None:
@@ -498,12 +521,10 @@ def hand_line(tenant_id: int):
     if to:
         who = next((u for u in finding.holders(tenant_id, LINE_NEEDS[line.kind]) if str(u["id"]) == to), None)
         if who is None or not can_take(who, tenant_id, line.items):
-            flash("Pick someone who can see this on the client.", "error")
-            return _back()
+            return saving.answer(refused(who), _back(), ok=False)
     with transaction(g.db):
         hand_to(line, who)
-    flash(f"Handed to {who['username']}." if who else "Handed back: nobody holds it now.", "success")
-    return _back()
+    return saving.answer(f"Handed to {who['username']}." if who else "Nobody holds it now.", _back())
 
 
 @bp.post("/tenants/<int:tenant_id>/today/snooze")
@@ -582,6 +603,23 @@ def seen_all():
     return _marked(marked)
 
 
+# To propose, narrowed to one kind of thing to raise: its name, and whether a client has it.
+RAISE = {
+    "": ("All clients", lambda r: True),
+    "lapsed": ("Lapsed", lambda r: r.lapsings),
+    "projects": ("Projects", lambda r: r.to_propose),
+    "renewals": ("Renewing", lambda r: r.renewals),
+    "waste": ("Unused licences", lambda r: r.waste),
+}
+
+
+def reviews_waiting() -> dict | None:
+    """This month's reviews still to approve, for the line that opens the first (``reporting.first_waiting``)."""
+    from .reporting import first_waiting  # it reads this module
+
+    return first_waiting()
+
+
 @bp.get("/clients")
 @needs("clients.compare", "reports.tenant", kind="staff")
 @group_aware
@@ -609,15 +647,20 @@ def clients():
             filters["Client"] = sorted({i.tenant["name"] for i in items})
         return views.rows_link(coming, Rows(upcoming.TABLE, filters), url_for("upcoming.index"))
 
+    show = request.args.get("show", "")
+    show = show if show in RAISE else ""
     return render_template(
         "home_clients.html",
+        rows=[r for r in data.rows if RAISE[show][1](r)],
+        pending=[] if show else data.pending,
+        show=show,
+        shows=[(key, label, sum(1 for r in data.rows if has(r))) for key, (label, has) in RAISE.items()],
+        reviews=reviews_waiting(),
         renewals_href=due(lapsing=False),
         lapsing_href=due(lapsing=True),
         data=data,
-        homes=_homes(),
         mine=home.home_of(g.user),
         sentence=data.sentence(lambda v: money(v, currency, 2)),
-        states=month_end.STATES,
         plans={r.tenant["id"] for r in data.rows if can_open("year_plan.client", tenant_id=r.tenant["id"])},
         get_started=(steps := get_started()),
         get_started_alone=bool(steps) and first_run.alone(g.db),

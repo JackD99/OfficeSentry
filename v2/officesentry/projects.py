@@ -727,6 +727,17 @@ def set_status(conn, tenant_id: int, project_key: str, status: str, note: str, u
     )
 
 
+def notes(conn, tenant_ids) -> dict[tuple[int, str], str]:
+    """The team's note on each project at these clients that has one, by client and project."""
+    ids = list(tenant_ids)
+    rows = conn.execute(
+        "SELECT tenant_id, project_key, note FROM project_status WHERE note <> ''"
+        f" AND tenant_id IN ({','.join('?' * len(ids))})",
+        ids,
+    )
+    return {(r["tenant_id"], r["project_key"]): r["note"] for r in rows}
+
+
 # -- Every tenant --------------------------------------------------------------------
 
 

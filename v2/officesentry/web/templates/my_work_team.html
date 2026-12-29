@@ -24,7 +24,7 @@
     <tbody>
     {% for p in people %}{% set w = p.work %}
     <tr{% if not w.jobs %} class="muted"{% endif %}>
-      <td><a href="{{ url_for('my_work.team', person=p.id) }}">{{ p.name }}</a>{{ ' (me)' if p.id == current_user.id }}</td>
+      <td><a href="{{ url_for('my_work.team', person=p.id) }}">{{ p.name }}</a>{{ ' (me)' if p.id == current_user.id }}{% if takes.get(p.id) %}<span class="sub muted">Can be handed {{ takes[p.id] }}</span>{% endif %}</td>
       <td class="num" data-label="Jobs">{{ w.jobs|length }}</td>
       <td class="num" data-label="Clients">{{ w.clients }}</td>
       <td class="num" data-label="Past their date">{% if w.late %}<span class="pill bad">{{ w.late }}</span>{% else %}0{% endif %}</td>
@@ -36,6 +36,7 @@
     </tbody>
   </table>
   </div>
+  {% if nothing %}<p class="footnote pad">Not listed, because their role opens nothing that can be handed on: {{ nothing|join(', ') }}.</p>{% endif %}
 </section>
 {% else %}
 <div class="card empty"><h2>Nobody to show</h2><p>Nobody can be handed work at the clients you see.</p></div>

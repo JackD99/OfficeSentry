@@ -1024,7 +1024,7 @@ def test_pause_resume_edit_and_delete(client, db, two_tenants):
     sid = _schedule(db, alpha, [delivery.add_contact(db, alpha, "", "a@x.com")])
     client.post(f"/schedules/{sid}/toggle")
     assert _row(db, "email_schedules", sid)["enabled"] == 0
-    assert "Paused" in client.get(f"/tenants/{alpha}/schedules").get_data(as_text=True)
+    assert "Stopped" in client.get(f"/tenants/{alpha}/schedules").get_data(as_text=True)
     # Editing a paused schedule keeps it paused.
     client.post(
         f"/schedules/{sid}/edit",

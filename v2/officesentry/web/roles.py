@@ -23,10 +23,10 @@ EVERY = "every-client"  # in MENU: opens only for someone who sees every client
 MENU = (
     ("Today", ("clients.compare", "reports.security|reports.tenant|collect")),
     ("Helpdesk, where they start without Today", ("clients.compare",)),
-    ("Costs by client", ("clients.compare", "reports.tenant")),
+    ("To propose", ("clients.compare", "reports.tenant")),
     ("All clients, What changed and search", ("clients.compare",)),
     ("Coming up", ("clients.compare", "reports.tenant")),
-    ("Email reports", ("emails.view",)),
+    ("To send", ("emails.view",)),
     ("Reviews", ("month_end.review",)),
     ("Projects", ("projects.view", "clients.compare")),
     ("Renewals to prepare", ("billing.view", "clients.compare", "reports.tenant")),

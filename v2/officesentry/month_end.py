@@ -171,8 +171,9 @@ def _plan_recipients(conn, plan, tenant_id: int) -> list[int]:
 def apply_plan(conn, plan, tenant_ids: list[int], user: str, default_tz: str, now: datetime | None = None) -> int:
     """Put tenants on ``plan``: create or update each one's plan schedule. Returns how many were applied.
 
-    A tenant moves off any other plan. Like saving a schedule by hand, a new or re-timed schedule counts
-    the current period as done, so applying never sends straight away."""
+    A tenant moves off any other plan. One whose email somebody stopped stays stopped (``stopped``). Like
+    saving a schedule by hand, a new or re-timed schedule counts the current period as done, so applying never sends
+    straight away."""
     now = now or datetime.now(UTC)
     tz = plan["timezone"] or default_tz
     fresh = delivery.initial_period("monthly", 0, plan["day_of_month"], plan["hour"], tz, now)
@@ -207,9 +208,10 @@ def apply_plan(conn, plan, tenant_ids: list[int], user: str, default_tz: str, no
             ).lastrowid
         else:
             schedule_id = schedule["id"]
+            kept = cols | {"enabled": schedule["enabled"]}
             conn.execute(
-                f"UPDATE email_schedules SET {', '.join(c + ' = ?' for c in cols)} WHERE id = ?",
-                (*cols.values(), schedule_id),
+                f"UPDATE email_schedules SET {', '.join(c + ' = ?' for c in kept)} WHERE id = ?",
+                (*kept.values(), schedule_id),
             )
             # Re-timed, or switched between automatic and send on approval: start counting from now, so
             # a month nobody approved isn't emailed by the timer. Never move back past a period already done.
@@ -231,6 +233,20 @@ def apply_plan(conn, plan, tenant_ids: list[int], user: str, default_tz: str, no
             (tenant_id, plan["id"], schedule_id, user, utcnow()),
         )
     return len(tenant_ids)
+
+
+def stopped(conn, tenant_id: int):
+    """The client's report plan schedule when somebody stopped it for this client, or None. Nothing of the plan goes to
+    the client then, by its timer or on approval, until it's started again."""
+    return conn.execute(
+        "SELECT s.* FROM report_plan_tenants pt JOIN email_schedules s ON s.id = pt.schedule_id"
+        " WHERE pt.tenant_id = ? AND s.enabled = 0",
+        (tenant_id,),
+    ).fetchone()
+
+
+def _stopped_text(tenant) -> str:
+    return f"Reports to {tenant['name']} are stopped, so nothing is sent. Start them again under To send first."
 
 
 def remove_from_plan(conn, tenant_id: int) -> None:
@@ -415,6 +431,7 @@ class QueueRow:
     news: month_end_news.News | None = None  # what's new since the last report (``queue(..., whats_new=True)``)
     first: bool = False  # its next report is its first, which is approved on its own page (``first_reports``)
     undecided: int = 0  # serious problems the client won't see that nobody has decided about (``undecided``)
+    stopped: bool = False  # somebody stopped the plan's reports for this client (``stopped``)
     seen: str = ""  # what the page showed, for its Approve button to send back (``looked_at``)
 
     @property
@@ -436,7 +453,7 @@ class QueueRow:
 
     @property
     def ready(self) -> bool:
-        waiting = self.pending or self.paused or self.approving
+        waiting = self.pending or self.paused or self.stopped or self.approving
         return self.state in ("draft", "in_review") and not self.flags and not waiting
 
     @property
@@ -685,6 +702,7 @@ def queue(
                 sent_at=r["sent_at"] if r else None,
                 error=r["error"] if r else None,
                 paused=not t["enabled"],
+                stopped=stopped(conn, t["id"]) is not None,
                 task=dict(jobs[t["id"]]) if t["id"] in jobs else None,
                 blocked=None if states_only else nothing_to_send(conn, t, plan),
                 edited=changed_since_approval(conn, t["id"], period, r, state),
@@ -749,7 +767,7 @@ def going(conn, tenant, default_tz: str, now: datetime | None = None) -> Going |
         to = "Nobody yet" if nobody else names[0]
         if len(names) > 1:
             to += f" and {names[1]}" if len(names) == 2 else f" and {len(names) - 1} others"
-    timed = schedule is not None and tenant["enabled"] and not waits_for_approval(plan)
+    timed = schedule is not None and schedule["enabled"] and tenant["enabled"] and not waits_for_approval(plan)
     last = conn.execute(
         "SELECT issued_at AS at, period, recipients FROM issued_reports WHERE tenant_id = ? AND period IS NOT NULL"
         " AND ((trigger <> 'approval' AND schedule_id = ?) OR (trigger = 'approval' AND (tenant_id, period) IN"
@@ -963,6 +981,13 @@ def checks_left_out(items) -> frozenset[str]:
 
 SERIOUS = ("critical", "high")
 REASON_MAX = 500
+# What the reviewer can pick when they leave one out, with their own words or instead of them. For the team only.
+REASONS = (
+    "They already know about it",
+    "We're fixing it now",
+    "We'll talk to them about it first",
+    "It isn't a problem at this client",
+)
 DECIDE = "Decide about each serious problem the client won't see, then approve it."
 
 
@@ -979,6 +1004,7 @@ class Unseen:
     row: object = None  # what was decided this month
     before: object = None  # and the last time, in an earlier month
     result: object = None  # the ``RuleResult``, on the review page
+    months: int = 0  # how many months running before this one it was left out
 
     @property
     def decided(self) -> bool:
@@ -1036,6 +1062,14 @@ def unseen(conn, tenant_id: int, period: str, results=None, month: dict | None =
     ).fetchall()
     now = {r["rule_key"]: r for r in rows if r["period"] == period}
     before = {r["rule_key"]: r for r in rows if r["period"] != period}
+    kept_out = {(r["rule_key"], r["period"]) for r in rows if not r["included"]}
+
+    def running(key: str) -> int:
+        n = 0
+        while (key, shift_period(period, -(n + 1))) in kept_out:
+            n += 1
+        return n
+
     held_back = client_portal.checks_held_back(conn, tenant_id)
     items = [
         Unseen(
@@ -1047,6 +1081,7 @@ def unseen(conn, tenant_id: int, period: str, results=None, month: dict | None =
             now.get(key),
             before.get(key),
             by_key.get(key),
+            running(key),
         )
         for key, about in found.items()
         if key in asked
@@ -1337,6 +1372,8 @@ def render_files(
 def nothing_to_send(conn, tenant, plan) -> str | None:
     """Why approving the client's month would send nothing, or None. Approving such a month marked it
     Approved with no report going out, so the review screen and the queue refuse it, as the timer does."""
+    if stopped(conn, tenant["id"]):
+        return _stopped_text(tenant)
     if delivery.nothing_collected(conn, tenant["id"]):
         return (
             f"Nothing has been collected for {tenant['name']} yet, so there's no report to send."
@@ -1443,6 +1480,12 @@ def deliver(
     rows = frozen_files(conn, tenant["id"], period)
     if plan is None or not rows:
         return "Approve it first"
+    if stopped(conn, tenant["id"]):  # while the approval waited its turn, or before Send again
+        error = _stopped_text(tenant)
+        with store.atomic(conn):
+            update_review(conn, tenant["id"], period, user, error=error)
+            audit(conn, user, "report_send_failed", tenant["id"], period)
+        return error
     schedule = (
         conn.execute("SELECT * FROM email_schedules WHERE id = ?", (link["schedule_id"],)).fetchone()
         if link["schedule_id"]

@@ -1,0 +1,73 @@
+{#- One row for each email that goes out (web/sending.py): the client, what goes and to whom, when, and Stop. The same rows
+    on To send and on a client's Emails tab. Import "with context". -#}
+{% from "_macros.html" import icon, csrf %}
+{% from "_email.html" import schedule_status, not_to with context %}
+{% macro goes_to(r) -%}
+{% set to = r.it.recipients %}
+{%- if to %}{{ to[0].name or to[0].email }}{% if to|length == 2 %} and {{ to[1].name or to[1].email }}{% elif to|length > 2 %} and {{ to|length - 1 }} others{% endif %}
+{%- elif r.schedule and r.schedule.portal_only %}the client portal only{% else %}<span class="warn-text">nobody yet</span>{% endif %}
+{%- endmacro %}
+{% macro status(r) -%}
+{% if r.stopped %}{% if r.it.group_deleted %}{{ schedule_status(r.it) }}{% else %}<span class="pill"{% if r.it.stopped_by %} title="{{ r.it.stopped_by }}, {{ r.it.stopped_at|when }}"{% endif %}>Stopped</span>{% endif %}
+{%- elif r.alert %}<span class="pill info">As it happens</span>
+{%- elif r.review and not r.schedule.client_off %}{% set v = r.review %}
+{%- if v.approving %}<span class="pill accent">Being approved</span>
+{%- elif v.error %}<a class="pill bad" href="{{ url_for('reporting.review', period=period, tenant_id=r.tenant.id) }}">Didn't send</a>
+{%- elif r.to_approve %}<a class="pill warn" href="{{ url_for('reporting.review', period=period, tenant_id=r.tenant.id) }}">To approve</a>
+{%- elif v.state == 'sent' %}<span class="pill ok">Sent{% if v.sent_at %} {{ v.sent_at|day }}{% endif %}</span>
+{%- else %}<span class="pill">{{ v.state_label }}</span>{% endif %}
+{%- else %}{{ schedule_status(r.schedule) }}{% endif %}
+{%- endmacro %}
+{% macro stop(r, origin) -%}
+{% if r.may_stop and not r.it.group_deleted %}
+{% set url = url_for('email.toggle_alert', alert_id=r.alert.id) if r.alert else url_for('email.toggle_schedule', schedule_id=r.schedule.id) %}
+<form method="post" action="{{ url }}">{{ csrf() }}<input type="hidden" name="from" value="{{ origin }}">{% if show is defined and show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
+  <button class="btn sm{{ ' ghost' if not r.stopped }}" name="to" value="{{ 'start' if r.stopped else 'stop' }}">{{ 'Start again' if r.stopped else 'Stop' }}<span class="sr-only">: {{ r.what }}{% if r.tenant %}, {{ r.tenant.name }}{% endif %}</span></button></form>
+{% endif %}
+{%- endmacro %}
+{#- What else can be done with it, behind one button. -#}
+{% macro more(r) -%}
+{% set s, links = r.schedule, [] %}
+{% if s %}
+  {% if can_open('email.preview_schedule', schedule_id=s.id, tenant=s.tenant_id) %}{% set _ = links.append(('eye', 'Preview it', url_for('email.preview_schedule', schedule_id=s.id))) %}{% endif %}
+  {% if s.on_approval and r.tenant and can_open('reporting.review', period=period, tenant_id=r.tenant.id) %}{% set _ = links.append(('check', 'Open the review', url_for('reporting.review', period=period, tenant_id=r.tenant.id))) %}{% endif %}
+  {% if s.plan_id %}{% if can_open('reporting.edit_plan', plan_id=s.plan_id) %}{% set _ = links.append(('edit', 'Change its report plan', url_for('reporting.edit_plan', plan_id=s.plan_id))) %}{% endif %}
+  {% elif can_open('email.edit_schedule', schedule_id=s.id, tenant=s.tenant_id) %}{% set _ = links.append(('edit', 'Change it', url_for('email.edit_schedule', schedule_id=s.id))) %}{% endif %}
+{% else %}
+  {% if can_open('email.preview_alert', alert_id=r.alert.id, tenant=r.alert.tenant_id) %}{% set _ = links.append(('eye', 'Preview it', url_for('email.preview_alert', alert_id=r.alert.id))) %}{% endif %}
+  {% if r.tenant and can_open('email.save_tenant_alert', tenant_id=r.tenant.id) %}{% set _ = links.append(('edit', 'Change who gets it', url_for('email.tenant_emails', tenant_id=r.tenant.id) ~ '#alerts')) %}
+  {% elif not r.tenant %}{% set _ = links.append(('edit', 'Change who gets it', url_for('email.overview') ~ '#alerts')) %}{% endif %}
+{% endif %}
+{% set sends = s and not s.on_approval and not s.client_off and not s.group_deleted and s.enabled and can_open('email.send_now', schedule_id=s.id, tenant=s.tenant_id) %}
+{% if sends and s.tenant_id %}{% set sends = false %}{% if not s.held and links and links[0][0] == 'eye' %}{% set _ = links.append(('send', 'Send it now', url_for('email.preview_schedule', schedule_id=s.id) ~ '#send')) %}{% endif %}{% endif %}
+{% if links or sends %}
+<details class="menu line-actions">
+  <summary class="btn sm ghost" title="Preview, change or send">{{ icon('more') }}<span class="sr-only">More for {{ r.what }}{% if r.tenant %}, {{ r.tenant.name }}{% endif %}</span></summary>
+  <div class="menu-panel line-menu">
+    {% if s %}<p class="line-menu-what small">{{ s.describe }} <span class="muted">({{ s.tz }})</span></p>
+    {% if s.standing %}<p class="small {{ 'warn-text' if s.standing.tone == 'warn' else 'muted' }}">{{ s.standing.text }}</p>{% endif %}{% endif %}
+    {% for ico, label, href in links %}<a href="{{ href }}">{{ icon(ico) }} {{ label }}</a>{% endfor %}
+    {% if sends %}<form method="post" action="{{ url_for('email.send_now', schedule_id=s.id) }}" data-busy="Sending…">{{ csrf() }}<button class="btn sm">{{ icon('send') }} Send it now</button></form>{% endif %}
+  </div>
+</details>
+{% endif %}
+{%- endmacro %}
+{% macro send_table(rows, origin, named=true, id='sending') -%}
+<div class="table-scroll">
+<table class="brief sending{{ ' unnamed' if not named }}" id="{{ id }}">
+  <thead><tr>{% if named %}<th>Client</th>{% endif %}<th>What goes, and to whom</th><th>When</th><th><span class="sr-only">Stop or change it</span></th></tr></thead>
+  <tbody>
+  {% for r in rows %}{% set s = r.schedule %}
+  <tr data-name="{{ (r.tenant.name if r.tenant else 'your team')|lower }} {{ r.what|lower }} {{ r.it.recipients|map(attribute='email')|join(' ')|lower }}"{% if r.stopped %} class="is-off"{% endif %}>
+    {% if named %}<td class="name">{% if r.tenant %}<a class="strong" href="{{ url_for('email.tenant_emails', tenant_id=r.tenant.id) }}">{{ r.tenant.name }}</a>{% else %}<span class="strong">Your team</span>{% endif %}</td>{% endif %}
+    <td class="say">{{ r.what }}, to {{ goes_to(r) }}
+      {%- if s and s.held and s.enabled %}<span class="sub warn-text">{{ s.held.text }}</span>{% endif %}
+      {%- if not named %}{{ not_to(r.it.left_out) }}{% endif %}</td>
+    <td class="fig when-goes">{{ status(r) }}</td>
+    <td class="act"><div class="line-do">{{ stop(r, origin) }}{{ more(r) }}</div></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{%- endmacro %}

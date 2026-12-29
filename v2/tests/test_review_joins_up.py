@@ -113,9 +113,9 @@ def test_the_team_sees_which_fixes_the_copy_leaves_out(client, db, alpha, nothin
     make_user(db, "admin")
     login(client, "admin")
     _plan(client, [alpha])
-    assert 'id="fixes-left-out"' not in client.get(f"/reporting/{period}/{alpha}").text
+    assert 'id="fixes-left-out"' not in client.get(f"/reporting/{period}/{alpha}/evidence").text
     month_end.leave_out(db, alpha, period, "check:admin_mfa", "admin")
-    page = _words(client.get(f"/reporting/{period}/{alpha}").text)
+    page = _words(client.get(f"/reporting/{period}/{alpha}/evidence").text)
     assert re.search(r"2 fixes since .* aren't in Alpha Ltd's copy, because its check is left out of it", page)
     preview = _words(client.get(f"/reporting/{period}/{alpha}/preview").text)
     assert "aren't in" not in preview and "left out of it" not in preview

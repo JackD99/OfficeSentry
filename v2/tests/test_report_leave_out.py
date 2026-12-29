@@ -120,7 +120,7 @@ def test_left_out_items_stay_out_of_everything_the_client_gets(client, db, two_t
     contact = next(b["id"] for b in designs.document(designs.get(db, board))["blocks"] if b["kind"] == "contact")
 
     # The review screen lists everything, ticked, and the preview shows the client's copy.
-    page = _text(client.get(f"/reporting/{PERIOD}/{alpha}"))
+    page = _text(client.get(f"/reporting/{PERIOD}/{alpha}/evidence"))
     assert f'value="check:{rule.key}"' in page and 'value="part:licences"' in page and "Board pack" in page
     assert f'value="block:{board}:{contact}"' in page and 'id="left-out" hidden' in page
     preview = client.get(f"/reporting/{PERIOD}/{alpha}/preview?report=review")
@@ -136,7 +136,9 @@ def test_left_out_items_stay_out_of_everything_the_client_gets(client, db, two_t
         f"/reporting/{PERIOD}/{alpha}/leave-out",
         data={"op": "set", "scope": scope, "shown": [s for s in scope if s != "part:licences"], "anchor": "contents"},
     )
-    assert resp.status_code == 302 and resp.headers["Location"].endswith(f"/reporting/{PERIOD}/{alpha}#contents")
+    assert resp.status_code == 302 and resp.headers["Location"].endswith(
+        f"/reporting/{PERIOD}/{alpha}/evidence#contents"
+    )
     assert month_end.hidden(db, alpha, PERIOD) == {
         f"check:{rule.key}",
         "kpi:waste",
@@ -148,7 +150,7 @@ def test_left_out_items_stay_out_of_everything_the_client_gets(client, db, two_t
     assert _out(client, alpha, op="out").status_code == 400
 
     # Staff still see each item on the review screen, marked, with Put back.
-    page = _text(client.get(f"/reporting/{PERIOD}/{alpha}"))
+    page = _text(client.get(f"/reporting/{PERIOD}/{alpha}/evidence"))
     assert f'class="review-check left-out" id="check-{rule.key}"' in page and "4 things" in page
     preview = _text(client.get(f"/reporting/{PERIOD}/{alpha}/preview?report=review"))
     assert f'id="check-{rule.key}"' not in preview and 'id="licences"' not in preview

@@ -225,9 +225,9 @@ Rules:
 `/styleguide` shows each one; `v2/officesentry/web/templates/_macros.html` builds most of them.
 
 - **The menu** (`base.html`, `menu.css`, `menu.js`): one list of places in one order, whatever the width or layout: search;
-  Today, Planning, Clients and Reports; then Seats to bill and Email reports; then Settings; then what
+  Today, Planning, Clients and Reports; then Settings; then what
   is theirs alone, with *Sign out* after a line.
-  - Four places and *More* is the limit across the top, so the bar has room on a tablet held upright. A new page goes
+  - Four places is the limit across the top, so the bar has room on a tablet held upright. A new page goes
     inside a place, not beside them.
   - A list of work belongs to Today when somebody has to act now, and to Planning when it's coming or goes to a client.
     Add its page to `PLACES` in `web/places.py` once, and the menu, the links between a place's pages and the shortcuts have it.
@@ -270,7 +270,7 @@ Rules:
     touches and a way back to the field. Colours and wording don't ask.
   - What can't be undone sits last, apart from the routine settings.
 - **The answer** (`.callout.lead-answer`, `.page-says`): the one sentence above a list, where the list doesn't say it by
-  itself (Costs by client, Coming up, a client's overview, Today when nothing is new). `.lead-answer` is at `--fs-md` and
+  itself (To propose, Coming up, a client's overview, Today when nothing is new). `.lead-answer` is at `--fs-md` and
   600, with one icon in the tone of the worst thing it counts and a line of detail under it in `--muted`. It sits on the
   page itself, never boxed or tinted. Tinted notices (`.callout`, `.warn`, `.bad`) are for things that stop work, such as
   a worker that isn't running.

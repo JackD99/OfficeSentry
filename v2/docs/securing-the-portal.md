@@ -36,7 +36,7 @@ From then on:
 - **Give out the least access** ([below](#giving-out-the-least-access)), and remove accounts the day someone leaves.
   Disabling one ends their sessions at once.
 - **Look at who is left out of emails.** Each time a scheduled email or alert goes, Office Sentry leaves out an address whose
-  account is disabled, deleted or can't open everything in it. *Email reports* and *Today* list them. *Keep sending* is for a
+  account is disabled, deleted or can't open everything in it. *To send* and *Today* list them. *Keep sending* is for a
   leaver's mailbox that somebody else reads now: it needs *Settings*, asks for your password and goes in the activity log.
   It goes by the username and the Microsoft sign-in name, so nothing here can tell who reads a shared mailbox.
 - **Look at that list soon after updating to 2.14.0, and check the contacts for leavers yourself.** An email that has already

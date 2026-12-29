@@ -355,7 +355,7 @@ def test_the_email_and_the_review_page_say_the_same(client, db, attacked, nothin
     page = unescape(_page(client, f"/tenants/{attacked}/report"))
     assert '<div class="verdict-grade"><b>D</b>' in page and all(line in page for line in said)
     _plan(client, [attacked])
-    review = unescape(_page(client, f"/reporting/{this_month()}/{attacked}"))
+    review = unescape(_page(client, f"/reporting/{this_month()}/{attacked}/evidence"))
     assert "Alpha Ltd is a D because of Devices" in review
     schedule = _row(db, "email_schedules", _schedule(db, attacked, [], reports=()))
     email = delivery.build_report_email(client.application, db, schedule, _tenant(db, attacked), [], attach=False).email

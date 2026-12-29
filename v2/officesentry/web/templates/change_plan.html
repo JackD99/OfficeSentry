@@ -4,20 +4,21 @@
 {% from "_macros.html" import icon, downloads %}
 {% from "_across.html" import still_working with context %}
 {% from "_groups.html" import group_picker with context %}
+{% from "_places.html" import tab_choices with context %}
 {% block title %}Microsoft's changes · Office Sentry{% endblock %}
 {% macro row(c) -%}
 {% set affected, to_check, unchecked = c.affected|length, c.to_check|length, c.unchecked|length %}
 <tr>
   <td class="name"><a class="strong" href="{{ url_for('change_plan.change', key=c.slug) }}">{{ c.deadline.title }}</a></td>
-  <td data-label="Date" class="when">{{ c.deadline.date_text }}</td>
-  <td data-label="Clients affected">
+  <td data-label="Date" class="when fig-sm">{{ c.deadline.date_text }}</td>
+  <td class="say" data-label="Clients affected">
     {%- if c.notice %}<span class="pill">Not checked</span><span class="sub muted">{{ c.lines[0].found.summary }}</span>
     {%- else %}{% if affected %}<strong>{{ affected|plural('client') }}</strong>{% if c.amounts %}<span class="sub">{{ c.amounts }}</span>{% endif %}
     {%- elif not to_check and unchecked < c.lines|length %}None found{% endif %}
     {%- if to_check %}<span class="sub">{{ to_check|plural('client') }} to check</span>{% endif %}
     {%- if unchecked %}<span class="sub muted">{{ unchecked|plural('client') }} not checked</span>{% endif %}{% endif %}</td>
-  <td data-label="With">{% for name, n in people[c.slug] %}{% if name == 'Nobody' %}<span class="muted">Nobody: {{ n }}</span>{% else %}{{ name }}: {{ n }}{% endif %}{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">–</span>{% endfor %}</td>
-  <td data-label="Work">{% set total = c.on_plan|length %}{% if total %}{{ c.finished|length }} of {{ total }} finished<span class="sub muted">{{ c.planned|length }} planned, {{ c.to_do|length }} not planned yet</span>{% else %}<span class="muted">–</span>{% endif %}</td>
+  <td class="wide" data-label="With">{% for name, n in people[c.slug] %}{% if name == 'Nobody' %}<span class="muted">Nobody: {{ n }}</span>{% else %}{{ name }}: {{ n }}{% endif %}{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">–</span>{% endfor %}</td>
+  <td class="wide" data-label="Work">{% set total = c.on_plan|length %}{% if total %}{{ c.finished|length }} of {{ total }} finished<span class="sub muted">{{ c.planned|length }} planned, {{ c.to_do|length }} not planned yet</span>{% else %}<span class="muted">–</span>{% endif %}</td>
 </tr>
 {%- endmacro %}
 {% block content %}
@@ -30,6 +31,7 @@
     {% if can('export') %}{{ downloads([('XLSX', url_for('change_plan.download', ext='xlsx'), 'Every change and client, as a spreadsheet'),
                   ('CSV', url_for('change_plan.download', ext='csv'), 'Every change and client, as CSV')]) }}{% endif %}</div>{% endif %}
 </div>
+{{ tab_choices() }}
 {% if not plan.clients and not plan.pending %}
 <div class="card empty"><h2>{{ 'No clients yet' if can('clients.manage') else 'No clients to show' }}</h2>
   <p>{% if can('clients.manage') %}Add a client and what Microsoft's changes affect there shows here after the first collection.{% else %}You haven't been given access to any active clients yet. Ask an admin to grant access.{% endif %}</p></div>
@@ -49,7 +51,7 @@
   <div class="card-head"><h2>{{ title }} <span class="count-badge">{{ changes|length }}</span></h2>
     {% if title == 'Already happened' %}<span class="meta small muted">These still affect a client, or weren't checked</span>{% endif %}</div>
   <div class="table-scroll">
-  <table class="stack-sm change-plan">
+  <table class="brief change-plan">
     <thead><tr><th>Change</th><th>Date</th><th>Clients affected</th><th>With</th><th>Work</th></tr></thead>
     <tbody>{% for c in changes %}{{ row(c) }}{% endfor %}</tbody>
   </table>

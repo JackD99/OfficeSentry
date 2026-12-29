@@ -146,7 +146,7 @@ def _review(client, db, tenant_id):
             "tenants": [str(tenant_id)],
         },
     )
-    return client.get(f"/reporting/{PERIOD}/{tenant_id}").get_data(as_text=True)
+    return client.get(f"/reporting/{PERIOD}/{tenant_id}/evidence").get_data(as_text=True)
 
 
 def test_suggestion_buttons_say_what_they_add(client, db, two_tenants):

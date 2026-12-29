@@ -31,7 +31,7 @@ those selected** and tick it. Until you do, the check behind it, *Nobody can giv
 their pages, their downloads and what you email them. When an alert goes to the client's own contacts and to your team, and
 it has something from this check, the client's email leaves it out and your team gets an email of its own with everything.
 The alert's preview shows both. If only the client's contacts are on the alert, nobody is emailed about it: put somebody
-from your team on it too, or use *Alerts for every client* on Email reports, which goes to your team only. Reviews, and
+from your team on it too, or use *Alerts for every client* on To send, which goes to your team only. Reviews, and
 the Monthly review as your team sees it, say when this check has found something.
 Six more checks work the same way, each with the report it goes with: antivirus with *Laptop protection*, known attacks and
 software past its support date with *Software weaknesses*, data loss policies in test mode with *Data protection*, and Azure
