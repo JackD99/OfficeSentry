@@ -589,7 +589,8 @@ def build(
     new_snap = TenantSnapshot(conn, tenant, as_of=until, whole=True)
     latest = shared.snap if shared else TenantSnapshot(conn, tenant, as_of=until)
     ids = {collector: run["id"] for collector, run in latest.runs.items()}
-    if part := sorted(c for c, run in new_snap.runs.items() if run["id"] != ids[c]):
+    # A data source read for the first time between the two looks isn't in ``ids`` yet.
+    if part := sorted(c for c, run in new_snap.runs.items() if run["id"] != ids.get(c, run["id"])):
         if shared:  # what it built is from what was read in part
             shared.whole = shared.whole or Current(new_snap)
             shared = shared.whole

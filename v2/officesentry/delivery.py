@@ -37,6 +37,8 @@ from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
+from flask import has_request_context
+
 from . import (
     alerts,
     changes,
@@ -2115,7 +2117,7 @@ def _recorded(conn, step) -> None:
         with store.atomic(conn):
             step()
 
-    while_locked(conn, write, **({} if mailer.is_patient() else {"tries": 1}))
+    while_locked(conn, write, **({"tries": 1} if has_request_context() else {}))
 
 
 def send_team(

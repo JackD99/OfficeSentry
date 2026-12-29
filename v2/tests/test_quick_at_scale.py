@@ -175,3 +175,22 @@ def test_a_page_doesnt_ask_for_figures_while_the_client_is_being_read(db, two_te
     db.execute("UPDATE runs SET status = 'succeeded' WHERE id = ?", (run,))
     precomputed.queue_missing(db, [alpha, beta])
     assert [r["tenant_id"] for r in db.execute(asked)] == [beta, alpha]
+
+
+def test_what_changed_is_worked_out_while_a_data_source_is_read_for_the_first_time(db, two_tenants, monkeypatch):
+    """It finished between the two looks at the client, and the night's figures for What changed failed."""
+    alpha, _ = two_tenants
+    _collect(db, alpha, {"user": [("a", {"displayName": "Ann"})]})
+    real = month_changes.TenantSnapshot
+
+    def snapshot(conn, tenant, as_of=None, whole=False):
+        if as_of is None and whole:
+            _collect(db, alpha, {"group": [_group(1)]}, collector="groups")
+        return real(conn, tenant, as_of=as_of, whole=whole)
+
+    tenant, now = store.get_tenant(db, alpha), datetime.now(UTC)
+    current = month_changes.Current(real(db, tenant))
+    assert set(current.snap.runs) == {"users"}
+    monkeypatch.setattr(month_changes, "TenantSnapshot", snapshot)
+    notes = month_changes.build(db, tenant, 30, now, current=current).notes
+    assert not any("read in full" in n for n in notes)
