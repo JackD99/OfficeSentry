@@ -257,13 +257,16 @@ Rules:
   - A report opens with what it comes to in a sentence, then the buttons beside it, then the table.
   - *Worth a look* points at a few things, one from each category at most, so one bad table can't fill it.
   - The number of reports is the main ones. Never add the detailed ones to it.
-- **Settings pages** (`web/settings_pages.py`, `settings.css`): *Settings* opens one list of every page, each with the
-  question it answers and who a change there reaches. Add a page to `SETTINGS` once: the list, the links beside each
-  page and the jump box all read it.
-  - Under its title a page says who a change reaches (`scope_here()`, or `scope()` for one client or group). It then
-    shows how things stand now, before the form.
-  - A long form carries `data-changes` (`changes.js`): once something is edited, its own Save stays in view with a
-    count and *Undo changes*. A short form keeps its ordinary button.
+- **Settings pages** (`web/settings_pages.py`, `settings_now.py`, `settings.css`): *Settings* opens with what needs
+  attention, then every subject with how it's set now. To add a page, put it in `SETTINGS`, in a subject in
+  `SUBJECTS`, and how it's set in `NOW`. Name the things inside it in `OPTIONS`, so the box finds them by what they
+  do. The front page, the links beside each page and the jump box all read these.
+  - A page has one `h1`. Under it, `scope_here()` says who a change reaches and how it's set now, then come the
+    choices.
+  - Everyday choices stay in view. Rare ones go in a fold (`_fold.html`) whose line says what's inside or how it's
+    set. A page stays under five phone screens before anything is opened.
+  - Every settings form carries `data-changes` (`changes.js`): once something is edited, Save stays in view with a
+    count and *Undo changes*, and leaving asks first.
   - A preview changes nothing and uses the made-up client Northwind Traders. A test that reaches somebody says whom, in
     a `sends()` line above its button.
   - A change to who sees what, or one that deletes history, asks first (`confirm_change`): before and after, who it
