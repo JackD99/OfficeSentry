@@ -51,7 +51,7 @@
   document.addEventListener('click', function (e) {
     if (e.defaultPrevented || e.button !== 0) return;
     var plain = !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);
-    var own = e.target.closest && e.target.closest('a.row-open[data-row]');
+    var own = e.target.closest && e.target.closest('a[data-row]');
     if (own && plain && inPlace) { e.preventDefault(); show(own.href, own, true); return; }
     var row = rowAt(e.target), link = row && linkOf(row);
     if (!link || selecting()) return;
@@ -72,22 +72,62 @@
   document.body.appendChild(box);
   var from = null, wanted = 0;
 
+  /* The rows before and after the one that's open, in its table as it's drawn: a search or a filter leaves some out.
+   * Selecting a line inside the panel opens another table's row, and these still go by the row it was opened from. */
+  function beside(step) {
+    var table = from && from.isConnected && from.closest('table');
+    if (!table) return null;
+    var rows = Array.prototype.filter.call(table.querySelectorAll('a.row-open[data-row]'), function (a) {
+      return a.getClientRects().length > 0;
+    });
+    var at = rows.indexOf(from);
+    return at === -1 ? null : rows[at + step] || null;
+  }
+  function step(by, focus) {
+    var link = beside(by);
+    if (!link) return;
+    link.scrollIntoView({ block: 'nearest' });
+    show(link.href, link, 'replace', focus);
+  }
+  function arrows(sheet) {  // drawn here: without this script there's no panel to step through
+    var close = sheet.querySelector('.sheet-close'), shape = close && close.querySelector('.icon');
+    if (!close || !(beside(-1) || beside(1))) return;
+    var box = document.createElement('span');
+    box.className = 'sheet-steps';
+    [[-1, 'Previous row', 'k'], [1, 'Next row', 'j']].forEach(function (s) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn sm ghost';
+      b.title = s[1] + ' (' + s[2] + ')';
+      b.setAttribute('aria-label', s[1]);
+      b.setAttribute('data-step', s[0]);
+      b.disabled = !beside(s[0]);
+      var icon = shape.cloneNode(false);
+      icon.innerHTML = '<path d="m9 6 6 6-6 6"/>';
+      b.appendChild(icon);
+      box.appendChild(b);
+    });
+    close.parentNode.insertBefore(box, close);
+  }
+
   function without(href) {  // this page with no row open
     var url = new URL(href, window.location.href);
     url.searchParams.delete('row');
     return url.href;
   }
   function asks(href) { return new URL(href, window.location.href).searchParams.get('row'); }
-  function put(sheet) {
+  function put(sheet, focus) {
     box.textContent = '';
     box.appendChild(sheet);
+    arrows(sheet);
     if (!box.open) box.showModal();
     box.scrollTop = 0;
-    var title = box.querySelector('#row-title');
+    var title = focus && box.querySelector('[data-step="' + focus + '"]:not([disabled])') || box.querySelector('#row-title');
     if (title) title.focus({ preventScroll: true });
   }
-  /* Open the details at href. push: a new place in the history, so Back closes them. */
-  function show(href, link, push) {
+  /* Open the details at href. push: a new place in the history, so Back closes them; 'replace': the next row in the
+   * same place, so Back still closes them. */
+  function show(href, link, push, focus) {
     var mine = ++wanted;
     var row = link && link.closest('tr');
     if (row) row.classList.add('opening');
@@ -102,9 +142,10 @@
         if (mine !== wanted) return;
         var sheet = new DOMParser().parseFromString(html, 'text/html').getElementById('row-sheet');
         if (!sheet) throw new Error('reload');
-        from = link || from;
-        if (push) history.pushState({ view: true, row: true }, '', href);
-        put(document.importNode(sheet, true));
+        if (link && !box.contains(link)) from = link;
+        if (push === 'replace') history.replaceState(history.state, '', href);
+        else if (push) history.pushState({ view: true, row: true }, '', href);
+        put(document.importNode(sheet, true), focus);
       })
       .catch(function () { done(); if (mine === wanted) window.location.href = href; });  // signed out, or a page that says why
   }
@@ -123,7 +164,13 @@
     hide();
   }
   box.addEventListener('cancel', function (e) { e.preventDefault(); close(); });  // Escape
+  box.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    if (e.key === 'j' || e.key === 'k') { e.preventDefault(); step(e.key === 'j' ? 1 : -1); }
+  });
   box.addEventListener('click', function (e) {
+    var by = e.target.closest('[data-step]');
+    if (by) { step(Number(by.getAttribute('data-step')), by.getAttribute('data-step')); return; }
     if (e.target === box || e.target.closest('[data-row-close]')) { e.preventDefault(); close(); }
   });
   window.addEventListener('popstate', function () {
@@ -132,5 +179,10 @@
   });
   // The page was opened with a row in its address: its details are at the top of it.
   var drawn = document.getElementById('row-sheet');
-  if (drawn) put(drawn);
+  if (drawn) {
+    from = Array.prototype.filter.call(main.querySelectorAll('a.row-open[data-row]'), function (a) {
+      return asks(a.href) === asks(window.location.href);
+    })[0] || null;
+    put(drawn);
+  }
 })();

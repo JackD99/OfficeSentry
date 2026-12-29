@@ -308,6 +308,11 @@ Rules:
   in the row keeps its own link. Never send someone to a person's page when they selected something that
   happened to that person. A key figure and a line under *Needs attention* go to the part of the page they
   count.
+- **A row's details** (`_row.html`) answer in this order: what the row says, what it means or what to do, the sign-ins it counts,
+  the report's other rows about the same thing, then the top of the page of who or what it's about. Each is short and says how
+  many more there are. What only the team gets is added in `web/row_extras.py`, where each part takes the access its own page
+  does. A part with nothing to say isn't there. The buttons are the same everywhere: the page in Office Sentry, *Copy for a
+  ticket*, then Microsoft's.
 - **A page about one person or device** (`_glance.html`): the answer in a sentence and the facts behind it, then what's
   wrong beside what they use and what changed lately. All of that has to fit a phone's first screen as far as the
   first problem, so nothing goes above it without something leaving. The rest is one card of folded parts (`.folds`), each

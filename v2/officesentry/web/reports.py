@@ -65,6 +65,7 @@ from . import (
     lending,
     report_strip,
     row_details,
+    row_extras,
     saved_views,
     shared_faults,
     story,
@@ -560,6 +561,7 @@ def data_report(tenant_id: int, key: str):
         row["row"].elsewhere = follow.elsewhere(t, report, row["row"])
     if row["row_asked"]:
         story.tell(t, row["row"], day.as_of)
+        row_extras.add(report, row["row"], day)
     if alone := row_details.fragment(row):
         return alone
     links = views.headline_links(report, path)

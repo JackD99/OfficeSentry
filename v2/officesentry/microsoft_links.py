@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from urllib.parse import quote
 
 from . import clouds, devices, store
+from .coverage import POLICY_REPORTS  # noqa: F401  (web/microsoft.py)
 from .domain_names import MICROSOFTS
 from .onboarding import DOMAIN_RE, GUID_RE
 from .usage_sites import usage_sites
@@ -285,8 +286,31 @@ CHECKS: dict[str, Near | None] = {
 }
 # What a finding about the whole client is called, which nothing can be searched for by.
 WHOLE_CLIENT = frozenset({"tenant", "organisation", "whole organisation"})
-# Reports whose tables name Conditional Access policies in a column called "Policy".
-POLICY_REPORTS = frozenset({"conditional-access", "ca-sessions", "ca-in-practice", "ca-history"})
+# Reports whose rows are something with no page of its own here: where Microsoft keeps what they list, and the column
+# that names it, "" when nothing there can be searched for by it.
+ROWS: dict[str, tuple[Near, str]] = {
+    "apps": (Near("apps", search=True), "App"),
+    "unused-apps": (Near("apps", search=True), "App"),
+    "app-people": (Near("apps", search=True), "App"),
+    "trusted-access": (Near("entra"), ""),
+    "admin-units": (Near("entra", search=True), "Unit"),
+    "routes-to-admin": (Near("entra"), ""),
+    "groups": (Near("groups", search=True), "Name"),
+    "distribution-lists": (Near("mail_groups", search=True), "List"),
+    "mail-protection": (Near("exchange"), ""),
+    "mail-flow": (Near("exchange"), ""),
+    "email-threats": (Near("defender"), ""),
+    "quarantine": (Near("defender"), ""),
+    "security-alerts": (Near("defender"), ""),
+    "software-weaknesses": (Near("defender"), ""),
+    "phishing-training": (Near("defender"), ""),
+    "secure-score": (Near("defender"), ""),
+    "sharepoint-storage": (Near("sharepoint"), ""),
+    "intune-policies": (Near("intune"), ""),
+    "intune-admins": (Near("intune"), ""),
+    "installed-apps": (Near("intune"), ""),
+    "autopilot": (Near("intune"), ""),
+}
 # "LAPTOP-7 (ann@contoso.com)": how a device's finding says whose it is. Microsoft finds it by its own name.
 WHOSE = re.compile(r" \([^()\s]+@[^()\s]+\)$")
 

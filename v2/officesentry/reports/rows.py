@@ -29,6 +29,9 @@ CLIENT = "Client"  # the first column of a table of every client's rows (rollups
 WIDE = 5  # a table with fewer columns than this has nothing left to show, unless the row names something
 MOST_RELATED = 5
 MOST_PAGES = 6
+MOST_BEHIND = 3  # other tables whose rows about the same thing are shown in the details
+MOST_LINES = 3  # and rows of each
+MOST_SAID = 5  # and columns of each row
 # Values that say too little for "others like it" to mean anything.
 VAGUE = frozenset(
     {"", "yes", "no", "on", "off", "none", "unknown", "not known", "not given", "not read", "nothing", "-"}
@@ -61,6 +64,27 @@ class Related:
 
 
 @dataclass
+class Line:
+    """A row of another table, in the details of the one it goes with."""
+
+    name: object
+    said: list[tuple[str, object]]  # its other columns, those with something in them
+    href: str = ""  # what selecting it in its own table opens
+    in_place: bool = False  # its details, which open over the same page
+    flag: str | None = None
+
+
+@dataclass
+class Behind:
+    """The rows of another of the report's tables about the same thing: who a policy would stop."""
+
+    table: str
+    count: int
+    href: str  # the table with only these
+    lines: list[Line]
+
+
+@dataclass
 class Details:
     """One row, opened."""
 
@@ -71,6 +95,7 @@ class Details:
     facts: list[tuple[str, object]] = field(default_factory=list)
     notes: list[tuple[str, object]] = field(default_factory=list)  # what it means and what to do, in sentences
     pages: list[Page] = field(default_factory=list)
+    behind: list[Behind] = field(default_factory=list)
     related: list[Related] = field(default_factory=list)
     report: str = ""  # the key of the report its table is in
     tenant_id: int | None = None  # the client it's from
@@ -81,6 +106,12 @@ class Details:
     story: object = (
         None  # how long it's been like this, and what came before and after (``web/story.py``), for the team
     )
+    more: object = None  # who it's about, the sign-ins behind it and text for a ticket (``web/row_extras.py``), too
+
+    @property
+    def reads(self) -> str:
+        """The report the row's table comes from: on a joined report, the part's."""
+        return (self.section.part if self.section else "") or self.report
 
 
 def page_kind(href: str) -> str:
@@ -255,6 +286,60 @@ def _elsewhere(report: DataReport, slug: str, section: Section, beside: dict[str
             yield i, other_slug, column, {v: n for v, n in counts.items() if v.lower() not in VAGUE}
 
 
+def _empty(value) -> bool:
+    return str(value).strip().lower() in ("", "0", "-", "–", "none", "no", "nobody")
+
+
+def _line(tv: views.TableView, at: int, shared: int) -> Line:
+    """The row at ``at`` in a table, without the column that says what it has in common (``shared``)."""
+    row = tv.section.rows[at]
+    shown = [c for c in tv.visible if c.index != shared and c.name not in views.NOTE_COLUMNS and c.name != CLIENT]
+    lead = next((c for c in shown if str(row[c.index]).strip()), None)
+    said = [(c.name, row[c.index]) for c in shown if c is not lead and not _empty(row[c.index])]
+    page = details = ""
+    if tv.opener and not tv.omitted:
+        cells = views.Cells.of(row, [c.index for c in tv.shown], at)
+        page = tv.opener.page(cells)
+        details = "" if page else tv.opener.details(cells)
+    return Line(
+        row[lead.index] if lead else tv.section.title,
+        said[:MOST_SAID],
+        page or details,
+        f"{ROW}=" in details,
+        (tv.section.flags or [None] * (at + 1))[at],
+    )
+
+
+def _behind(opener: Opener, at: int, tables: list[views.TableView]) -> list[Behind]:
+    """What the other tables say about what this row is about: the thing its first column names."""
+    if not opener.tv.shown:
+        return []
+    lead = opener.tv.shown[opener.lead].index
+    if opener.section.columns[lead] == CLIENT or CLIENT in opener.section.columns[:1]:
+        return []  # another client's can have the same name
+    own = set(views.values_of(opener.section.rows[at][lead]))
+    if len(own) != 1:
+        return []
+    value = own.pop()
+    by_slug = {tv.slug: tv for tv in tables}
+    found = []
+    for i, table, column, counts in _elsewhere(opener.report, opener.tv.slug, opener.section, opener.beside):
+        tv = by_slug.get(table)
+        if i != lead or tv is None or value not in counts:
+            continue
+        there = views.column_slugs(tv.section).index(column)
+        rows = [n for n, row in enumerate(tv.section.rows) if value in views.values_of(row[there])]
+        rank = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+        first = sorted(rows, key=lambda n: rank.get(tv.section.flags[n] if tv.section.flags else None, 4))
+        target = opener.view.without_filters(table)
+        target.filters[(table, column)] = [value]
+        href = views.link(opener.path, target, views.anchor(table))
+        lines = [line for n in first[:MOST_LINES] if (line := _line(tv, n, there)).said]
+        if lines:
+            found.append(Behind(tv.section.title, len(rows), href, lines))
+    return found[:MOST_BEHIND]
+
+
 def _related(opener: Opener, at: int) -> list[Related]:
     section, view, path = opener.section, opener.view, opener.path
     row = section.rows[at]
@@ -338,5 +423,7 @@ def find(report: DataReport, tables: list[views.TableView], asked: str) -> Detai
     if section.keys:
         details.key = section.keys[at]
     details.pages = _pages(cells)
-    details.related = _related(opener, at)
+    details.behind = _behind(opener, at, tables)
+    shown = {b.href for b in details.behind}
+    details.related = [r for r in _related(opener, at) if r.href not in shown]
     return details

@@ -71,6 +71,22 @@ FLAGGED = (
 )
 
 
+# What to do about each verdict on a report-only policy, in its details.
+NEXT = {
+    STOPS: "Don't switch it on yet. For each person it would stop, enrol the device, leave them out of the policy, or "
+    "agree that they should be stopped.",
+    ASKS: "Nobody would be shut out. Before switching it on, tell the people it would ask, and have anybody without "
+    "MFA set it up.",
+    UNNOTICED: "Everybody it applied to in this time already met it, so nothing here stands in the way of switching it "
+    "on.",
+    NOBODY: "It hasn't applied to anybody in this time. Check who, and which apps, it's meant for before relying "
+    "on it.",
+    UNSURE: "Microsoft didn't say how this policy would have come out at every sign-in, so try it on a few "
+    "people first.",
+    NO_LICENCE: "It needs Entra ID P2, which this client doesn't have, so switching it on would do nothing.",
+}
+
+
 def _rows(snap: TenantSnapshot, kind: str) -> list[dict]:
     return [r for r in snap.objects("sign_ins", kind) or [] if isinstance(r, dict)]
 
@@ -210,6 +226,7 @@ def _trying(snap, status, policies, results, names, trying, days) -> Section:
         compare=False,
         optional=("Sign-ins it would stop", "Already met it", "Failed anyway", "Last applied (UTC)"),
         optional_across=("Asks for",),
+        meanings={VERDICT: NEXT},
     )
     order = {STOPS: 0, UNSURE: 1, NO_LICENCE: 2, ASKS: 3, UNNOTICED: 4, NOBODY: 5}
     found = []

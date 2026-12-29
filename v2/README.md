@@ -863,6 +863,19 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   its page goes there. On *What changed*, a change opens its row in the report it
   came from (as it was at the start, when it has gone since) and a finding opens
   that finding. A counted computer on *Seats to bill* opens its page.
+  <!-- since 2.32.0 -->
+  - **The other rows about the same thing**: the first few rows of each other table in the report that name it, the worst first,
+    such as each person a policy would stop. Select one to open it in the same place.
+  - **Who or what it's about** (your team only): the top of that person's, device's, mailbox's, group's or site's own page, with
+    what needs attention first.
+  - **The sign-ins behind a figure** (your team only, for people who can open *Activity history*): on *Conditional Access in
+    practice* and *Sign-in activity*, the newest five sign-ins the row counts, with who, when, which app, where from and whose
+    network, and how many there are in all.
+  - **What a Conditional Access policy is set to** (your team only), wherever a row counts what one did, and what to do before
+    switching a report-only one on.
+  - **Copy for a ticket** (your team only) copies the whole row as text, with those sign-ins, when the data was read and a link.
+  - **The arrows at the top**, or `j` and `k`, go to the next and previous row without closing the details.
+  <!-- /since -->
   - **How long it's been like this**: a row says since when, such as "Not compliant since 3 December 2026 (22 days)", worked
     out from what was read each night. When it began before the records did, or on nights nothing was read, it says so and
     gives no exact day. A person's page and a device's say the same on their History.

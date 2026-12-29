@@ -189,6 +189,12 @@
       {% if acts %}<th class="row-action">{{ action }}</th>{% endif %}
       {% if compare %}<th><span class="sr-only">Inspect</span></th>{% endif %}
     </tr></thead>
+    {#- What to do with the row chosen for comparison: the person's page, or the row's details over this one. -#}
+    {% macro inspect_actions(cells) -%}
+    {% set page = cells[0].page_href if cells[0].page_href is defined and cells[0].page_href and can_open(cells[0].page_href) else '' %}
+    {% set details = tv.opener.details(cells) if tv.opener else '' %}
+    {% if page or details %}<div class="inspect-actions">{% if page %}<a class="btn primary" href="{{ page }}">Open this person {{ icon('arrow') }}</a>{% endif %}{% if details %}<a class="btn" href="{{ details }}" data-row>More details</a>{% endif %}</div>{% endif %}
+    {%- endmacro %}
     {#- A row's key (Section.keys), when the section carries them, is on the row for scripts that act on it. -#}
     {% macro row(cells, flag, key) -%}
     {% if compare %}{% set rid.n = rid.n + 1 %}{% set inspect = tv.slug ~ '-' ~ rid.n %}{% endif %}
@@ -238,11 +244,9 @@
         <a class="inspect-back" href="#inspect-{{ inspect }}" data-compare-back>Back to this row</a>
         <h2 tabindex="-1">{{ cell(cells[0]) }}</h2>
         <div class="inspect-facts">
-          {% for v in cells %}{% if not loop.first and loop.index0 not in notes %}<div><span>{{ tv.shown[loop.index0].name }}</span><strong>{{ cell(v) }}</strong></div>{% endif %}{% endfor %}
+          {% for v in cells %}{% if not loop.first and loop.index0 not in notes and v|string|trim %}<div><span>{{ tv.shown[loop.index0].name }}</span><strong>{{ cell(v) }}</strong></div>{% endif %}{% endfor %}
         </div>
-        {% if cells[0].page_href is defined and cells[0].page_href and can_open(cells[0].page_href) %}
-        <div class="inspect-actions"><a class="btn primary" href="{{ cells[0].page_href }}">Open this person {{ icon('arrow') }}</a></div>
-        {% endif %}
+        {{ inspect_actions(cells) }}
       </article>
       {% endfor %}
       </div>
@@ -253,11 +257,9 @@
       <article class="inspect-panel" data-panel="{{ inspect }}"{% if sid.n != 1 %} hidden{% endif %}>
         <h2 tabindex="-1">{{ cell(cells[0]) }}</h2>
         <div class="inspect-facts">
-          {% for v in cells %}{% if not loop.first and loop.index0 not in notes %}<div><span>{{ tv.shown[loop.index0].name }}</span><strong>{{ cell(v) }}</strong></div>{% endif %}{% endfor %}
+          {% for v in cells %}{% if not loop.first and loop.index0 not in notes and v|string|trim %}<div><span>{{ tv.shown[loop.index0].name }}</span><strong>{{ cell(v) }}</strong></div>{% endif %}{% endfor %}
         </div>
-        {% if cells[0].page_href is defined and cells[0].page_href and can_open(cells[0].page_href) %}
-        <div class="inspect-actions"><a class="btn primary" href="{{ cells[0].page_href }}">Open this person {{ icon('arrow') }}</a></div>
-        {% endif %}
+        {{ inspect_actions(cells) }}
       </article>
       {% endfor %}
     </aside>

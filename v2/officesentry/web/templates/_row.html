@@ -13,6 +13,40 @@
 {%- endif %}
 {%- endmacro %}
 
+{#- Rows of another table about the same thing (rows.Behind): the first few, and the way to them all. -#}
+{% macro _behind(b) -%}
+{% from "_report_table.html" import cell %}
+<section><h3>{{ b.table }}</h3>
+  <ul class="row-lines">{% for l in b.lines %}
+    <li>{% if l.flag %}<span class="sevtext {{ l.flag }}">{{ l.flag|capitalize }}</span> {% endif %}{% if l.href and (l.in_place or can_open(l.href)) %}<a class="row-line" href="{{ l.href }}"{% if l.in_place %} data-row{% endif %}>{{ l.name|readable|wrappable }}</a>{% else %}<span class="row-line">{{ l.name|readable|wrappable }}</span>{% endif %}
+      <span class="said">{% for name, v in l.said %}<span class="bit">{{ name }}: {{ (v.short if v.parts is defined and v.short else v)|readable|wrappable }}</span>{% endfor %}</span></li>{% endfor %}
+  </ul>
+  {% if b.count > b.lines|length %}<p class="m0"><a href="{{ b.href }}">All {{ '{:,}'.format(b.count) }} in {{ b.table }}</a></p>{% endif %}
+</section>
+{%- endmacro %}
+
+{#- The newest sign-ins behind the row's figure (reports/row_sign_ins.py). -#}
+{% macro _sign_ins(s) -%}
+<section><h3>{{ s.title }}</h3>
+  <ul class="row-lines">{% for one in s.newest %}
+    <li><span class="row-line">{{ one.when }}</span>
+      <span class="said">{% if one.who %}<span class="bit">{{ one.who|wrappable }}</span>{% endif %}<span class="bit">{{ one.app|wrappable }}</span>{% for d in one.details %}<span class="bit">{{ d|wrappable }}</span>{% endfor %}{% if one.result %}<span class="bit {{ one.tone }}">{{ one.result|wrappable }}</span>{% endif %}</span></li>{% endfor %}
+  </ul>
+  <p class="muted small m0">{% if s.count > s.newest|length %}The newest {{ s.newest|length }} of {{ '{:,}'.format(s.count) }} since {{ s.since }}.{% else %}{{ 'That\'s all of them' if s.count > 1 else 'The only one' }} since {{ s.since }}.{% endif %}{% if s.missing %} Some of the sign-in log for then is missing, so there may be more.{% endif %}</p>
+</section>
+{%- endmacro %}
+
+{#- Who or what the row is about, as the top of its own page has it (web/row_extras.py). -#}
+{% macro _about(a, same) -%}
+{% from "_glance.html" import row_fact with context %}
+<section class="row-about"><h3>About {% if same and a.kind == 'mailbox' %}{{ a.name|possessive|wrappable }} mailbox{% else %}{{ a.name|wrappable }}{% endif %}</h3>
+  <p class="m0">{{ a.glance.lead }}</p>
+  {% if a.problems %}<ul class="row-lines">{% for p in a.problems %}<li><span class="sevtext {{ p.severity }}">{{ p.severity|capitalize }}</span> {{ p.text|wrappable }}{% if p.href and can_open(p.href) %} <a class="small" href="{{ p.href }}">{{ p.report }}</a>{% endif %}</li>{% endfor %}</ul>
+  {% if a.more > 0 %}<p class="m0"><a href="{{ a.href }}#attention">{{ a.more }} more on {{ 'their' if a.kind == 'person' else 'its' }} page</a></p>{% endif %}{% endif %}
+  <dl class="kv">{% for f in a.glance.facts + a.glance.uses if f.value or f.cells %}<dt>{{ f.label }}</dt><dd>{{ row_fact(f) }}</dd>{% endfor %}</dl>
+</section>
+{%- endmacro %}
+
 {#- One row's details, beside the page on a laptop and over it on a phone (rows.js puts it in a dialog; without a
     script it's drawn at the top of the page). ``row`` is a rows.Details, or None when the report has no such row. -#}
 {% macro row_sheet(row, back, day='') -%}
@@ -29,10 +63,11 @@
     {% if not row %}<p class="sheet-detail">It isn't in the report as it stands{{ (' on ' ~ day) if day }}. Newer data may have replaced it since the link was made, so look for it in the table.</p>{% endif %}
     {% if row %}
     {% set microsoft = open_in_microsoft(none, row, button=true)|trim %}
-    {% if row.pages or microsoft %}
+    {% if row.pages or microsoft or (row.more and row.more.ticket) %}
     <div class="sheet-actions">
       {% for p in row.pages %}{% if p.outside %}<a class="btn sm" href="{{ p.href }}" target="_blank" rel="noopener noreferrer">{{ icon('external') }} Open {{ p.name|truncate(40) if p.name else 'it' }}</a>
       {% elif can_open(p.href) %}<a class="btn sm" href="{{ p.href }}">{{ icon(page_icon(p.href)) }} {% if p.kind and row.pages|selectattr('kind', 'equalto', p.kind)|list|length == 1 %}Open this {{ p.kind }}<span class="sr-only">: {{ p.name }}</span>{% else %}<span class="sr-only">Open </span>{{ p.name }}{% endif %}</a>{% endif %}{% endfor %}
+      {% if row.more and row.more.ticket %}<button type="button" class="btn sm" data-copy-text="{{ row.more.ticket }}" data-copied="Copied">{{ icon('copy') }} Copy for a ticket</button>{% endif %}
       {{ microsoft }}
     </div>
     {% endif %}
@@ -41,17 +76,25 @@
   {% if row and caller %}{{ caller() }}{% endif %}
   {% if row %}
   <section>
-    <dl class="kv">{% for name, v in row.facts %}<dt>{{ name }}</dt><dd>{% if v.parts is defined %}{% for p in v.parts %}<span class="block">{% if v.hrefs.get(p) and can_open(v.hrefs[p]) %}<a href="{{ v.hrefs[p] }}">{{ p|wrappable }}</a>{% else %}{{ p|wrappable }}{% endif %}</span>{% endfor %}{% else %}{{ cell(v) }}{% endif %}</dd>{% endfor %}</dl>
+    <dl class="kv">{% for name, v in row.facts %}{% if not (loop.first and row.facts|length > 1 and v|string == row.name|string) %}<dt>{{ name }}</dt><dd>{% if v.parts is defined %}{% for p in v.parts %}<span class="block">{% if v.hrefs.get(p) and can_open(v.hrefs[p]) %}<a href="{{ v.hrefs[p] }}">{{ p|wrappable }}</a>{% else %}{{ p|wrappable }}{% endif %}</span>{% endfor %}{% else %}{{ cell(v) }}{% endif %}</dd>{% endif %}{% endfor %}</dl>
   </section>
-  {% if row.story %}{% from "_story.html" import story %}{{ story(row.story) }}{% endif %}
   {% for name, v in row.notes %}
   <section><h3>{{ name }}</h3><p class="m0">{{ cell(v) }}</p></section>
   {% endfor %}
+  {% if row.more and row.more.sign_ins %}{{ _sign_ins(row.more.sign_ins) }}{% endif %}
+  {% for b in row.behind %}{{ _behind(b) }}{% endfor %}
+  {% if row.more and row.more.policy %}{% set p = row.more.policy %}
+  <section><h3>What the policy is set to</h3>
+    <dl class="kv">{% for name, v in p.facts %}<dt>{{ name }}</dt><dd>{{ cell(v) }}</dd>{% endfor %}</dl>
+  </section>
+  {% endif %}
+  {% if row.more %}{% for a in row.more.about %}{{ _about(a, row.more.about|map(attribute='name')|unique|list|length < row.more.about|length) }}{% endfor %}{% endif %}
+  {% if row.story %}{% from "_story.html" import story %}{{ story(row.story) }}{% endif %}
   {% if row.elsewhere %}{% from "_follow.html" import other_clients %}
   <section><h3>Your other clients</h3><p class="m0">{{ other_clients(row.elsewhere) }}</p></section>
   {% endif %}
   {% if row.related %}
-  <section><h3>Related rows</h3>
+  <section><h3>{{ 'More like this' if row.behind else 'Related rows' }}</h3>
     <ul class="sheet-list">{% for r in row.related %}<li><a href="{{ r.href }}">{{ '{:,}'.format(r.count) }} {{ r.text }}</a></li>{% endfor %}</ul>
   </section>
   {% endif %}
