@@ -104,12 +104,17 @@ class Reach:
         return retention.losses_among(g.db, app_config(), self.old, self.new, self._kept_differently())
 
     def check(self) -> None:
-        """Whoever makes it may change settings, and could open whatever it starts to send."""
+        """Whoever makes it could make it for each of the clients: they may change settings, manage that client and, for
+        what counts as a seat, its billing. And they could open whatever it starts to send."""
         if not self:
             return
         if not can("settings.manage"):
             n = plural(len(self.clients()), "client")
             raise Refused(f"This would change the settings of {n}, so ask someone who can change settings.")
+        if not all(can("clients.manage", t) for t in self.clients()):
+            raise Refused("This would change the settings of a client you can't manage, so ask someone who can.")
+        if not all(can("billing.manage", t) for t, k in self.words if k in client_settings.SEAT_KEYS):
+            raise Refused("This would change what counts as a seat, so ask someone who can agree seats.")
         key = client_settings.PARTS_KEY
         everyone = documentation.load(g.db)
         for t in self.clients(key):

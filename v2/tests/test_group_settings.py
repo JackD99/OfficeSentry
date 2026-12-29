@@ -396,6 +396,31 @@ def test_moving_a_client_needs_settings_when_that_changes_them(client, db, group
     assert tenant_groups.members(db, north) == {alpha, bravo}  # it sets nothing
 
 
+@pytest.mark.parametrize("taken", ["billing.manage", "clients.manage"])
+def test_a_group_changes_nothing_for_a_client_they_couldnt_change_it_for(client, db, grouped, taken):
+    """What was taken away from somebody on one client holds when the change comes by way of a group."""
+    from officesentry import permissions, roles
+
+    alpha, bravo, gold, north = grouped
+    caps = ("clients.manage", "settings.manage", "billing.view", "billing.manage")
+    role = roles.create(db, "x", "Lead", "", permissions.STAFF, permissions.ALL_CLIENTS, caps)
+    uid = make_user(db, "lee", role="analyst", all_tenants=True)
+    db.execute("UPDATE users SET role_id = ? WHERE id = ?", (getattr(role, "id", role), uid))
+    db.execute(
+        "INSERT INTO user_access (user_id, tenant_id, capability, allow, created_at) VALUES (?, ?, ?, 0, '')",
+        (uid, bravo, taken),
+    )
+    say(db, north, "seats.guests", "1")
+    login(client, "lee")
+    client.post(f"/admin/groups/{north}", data={"name": "North", "tenants": [str(alpha), str(bravo)]})
+    assert "so ask someone who can" in text_of(client.get("/admin/groups"))
+    assert tenant_groups.members(db, north) == {alpha}
+    client.post(page_of(gold), data={"key": "seats.people", "action": "save", "value": "enabled"})
+    assert not client_settings.own(db, InGroup(gold), client_settings.GROUP_KEYS)
+    client.post(page_of(north), data={"key": "seats.guests", "action": "clear"})  # only Alpha's
+    assert not client_settings.own(db, InGroup(north), client_settings.GROUP_KEYS)
+
+
 def test_nobody_starts_sending_what_they_cannot_open_through_a_group(admin, db, grouped, monkeypatch):
     from officesentry.web import client_overrides
 
