@@ -110,11 +110,6 @@ boxes.add(
     only={"admin": "Yes"}, show=("admin-roles",), words="privileged global administrator", also=("admins",),
 )  # fmt: skip
 boxes.add(
-    "mailboxes-way-in-off", "A way in turned off", "Mailboxes with webmail, phones or Outlook turned off",
-    "Look here when somebody can't get their mail one way.", only={"a-way-in-is-off": "Yes"}, show=("switched-off",),
-    words="owa activesync mapi disabled blocked", also=("mail-apps",),
-)  # fmt: skip
-boxes.add(
     "leavers-no-reply", "Leavers, no reply", "Blocked accounts whose senders hear nothing back",
     "No automatic reply and no forwarding, so customers think they're ignored.",
     only={"type": "User", "account": "Sign-in blocked", "automatic-reply": "Off", "forwards-to": ""},
@@ -253,15 +248,6 @@ forwarding.add(
     only={"reaches-outside": ["Yes", "If its policy allows", "Unknown"]}, words="external allowed leak",
 )  # fmt: skip
 forwarding.add(
-    "forwarding-blocked", "Blocked", "Outside forwarding that's set up but blocked",
-    "Somebody set it up and it bounces. Find out why, then remove it.", only={"reaches-outside": "No: blocked"},
-    words="external not working",
-)  # fmt: skip
-forwarding.add(
-    "forwarding-colleagues", "To colleagues", "Mail forwarded to colleagues", "Who is covering whose mail.",
-    only={"outside-the-organisation": "No"}, words="internal cover",
-)  # fmt: skip
-forwarding.add(
     "forwarding-policy", "What's allowed", "Is forwarding outside allowed?",
     "The settings that decide it. The strictest one wins.", table="what-stops-forwarding",
     words="outbound spam policy remote domain", also=("mail-settings",),
@@ -357,11 +343,6 @@ lists.add(
     least={"mail-in-the-last-30-days": 1}, sort="-mail-in-the-last-30-days", words="most used groups dl",
 )  # fmt: skip
 lists.add(
-    "lists-hidden", "Hidden", "Distribution lists hidden from the address book",
-    "People can write to it only if they know its address.", only={"hidden-from-address-list": "Yes"},
-    words="gal groups dl",
-)  # fmt: skip
-lists.add(
     "lists-unused", "No mail lately", "Distribution lists nobody writes to",
     "No mail for as long as we've watched, up to 90 days. Probably safe to remove.",
     table="lists-that-need-attention", has={"why": "No mail in"}, words="unused stale groups dl",
@@ -406,11 +387,6 @@ phones.add(
     "mail-phones-old", "Not synced, 90 days", "Phones that haven't synced mail for 90 days",
     "Replaced or lost. Clear them out.", age={"last-synced": "gt90"}, sort="last-synced",
     words="mobile stale activesync inactive",
-)  # fmt: skip
-phones.add(
-    "mail-phones-new", "New this month", "Phones first linked to mail in the last 30 days",
-    "One nobody recognises may be an intruder's.", age={"first-synced": "lt30"}, show=("first-synced",),
-    sort="-first-synced", words="mobile activesync added",
 )  # fmt: skip
 phones.add(
     "mail-phones-built-in-app", "Built-in mail app", "Phones using their own mail app",
@@ -679,11 +655,6 @@ flow.add(
     "flow-rules-skip-filter", "Skip the filter", "Mail flow rules that skip the spam filter",
     "Mail that matches isn't checked for spam.", has={"then": "Skips spam filtering"},
     words="transport scl bypass whitelist",
-)  # fmt: skip
-flow.add(
-    "flow-rules-approval", "Need approval", "Mail flow rules that hold mail for approval",
-    "Why a message is waiting, and who can let it go.", has={"then": "Holds it for approval"},
-    words="transport moderation",
 )  # fmt: skip
 flow.add(
     "flow-rules-off", "Off or testing", "Mail flow rules that are off or only testing",

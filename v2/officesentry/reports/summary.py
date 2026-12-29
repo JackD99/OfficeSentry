@@ -187,7 +187,11 @@ def _most_urgent(report) -> str:
     if not urgent:
         return ""
     holding = {p.key for p in report.graded.to_fix} if graded_by_letter(report) else ()
-    return next((r for r in urgent if r.key in holding), urgent[0]).summary
+    first = next((r for r in urgent if r.key in holding), urgent[0])
+    ask = ask_for(first)
+    # Without what's left out on purpose, so that the line isn't about an account nobody needs to fix.
+    answer = _answer(first, report) if ask and ask.by_design else None
+    return answer.found if answer and answer.found else first.summary
 
 
 def graded_by_letter(report) -> bool:

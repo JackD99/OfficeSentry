@@ -34,7 +34,8 @@ def _rows(page) -> int:
 
 def test_the_list_narrows_in_place_and_back_undoes_it(page):
     every = _rows(page)
-    assert every == int(page.locator('[data-show=""] .n').text_content())
+    plan = page.locator("#plan .list-row").count()  # pages to plan with, which aren't reports
+    assert every - plan == int(page.locator('[data-show=""] .n').text_content())
     _show(page, "mailboxes")
     expect(page.get_by_role("heading", name="Mailboxes")).to_be_visible()
     expect(page.get_by_role("heading", name="Admin rights")).to_be_hidden()
@@ -51,11 +52,12 @@ def test_the_list_narrows_in_place_and_back_undoes_it(page):
 def test_a_search_looks_in_every_subject(page):
     every = _rows(page)
     _show(page, "mailboxes")
-    box = page.locator('[data-report-search="client-reports"]')
+    box, found = page.locator("[data-find-reports] input[type=search]"), page.locator(".reports-found")
     box.fill("pim")
-    expect(page.locator("#client-reports").get_by_role("link", name="PIM role activations")).to_be_visible()
-    assert 0 < _rows(page) < every
-    box.fill("zzzz")
-    expect(page.locator(".browse-list .no-match")).to_be_visible()
-    box.fill("")
+    expect(found.get_by_role("link", name="PIM role activations").first).to_be_visible()
+    expect(page.locator("#client-reports")).to_be_hidden()
+    box.fill("zzqqxx")
+    expect(found).to_contain_text("Nothing matches")
+    _show(page, "")  # the menu brings the list back, and so does clearing the box
+    expect(box).to_have_value("")
     assert _rows(page) == every

@@ -12,7 +12,7 @@ from officesentry import extra_data, extra_data_delete, store
 from officesentry import phone_work_apps as pw
 from officesentry.reports import data_reports
 from officesentry.reports.registry import source_of
-from officesentry.reports.specific import ENTRIES
+from officesentry.reports.specific import ENTRIES, RETIRED
 from officesentry.reports.specific.computer_apps_tables import edition
 from officesentry.reports.specific.judge import judge
 from officesentry.snapshot import TenantSnapshot
@@ -20,6 +20,7 @@ from tests import devicedata
 from tests.computerappsdata import GB, computer, found, used
 from tests.devicedata import days_ago
 from tests.extradata import told
+from tests.library_rows import entry_of
 from tests.seed import seed_tenant
 from tests.specificdata import some, tell
 
@@ -99,12 +100,12 @@ def client(db, two_tenants):
         db, store.get_tenant(db, alpha), key, datetime.now(UTC), opens=data_reports.everything
     )
     begin.snap = lambda: TenantSnapshot(db, store.get_tenant(db, alpha))
-    begin.rows = lambda key: _rows(begin.build(ENTRIES[key].report), key)
+    begin.rows = lambda key: _rows(begin.build(entry_of(key).report), key)
     return begin
 
 
 def _rows(built, key: str) -> list[dict]:
-    got = judge(built, ENTRIES[key])
+    got = judge(built, entry_of(key))
     assert not got.problem, got.problem
     return [{c: str(v) for c, v in zip(got.section.columns, got.section.rows[r], strict=True)} for r in got.rows]
 
@@ -115,7 +116,7 @@ def _table(built, title: str):
 
 def test_every_one_of_these_reports_is_held_to_data():
     ours = {e.key for e in ENTRIES.values() if e.report in (COMPUTER, PHONE, MAIL)}
-    assert ours == {*CASES, *OWN}
+    assert ours == {*CASES, *OWN} - RETIRED.keys()
 
 
 @pytest.mark.parametrize("key", CASES)
@@ -176,7 +177,7 @@ def test_computers_still_to_be_read_make_none_an_unsure_answer(client):
     client(computer_apps_kw={"status": {"md2": 500}})
     built = client.build(COMPUTER)
     assert any("1 of 2 company computers" in n for n in built.notes)
-    got = judge(built, ENTRIES["computers-with-remote"])  # AnyDesk is on the one that wasn't read
+    got = judge(built, entry_of("computers-with-remote"))  # AnyDesk is on the one that wasn't read
     assert not got.rows and (got.partly or got.unsure or got.problem)
     unread = _rows(built, "computer-app-lists")
     assert [r["Apps"] for r in unread] == ["3", "Not read yet"]
@@ -232,7 +233,7 @@ def test_a_computer_missing_what_the_others_have(client, monkeypatch):
 
 def test_too_few_computers_to_say_whats_usual(client, monkeypatch):
     client(**_fleet(monkeypatch, 4))
-    assert "Not known" in judge(client.build(COMPUTER), ENTRIES["computers-missing-apps"]).problem
+    assert "Not known" in judge(client.build(COMPUTER), entry_of("computers-missing-apps")).problem
 
 
 @pytest.mark.parametrize(

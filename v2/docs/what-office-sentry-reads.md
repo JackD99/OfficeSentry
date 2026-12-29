@@ -283,7 +283,7 @@ From Office Sentry 2.25, `AuditLog.Read.All` keeps two more things, so a setting
 
 It also keeps, for the last 30 days, who signed in without the MFA, managed device or device code policy that's meant for them.
 
-From Office Sentry 2.29, permissions you've already approved read a little more, for the detailed reports in your MSP's report library. No new permission.
+From Office Sentry 2.29, permissions you've already approved read a little more, for your MSP's detailed reports. No new permission.
 
 - `Organization.Read.All`: which partner created each subscription, and the contacts your organisation has set for technical, security and privacy notices, with whether a security phone number is set (**never** the number).
 - `User.Read.All` and `Directory.Read.All`: which services are switched off inside each licence a person holds or a group gives.

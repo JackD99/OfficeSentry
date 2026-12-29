@@ -62,7 +62,7 @@ from .app_access import sign_on_certificates
 from .checks import PROBLEM_NAMES
 from .devices import parse_ts
 from .findings import name_of, said
-from .licences import cut_off, is_free, sku_name
+from .licences import cut_off, is_free, lapsing_severity, sku_name
 from .reports import auth_methods, precomputed, views
 from .reports.data_reports import DataReport, Rows, Section, Tile, UserLink, user_path
 from .reports.profile import leavers as leaver_checklist
@@ -310,7 +310,7 @@ def _subscriptions(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
                     licences + WHAT_HAPPENS[lapsing],
                     due,
                     days,
-                    "high",
+                    lapsing_severity(status, sku),
                     rush=NOW if status != "Warning" and cut_off(sku) else "",
                     href=href,
                     ref=ref,
@@ -729,7 +729,7 @@ def _dmarc(tenant, now: datetime, domains) -> list[Item]:
         if start:
             detail = (
                 f"Monitor-only since {'' if changed else 'at least '}{day(seen)} "
-                f"({plural((now - start).days, 'day')}): "
+                f"({plural((now.date() - start.date()).days, 'day')}): "
                 "spoofed mail from the domain is still delivered."
             )
         out.append(

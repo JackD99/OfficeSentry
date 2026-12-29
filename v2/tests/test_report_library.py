@@ -439,12 +439,11 @@ def test_library_lists_every_report_by_area_and_use(client, db, vault, two_tenan
         d = registry.DECLARED[key]  # one on another's page is named there, and found by its old name
         assert (f'href="/across/{key}"' in page) == (not d.part_of), key
         assert (d.heading or unescape(title)).lower() in unescape(page).lower()
-    assert "Alpha Ltd" in page and "Bravo Inc" in page and "App connection" in page  # search finds these too
+    assert "Alpha Ltd" in page and "Bravo Inc" in page
     listed = [key for key in data_reports.REPORTS if registry.main_of(key) == key]
     assert library.count() == len(listed) + len(library.SUMMARIES)
-    page = client.get(f"/reports?tenant={alpha}&use=offboarding").get_data(as_text=True)
+    page = client.get(f"/reports/for/offboarding?tenant={alpha}").get_data(as_text=True)
     assert f'href="/tenants/{alpha}/data/inactive"' in page and f'href="/tenants/{alpha}/data/domains"' not in page
-    assert 'href="/across/inactive"' in page  # the same report across every tenant
     for use in library.USES:  # every use names reports that exist
         assert all(k in data_reports.REPORTS or k in dict((s[0], s) for s in library.SUMMARIES) for k in use.reports)
 
@@ -470,7 +469,7 @@ def test_library_lists_custom_reports_and_saved_views(client, db, two_tenants):
     page = client.get(f"/reports?tenant={bravo}").get_data(as_text=True)
     assert f'href="/tenants/{bravo}/designs/{did}"' in page
     assert f'href="/tenants/{bravo}/data/mailboxes?{query}&amp;view=' in page
-    assert "Board pack" not in client.get(f"/reports?tenant={bravo}&use=offboarding").get_data(as_text=True)
+    assert "Board pack" not in client.get(f"/reports/for/offboarding?tenant={bravo}").get_data(as_text=True)
     # Someone who can't make one (an auditor) still finds the ones there are; a client account sees none.
     uid = make_user(db, "auditor", role="analyst", all_tenants=True)
     db.execute("UPDATE users SET role_id = ? WHERE id = ?", (roles.by_key(db, "auditor").id, uid))
@@ -602,15 +601,15 @@ def test_library_names_the_clients_its_reports_cover(client, db, two_tenants):
     make_user(db, "admin")
     login(client, "admin")
     page = client.get("/reports").get_data(as_text=True)
-    assert ", for one client or across all 2." in page and '<option value="" selected>All clients</option>' in page
+    assert '<option value="" selected>All clients</option>' in page and "across all your clients" in page
     group = tenant_groups.create(db, {"name": "Gold", "category": "", "description": ""}, "admin")
     tenant_groups.set_members(db, group, {alpha})
     page = client.get(f"/reports?group={group}", follow_redirects=True).get_data(as_text=True)
-    assert "across the 1 client in Gold." in page and '<option value="" selected>Gold (1 client)</option>' in page
+    assert "across the clients in Gold" in page and '<option value="" selected>Gold</option>' in page
     assert "All clients</a>" not in client.get(f"/reports?tenant={bravo}").get_data(as_text=True)
     client.post("/logout")
     make_user(db, "one", role="analyst", tenants=[bravo])
     login(client, "one")
     page = client.get("/reports").get_data(as_text=True)
-    assert re.search(r"\d+ reports for Bravo Inc\.", page) and "Show for" not in page
+    assert re.search(r"\d+ reports.* for Bravo Inc\.", page) and "Show for" not in page
     assert f'href="/tenants/{bravo}/data/mfa"' in page and 'href="/across/mfa"' not in page

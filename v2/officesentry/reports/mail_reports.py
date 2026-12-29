@@ -291,7 +291,7 @@ def _account(user: dict | None, label: str, domains: set[str]) -> tuple[str, str
     ("mailboxes", "users"),
     group="email",
     order=30,
-    keywords="exo exchange online full access send as delegates",
+    keywords="exo exchange online full access send as delegates who can read open see mail",
 )
 def mailbox_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     boxes = snap.objects("mailboxes", "mailbox")

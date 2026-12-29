@@ -17,6 +17,7 @@ from tests import domaindata as dd
 from tests import extradata
 from tests import securitydata as sec
 from tests.devicedata import days_ago
+from tests.library_rows import entry_of
 from tests.seed import seed_tenant
 
 OURS = {
@@ -75,7 +76,7 @@ def _report(db, tenant_id, key):
     ],
 )
 def test_an_entry_and_its_reports_headline_give_the_same_number(db, seeded, key, tile):
-    entry = ENTRIES[key]
+    entry = entry_of(key)
     report = _report(db, seeded[0], entry.report)
     said = {t.label: t.value for t in report.tiles}
     assert len(judge(report, entry).rows) == said[tile]
@@ -83,7 +84,7 @@ def test_an_entry_and_its_reports_headline_give_the_same_number(db, seeded, key,
 
 def test_what_counts_as_trouble_is_what_the_reports_count():
     def words(*keys):
-        return {w for k in keys for picked in ENTRIES[k].view.filters.values() for w in picked}
+        return {w for k in keys for picked in entry_of(k).view.filters.values() for w in picked}
 
     top = {azure_security.MAY[azure_security.facts.FULL], azure_security.MAY[azure_security.facts.ACCESS]}
     assert words("azure-full-control") == top
@@ -120,10 +121,10 @@ def test_what_could_not_be_read_is_never_none(db, seeded, monkeypatch, collected
             return rows
         return [{**rows[0], "parts": dict.fromkeys(rows[0]["parts"], state)}] if wanted == kind else []
 
-    assert _report(db, seeded[0], ENTRIES[keys[0]].report).sections  # read, before it's broken
+    assert _report(db, seeded[0], entry_of(keys[0]).report).sections  # read, before it's broken
     monkeypatch.setattr(TenantSnapshot, "objects", objects)
     for key in keys:
-        found = judge(_report(db, seeded[0], ENTRIES[key].report), ENTRIES[key])
+        found = judge(_report(db, seeded[0], entry_of(key).report), entry_of(key))
         assert not found.known, f"{key} says none"
 
 
@@ -441,7 +442,7 @@ def test_a_person_is_counted_for_attacks_not_for_what_staff_did(db, made_up):
 
 
 def test_incidents_come_in_microsofts_order(db, made_up):
-    found = judge(_report(db, made_up, "incident-contents"), ENTRIES["incidents-by-priority"])
+    found = judge(_report(db, made_up, "incident-contents"), entry_of("incidents-by-priority"))
     assert [found.section.rows[r][0] for r in found.rows][:3] == [
         "Phishing involving one user",  # 91
         "Do it now",  # 86
@@ -468,10 +469,10 @@ def test_an_alert_from_before_the_details_were_kept_is_never_a_none(db, seeded, 
         held += new
         report = _report(db, seeded[0], "alert-causes")
         for key in keys:
-            assert not judge(report, ENTRIES[key]).known, (key, new)
+            assert not judge(report, entry_of(key)).known, (key, new)
     del held[0]
     report = _report(db, seeded[0], "alert-causes")
-    assert judge(report, ENTRIES["alerts-fix-waiting"]).known
+    assert judge(report, entry_of("alerts-fix-waiting")).known
 
 
 def test_controls_from_before_the_details_were_kept_are_never_a_none(db, seeded, monkeypatch):
@@ -488,7 +489,7 @@ def test_controls_from_before_the_details_were_kept_are_never_a_none(db, seeded,
     monkeypatch.setattr(TenantSnapshot, "objects", objects)
     keys = ("score-threats", "score-compared")
     for key in (*keys, "score-marked", "score-marked-ignored"):
-        assert not judge(_report(db, seeded[0], ENTRIES[key].report), ENTRIES[key]).known, key
+        assert not judge(_report(db, seeded[0], entry_of(key).report), entry_of(key)).known, key
 
 
 def test_a_mark_says_who_made_it(db, made_up):
@@ -568,7 +569,7 @@ def test_nobody_is_said_to_have_left_before_everybody_was_read(db, seeded, monke
     _contacts(monkeypatch, {"technicalNotificationMails": ["never@x.com"]}, gone=(gone,))
     report = _report(db, seeded[0], "microsoft-contacts")
     assert report.sections[0].rows[0][1] == "Not known"
-    found = judge(report, ENTRIES["microsoft-contacts-left"])
+    found = judge(report, entry_of("microsoft-contacts-left"))
     assert not found.rows and not found.known
 
 
@@ -589,7 +590,7 @@ def test_a_contact_microsoft_did_not_send_is_not_known_and_an_empty_one_is_not_f
         "Privacy contact": "No",
         "Privacy statement": "No",
     }
-    assert not judge(report, ENTRIES["microsoft-contacts"]).known  # no address, but one part wasn't read
+    assert not judge(report, entry_of("microsoft-contacts")).known  # no address, but one part wasn't read
 
 
 def test_contacts_from_before_they_were_kept_are_not_none(db, seeded, monkeypatch):
@@ -611,7 +612,7 @@ def test_posts_that_moved_and_went(db, two_tenants):
         store.finish_run(db, run, "succeeded")
     report = _report(db, alpha, "message-revisions")
     for key, ids in MOVED.items():
-        found = judge(report, ENTRIES[key])
+        found = judge(report, entry_of(key))
         assert {str(found.section.rows[r][1]) for r in found.rows} == ids, key
 
 

@@ -26,11 +26,6 @@ anyone.add(
     "Probably finished with. Remove the link.", age={"last-modified": "gt365"}, sort="last-modified",
     words="anonymous stale forgotten",
 )  # fmt: skip
-anyone.add(
-    "anyone-links-onedrive", "In OneDrive", "Anyone links to files in someone's OneDrive",
-    "They outlast the project, and sometimes the person.", has={"location": "OneDrive of"},
-    words="anonymous personal", also=("onedrive",),
-)  # fmt: skip
 
 ending = topic("open-links").family(
     "Links with an end date", "Sharing that stops soon, or already has.", "file-permissions", "links-expiring"
@@ -61,10 +56,6 @@ items = topic("shared-files").family(
 items.add(
     "shared-items", "All", "Every shared file and folder", "Who it's shared with, by whom and since when.",
     words="permissions access",
-)  # fmt: skip
-items.add(
-    "shared-folders", "Folders", "Shared folders", "Everything put in them later is shared too.",
-    has={"file-or-folder": "(folder)"}, words="permissions directory",
 )  # fmt: skip
 items.add(
     "shared-items-old", "Over a year ago", "Files shared over a year ago", "Is it still needed?",
@@ -112,10 +103,6 @@ named.add(
     words="external guests",
 )  # fmt: skip
 named.add(
-    "shared-outside-folders", "Folders", "Folders shared with named people outside",
-    "They see whatever is added later.", has={"file-or-folder": "(folder)"}, words="external guests directory",
-)  # fmt: skip
-named.add(
     "shared-outside-old", "Old files", "Files shared outside and not changed for a year",
     "The work is probably over.", age={"last-modified": "gt365"}, sort="last-modified", words="external stale",
 )  # fmt: skip
@@ -157,19 +144,6 @@ strangers = topic("outside-people").family(
 strangers.add(
     "outside-people", "All", "Everything each person outside can reach", "One line for each way in.",
     words="external guests supplier contractor access suppliers contractors what can they see",
-)  # fmt: skip
-strangers.add(
-    "outside-people-files", "Files", "People outside who can open files", "And how many each can open.",
-    only={"through": "Files and folders"}, words="external shared", also=("shared-files",),
-)  # fmt: skip
-strangers.add(
-    "outside-people-sites", "Sites", "People outside who can open sites", "And which ones.",
-    only={"through": "SharePoint sites"}, words="external sharepoint", also=("site-access",),
-)  # fmt: skip
-strangers.add(
-    "outside-people-channels", "Channels", "People outside in private or shared channels",
-    "The team's own member list doesn't show them.", only={"through": "Private and shared channels"},
-    words="external teams", also=("channels",),
 )  # fmt: skip
 strangers.add(
     "outside-people-personal", "Personal addresses", "People outside on personal addresses",

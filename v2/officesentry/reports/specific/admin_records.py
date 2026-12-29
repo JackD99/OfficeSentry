@@ -26,16 +26,6 @@ sites.add(
     also=("sites",),
 )  # fmt: skip
 sites.add(
-    "site-admin-groups", "Site groups", "Who put somebody in a site's group",
-    "The quickest way into everything on a site.", only={"part": ar.SITE_GROUPS},
-    words="sharepoint members owners visitors permission", also=("site-access",),
-)  # fmt: skip
-sites.add(
-    "site-admin-requests", "Requests", "Requests to get into files and sites",
-    "Who asked, and whether anyone answered.",
-    only={"part": ar.REQUESTS}, words="access request approve accepted denied",
-)  # fmt: skip
-sites.add(
     "site-admin-sharing", "Sharing options", "Who changed whether a site's members can share",
     "And who gets the requests for access.", only={"part": ar.SITE_RULES}, words="members can share site settings",
     also=("sharing-settings",),
@@ -44,20 +34,6 @@ sites.add(
     "site-admin-access-rules", "Access rules", "Who changed what personal computers may open in SharePoint",
     "And which networks people can open it from.", only={"part": ar.ACCESS_RULES},
     words="unmanaged device network location policy", also=("sharing-settings",),
-)  # fmt: skip
-sites.add(
-    "site-admin-lists", "Lists", "Lists created, deleted and brought back", "Who deleted this SharePoint list?",
-    only={"part": ar.LISTS}, words="sharepoint list removed restored", also=("libraries",),
-)  # fmt: skip
-sites.add(
-    "site-admin-items", "List items", "Items deleted from a list, and brought back",
-    "Who removed rows, and from which.",
-    only={"part": ar.ITEMS}, words="sharepoint rows records recycled",
-)  # fmt: skip
-sites.add(
-    "site-admin-versions", "Old versions", "Old versions of files cleared out",
-    "What can't be gone back to now. Ransomware does this too.", only={"part": ar.VERSIONS},
-    words="version history trimmed limit", also=("old-versions",),
 )  # fmt: skip
 
 labels = topic("activity-files").family(
@@ -173,16 +149,6 @@ everybody.add(
     "mail-admin-connectors", "Connectors", "Who changed a mail connector",
     "It decides where mail comes from and goes. Know every one.", only={"part": ar.CONNECTORS},
     words="inbound outbound relay smart host", also=("connectors",),
-)  # fmt: skip
-everybody.add(
-    "mail-admin-domains", "Domains", "Who changed the email settings of a domain",
-    "Forwarding and replies outside, and DKIM.", only={"part": ar.DOMAINS}, words="remote accepted dkim auto forward",
-    also=("mail-domains",),
-)  # fmt: skip
-everybody.add(
-    "mail-admin-keeping", "Keeping", "Who changed journaling or how long mail is kept",
-    "A journal rule copies mail somewhere. Know where.", only={"part": ar.KEEPING},
-    words="journal retention policy tag archive", also=("mail-keeping",),
 )  # fmt: skip
 everybody.add(
     "mail-admin-failed", "Failed", "Exchange changes that didn't work", "What was tried and refused.",

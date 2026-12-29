@@ -309,8 +309,8 @@ does the work. To make a release:
    `v2/deploy/kubernetes/` (`newTag` and `maintenance.yaml`) and in the
    examples in `v2/docs/deploy/` on to it as well
    (`tests/test_deploy_platforms.py` fails until they match). For a feature release, the
-   website's What's new band (`WHATS_NEW` in `website/build.py`, see
-   [website/README.md](website/README.md#whats-new)) should list its headlines
+   website's line about it (`WHATS_NEW` in `website/build.py`, see
+   [website/README.md](website/README.md#whats-new)) should be written
    by now. The `<!-- since x.y.z -->` markers for this version can go, and
    text on the website that the release changes (rather than adds) is changed
    here. Check Microsoft's

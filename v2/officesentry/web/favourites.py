@@ -14,7 +14,8 @@ from ..db import transaction, utcnow
 from ..reports import data_reports, library, registry
 from . import recent
 from .access import can, login_required, needs, safe_next
-from .reports import entry_capability, hidden_reports, report_capability
+from .report_menu import entry_capability
+from .reports import hidden_reports, report_capability
 
 bp = Blueprint("favourites", __name__)
 

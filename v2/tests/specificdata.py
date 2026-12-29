@@ -5,9 +5,9 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from officesentry.reports import data_reports
-from officesentry.reports.specific import ENTRIES
 from officesentry.reports.specific.judge import judge
 from officesentry.snapshot import TenantSnapshot
+from tests.library_rows import entry_of
 
 
 def tell(monkeypatch, changes: dict[str, dict[str, dict]]) -> None:
@@ -33,7 +33,7 @@ def tell(monkeypatch, changes: dict[str, dict[str, dict]]) -> None:
 
 def some(db, tenant, key: str, now: datetime | None = None) -> list[str]:
     """The names of a report's rows, which are never all of its table's."""
-    entry = ENTRIES[key]
+    entry = entry_of(key)
     built = data_reports.build(db, tenant, entry.report, now or datetime.now(UTC), opens=data_reports.everything)
     found = judge(built, entry)
     assert not found.problem, found.problem

@@ -70,14 +70,6 @@ channels.add(
     words="teams members",
 )  # fmt: skip
 channels.add(
-    "channels-private", "Private", "Private channels", "Hidden from the rest of the team.",
-    only={"type": "Private"}, words="teams hidden",
-)  # fmt: skip
-channels.add(
-    "channels-shared", "Shared", "Shared channels", "People can be in it without being in the team.",
-    only={"type": "Shared"}, words="teams connect external",
-)  # fmt: skip
-channels.add(
     "channels-no-owner", "No owner", "Private and shared channels with no owner",
     "Nobody can add or remove people.", most={"owners": 0}, words="teams ownerless orphaned",
 )  # fmt: skip
@@ -92,15 +84,6 @@ others = topic("channels").family(
 others.add(
     "channel-outsiders", "All", "People outside in each channel", "Who they are, and which channel.",
     words="teams external guests",
-)  # fmt: skip
-others.add(
-    "channel-guests", "Guests", "Guests in private and shared channels", "They have a guest account here.",
-    only={"who": "Guest"}, words="teams external",
-)  # fmt: skip
-others.add(
-    "channel-other-companies", "Other companies", "People from other companies in shared channels",
-    "They have no guest account, so no list of guests shows them.",
-    only={"who": "From another organisation"}, words="teams external b2b direct connect",
 )  # fmt: skip
 
 # -- Apps in teams -------------------------------------------------------------------------------
@@ -122,10 +105,6 @@ numbers.add("phone-numbers", "All", "All phone numbers", "Who or what each one r
 numbers.add(
     "phone-numbers-free", "Free", "Phone numbers nobody has", "Ready for the next starter.",
     only={"used-for": "Nobody"}, words="unassigned spare available",
-)  # fmt: skip
-numbers.add(
-    "phone-numbers-menus", "Menus and queues", "Phone numbers for menus and queues", "The main lines.",
-    only={"used-for": "Auto attendant or call queue"}, words="ivr reception hunt group",
 )  # fmt: skip
 numbers.add(
     "phone-numbers-not-working", "Not working yet", "Phone numbers that aren't working yet",

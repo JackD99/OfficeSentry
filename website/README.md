@@ -61,7 +61,7 @@ Everything up to the closing line, headings, lists and tables included.
 - GitHub hides the comments and shows everything, as it shows `main`. Once the version is released, the
   markers do nothing, and the release pull request can delete them.
 - Text that a release *changes* can't be marked this way. Change it in the release pull request.
-- The changelog page leaves out the "Unreleased" section, and the [What's new](#whats-new) band waits for
+- The changelog page leaves out the "Unreleased" section, and the [What's new](#whats-new) line waits for
   the release too.
 - The build stops on a marker naming a version with no heading in `CHANGELOG.md`, and on a block that isn't
   closed. `docs/checks.md` is generated, so a new check's row shows as soon as it merges.
@@ -73,13 +73,24 @@ To see the site as it will look once the next release is out, build it with `SIT
 `templates/home.html` is the front page, `templates/base.html` the header and footer, and
 `assets/site.css` the styles: Source Sans 3, a navy masthead, teal actions, mint on dark slate, light and
 dark, with the app's own fonts, which the build copies from `v2/officesentry/web/static/fonts/` into
-`assets/fonts/`. The front page follows one finding, as the client reads it in their monthly review and as an
-engineer checks it (`templates/_finding.html`), then where it came from, then a client comparison. Its words and
-figures aren't typed in the templates: they're `example.json`, which `v2/scripts/screenshots.py` writes with the
-example reports (`v2/scripts/website_example.py`) from the public demo's clients (`v2/scripts/demo_msp.py`), so the page, the PDFs and the demo agree. The demo's dates move on every night, so the page says how
-long ago something was instead of when. `v2/tests/test_public_demo_data.py` fails when the saved file and the demo say different
-things: if the demo is right, run `python scripts/website_example.py` in `v2/` and commit the file. The full-size client overview and phone view come from `docs/screenshots/` (made by
-`v2/scripts/screenshots.py`), so the page shows the app as it is. Pages link the styles and script with a fingerprint of their contents
+`assets/fonts/`.
+
+The front page answers a visitor's questions in this order, and leaves the rest to the docs: what it is and who it's
+for, what a client gets, what an engineer gets, why it's safe, what it costs and how to try it, then the questions
+people ask. Keep it short: under 7,000 pixels at 390 wide.
+
+- **Words and figures from the app.** It opens with one finding, as the client reads it in their monthly review and as an
+  engineer checks it (`templates/_finding.html`). Those words, and every number on the page, are in `example.json`,
+  never typed in a template. `v2/scripts/screenshots.py` writes it with the example reports
+  (`v2/scripts/website_example.py`) from the public demo's clients (`v2/scripts/demo_msp.py`), so the page, the PDFs and
+  the demo agree. The demo's dates move on every night, so the page says how long ago something was instead of when.
+  `v2/tests/test_public_demo_data.py` fails when the saved file and the demo say different things: if the demo is right,
+  run `python scripts/website_example.py` in `v2/` and commit the file.
+- **Pictures of the app.** Each is a pair in `docs/screenshots/`, one for a laptop and one for a phone, which
+  `v2/scripts/screenshots.py` takes: `picture('clients', 'phone-clients', ...)` in `templates/home.html`. The page shows
+  the top of each, and opens the whole picture when it's pressed.
+
+Pages link the styles and script with a fingerprint of their contents
 (`site.css?v=...`), so a browser that kept the last deploy's copy for a day fetches the new one. A new
 stylesheet or script goes in `assets` in `build()` and is linked as `{{ assets['name'] }}`.
 
@@ -87,19 +98,17 @@ The other lists `build.py` keeps, each checked by the build:
 
 - `START` is the four steps at the top of the docs page: install, connect, verify and maintain. A link to a page or
   heading that doesn't exist stops the build, and one to a page that isn't released is left out.
+- `BADGE` is the project's OpenSSF Best Practices level, shown on the front page and the security page. Change it when the
+  badge's own page does. It's a self-assessment, so don't call it an audit or a certification.
 - `CLIENT_EXAMPLES` and `ENGINEER_EXAMPLES` give each file in `examples/` the question it answers. The front page shows
   the first four of each, and the examples page all of them. A new example needs a question.
 
 ### What's new
 
-`WHATS_NEW` in `build.py` lists feature releases' headlines, newest first. Each is a heading, a sentence
-under it, a few words for the link at the top of the page, up to six items (an icon, a title, a sentence or two
-and a link to where it's explained) and a list of smaller changes. The front page shows the newest release
-`CHANGELOG.md` gives a date, in a band after the features, says "New in 2.3" with the date, and links to that
-version in the changelog; the link at the top of the page jumps to it. So the next release's list grows on
-`main`, an item as each change merges, while the site keeps showing the last release's until the next one is
-out (a `SITE_PREVIEW` build shows it as "Coming in 2.4"). A list with no items is skipped. Drop the oldest list
-once a newer one is released.
+`WHATS_NEW` in `build.py` has a sentence for each feature release, newest first. The front page ends with the newest one
+`CHANGELOG.md` gives a date, as "New in 2.3" with the date and a link to that version in the changelog. So the next
+release's can be written on `main` before it's out: the site keeps showing the last release's until then (a
+`SITE_PREVIEW` build shows it as "Coming in 2.4"). Drop the oldest once a newer one is released.
 
 `assets/social-card.png` is the picture shown when someone shares a link to the site (LinkedIn, Reddit,
 Teams, Slack and so on). To change it, replace it with another 1200×630 PNG. `assets/favicon.svg` is the tab
@@ -129,8 +138,8 @@ nothing to commit. If that step fails, the deploy carries on with the copies in 
 The copies in `docs/screenshots/` and `examples/` are what GitHub shows in the README. Refresh them in a
 pull request that changes how pages look (`python scripts/screenshots.py` in `v2/`).
 
-To show a new page on the site, add a `Shot` to `SHOTS` in `v2/scripts/screenshots.py`, run it once so the
-image exists, and use it in `templates/home.html` via `shots['name']` and a phone source in the picture element. If the page needs data
+To show a new page on the site, add a `Shot` to `SHOTS` in `v2/scripts/screenshots.py`, and one with `phone=True` for
+phones, run it once so the images exist, and give both names to `picture` in `templates/home.html`. If the page needs data
 the demo doesn't have, add it to `v2/scripts/demo_data.py`. The public demo has clients of its own, in `v2/scripts/demo_msp.py`. A picture
 of them, rather than of the three in `demo_data.py`, also goes in `PUBLIC` in `screenshots.py`: every picture on the website must, so
 its figures match the example reports and the demo.

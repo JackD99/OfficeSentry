@@ -169,6 +169,17 @@ class Found:
     near: list[list[Entry]] = field(default_factory=list)  # with most of them
 
 
+@dataclass(frozen=True)
+class Main:
+    """One of the reports people see first, as a search reads it."""
+
+    key: str
+    title: str
+    words: str  # what people type for it
+    about: str
+    parts: tuple[str, ...] = ()  # the reports on its page
+
+
 @dataclass
 class _Index:
     words: dict[str, dict[str, float]]  # word -> {entry key: how much a match there counts}
@@ -186,6 +197,13 @@ def _plainly(text: str) -> str:
     return text
 
 
+def _telling(title: str) -> tuple[str, ...]:
+    """A title's words, without those that only join others or that nobody types."""
+    return tuple(
+        w for w in words_of(_plainly(title)) if w not in LINKING | ASKING | FILLING | DENYING and not w.isdigit()
+    )
+
+
 def _index() -> _Index:
     if (known := _indexes.get(len(ENTRIES))) is not None:
         return known
@@ -200,9 +218,7 @@ def _index() -> _Index:
         for text, weight in ((rest, REST), (was.get(e.key, ""), WAS), (e.words, WORDS), (e.title, NAME)):
             for word in words_of(_plainly(text)):
                 index.words.setdefault(word, {})[e.key] = weight
-        index.titles[e.key] = tuple(
-            w for w in words_of(_plainly(e.title)) if w not in LINKING | ASKING | FILLING | DENYING and not w.isdigit()
-        )
+        index.titles[e.key] = _telling(e.title)
         if DENYING & {*words_of(f"{e.label} {e.title}")}:
             denies.add(e.key)
     index.denies = frozenset(denies)
@@ -211,10 +227,10 @@ def _index() -> _Index:
     return index
 
 
-def _matching(token: str, last: bool) -> dict[str, float]:
+def _matching(token: str, last: bool, index: _Index | None = None) -> dict[str, float]:
     """How well each entry has a word, from 0 to 1."""
     best: dict[str, float] = {}
-    for word, entries in _index().words.items():
+    for word, entries in (index or _index()).words.items():
         if (score := _fits(token, word, last)) > 0:
             for key, weight in entries.items():
                 best[key] = max(best.get(key, 0), score * weight)
@@ -236,13 +252,32 @@ def _covered(tokens: list[str], title: tuple[str, ...]) -> float:
     return sum(max(_fits(t, w, False) for t in tokens) for w in title) / len(title)
 
 
-def search(q: str, among: Iterable[Entry]) -> Found:
+def _words_typed(q: str) -> tuple[list[str], list[str]]:
+    """The words of a question, and those of them that say what it's about."""
     q = _plainly(q)
     typed = list(dict.fromkeys(tokens_of(EVERYWHERE.sub(" ", q)) or tokens_of(q)))
-    tokens = [t for t in typed if t not in ASKING and t not in LINKING] or typed
+    return typed, [t for t in typed if t not in ASKING | LINKING] or typed
+
+
+def told(q: str) -> list[str]:
+    """The words of a question that say what it's about."""
+    return _words_typed(q)[1]
+
+
+def known(word: str, whole: bool = False) -> bool:
+    """Whether a detailed report has the word, one that means the same or, unless it's ``whole``, one it starts. They're
+    made from every report's rows, and have its words too."""
+    return bool(_matching(_plainly(word).strip(), not whole))
+
+
+def search(q: str, among: Iterable[Entry], guess: bool = True) -> Found:
+    """``guess``: a word nothing has is read as the closest one something does."""
+    typed, tokens = _words_typed(q)
+    q = _plainly(q)
     if not tokens:
         return Found()
-    tokens = [_spelt(t, t == typed[-1]) for t in tokens]
+    if guess:
+        tokens = [_spelt(t, t == typed[-1]) for t in tokens]
     index, matches = _index(), [_matching(t, t == typed[-1]) for t in tokens]
     size = len(index.titles) or 1
     # What a word tells: one that nothing has tells nothing, so a misspelt or stray one doesn't hide the rest.
@@ -282,23 +317,48 @@ def search(q: str, among: Iterable[Entry]) -> Found:
     return out
 
 
-READY = 0.55  # how well one to send a client fits before a search names it
-READY_MOST = 3
+BEHIND = 0.35  # what a report gains when the best detailed one found is made from its rows; less for those after it
+MAIN = 0.4  # how much of the best one's points another has to have to be listed with it
+MAIN_LEAST = 0.3  # and how well the best one has to fit, for there to be any
+MAIN_FIRST = 3  # listed before the detailed reports; the rest are a press away
 
 
-def ready(q: str, found: Found, keys: Iterable[str]) -> list[str]:
-    """The reports made to be sent to a client that answer the same question, best first, for above what a search finds
-    in the library: by their own names, and by the rows the best of the library's are from."""
-    tokens = [t for t in dict.fromkeys(tokens_of(EVERYWHERE.sub(" ", _plainly(q)))) if t not in ASKING | LINKING]
+@lru_cache(maxsize=64)  # by who opens what
+def _index_of(mains: tuple[Main, ...]) -> _Index:
+    index = _Index({}, {}, frozenset())
+    for m in mains:
+        for text, weight in ((m.about, REST), (m.words, WORDS), (m.title, NAME)):
+            for word in words_of(_plainly(text)):
+                index.words.setdefault(word, {})[m.key] = weight
+        index.titles[m.key] = _telling(m.title)
+    return index
+
+
+def reports(q: str, found: Found, mains: Iterable[Main], guess: bool = True) -> list[str]:
+    """The keys of the reports that answer the same question, best first: by their own words, and by whose rows the best
+    of the detailed reports ``found`` are. So the two lists agree, and a question only the detailed ones have the words
+    for still leads to the report it's about."""
+    mains = tuple(mains)
+    typed, tokens = _words_typed(q)
+    if not tokens or not mains:
+        return []
+    index = _index_of(mains)
+    if guess:
+        tokens = [t if _matching(t, t == typed[-1], index) else _spelt(t, t == typed[-1]) for t in tokens]
+    matches = [_matching(t, t == typed[-1], index) for t in tokens]
+    tells = [min(log(1 + len(mains) / len(m)), RAREST) if m else 0 for m in matches]
     behind: dict[str, float] = {}
-    for n, (best, *_) in enumerate(found.exact[:FEW]):
-        behind[best.report] = max(behind.get(best.report, 0), 0.6 - 0.1 * n)
+    for n, (best, *_) in enumerate((found.exact or found.near)[:FEW]):
+        behind[best.report] = max(behind.get(best.report, 0), BEHIND * (1 - n / FEW))
     points = {}
-    for key in keys:
-        title = tuple(w for w in words_of(_plainly(REPORTS[key][0])) if w not in LINKING | ASKING)
-        named = sum(max((_fits(t, w, t == tokens[-1]) for w in title), default=0) for t in tokens)
-        points[key] = behind.get(key, 0) + (named / len(tokens) if tokens else 0)
-    return sorted((k for k, p in points.items() if p >= READY), key=lambda k: -points[k])[:READY_MOST]
+    for m in mains:
+        own = sum(h.get(m.key, 0) * t for h, t in zip(matches, tells, strict=True)) / (sum(tells) or 1)
+        own += COVERS * _covered(tokens, index.titles[m.key]) * own
+        points[m.key] = own + max((behind.get(k, 0) for k in (m.key, *m.parts)), default=0)
+    best = max(points.values())
+    if best < MAIN_LEAST:
+        return []
+    return sorted((k for k, p in points.items() if p >= max(MAIN * best, MAIN_LEAST)), key=lambda k: -points[k])
 
 
 def _families(points: dict[str, float]) -> list[list[Entry]]:

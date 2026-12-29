@@ -1,17 +1,18 @@
-"""The report library: specific reports (``reports/specific``), found by searching, by category or by job.
+"""The detailed reports behind the ones the Reports page lists (``reports/specific``): each group's, by topic, and each
+one's own page.
 
-Each page is a step shorter than a list of everything: the front page searches, and names each category's topics and the
-jobs reports were picked for; a category lists its families, a line each; a report's own page has the rest of its family
-as buttons; and the same report opens across every client. Everything a list links to is a report this person opens at
-that client: what a specific report needs is what the detail report its rows are from needs, and it isn't there where
-that one isn't.
+They're found from the Reports page (``all_reports.py``), by its one search or from a group of reports. A group's page
+lists its families, a line each; a report's own page has the rest of its family as buttons; and the same report opens
+across every client. Everything a list links to is a report this person opens at that client: what a detailed report
+needs is what the report its rows are from needs, and it isn't there where that one isn't.
+
+These were the report library until 2.32, a list of its own at ``/library``, so that's still their address.
 
 For staff only. What a client's own people see is chosen a detail report at a time (``client_portal``).
 """
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -22,22 +23,18 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 
 from .. import delivery
 from ..db import audit, transaction, utcnow
-from ..reports import answers, branding, data_reports, kept_rows, month_changes, tables, unsure, views
-from ..reports.registry import REPORTS
+from ..reports import answers, branding, data_reports, kept_rows, library, month_changes, tables, unsure, views
 from ..reports.specific import (
     CATEGORIES,
     ENTRIES,
-    JOBS,
     RETIRED,
     Category,
     Entry,
     Family,
-    Job,
     Topic,
     across,
     counts,
     current,
-    find,
 )
 from ..reports.specific.judge import as_report, judge, opening
 from ..reports.specific.said import flagged, said, said_across, urgent
@@ -46,7 +43,6 @@ from ..text import plural
 from . import as_of, recent, row_details, row_extras, saved_views
 from .access import (
     can,
-    can_open,
     is_staff,
     need_also,
     needs,
@@ -65,15 +61,13 @@ bp = Blueprint("specific", __name__)
 
 
 def section_icon(key: str) -> str:
-    """The icon of a group of reports: its category's in the library, which has the same key and name."""
+    """The icon of a group of reports: its category's, which has the same key and name."""
     return next((c.icon for c in CATEGORIES if c.key == key), "")
 
 
-PIN = recent.SPECIFIC  # before the entry's key, among the reports a person starred (favourites.py)
+PIN = recent.SPECIFIC  # before the entry's key, among a person's favourites (favourites.py)
 MAX_PINS = 40
 CHIPS = 5  # variations a list names beside a family
-FOUND = 25  # families a search shows before it says there are more
-MOST_FOUND = 200
 
 
 # -- What this person opens ----------------------------------------------------------------------
@@ -240,121 +234,91 @@ WORTH = 5  # reports the front page points at
 WORTH_EACH = 1  # and at most this many from one category, so one bad table doesn't fill the list
 
 
-def _worth_a_look(lists: Lists, entries: list[Entry]) -> tuple[list[Chip], Counter[Category]]:
-    """(the reports with the most to deal with, how many of those each category has)."""
+def worth_a_look(lists: Lists, entries: list[Entry]) -> list[Chip]:
+    """The detailed reports with the most to deal with."""
     chips = [c for e in entries if (c := lists.chip(e, e.title)).worth_a_look]
-    size = Counter(c.entry.category for c in chips)
     picked: list[Chip] = []
     for c in sorted(chips, key=lambda c: -c.urgent):
         if sum(p.entry.category is c.entry.category for p in picked) < WORTH_EACH:
             picked.append(c)
-    return picked[:WORTH], size
+    return picked[:WORTH]
 
 
-LAST_CLIENT = "library_client"  # whose lists the library had last, "" for everybody's
+LAST_CLIENT = "library_client"  # whose reports the Reports page had last, "" for everybody's
 
 
-def _choice() -> tuple[object, list, bool]:
-    """(the client the lists are for or None, the clients this person sees, whether they can look across them)."""
+@dataclass
+class Whose:
+    """Whose reports the page is about."""
+
+    tenant: object | None  # one client, or None for all of them
+    tenants: list
+    compares: bool  # they look across clients
+
+    @property
+    def id(self) -> int | None:
+        return self.tenant["id"] if self.tenant else None
+
+
+def whose() -> Whose:
+    """The client asked for (``?tenant=``), else the one the page had last, else all of them. Somebody who doesn't look
+    across clients always has one."""
     tenants = visible_tenants(g.db, g.user)
-    compares = can("clients.compare") and len(tenants) > 1
+    compares = is_staff() and can("clients.compare") and len(tenants) > 1
     if (asked := request.args.get("tenant")) is not None:
         session[LAST_CLIENT] = asked[:20]
-    asked = session.get(LAST_CLIENT, "") if asked is None else asked
+    else:
+        asked = session.get(LAST_CLIENT, "")
     tenant = next((t for t in tenants if str(t["id"]) == asked), None)
     if tenant is None and not compares:
         tenant = tenants[0] if tenants else None
-    return tenant, tenants, compares
+    return Whose(tenant, tenants, compares)
 
 
-def _mine(lists: Lists, there: dict[str, Entry]) -> tuple[list[Chip], list[Chip]]:
-    """The reports this person pinned, and those they opened last."""
-    pins = [k for k in _pins() if current(k) in there]
-    rows = g.db.execute(
-        "SELECT report_key FROM recent_reports WHERE user_id = ? AND report_key LIKE ? ORDER BY id DESC",
-        (g.user["id"], f"{PIN}%"),
-    )
-    seen = dict.fromkeys(r[0].removeprefix(PIN) for r in rows)
-    last = [k for k in seen if current(k) in there and current(k) not in map(current, pins)][:6]
-
-    def chip(key: str) -> Chip:
-        entry = there[current(key)]
-        if (old := RETIRED.get(key)) is None:
-            return lists.chip(entry, entry.title)
-        return Chip(entry, old.title, retired_href(key, lists.tenant_id), title=f"Now part of {entry.title}")
-
-    return [chip(k) for k in pins], [chip(k) for k in last]
+def favourites(tenant_id: int | None) -> list[library.Entry]:
+    """The detailed reports among this person's favourites that they open here, listed as the others are."""
+    there = {e.key: e for e in opened(tenant_id)}
+    out = []
+    for key in dict.fromkeys(_pins()):
+        if (entry := there.get(current(key))) is None:
+            continue
+        old = RETIRED.get(key)
+        title, page = (old.title, retired_href(key, tenant_id)) if old else (entry.title, href(entry, tenant_id))
+        found = library.search_text(title, entry.words, entry.about)
+        out.append(library.Entry(PIN + key, title, entry.about, "", "specific", search=found, href=page))
+    return out
 
 
 @bp.get("/library")
 @needs(kind="staff")
-@group_aware
 def index():
-    """The front page, or what a search finds (``?q=``), in one category (``?in=``) or all of them."""
-    tenant, tenants, compares = _choice()
-    lists = Lists(tenant, scoped_tenants())
-    entries = opened(lists.tenant_id)
-    q = " ".join(request.args.get("q", "").split())[:200]
-    page = {"tenant": tenant, "tenants": tenants, "compares": compares, "q": q, "total": len(entries)}
-    if not q:
-        lists.count(entries)
-        pins, last = _mine(lists, {e.key: e for e in entries})
-        worth, size = _worth_a_look(lists, entries)
-        return render_template(
-            "specific_index.html",
-            categories=_categories(entries),
-            jobs=_jobs(entries),
-            pins=pins,
-            last=last,
-            worth=worth,
-            size=size,
-            **page,
-        )
-    hits = find.search(q, entries)
-    category = next((c for c in CATEGORIES if c.key == request.args.get("in")), None)
-    found = [f for f in hits.exact if category is None or category in _shelves(f)]
-    near = hits.near if category is None else []
-    most = MOST_FOUND if request.args.get("all") else FOUND
-    shown = found[:most]
-    lists.count([e for f in [*shown, *near] for e in f])
-    return render_template(
-        "specific_search.html",
-        ready=_ready(q, hits, lists.tenant_id) if category is None else [],
-        lines=[_result(lists, f) for f in shown],
-        near=[_result(lists, f) for f in near],
-        found=len(found),
-        reports=sum(map(len, found)),
-        within=[(c, n) for c in CATEGORIES if (n := sum(c in _shelves(f) for f in hits.exact))],
-        everything=len(hits.exact),
-        category=category,
-        **page,
-    )
+    """Where the report library was: the Reports page, with the same search."""
+    if request.args.get("in") in {c.key for c in CATEGORIES} and not request.args.get("q"):
+        return redirect(url_for("specific.category_page", key=request.args["in"], tenant=request.args.get("tenant")))
+    kept = {k: v for k, v in request.args.items() if k in ("q", "in", "tenant", "all")}
+    return redirect(url_for("reports.overview", **kept))
 
 
-def _ready(q: str, hits: find.Found, tenant_id: int | None) -> list[tuple[str, str, str]]:
-    """(name, address, what it's for) of the reports to send a client that answer what was typed."""
-    mine = {key: about for group in report_groups(tenant_id) for key, _title, about, *_ in group.reports}
-    page = (
-        (lambda key: url_for("across.rollup", key=key))
-        if tenant_id is None
-        else (lambda key: url_for("reports.data_report", tenant_id=tenant_id, key=key))
-    )
-    return [(REPORTS[k][0], page(k), mine[k]) for k in find.ready(q, hits, mine) if can_open(page(k))]
+@bp.get("/library/for/<key>")
+@needs(kind="staff")
+def job_page(key: str):
+    """Where the library's lists for a piece of work were."""
+    return redirect(url_for("reports.doing", key=key, tenant=request.args.get("tenant")))
 
 
-def _result(lists: Lists, entries: list[Entry]) -> Line:
+def result(lists: Lists, entries: list[Entry]) -> Line:
     """What a search found in one family: the best of it by its full title, and the others that match."""
     best, *_ = entries
     order = {e.key: n for n, e in enumerate(best.family.entries)}
     return lists.line(sorted(entries, key=lambda e: order[e.key]), best, best.title)
 
 
-def _shelves(entries: list[Entry]) -> list[Category]:
+def shelves(entries: list[Entry]) -> list[Category]:
     """The categories where any of these is listed."""
     return list({id(t.category): t.category for e in entries for t in e.topics}.values())
 
 
-def _categories(entries: list[Entry]) -> list[tuple[Category, int, list[Topic]]]:
+def categories(entries: list[Entry]) -> list[tuple[Category, int, list[Topic]]]:
     """The categories with something in them for this person, how many reports each lists and in which topics. One
     that's listed in two is counted in both, and once in the library's total."""
     here: dict[int, set[str]] = {}
@@ -384,8 +348,8 @@ def category_page(key: str):
     here = next((c for c in CATEGORIES if c.key == key), None)
     if here is None:
         abort(404)
-    tenant, tenants, compares = _choice()
-    lists = Lists(tenant, scoped_tenants())
+    at = whose()
+    lists = Lists(at.tenant, scoped_tenants())
     there = opened(lists.tenant_id)
     entries = [e for e in there if any(t.category is here for t in e.topics)]
     if not entries:
@@ -408,44 +372,26 @@ def category_page(key: str):
     return render_template(
         "specific_category.html",
         category=here,
-        categories=[c for c, _, _ in _categories(there)],
+        reports=[
+            (title, _report_href(k, at.id), about)
+            for group in report_groups(at.id)
+            if group.key == key
+            for k, title, about, *_ in group.reports
+        ],
         topics=topics,
         aside=list(aside.items()),
         count=len(entries),
-        tenant=tenant,
-        tenants=tenants,
-        compares=compares,
+        tenant=at.tenant,
+        tenants=at.tenants,
+        compares=at.compares,
         q="",
     )
 
 
-def _jobs(entries: list[Entry]) -> list[tuple[Job, list[Entry]]]:
-    """The jobs, each with those of its reports this person opens here."""
-    there = {e.key: e for e in entries}
-    return [(j, found) for j in JOBS if (found := [there[k] for k in j.entries if k in there])]
-
-
-@bp.get("/library/for/<key>")
-@needs(kind="staff")
-@group_aware
-def job_page(key: str):
-    """The reports picked for one piece of work, in the order to go through them."""
-    tenant, tenants, compares = _choice()
-    lists = Lists(tenant, scoped_tenants())
-    found = next((x for x in _jobs(opened(lists.tenant_id)) if x[0].key == key), None)
-    if found is None:
-        abort(404)
-    job, entries = found
-    lists.count(entries)
-    return render_template(
-        "specific_job.html",
-        job=job,
-        lines=[Line(e.family, lists.chip(e, e.title), True) for e in entries],
-        tenant=tenant,
-        tenants=tenants,
-        compares=compares,
-        q="",
-    )
+def _report_href(key: str, tenant_id: int | None) -> str:
+    if tenant_id is None:
+        return url_for("across.rollup", key=key)
+    return url_for("reports.data_report", tenant_id=tenant_id, key=key)
 
 
 def beside(tenant_id: int, report, most: int = 6) -> tuple[list[Chip], int, str] | None:
@@ -682,16 +628,16 @@ def everywhere_file(key: str, ext: str):
     return resp
 
 
-# -- Pinned --------------------------------------------------------------------------------------
+# -- Favourites --------------------------------------------------------------------------------------
 
 
 def pinned() -> list[str]:
-    """The keys of the entries this person pinned, in that order. One that was folded into another is that one."""
+    """The keys of the entries this person made favourites, in that order. One folded into another is that one."""
     return list(dict.fromkeys(map(current, _pins())))
 
 
 def _pins() -> list[str]:
-    """What this person pinned, by the key it had then (once per request)."""
+    """What this person made favourites, by the key it had then (once per request)."""
     if "specific_pins" not in g:
         rows = g.db.execute(
             "SELECT report_key FROM report_favourites WHERE user_id = ? AND report_key LIKE ?"
@@ -705,25 +651,26 @@ def _pins() -> list[str]:
 @bp.post("/library/<key>/pin")
 @needs(kind="staff", also=by_entry)
 def pin(key: str):
-    """Pin a report to the top of the library (``on=1``), or take it down (``on=0``)."""
+    """Put a detailed report in the person's favourites (``on=1``), or take it out (``on=0``)."""
     key = current(key)
     entry = _entry_or_404(key)
     need_also(*by_entry(key))
-    back = safe_next(request.form.get("next"), url_for("specific.index"))
+    back = safe_next(request.form.get("next"), url_for("reports.overview"))
     if request.form.get("on") != "1":
         with transaction(g.db):
             g.db.executemany(
                 "DELETE FROM report_favourites WHERE user_id = ? AND report_key = ?",
                 [(g.user["id"], PIN + k) for k in _pins() if current(k) == key],
             )
-        flash(f"{entry.title} is no longer pinned.", "success")
+        flash(f"{entry.title} is no longer in your favourites.", "success")
     elif len(pinned()) >= MAX_PINS and key not in pinned():
-        flash(f"You can pin up to {MAX_PINS} reports. Take one down that you don't use first.", "error")
+        most = f"You can keep up to {MAX_PINS} detailed reports in your favourites."
+        flash(f"{most} Take out one you don't use first.", "error")
     else:
         with transaction(g.db):
             g.db.execute(
                 "INSERT OR IGNORE INTO report_favourites (user_id, report_key, created_at) VALUES (?, ?, ?)",
                 (g.user["id"], PIN + key, utcnow()),
             )
-        flash(f"{entry.title} is pinned to the top of the report library.", "success")
+        flash(f"{entry.title} is in your favourites, at the top of the Reports page.", "success")
     return redirect(back)
