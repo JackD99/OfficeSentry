@@ -4,14 +4,18 @@ asking an engineer, one reason at a time for what's left out, several projects a
 from __future__ import annotations
 
 import re
+from html import unescape
 
 import pytest
 
-from officesentry import month_end, projects, review_questions, store
+from officesentry import formatting, month_end, projects, review_questions, setup_guide, store
 from officesentry.db import transaction
+from officesentry.web import saving
+from officesentry.web.home import refused
 from tests import test_old_findings as old
 from tests.conftest import login as sign_in
 from tests.conftest import make_user
+from tests.seed import seed_tenant
 from tests.test_month_end import PERIOD, _plan
 from tests.test_roles import role_user
 
@@ -241,3 +245,31 @@ def test_a_page_is_still_found_by_its_old_name(client, planned, typed, url):
     login(client, "boss")
     rows = client.get("/jump", query_string={"q": typed}).json["rows"]
     assert url in [r["href"] for r in rows], rows
+
+
+# -- A company's own install -------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("path", ["/clients", "/emails", "/admin/prices", "/account"])
+def test_plannings_words_for_a_company_never_say_client(client, db, connection_id, path):
+    """The words these pages have of their own (``company_words.json``)."""
+    own = store.create_tenant(db, "Northwind Traders", "northwind.onmicrosoft.com", connection_id)
+    seed_tenant(db, own)
+    make_user(db, "boss")
+    sign_in(client, "boss")
+
+    def said() -> list[str]:
+        page = re.sub(r"<(script|style).*?</\1>|<!--.*?-->", "", text(client.get(path)), flags=re.S)
+        words = re.split(r"<[^>]*>", page) + re.findall(r'(?:title|aria-label|placeholder)="([^"]*)"', page)
+        found = [" ".join(unescape(w).split()) for w in words]
+        return [w for w in found if re.search(r"\b(this|the|your|every|each|all|a|to|put|by) clients?\b", w, re.I)]
+
+    assert said()
+    setup_guide.choose(db, "company")
+    assert [w for w in said() if w != "By client"] == []
+
+
+def test_a_change_that_isnt_saved_is_explained_in_a_companys_words(app):
+    with app.test_request_context(headers=JSON), formatting.using(formatting.Display(company=True)):
+        told, status = saving.answer(refused(None), None, ok=False)
+    assert (told.get_json()["error"], status) == ("Pick someone who can open this.", 400)
