@@ -58,10 +58,10 @@ AdminDroid, and [Office Sentry vs AdminDroid](website/pages/compare/admindroid.m
 ### Client reports and PDFs
 
 The **Monthly Security & Licensing Review** opens with what the client needs to decide: up to three points in plain words,
-each with why it matters and what you're asking for. The two summary pages then have the key figures, what changed and what
-was fixed. The detail follows: the Secure Score trend, each failing check with the accounts affected, licence waste in money,
-and the checks that passed. It's a web page, a branded PDF and a spreadsheet, and the two summary pages can go out on their
-own ([Summary PDF](examples/monthly-review-summary.pdf)).
+each with why it matters and what you're asking for. The page then has the key figures, what changed, what was fixed and the
+detail: the Secure Score trend, each failing check with the accounts affected, licence waste in money, and the checks that
+passed. Send it as a web page, a spreadsheet, a Detailed PDF, or a short Summary for the client's owner
+([Summary PDF](examples/monthly-review-summary.pdf)).
 
 <table>
   <tr>
@@ -97,11 +97,9 @@ Conditional Access to devices and Teams. Send it monthly and the newest copy is 
 
 Dates, times, figures and currency read the way your clients write them, under *Settings → Branding*.
 
-<!-- since 2.31.0 -->
 Every client report downloads as a *Summary* for the client's owner or a *Detailed* PDF for whoever does the work, in your
 colours, with your letter, legal wording and company details when you want them
 ([Report covers and wording](v2/docs/report-covers.md)).
-<!-- /since -->
 
 ### SharePoint storage: why it's full and what to clean up
 
@@ -197,6 +195,9 @@ New in 2.31:
 - **What's collected**, one page that shows how each client stands.
 - **One sign-in sets up every Microsoft app**, and one link takes a client through everything they have to approve.
 - **One client can differ** in many more ways: its alerts, tickets, laptop price, phone numbers and the answers on its forms.
+- **Every PDF is new.** Each report comes as a Summary for the client's owner or a Detailed PDF for whoever does the work, with your
+  own cover letter and legal wording.
+- **One count of people without MFA** on every page, report and email.
 - **A shorter menu**, Today, Planning, Clients, Reports and More, and tables, date boxes and reports that fit a tablet.
 
 New in 2.30:
@@ -838,7 +839,7 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 - [Year plan](v2/docs/year-plan.md): what each client needs to spend, by quarter, and a page for their yearly review
 - [Client portal](v2/docs/client-portal.md): what clients see when they sign in
 - [Distributors' bills](v2/docs/distributor-bills.md): compare what you're billed with what each client has
-- [Report PDFs, covers and wording](v2/docs/report-covers.md): Summary and Detailed PDFs, the letter and legal wording <!-- since 2.31.0 -->
+- [Report PDFs, covers and wording](v2/docs/report-covers.md): Summary and Detailed PDFs, the letter and legal wording
 - [Defaults and overrides](v2/docs/client-overrides.md): settings for one client
 - [How often clients are read](v2/docs/how-often-clients-are-read.md): what's read through the day, and how to change it
 - [Our own standard](v2/docs/our-standard.md): the checks you promise at each service level, and who is below them

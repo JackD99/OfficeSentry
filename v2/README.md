@@ -1177,7 +1177,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   and an optional note printed at the end of every report. The name is also
   the email sender's name unless Email delivery sets one.
   Without a colour of its own, reports and emails use the portal's ink blue.
-<!-- since 2.31.0 -->
 - **Report covers and wording** (`/admin/branding/reports`;
   [docs/report-covers.md](docs/report-covers.md)): what a
   Summary PDF looks like, a signed letter, notices such as confidentiality and
@@ -1189,7 +1188,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   owner: what was found in plain words and what to do. *Detailed* is for doing
   the work: a job at a time, worst first, with names that open in Microsoft's
   admin pages. Schedules, report plans and *Email this* ask the same question.
-<!-- /since -->
 - **Dates and times** (*Settings → Branding*): the time zone times are shown
   in on pages, in emails and in client reports, with its abbreviation (14:37
   GMT), and the date style: 16 Oct 2026 with a 24-hour clock, Oct 16, 2026
@@ -1290,7 +1288,7 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   first), guest invitations still unaccepted after 30 days, and disabled
   accounts still holding licences or admin roles. Sign-in dates need Entra ID
   P1.
-  A sign-in counts from whichever is newer, the directory or the sign-in log, and failed tries never count. <!-- since 2.31.0 -->
+  A sign-in counts from whichever is newer, the directory or the sign-in log, and failed tries never count.
 - *Deleted users and groups*: the Entra ID recycle bin. Every deleted user
   (member or guest, the licences it held) and deleted team or Microsoft 365
   group, when it was deleted and the days left before Microsoft removes it
@@ -2370,7 +2368,7 @@ work without it.
 - [Standard answers](docs/standard-answers.md): write what forms ask about your own service once, and choose the clients it's true for.
 - [Auditor links](docs/auditor-links.md): share one evidence pack with someone who has no account.
 - [Distributors' bills](docs/distributor-bills.md): comparing what your distributor charges with the licences each client has.
-- [Report PDFs, covers and wording](docs/report-covers.md): Summary and Detailed PDFs, the letter, legal wording and company details. <!-- since 2.31.0 -->
+- [Report PDFs, covers and wording](docs/report-covers.md): Summary and Detailed PDFs, the letter, legal wording and company details.
 - [Defaults and overrides](docs/client-overrides.md): giving one client its own value for a setting that applies to all clients.
 
 ## Sign-in security

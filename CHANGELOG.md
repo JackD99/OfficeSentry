@@ -9,11 +9,14 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
-## [2.31.0] - 2026-12-28
+## [2.31.0] - 2026-12-29
 
 **One product instead of a set of add-ons.** Nothing waits to be switched on: from the first night after updating, Office Sentry keeps
 the names behind the figures for every client. One page, *What's collected*, shows how each client stands. One sign-in sets up every
 Microsoft app, and one link takes a client through what's left to approve.
+
+**Every PDF is new.** Each client report comes as a *Summary* for the client's owner or a *Detailed* PDF for whoever does the work, with
+your own cover letter and legal wording if you want them.
 
 ### Action required
 
@@ -28,6 +31,7 @@ Microsoft app, and one link takes a client through what's left to approve.
 - **To switch it off for a client**, open the client's *Settings* tab, *What's collected*, and press *Switch off*. *Also delete what was kept* is ticked for you. For several clients at once, use *Settings → What's collected*. A client you had switched off before updating stays off.
 - **Sign in to Microsoft once**, under *Settings → What's collected*, if it asks you to. It creates the audit log and Defender apps you don't have yet. Then send each client the one link on their *What's collected* page. Until they approve, everything they have today carries on.
 - **Check your disk before asking every client to approve the audit log.** Allow 1 GB a year for every 1,000 accounts. The rest of what's new takes very little.
+- **Look at a PDF before the next one goes to a client.** Every client report has a new design, and now ends with two short notices, confidentiality and accuracy. Change or untick them under *Settings → Report covers and wording*. If you already have a note of your own under *Branding*, check that the two don't repeat each other.
 
 ### New Microsoft permissions
 
@@ -35,7 +39,9 @@ None. Nobody has to approve the main app again.
 
 ### Database upgrade
 
-Yes, migration 133, applied on start as usual after a copy of the database is made. 2.30.0 refuses the upgraded database, so going back means restoring that copy. It takes a moment. It starts reading the audit log for any client who had approved it and was still waiting for somebody to switch it on. It leaves alone any client you switched off.
+Yes, migrations 133 and 134, applied on start as usual after a copy of the database is made. 2.30.0 refuses the upgraded database, so going back means restoring that copy. It takes a moment. It starts reading the audit log for any client who had approved it and was still waiting for somebody to switch it on. It leaves alone any client you switched off.
+
+It also adds a place for the PDF choices on schedules and report plans, and for what each person last chose.
 
 ### Added
 
@@ -51,6 +57,17 @@ Yes, migration 133, applied on start as usual after a copy of the database is ma
   - whether auditor links can be used. Leaving a client out stops the links it already has.
 - **Every client has a *Standard answers* page.** It shows which answers on its insurance and supplier forms are its own, which are your standard ones and which nobody has written yet. You can change any of them there, without opening a form.
 - **Make an exception for a client from the page for all clients.** Choose the client, press *Open*, and you're at that setting for it. The same pages list the clients that already differ.
+- **Every client report comes as a Summary or a Detailed PDF.** *Summary* is for the client's owner: a cover that says what you found, the story in plain words and what you suggest. *Detailed* is for whoever does the work: a job at a time, worst first, with what to do about each. Both have the same figures as the page.
+- **Names in a Detailed PDF open in Microsoft's admin pages**: people, computers, sites, files, groups, apps and policies. Whoever clicks signs in as themselves. Copies that go to the client have no links.
+- **Download, Schedule, report plans and Email this ask the same question**: Summary or Detailed, with or without the cover letter and the legal wording. Your ticks are remembered.
+- **Two more looks for a Summary**, under *More styles*: *One number* on a single page, and *Board paper* with each decision to agree and sign. Pick the usual one for everybody or for one client.
+- **Report covers and wording**, a new page under *Settings*:
+  - a cover letter with your signature, off until you turn it on, with a sentence on what each report covers;
+  - legal wording for confidentiality, accuracy, prices and liability, each with words to start from. Have your own legal adviser check what you use;
+  - your registered name, company number, address and VAT number;
+  - A4 or US Letter, and a logo for coloured covers.
+- **A client can have its own** look, letter, logo, person to write to, signer and legal wording, from its *Defaults and overrides* page.
+- **A sample PDF** on both pages shows what you've saved.
 
 ### Changed
 
@@ -67,6 +84,14 @@ Yes, migration 133, applied on start as usual after a copy of the database is ma
   and *Plans and reviews*. The *Report library* is beside *Reports*, at the top of the page. Every page keeps its address and its shortcut.
 - **The *Users with MFA* percentage may move once after this update, though nobody changed anything.** It now counts only the client's own enabled accounts. Before, it also counted guests, blocked accounts and people Microsoft still listed after they left. It can go up or down. If you've sent a client the old number, the next report can show a different one for the same people. Reports you've already sent stay as they were.
 - **Earlier nights are counted again the same way.** It runs once in the background, usually within a few minutes of updating, so the monthly review and trends don't show the new way of counting as a change. A night whose MFA data is no longer kept can't be counted again. Trends and comparisons for that client start at the first night that can, and the old figures are kept but not shown.
+- **Every PDF is redesigned**, including projects, evidence packs, renewals, year plans, custom reports, consent packs and checklists.
+- A PDF downloaded by your team is the Detailed one unless you choose. Schedules you already have stay on Detailed.
+- The monthly review's *Summary PDF* is now its Summary, written for the client's owner.
+- The monthly review's PDFs show what you did this month and which promises are still open. The Detailed one also has the full list of work and the month and Secure Score charts. Anything you leave out of the review stays out.
+- When something serious is open, the monthly review's PDFs start with what to fix first. Your own recommendations follow under their own heading.
+- A Summary names the client's own people instead of showing their addresses. People from outside keep their address.
+- Coming up, What changed, the timeline and the pages for one person, computer, mailbox, group or site have PDFs that start with what needs doing.
+- A long table in a PDF stops sooner than before and says how many rows are left. The spreadsheet has every row.
 
 ### Fixed
 
@@ -80,6 +105,13 @@ Yes, migration 133, applied on start as usual after a copy of the database is ma
 - In Compact, a finding opens above the list instead of beside it when the window is narrower than about 1,100 pixels.
 - **The findings, MFA coverage, monthly review, trends and API now agree on how many people have no MFA.** The findings could count somebody who had already been deleted, because Microsoft's MFA list can be a day or two behind.
 - An account without MFA that's in Microsoft's list but not in the client's directory is now mentioned beside the figure, and *MFA coverage* names it. If the directory was only read in part, or more than a day before the list, the check says it can't tell instead of passing.
+- Grey squares appeared beside chart labels in some PDFs.
+- In Cyber Essentials and insurance PDFs, the strips showing whether a policy was on all year were solid black.
+- Some reports left half a page empty, or ended on a page with only small print.
+- Conditional Access coverage now counts people who are asked for MFA but haven't set it up, instead of showing them as covered.
+- Teams with recent activity in their files were listed as unused.
+- A shared mailbox that people still sign in to was listed as a likely leaver's.
+- PDFs showed guests by Microsoft's long internal address, and countries by code.
 
 ## [2.30.0] - 2026-12-28
 

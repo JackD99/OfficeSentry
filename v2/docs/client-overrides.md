@@ -14,7 +14,7 @@ To go straight there, open the page for all clients, choose a client under **Mak
 |---|---|---|
 | What its people can see | Client portal | Set on the client's own **Client portal** page. A client group can have a choice too ([Client portal](client-portal.md)) |
 | Who its people contact | Branding | Name, email and phone go together, so a client never sees half of each |
-| The letter, logo and wording on its reports | Report covers and wording | Set on a page of its own ([Report covers and wording](report-covers.md)) | <!-- since 2.31.0 -->
+| The letter, logo and wording on its reports | Report covers and wording | Set on a page of its own ([Report covers and wording](report-covers.md)) |
 | How long its history is kept | Data retention | Every period except run logs and the activity log |
 | Which new findings and changes send an alert | Alerts | Where alerts go is the same for all clients |
 | Which new findings make a ticket | Autotask PSA | Shown once Autotask tickets are on |

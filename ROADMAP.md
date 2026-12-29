@@ -9,12 +9,13 @@ What has already shipped is in the [changelog](CHANGELOG.md).
 
 ## Now: 2.31
 
-2.31 is the current release. It turns the add-ons into one product, with no new permissions:
+2.31 is the current release. It turns the add-ons into one product and redesigns every PDF, with no new permissions:
 
 - **Nothing waits to be switched on.** One page, *What's collected*, shows how each client stands and switches the extra detail off.
 - **The audit log and Defender for Endpoint** start by themselves once a client has approved them.
 - **One sign-in for every Microsoft app**, and one link for a client to approve them all.
 - **One client can differ** in many more settings, from its alerts and tickets to the answers on its forms.
+- **Every PDF is new**: a Summary for the client's owner, or a Detailed one for whoever does the work.
 - **A shorter menu**, and tables and reports that fit a tablet.
 
 2.30 gives every page the same clear look, with nothing new to approve:

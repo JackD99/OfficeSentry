@@ -1,4 +1,3 @@
-<!-- since 2.31.0 -->
 # Report PDFs, covers and wording
 
 Every client report comes as two PDFs. You choose which one when you download, schedule or email it. What they look like, and the letter and legal wording that go with them, are settings.
@@ -89,4 +88,3 @@ Anything you leave alone follows the setting for all clients. It needs *Manage c
 ## Where it shows
 
 Every PDF made from then on, whether it's downloaded or emailed. The legal wording and company details are also on the report's web page. Reports already sent, and links already given to an auditor, stay as they were.
-<!-- /since -->

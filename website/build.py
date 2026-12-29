@@ -576,6 +576,14 @@ WHATS_NEW = [
         "chip": "Everything on, in one product",  # a few words for the link at the top of the page
         "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
             {
+                "icon": "review",
+                "title": "Every PDF is new",
+                "text": "A Summary for the client's owner, or a Detailed PDF for whoever does the work. Add your own cover letter "
+                "and legal wording.",
+                "href": "/docs/report-covers/",
+                "link": "Report PDFs",
+            },
+            {
                 "icon": "search",
                 "title": "What's collected",
                 "text": "One page shows how each client stands: the main reports, the extra detail, the audit log and "
