@@ -49,6 +49,8 @@ None.
 - **A review page that says which one the client sees**, at the top of your team's copy.
 - Clients who have nothing to open yet get a page that says so and who to ask, instead of an empty review.
 - **An account that may be stolen says so first.** When the signs point to it, a person's page opens with a warning, the signs, and what to do in Microsoft, in order. If your role can't open a report the signs come from, the page says which. Office Sentry still only reads: the steps are yours to take. A client who can open the page is told to get in touch with you instead, with your support contact or their own.
+- The public demo has three longer tours that each follow a real job: an engineer's Monday morning, getting ready for a client meeting, and a month end from the reviews to the seats to bill. They replace two of the short ones. The one for checking that Office Sentry is safe stays.
+- In the demo, a visitor can see what a client's own people see when they sign in, at the end of the client meeting tour. It's read-only, like the rest of the demo.
 
 ### Changed
 
@@ -95,6 +97,9 @@ None.
 - **Reports, Data collection, Year plan and Recommended projects start with the list.** When the data was read, graphs and connection details are below it. Each project is one line until you open it.
 - On a phone, people, mailboxes, groups, sites and collection runs are mostly two lines each. Ordinary values are left for the page behind the row. Anything marked, or that couldn't be read, always shows.
 - Matching a client to your own tools ("Agreed seats: to do") moved below the client's problems.
+- **The guides are shorter and easier to find.** `v2/README.md` is now one page that lists every guide by what you want to do. What it used to hold is in the guide it belongs to.
+- **One guide per subject.** Fourteen guides are now part of six, named like the Settings pages: [Ticketing](v2/docs/ticketing.md), [Prices, seats, renewals and the year plan](v2/docs/seats-and-renewals.md), [Checks and our own standard](v2/docs/standards-and-checks.md), [Evidence](v2/docs/evidence.md), [Finding and reading reports](v2/docs/reports.md) and [Reading Microsoft 365](v2/docs/reading-microsoft-365.md). Old links to them still work.
+- **The install guide covers what was missing**: what *Confirm it's you* asks for, the three apps Office Sentry makes at Microsoft, and setting your company's name before you send the first review.
 
 ### Security
 
@@ -121,6 +126,7 @@ None.
 - Evidence packs count how many company computers are encrypted, without people's own, as the check does.
 - The Summary PDF's cover says when Microsoft didn't say whether more administrators have a second sign-in step.
 - *Retry* on a failed email or alert no longer sends it when somebody has stopped it.
+- Messages about testing a restore point to a *Restore drill* part of `v2/DEPLOY.md`, which was missing.
 
 ### Database upgrade
 
