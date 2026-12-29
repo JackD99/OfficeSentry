@@ -976,7 +976,7 @@ class Current:
     whole: Current | None = None  # the same with the last data read in full, when some of it was only read in part
 
 
-BIG = 1_000  # accounts
+BIG = 500  # accounts
 
 
 def _accounts(conn, tenant_id: int) -> int:

@@ -299,7 +299,7 @@ def rollup_page(data: rollups.Rollup, since=None, template="clients.html", **ext
 def rollup(key: str):
     if key == "review":  # the Clients page
         return redirect(url_for("tenants.dashboard"))
-    allowance = precomputed.Allowance(precomputed.ROWS_WAIT)
+    allowance = precomputed.Allowance(precomputed.ROWS_WAIT, g.db)
     data = _rollup_or_404(key, allowance)
     precomputed.queue_missing(g.db, allowance.late)
     return rollup_page(data, since=since.line(data, request.args.get("show", "")))

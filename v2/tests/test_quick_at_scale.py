@@ -145,3 +145,19 @@ def test_what_changed_counts_the_findings_it_would_list(db, two_tenants):
     assert month_changes._count_new(db, tenant_id, since) == (2, 1)
     assert len(month_changes._new_findings(db, tenant_id, since)) == 2
     assert findings.count_resolved(db, tenant_id, since) == len(findings.resolved_since(db, tenant_id, since)) == 1
+
+
+@pytest.mark.parametrize("path", ["/", "/clients", "/across/mfa"])
+def test_a_page_leaves_a_very_large_client_to_the_worker(client, db, two_tenants, path):
+    large, small = two_tenants
+    for t in two_tenants:
+        _collect(db, t, {"user": [("u1", {"displayName": "Ann"})]})
+    db.execute("UPDATE runs SET object_count = 6000 WHERE tenant_id = ?", (large,))
+    make_user(db, "boss", "admin")
+    login(client, "boss")
+    db.execute("DELETE FROM tasks")
+    assert client.get(path, follow_redirects=True).status_code == 200
+    asked = {r["tenant_id"] for r in db.execute("SELECT tenant_id FROM tasks WHERE kind = ?", (precomputed.KIND,))}
+    assert large in asked
+    built = {r[0] for r in db.execute("SELECT tenant_id FROM rollup_cache UNION SELECT tenant_id FROM summary_cache")}
+    assert small in built and large not in built

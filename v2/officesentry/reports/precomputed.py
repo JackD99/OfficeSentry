@@ -238,15 +238,16 @@ ROWS_WAIT = 3  # the seconds a page over every client may spend building rows th
 class Allowance:
     """How long one page may spend building rows the worker hasn't yet, in seconds. After an update every client's is
     out of date, and building hundreds takes far longer than anyone waits. Only the building counts, so each visit
-    gets some further even where reading the stored rows takes a while."""
+    gets some further even where reading the stored rows takes a while. With ``conn``, a very large client is always
+    left to the worker: one alone can take a minute on a busy night, and nobody else's page is quicker for it."""
 
-    def __init__(self, seconds: float):
-        self.left = seconds
+    def __init__(self, seconds: float, conn=None):
+        self.left, self.conn = seconds, conn
         self.late: list[int] = []  # the clients it didn't get to: the caller queues them for the worker
 
     def build(self, tenant, make: Callable[[], dict]) -> dict | None:
         """What ``make`` builds for ``tenant``, or None when the time has gone."""
-        if self.left <= 0:
+        if self.left <= 0 or (self.conn is not None and _is_big(self.conn, tenant["id"])):
             self.late.append(tenant["id"])
             return None
         started = monotonic()
@@ -269,7 +270,7 @@ def ready(conn, tenants, kinds: tuple[str, ...], wait: float, ask: bool = True) 
         for t in tenants:
             if not stored.current(t):
                 behind.setdefault(t["id"], []).append(kind)
-    allowance = Allowance(wait)
+    allowance = Allowance(wait, conn if ask and len(tenants) > 1 else None)
     for t in tenants:
         if t["id"] in behind:
             allowance.build(t, lambda t=t: [_build(conn, t, kind) for kind in behind[t["id"]]])
@@ -565,14 +566,18 @@ def warm(conn, tenants) -> None:
             log.exception("Building the precomputed rows of tenant %s failed", tenant["id"])
 
 
+def _is_big(conn, tenant_id: int) -> bool:
+    from . import month_changes  # it imports this module
+
+    return month_changes.is_big(conn, tenant_id)
+
+
 def queue(conn, tenant_id: int, rebuild: bool = False) -> int:
     """Queue a refresh of one tenant's rows (once: a refresh already queued is reused, and made a rebuild if
     this one is). A rebuild asked for while the tenant's refresh is already running is queued behind it under
     its own key, since the running one read its payload when it started and would finish without rebuilding. Every
     one that's running is told as well (``_refresh_task``): it may end last, and would store rows built from what it
     read before, such as data deleted since. A very large client goes after the others."""
-    from . import month_changes  # it imports this module
-
     key = f"{KIND}:{tenant_id}"
     if rebuild:
         conn.execute(
@@ -586,7 +591,7 @@ def queue(conn, tenant_id: int, rebuild: bool = False) -> int:
         KIND,
         key=key,
         tenant_id=tenant_id,
-        priority=PRIORITY_BIG if month_changes.is_big(conn, tenant_id) else PRIORITY,
+        priority=PRIORITY_BIG if _is_big(conn, tenant_id) else PRIORITY,
         payload={"rebuild": True} if rebuild else None,
     )
     if rebuild:

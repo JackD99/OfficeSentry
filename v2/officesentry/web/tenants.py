@@ -204,7 +204,7 @@ def dashboard():
     if one_company() and (own := visible_tenants(g.db, g.user)):
         return redirect(url_for("tenants.tenant", tenant_id=own[0]["id"]))  # nothing to compare it with
     tenants = scoped_tenants()
-    allowance = precomputed.Allowance(precomputed.ROWS_WAIT)
+    allowance = precomputed.Allowance(precomputed.ROWS_WAIT, g.db if len(tenants) > 1 else None)
     built = {
         t["id"]: stored_row(g.db, t) or allowance.build(t, lambda t=t: rollup_row(g.db, t, cached=True))
         for t in tenants
