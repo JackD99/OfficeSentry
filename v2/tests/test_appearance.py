@@ -233,7 +233,8 @@ def test_each_layout_has_every_macro():
     templates = STATIC.parent / "templates"
 
     def macros(path: Path) -> set[str]:
-        return set(re.findall(r"{%-? macro (\w+)", path.read_text(encoding="utf-8")))
+        # At the start of a line: one inside another macro is that macro's own, and can't be imported.
+        return set(re.findall(r"^{%-? macro (\w+)", path.read_text(encoding="utf-8"), re.M))
 
     for own in (templates / "compact").glob("_*.html"):
         assert macros(own) == macros(templates / own.name) != set(), own.name

@@ -20,10 +20,22 @@ None.
 - Office Sentry holds the [OpenSSF Best Practices Passing badge](https://www.bestpractices.dev/en/projects/18997/passing) and Baseline Level 1, for how the project is built, tested and kept secure.
 - [Why you can trust Office Sentry with your clients' data](v2/docs/assurance-case.md): what it promises, who might attack it, what stops them and which test checks each one.
 - [Governance](GOVERNANCE.md): who decides what, who can reach what, and what happens if the maintainer can't carry on.
+- **Settings for a client group.** When several clients need the same exception, set it once for their group instead of on each client: open **Settings → Client groups**, choose the group, then **Settings for this group**. A client's own value comes first, then its group's, then the setting for all clients. Each client's **Defaults and overrides** page names the group a value comes from.
+- **Which group comes first.** When a client is in two groups that set the same thing, it follows the group higher in an order you keep under **Settings → Client groups**. A group joins that order at the bottom, so giving a new group settings never overrules one you already use.
+- **See what would change before it saves.** Adding a client to a group with settings, taking one out, deleting the group or changing the order lists each setting that would change, for which clients, and any history that would be deleted.
+- **A row's details say who, where and when.** Open a row on *Conditional Access in practice* or *Sign-in activity* and it lists the newest sign-ins it counts, with the person, app, place, device, address and whose network it is. For people who can open *Activity history*.
+- **Who or what a row is about.** When a row names a person, device, mailbox, group or site, its details show the top of that page, with what needs attention first.
+- **What a policy is set to.** Rows that count what a Conditional Access policy did now show who it applies to, who it leaves out, what it asks for and how long it has been that way. A report-only policy also says what to do before you switch it on.
+- **The other rows about the same thing**, such as each person a policy would stop, are listed in the details, not only counted. Select one to open it there.
+- **Copy for a ticket** on every row's details copies the whole row as text with a link.
+- **Previous and next.** Arrows in the details, or `j` and `k`, go from row to row without closing them.
+- **Open in Microsoft** is on the details of more reports, and goes to the closest admin centre page.
 
 ### Changed
 
 - Updated urllib3 to 2.8.1.
+- Client groups, standards and your own checks need *Manage clients* on every client.
+- On *MFA coverage*, the card for the person you pick has **More details**, which opens the full details. Columns with nothing in them are left out.
 
 ### Security
 
@@ -32,6 +44,11 @@ None.
 ### Fixed
 
 - A webhook that answers slowly or at length no longer holds up other alerts.
+- A long value no longer splits a label in the middle of a word in the card beside *MFA coverage*.
+
+### Database upgrade
+
+- Migration 0135 adds a table for the settings of client groups, and their order. It runs by itself when the new version starts and changes no existing setting.
 
 ## [2.31.0] - 2026-12-29
 
