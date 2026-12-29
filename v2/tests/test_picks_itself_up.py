@@ -11,11 +11,15 @@ from datetime import timedelta
 import pytest
 import responses
 
-from officesentry import findings, gate, once, store, system_alerts, system_health, tasks, web, worker
+from officesentry import findings, gate, once, share_links, store, system_alerts, system_health, tasks, web, worker
 from officesentry.collectors import REGISTRY
 from officesentry.db import is_full, is_locked
+from officesentry.reports import export
 from tests.conftest import login, make_user
+from tests.seed import seed_tenant
+from tests.test_api import issue
 from tests.test_daytime import MINUTE, Portal, risky, texts
+from tests.test_share_links import make as share
 from tests.test_system_health import HOOK, NOW, SEND_MAIL, _disk, _sent, channels, public_dns  # noqa: F401 (fixtures)
 
 LOCKED = sqlite3.OperationalError("database is locked")
@@ -126,6 +130,40 @@ def test_the_alert_about_a_full_disk_goes_once_though_nothing_can_be_kept(
     monkeypatch.setattr(system_health, "disk_usage", lambda path: (90.0, 10 * 2**30, 100 * 2**30))
     assert system_alerts.update(None, db, vault, cfg, ("disk",), NOW + timedelta(minutes=5)) == []  # told already
     assert "disk" in system_alerts.states(db) and system_alerts._unsaved == {}
+
+
+def test_nothing_is_given_out_that_the_full_disk_cant_note(app, client, db, two_tenants, monkeypatch):
+    """The API and an auditor's link answer strangers' programs and browsers, so each use is counted and in the activity
+    log. A disk can stay full for days: until there's room, they're refused rather than answered without a trace."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    monkeypatch.setattr(export, "pdf_available", lambda: False)  # drawing one takes seconds
+    make_user(db, "boss", "admin")
+    login(client, "boss")
+    share_links.switch(db, True, "boss")
+    link, stranger = share(client, alpha), app.test_client()
+    _, header = issue(db, make_user(db, "owner"))
+    asked = (("/api/v1/clients", header), (link, {}), (f"{link}pack.csv", {}))
+    real = web.connect
+
+    def full(*args, **kwargs):
+        conn = real(*args, **kwargs)
+        conn.execute(f"PRAGMA max_page_count = {conn.execute('PRAGMA page_count').fetchone()[0]}")
+        return conn
+
+    fill(db)
+    with contextlib.suppress(sqlite3.OperationalError):
+        while True:  # and no room left inside the activity log's own pages
+            db.execute("INSERT INTO audit_log (ts, action) VALUES (?, 'x')", (LONG_AGO,))
+    monkeypatch.setattr(web, "connect", full)
+    for path, headers in asked:
+        refused = stranger.get(path, headers=headers)
+        assert refused.status_code == 503 and "Alpha" not in refused.text and "disk" not in refused.text, path
+    assert stranger.get(asked[0][0], headers=header).is_json
+    monkeypatch.setattr(web, "connect", real)
+    empty(db)
+    for path, headers in asked:
+        assert stranger.get(path, headers=headers).status_code == 200, path
 
 
 def test_pages_open_on_a_full_disk_and_say_what_cant_be_saved(client, db, cfg, two_tenants, monkeypatch):

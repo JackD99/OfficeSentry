@@ -258,6 +258,9 @@ stopped.
 If something else on the server fills the disk to the last byte, Office Sentry may not be able to start or tell you.
 Keep an eye on the disk from outside too.
 
+The API, AI assistants and the links you share with auditors don't answer while the disk is that full. Each use of them is
+counted and goes in the activity log, and nothing can be written then.
+
 ## The server stopped in the middle of the night
 
 You don't need to do anything. When the worker starts again, it carries on with what was left: clients not read yet, new

@@ -600,6 +600,11 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # A write that waited WEB_BUSY_TIMEOUT_MS for the lock and still found it held (a restore, a backup,
         # an erase's VACUUM): a page that says so and asks for another go, not a 500. Other errors stay errors.
         if is_full(exc):
+            log.error("The disk is full, so %s %s wasn't answered", request.method, request.path)
+            if bearer.is_token_path(request.path):
+                return api.error_for(503)
+            if bearer.is_link_path(request.path):
+                return share.closed(503)
             return _error(
                 503,
                 "The server's disk is full.",
