@@ -8,10 +8,10 @@ import pytest
 
 from officesentry import store
 from officesentry.reports import data_reports
-from officesentry.reports.specific import ENTRIES
 from officesentry.reports.specific.judge import judge
 from officesentry.snapshot import TenantSnapshot
 from tests.devicedata import days_ago
+from tests.library_rows import entry_of
 from tests.seed import seed_tenant
 from tests.specificdata import some, tell
 
@@ -83,7 +83,7 @@ def test_none_is_never_said_while_who_uses_or_owns_an_app_is_unread(db, seeded, 
     changes = {"service_principal": {"sp-zoom": {"assignmentRequired": True}}}
     tell(monkeypatch, changes)
     monkeypatch.setattr(TenantSnapshot, "objects", _without(TenantSnapshot.objects, "app_owner", "app1"))
-    entry = ENTRIES[key]
+    entry = entry_of(key)
     built = data_reports.build(db, seeded, "app-people", datetime.now(UTC), opens=data_reports.everything)
     found = judge(built, entry)
     assert found.problem or found.partly or found.unsure

@@ -87,11 +87,6 @@ versions.add(
     "Microsoft advises 100 or more. AutoSave can use up a few in a day.",
     only={"keeps-older-versions": "Yes"}, most={"at-most": 99}, sort="at-most", words="history limit ransomware",
 )  # fmt: skip
-versions.add(
-    "library-versions-drafts", "Drafts", "Libraries that use drafts",
-    "“I can't see your file” is often because nobody has published it yet.", only={"drafts": "Yes"},
-    words="minor versions publish check in approval",
-)  # fmt: skip
 
 settings = topic("sites").family(
     "SharePoint settings", "How SharePoint and OneDrive are set up.", "file-settings",

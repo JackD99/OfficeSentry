@@ -272,7 +272,9 @@ def test_across_clients(admin, db, two_tenants, microsoft):
 
 def test_it_is_a_job_on_the_reports_page(admin, two_tenants):
     assert "new-starters" in next(u for u in library.USES if u.key == "onboarding").reports
-    assert "Is a new starter ready to work?" in admin.get("/reports").get_data(as_text=True)
+    assert "Is a new starter ready to work?" in admin.get("/reports?by=question").get_data(as_text=True)
+    page = admin.get(f"/reports/for/onboarding?tenant={two_tenants[0]}").get_data(as_text=True)
+    assert f"/tenants/{two_tenants[0]}/data/new-starters" in page
 
 
 def test_somebody_from_outside_is_named_and_not_given_a_licence(db, two_tenants, microsoft, monkeypatch):

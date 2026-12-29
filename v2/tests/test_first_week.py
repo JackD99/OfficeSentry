@@ -42,7 +42,7 @@ def test_the_reports_page_counts_what_the_person_can_open(client, db, two_tenant
     login(client, "kit")
 
     def listed(page: str) -> int:
-        """The reports in the groups on show (the questions, clients and settings a search finds are hidden)."""
+        """The reports in the groups on show (any that's hidden doesn't count)."""
         groups = re.findall(
             r'<section class="report-group lib-area[^>]*>\s*<h2>(?:<svg.*?</svg>)?[^<]+<span class="n">(\d+)</span>',
             page,
@@ -56,12 +56,16 @@ def test_the_reports_page_counts_what_the_person_can_open(client, db, two_tenant
     page = client.get("/reports").get_data(as_text=True)
     total = int(re.search(r"(\d+) reports", page)[1])
     assert total and total == listed(page)
-    questions = re.findall(
-        r'<a href="([^"]*[?&;]use=[^"]+)"[^>]*><span class="title">.*?(\d+) reports?\.</span>', page, re.S
+    # Each thing somebody might be doing says how many reports it has, and opens exactly those.
+    jobs = re.findall(
+        r'<a class="row-name" href="(/reports/for/[^"]+)".*?<strong>(\d+)</strong> reports?<',
+        client.get("/reports?by=question").get_data(as_text=True),
+        re.S,
     )
-    assert len(questions) > 5
-    for href, n in questions:
-        assert int(n) == listed(client.get(unescape(href)).get_data(as_text=True)), href
+    assert len(jobs) > 5
+    for href, n in jobs:
+        opened = client.get(unescape(href)).get_data(as_text=True).split('aria-labelledby="start-with"')[1]
+        assert int(n) == opened.split("</section>")[0].count('<li class="list-row"'), href
 
 
 def test_a_client_that_has_not_approved_leads_to_its_setup(client, db, connection_id, two_tenants):

@@ -19,20 +19,10 @@ kinds.add(
     "computers serial",
 )  # fmt: skip
 kinds.add(
-    "device-details-servers", "Servers", "Servers in Intune",
-    "Intune isn't made for servers. Check that each one is meant to be there.", only={"kind": "Server"},
-    words="windows server",
-)  # fmt: skip
-kinds.add(
     "device-details-not-returned", "Never came back", "Devices that never checked in after they were set up",
     "Enrolled over a week ago and not heard from since that day. Setting them up may have failed.",
     only={"never-came-back": "Yes"}, show=("enrolled",), words="failed enrolment stuck never synced",
     also=("compliance",),
-)  # fmt: skip
-kinds.add(
-    "device-details-exchange", "Exchange only", "Devices only Exchange manages",
-    "Old mail rules look after these, not Intune, so Intune's policies don't reach them.",
-    only={"managed-by": "Exchange only"}, show=("managed-by",), words="eas activesync",
 )  # fmt: skip
 
 
@@ -91,11 +81,6 @@ speed.add(
     "computer-speed-crashes", "Crashed", "Computers with a blue screen in the last 30 days",
     "One can be bad luck. Several means a driver or a fault.",
     least={"blue-screens-30-days": 1}, sort="-blue-screens-30-days", words="bsod stop error crash",
-)  # fmt: skip
-speed.add(
-    "computer-speed-restarts", "Many restarts", "Computers restarted over 20 times in 30 days",
-    "Somebody may be putting up with a problem.",
-    least={"restarts-30-days": 21}, sort="-restarts-30-days", words="reboot often",
 )  # fmt: skip
 speed.add(
     "computer-speed-never-restarted", "Never restarted", "Computers not restarted in 30 days",

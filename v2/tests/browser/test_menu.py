@@ -11,8 +11,8 @@ from playwright.sync_api import expect
 from tests.browser.test_pages import _axe
 
 MAIN = ["/today", "/upcoming", "/", "/reports"]
-MORE = ["/seats", "/bills", "/emails"]
-NO_KEY = ["/clients", "/today", "/upcoming", "/reports", "/bills"]  # may have no shortcut, which marks the rest
+MORE = ["/seats", "/emails"]
+NO_KEY = ["/clients", "/today", "/upcoming", "/reports"]  # may have no shortcut, which marks the rest
 ORDER = [*MAIN, *MORE]
 
 

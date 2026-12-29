@@ -544,3 +544,33 @@ main .tiles:not(.keep) .foot { grid-column: 1 / -1; }
   .card.flush table.stack-sm tr.status-row { padding: 0; }
   .card.flush table.stack-sm tr.status-row th { padding-inline: var(--space-4); }
 }
+
+/* -- Reports (all_reports.html, reports_*.html, specific*.html): one list, one search, and the detailed ones behind each
+   group. The lists themselves are in shared.css, "Lists of reports" and "The report library". ---------------------- */
+.lib-deeper { margin: 0; }
+.lib-deeper a { display: inline-block; padding: 3px 0; color: var(--accent); font-size: var(--fs-sm); font-weight: 500; line-height: 1.4; text-decoration: none; }
+.lib-deeper a:hover { text-decoration: underline; }
+.lib-lead { max-width: 70ch; margin: 0 0 var(--space-4); color: var(--text-2); }
+.lib-rows { margin-bottom: var(--space-5); }
+.lib-more { border-top: 1px solid var(--border); }
+.lib-more > summary { display: flex; align-items: center; gap: var(--space-1-5); padding: var(--space-2-5) var(--space-5); color: var(--accent); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; list-style: none; }
+.lib-more > summary::-webkit-details-marker { display: none; }
+.lib-more .chev { width: 14px; height: 14px; transform: rotate(-90deg); }
+.lib-more[open] .chev { transform: none; }
+.lib-found { margin-bottom: var(--space-3); }
+.lib-lines + .lib-elsewhere { margin-top: var(--space-5); }
+.lib-main h2 { margin: 0 0 var(--space-2); }
+.lib-main ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: var(--space-2-5) var(--space-5); margin: 0; padding: 0; list-style: none; }
+.lib-main a { color: var(--text); font-weight: 600; }
+.lib-main a:hover { color: var(--accent); }
+.lib-main p { margin: 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
+.browse-menu form { margin: 0; }
+/* Nothing can be pointed at on a touch screen: the names are pressed, and "Show descriptions" is beside them. */
+@media (hover: none) { .report-about > p:first-child { visibility: hidden; } }
+@media (max-width: 640px) {
+  .report-about > p:first-child, .library .report-about { display: none; } /* the Reports page has them beside the names */
+  .folded-up .lib-deeper { display: none; }
+  .lib-deeper a { padding: var(--space-2-5) 0; }
+  .lib-more > summary { min-height: 48px; }
+  .lib-main ul { grid-template-columns: minmax(0, 1fr); }
+}

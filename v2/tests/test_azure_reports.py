@@ -421,7 +421,7 @@ def test_the_reports_page_only_counts_and_offers_reports_that_are_there(client, 
     login(client, "admin")
     monkeypatch.setattr(library, "__version__", "2.11.0")
     page = client.get("/reports").get_data(as_text=True)
-    assert "New in 2.11" not in page and f">{library.count()}<" not in page
+    assert "New in 2.11" not in page and f">{library.count()}<" not in page  # the add-on's is missing too
     az.everywhere(db)
     page = client.get("/reports").get_data(as_text=True)
     assert "New in 2.11" in page

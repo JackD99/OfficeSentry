@@ -206,13 +206,13 @@ def test_reports_tab_opens_on_the_catalogue(client, db, vault, seeded):
         directory = _directory(page)
         hrefs = re.findall(r'href="(/tenants/[^"]+)"', directory)
         first = hrefs.index(f"/tenants/{alpha}/report")
-        assert hrefs[first + 1 : first + 3] == [f"/tenants/{alpha}/evidence", f"/tenants/{alpha}/projects"]
+        assert hrefs[first + 1 : first + 3] == [f"/tenants/{alpha}/evidence", f"/tenants/{alpha}/changes"]
         assert {f"/tenants/{alpha}/data/{k}" for k in data_reports.REPORTS if registry.main_of(k) == k} <= set(hrefs)
         assert f"/tenants/{alpha}/designs/{did}" in hrefs
         view = f"/tenants/{alpha}/data/mailboxes?f=forwarding%2Foutside-the-organisation%3AYes"
         assert any(h.startswith(view) for h in hrefs)
         assert "New custom report" in directory and 'href="/reporting/designs"' in directory
-        assert re.search('data-report-search="(report-directory|client-reports)"', page)
+        assert re.search('data-find-reports="client-reports"', page)
         assert re.search(r"Your views</h[23]>", directory)
     page = client.get(f"/tenants/{alpha}/data").get_data(as_text=True)
     assert _active(_tab_bar(page)) == ["Reports"] and '<nav class="report-menu"' not in page

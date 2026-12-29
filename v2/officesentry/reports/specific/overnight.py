@@ -255,15 +255,6 @@ teams.add(
     words="deleted created channels private apps uninstalled",
     also=("teams",),
 )
-teams.add(
-    "noticed-team-apps",
-    "Apps added",
-    "Apps that were added to a team",
-    "An app in a team may read what is said there.",
-    only={"change": seen.APP_ADDED},
-    words="teams app installed connector bot",
-    also=("team-apps",),
-)
 
 sharing_rules = topic("activity-files").family(
     "Sharing rules that changed",

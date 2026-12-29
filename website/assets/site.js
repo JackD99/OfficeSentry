@@ -10,19 +10,21 @@
     fitDocsMenu();
     narrow.addEventListener('change', fitDocsMenu);
   }
-  // Use the same responsive picture in the viewer. A normal link still
-  // supports opening the original screenshot in a new tab.
-  var product = document.querySelector('.product a');
+  // A picture of the app opens full size on the page, in the version this screen shows. A normal link still
+  // supports opening the original in a new tab.
   var zoom = document.getElementById('zoom');
-  if (product && zoom && zoom.showModal) {
+  if (zoom && zoom.showModal) {
     var viewport = zoom.querySelector('.zoom-view');
-    product.setAttribute('aria-haspopup', 'dialog');
-    product.addEventListener('click', function (event) {
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      if (!viewport.firstChild) viewport.appendChild(product.querySelector('picture').cloneNode(true));
-      zoom.showModal();
-      viewport.scrollTo(0, 0);
+    document.querySelectorAll('.product a').forEach(function (product) {
+      product.setAttribute('aria-haspopup', 'dialog');
+      product.addEventListener('click', function (event) {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        document.getElementById('zoom-name').textContent = product.getAttribute('data-name');
+        viewport.replaceChildren(product.querySelector('picture').cloneNode(true));
+        zoom.showModal();
+        viewport.scrollTo(0, 0);
+      });
     });
     zoom.addEventListener('click', function (event) {
       if (event.target === zoom) zoom.close();
@@ -49,39 +51,8 @@
     });
   }
 
-  // Compare-and-inspect example on the front page. Without script, every client stays visible.
-  var sample = document.querySelector('.sample');
-  if (sample) {
-    var sampleButtons = Array.prototype.slice.call(sample.querySelectorAll('button[aria-controls]'));
-    var sampleDetails = Array.prototype.slice.call(sample.querySelectorAll('.sample-detail'));
-    var sampleJump = sample.querySelector('.sample-jump');
-    function selectClient(id, move) {
-      var selected = -1;
-      sampleDetails.forEach(function (detail, i) {
-        var on = detail.id === id;
-        detail.classList.toggle('is-selected', on);
-        if (on) selected = i;
-      });
-      if (selected < 0) return;
-      sampleButtons.forEach(function (button) {
-        var on = button.getAttribute('aria-controls') === sampleDetails[selected].id;
-        button.setAttribute('aria-pressed', on ? 'true' : 'false');
-      });
-      // Build the jump from the panel index so a DOM attribute never becomes the href.
-      if (sampleJump) sampleJump.setAttribute('href', '#example-' + (selected + 1));
-      if (move) sampleDetails[selected].focus({ preventScroll: true });
-    }
-    sample.classList.add('js');
-    sampleButtons.forEach(function (button) {
-      button.addEventListener('click', function () {
-        selectClient(button.getAttribute('aria-controls'), window.matchMedia('(max-width: 800px)').matches);
-      });
-    });
-    selectClient(sampleButtons[0] ? sampleButtons[0].getAttribute('aria-controls') : 'example-1', false);
-  }
-
   // The front page's menu marks the part being read, as the other pages' menus mark the page.
-  var parts = document.querySelectorAll('.home #features, .home #examples');
+  var parts = document.querySelectorAll('.home #features');
   if (parts.length && 'IntersectionObserver' in window) {
     var partObserver = new IntersectionObserver(function (entries) {
       entries.forEach(function (entry) {

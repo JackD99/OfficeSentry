@@ -88,7 +88,7 @@ services:
   # COMPOSE_PROFILES=https. The same settings as v2/Caddyfile, written from CADDYFILE at start, so the stack still
   # needs no file beside it. A manager that ignores COMPOSE_PROFILES: delete the "profiles" line instead.
   caddy:
-    image: caddy:2@sha256:f2a1290d0463aad60660d4ec134943f183ee2a5f6c3eb7bf32dd984f2f020772
+    image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
     profiles: ["https"]
     environment:
       SITE_ADDRESS: ${OFFICESENTRY_DOMAIN:-localhost}
@@ -114,7 +114,7 @@ services:
   # opened on this machine. Set CLOUDFLARE_TUNNEL_TOKEN (the tunnel's token, from your manager's secret store) and
   # COMPOSE_PROFILES=tunnel, and point the tunnel's public hostname at http://web:8000.
   cloudflared:
-    image: cloudflare/cloudflared:2026.9.3@sha256:072c067d25ccbe61d46e18f0d0723255f2bb5304f7317caa95b27031520ff92c
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
     profiles: ["tunnel"]
     command: ["tunnel", "run"]
     environment:

@@ -67,7 +67,6 @@ main { max-width: 1600px; margin: 0 auto; padding: 20px var(--page-x) 48px; }
 .card.flush .intro { padding: var(--space-2) var(--space-5) 0; margin: 0 0 var(--space-2-5); }
 .narrow { max-width: 520px; }
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: start; }
-.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
 .stack > * + * { margin-top: var(--space-3); }
 .scroll-x { overflow-x: auto; }
 
@@ -373,10 +372,10 @@ button[aria-busy="true"]::before { content: ""; flex: none; width: 13px; height:
 
 /* -- Responsive -------------------------------------------------------------- */
 @media (max-width: 1279px) {
-  :where([data-design="modern"]) :is(.grid-2, .grid-3) { grid-template-columns: 1fr; }
+  :where([data-design="modern"]) .grid-2 { grid-template-columns: 1fr; }
 }
 @media (max-width: 960px) {
-  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  .grid-2 { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
   h1 { font-size: var(--fs-h1-phone); }
@@ -421,19 +420,12 @@ a.strong:hover { color: var(--accent); }
 .empty.compact { padding: var(--space-5) var(--space-2-5); }
 .icon.big { width: 32px; height: 32px; }
 .icon.ok { color: var(--ok); }
-/* A few figures inside a card: one row split by thin lines, never boxes in a box. */
-.mini-stats { display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: var(--space-3); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-.mini-stats > div { padding: var(--space-2) var(--space-3); border-left: 1px solid var(--border); }
-.mini-stats > div:first-child { border-left: 0; padding-left: 0; }
-.mini-stats .value { display: block; font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: lining-nums tabular-nums; line-height: 1.3; }
-.mini-stats .label { color: var(--muted); font-size: var(--fs-sm); }
 .chg { flex: none; display: inline-block; min-width: 60px; text-align: center; font-size: var(--fs-2xs); font-weight: 600; line-height: 20px; border-radius: var(--radius-xs); padding: 0 6px; background: var(--sunken); color: var(--muted); }
 .chg-added { background: var(--warn-soft); color: var(--warn); }
 .chg-resolved { background: var(--ok-soft); color: var(--ok); }
 .chg-changed { background: var(--accent-soft); color: var(--accent); }
 .report-link .title .icon { color: var(--decor); transition: transform .15s; }
 .report-link:hover .title .icon { color: var(--accent); }
-.data-line { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
 span.strong, .strong { font-weight: 600; }
 td > .sub, td > span.sub { display: block; color: var(--muted); font-size: var(--fs-sm); }
 .warn-text { color: var(--warn) !important; } .bad-text { color: var(--bad) !important; } .ok-text { color: var(--ok) !important; }
@@ -442,10 +434,6 @@ details.consent { margin-top: var(--space-3-5); padding-top: var(--space-3); bor
 .caps .pill:not(.ok) { color: var(--faint); background: transparent; border: 1px dashed var(--border-strong); }
 .intro-line { margin: -4px 0 14px; max-width: 760px; }
 tr.group td { background: var(--surface-2) !important; font-weight: 600; font-size: var(--fs-sm); color: var(--text-2); padding-top: var(--space-2); padding-bottom: var(--space-2); }
-.findings-table td:last-child { min-width: 150px; }
-details.accept-risk > summary { font-size: var(--fs-sm); }
-details.accept-risk[open] { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-2-5); }
-details.accept-risk label { margin-bottom: var(--space-2-5); font-size: var(--fs-sm); }
 @media (max-width: 640px) { table.stack-sm tr.group { padding: 0; border: 0; } table.stack-sm tr.group td { display: block; text-align: left; padding: var(--space-2) var(--space-4) !important; } }
 .m0 { margin: 0; }
 /* App connection: the audit log add-on's card, what it reads beside the way in. */
@@ -527,8 +515,6 @@ details.card[open] > summary { margin-bottom: var(--space-3); }
 .form-row.filters > label > :is(input, select) { height: 40px; box-sizing: border-box; }
 .form-row.filters > .field { flex: 0 0 auto; display: flex; gap: var(--space-2); }
 .page-head > .pill { margin-top: var(--space-1-5); }
-.hero-form .form-row { align-items: flex-end; }
-.hero-form .footnote { margin: var(--space-3) 0 0; }
 .client-tenant { margin-bottom: var(--space-8); }
 .client-tenant .report-links { margin-bottom: var(--space-2); }
 .app > .content { background: var(--bg); }
@@ -545,7 +531,6 @@ details.control > summary { display: flex; gap: var(--space-3); align-items: bas
 details.control > summary:hover { background: var(--surface-2); }
 details.control > summary .answer { flex: none; min-width: 112px; justify-content: center; }
 details.control[open] > summary { margin: 0; }
-.control-body { padding: 0 20px 16px 144px; font-size: var(--fs-base); }
 ul.ticks, .gap-list ul { margin: 0; padding-left: 18px; }
 ul.ticks li { margin: 3px 0; }
 .gap-list { margin-top: var(--space-2); }
@@ -570,8 +555,6 @@ ul.ticks li { margin: 3px 0; }
 .copy-bar { display: flex; gap: var(--space-4); align-items: center; justify-content: space-between; padding: var(--space-3-5) var(--space-5); margin-bottom: var(--space-3); }
 .copy-bar button { flex: none; }
 .copy-bar button .icon, .paste .copy .icon { width: 15px; height: 15px; }
-.set-source { margin: 0 0 var(--space-3); }
-.set-source .icon { width: 14px; height: 14px; vertical-align: -2px; margin-right: var(--space-1); }
 .show-filter { margin: 0 0 var(--space-3); }
 .answer-row.qa > .answer { min-width: 104px; }
 .answer-main .ref { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 600; margin-right: var(--space-0-5); }
@@ -591,7 +574,7 @@ mark.blank { background: var(--warn-soft); color: var(--text); border-radius: va
   .paste { flex-direction: column; }
   .paste .copy { align-self: flex-end; }
 }
-@media (max-width: 640px) { details.control > summary { flex-direction: column; gap: var(--space-1-5); } .control-body { padding-left: var(--space-5); } }
+@media (max-width: 640px) { details.control > summary { flex-direction: column; gap: var(--space-1-5); } }
 
 /* -- Emailed reports ----------------------------------------------------------- */
 /* A worded figure (the next email's time, a state) is smaller, in a line as tall as a figure's, so the notes
@@ -838,8 +821,6 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
 .name-grade > :first-child { min-width: 0; }
 .name-grade > .grade { flex: none; margin-top: 1px; }
 @media (max-width: 640px) { td.tenant-col { min-width: 0; } }
-.connection-form { margin: var(--space-4) 0 0; }
-.connection-form > label { flex: 1 1 200px; }
 
 /* -- Reports tab: one report picker (report_picker) above the report ----------------
    A "Change report" menu with the report's area beside it, so the report has the page's whole width: the
@@ -1519,7 +1500,6 @@ td.row-action { min-width: 150px; }
 td .group-chips { margin-top: var(--space-1); }
 .group-list .count { color: var(--muted); }
 
-
 .member-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-1) var(--space-4); max-height: 420px; overflow-y: auto; padding: var(--space-1) var(--space-0-5); }
 .member-grid .check { margin: 0; padding: var(--space-1) 0; }
 .member-grid .check .sub { display: block; }
@@ -1547,7 +1527,6 @@ td .group-chips { margin-top: var(--space-1); }
 .group-help { margin: 0; padding-left: 18px; color: var(--text-2); }
 .group-help li + li { margin-top: var(--space-1-5); }
 /* -- Coming up (upcoming.html) ---------------------------------------------------- */
-.callout.ok { background: var(--ok-soft); }
 .callout.ok > .icon { color: var(--ok); }
 /* The answer a page leads with (Today, Accounts, Coming up, Updates, Activity history): one sentence on the page
    itself, not in a tinted box, with its icon in the tone of the worst thing it counts. The figures under it
@@ -1583,7 +1562,6 @@ td .group-chips { margin-top: var(--space-1); }
   .device-code .step-action .btn { width: 100%; justify-content: center; }
 }
 /* System status (system_status.html) */
-.callout.ok { background: var(--ok-soft); }
 .system-attention .callout .fix { display: block; margin-top: var(--space-0-5); }
 .tile .value .unit { font-size: var(--fs-base); font-weight: 500; color: var(--muted); letter-spacing: 0; }
 .recent-system-alerts { padding: 0 var(--space-5) var(--space-2); }
@@ -1714,8 +1692,6 @@ input.copy-text { font-size: var(--fs-sm); margin: var(--space-1) 0 0; }
 .answer-row .ref, .fix-list .ref, .changes-table .ref { color: var(--muted); font-weight: 500; margin-right: 2px; }
 .since .card-head .seg { margin: 0; }
 .changes-table a { color: inherit; }
-.ok-text { color: var(--ok); }
-.bad-text { color: var(--bad); }
 .audit-verdicts { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-1-5); }
 .audit-verdicts a { display: inline-flex; align-items: center; gap: var(--space-1); color: inherit; }
 .form-answers .copy-bar { margin: 0 var(--space-5) var(--space-3); }
@@ -1775,7 +1751,7 @@ input.copy-text { font-size: var(--fs-sm); margin: var(--space-1) 0 0; }
 /* -- Page review 2: nothing wider than a phone --------------------------------------------------- */
 /* One column means one column: a long address in a list no longer widens the card past the screen. */
 @media (max-width: 960px) {
-  .grid-2, .grid-3, .grid-main { grid-template-columns: minmax(0, 1fr); }
+  .grid-2, .grid-main { grid-template-columns: minmax(0, 1fr); }
 }
 .list .grow { overflow-wrap: anywhere; }
 @media (max-width: 640px) { .form-actions { flex-wrap: wrap; } }

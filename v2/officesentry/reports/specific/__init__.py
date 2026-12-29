@@ -30,6 +30,12 @@ for _module in sorted(m.name for m in iter_modules(__path__)):
     if _module not in _ENGINE:
         import_module(f"{__name__}.{_module}")
 
+
+def count() -> int:
+    """How many detailed reports there are, for the documents and the website. A page gives what the person opens."""
+    return len(ENTRIES)
+
+
 __all__ = [
     "CATEGORIES",
     "ENTRIES",
@@ -42,6 +48,7 @@ __all__ = [
     "Job",
     "Retired",
     "Topic",
+    "count",
     "current",
     "topic",
 ]

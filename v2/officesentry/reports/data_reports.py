@@ -979,7 +979,7 @@ MAY_USE = "Who can use each app"
     group="devices",
     order=20,
     keywords="entra app registrations enterprise applications oauth consent secrets certificates expiry "
-    "saml sso single sign-on assigned users owners ownerless",
+    "saml sso single sign-on assigned users owners ownerless permissions approved granted read",
 )
 def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     risks = app_risks(snap)

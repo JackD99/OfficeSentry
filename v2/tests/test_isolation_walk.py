@@ -116,7 +116,7 @@ OTHER_ARGS = {
     "user_id",
     "mailbox_id",
     "gid",
-    "bill_id",  # a distributor's bill, about every client at once: only for staff who see them all (test_bills.py)
+    "rest",  # what followed /bills, which opens Seats to bill since 2.32
     "leftover_id",  # a record in Hudu or IT Glue nobody keeps now: only for whoever manages every client's settings
     "site_id",
     "device_id",

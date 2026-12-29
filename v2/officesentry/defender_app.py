@@ -65,10 +65,6 @@ NEVER_READS = (
 )
 
 
-class DefenderAppError(Exception):
-    """Something the admin asked for can't be done; the message says why, in words for people."""
-
-
 # -- The app ---------------------------------------------------------------------------------------------------
 
 

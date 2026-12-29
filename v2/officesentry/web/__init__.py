@@ -53,6 +53,7 @@ from . import (
     activity,
     admin,
     alerts,
+    all_reports,
     api,
     api_pages,
     appearance,
@@ -61,7 +62,6 @@ from . import (
     azure_client,
     backup_pages,
     bearer,
-    bills,
     board,
     branding,
     change_plan,
@@ -130,6 +130,7 @@ from . import (
     standard_answers,
     standards,
     stationery_pages,
+    style_files,
     styleguide,
     support,
     switcher,
@@ -288,6 +289,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.jinja_loader = _DesignLoader(app.jinja_loader)
     app.jinja_env.cache = _DesignCache(app.jinja_env.cache)
     _use_compact_templates(app)
+    style_files.install(app)
     app.config.update(
         SECRET_KEY=cfg.secret_key,
         # "__Host-" makes browsers insist on Secure, path=/ and no Domain, so a
@@ -346,8 +348,6 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     @app.before_request
     def _csp_nonce():
         g.csp_nonce = secrets.token_urlsafe(16)
-        if request.endpoint == "bills.upload":  # a bill has a line for each licence at each client
-            request.max_content_length = bills.MAX_BODY
 
     csrf.init_app(app)
     filters.register(app)
@@ -464,7 +464,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         ),
         # One client's report menu: those with nothing to say apart, and which are new or couldn't be read.
         report_menu=report_menu.of,
-        # The report library: where one of its reports opens, and a topic's place on its area's page.
+        # Where a detailed report opens, and the icon of a group of reports.
         specific_href=specific.href,
         section_icon=specific.section_icon,
         specific_beside=specific.beside,
@@ -486,7 +486,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         client_switch=switcher.choices,
         report_areas_open=reports.report_groups,
         report_capability=reports.report_capability,
-        entry_capability=reports.entry_capability,
+        entry_capability=report_menu.entry_capability,
         # The MSP's custom reports and the person's saved views, as the report menus list them.
         custom_reports=reports.custom_reports,
         my_views=reports.my_views,
@@ -720,7 +720,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(board.bp)
     app.register_blueprint(admin.bp)
     app.register_blueprint(role_pages.bp)
-    app.register_blueprint(reports.bp)
+    app.register_blueprint(all_reports.bp)  # reports.bp, with the Reports page on it
     app.register_blueprint(expected_changes.bp)
     app.register_blueprint(finding.bp)
     app.register_blueprint(old_findings.bp)
@@ -729,7 +729,6 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(seats.bp)
     app.register_blueprint(stationery_pages.bp)
     app.register_blueprint(pdf_choices.bp)
-    app.register_blueprint(bills.bp)
     app.register_blueprint(renewals.bp)
     app.register_blueprint(year_plan.bp)
     app.register_blueprint(grade.bp)

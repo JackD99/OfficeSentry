@@ -109,7 +109,8 @@ def _label(u: dict) -> str:
     unsent=("all-users",),
     alone=True,
     keywords="licenses skus products renewal expiry expiring trial suspended grace period billing invoice "
-    "true-up recharge cost by department group-based licensing assignment errors usage location csp partner center",
+    "true-up recharge cost by department group-based licensing assignment errors usage location csp partner center "
+    "paying spend monthly bill",
 )
 def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     skus = snap.objects("tenant_profile", "subscribed_sku")
