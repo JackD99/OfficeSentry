@@ -125,7 +125,7 @@ DEFAULTS = {
 ENCRYPTED_KEYS = ("alerts.url_enc", "alerts.secret_enc")
 MAX_ITEMS = 10  # findings listed in a Teams or Slack message
 MAX_GENERIC_ITEMS = 100  # findings included in a generic payload
-TIMEOUT = 10
+TIMEOUT = 20  # seconds, for all of one post to a webhook
 ALLOW_PRIVATE_ENV = "OFFICESENTRY_ALLOW_PRIVATE_WEBHOOKS"
 
 
@@ -310,26 +310,34 @@ def sign(secret: str, body: bytes, timestamp: int) -> dict[str, str]:
 
 
 def post(url: str, payload: dict, secret: str | None = None) -> None:
+    """Post to a webhook. How it answered is all that's used, so what it says is never read, however long."""
     address = check_destination(url)
     body = json.dumps(payload, separators=(",", ":")).encode()
     headers = {"Content-Type": "application/json", "User-Agent": "OfficeSentry-Alerts"}
     if secret:
         headers |= sign(secret, body, int(time.time()))
-    http, host_header = outbound.pinned_session(url, address)
     try:
-        with http:
-            resp = http.post(url, data=body, headers=headers | host_header, timeout=TIMEOUT, allow_redirects=False)
-    except requests.Timeout as exc:
+        resp = outbound.request(
+            "POST",
+            url,
+            seconds=TIMEOUT,
+            max_bytes=0,
+            headers=headers,
+            data=body,
+            find=lambda host, port: address,
+            reading=lambda status: False,
+        )
+    except (outbound.TooSlow, requests.Timeout) as exc:
         raise AlertError(f"No answer within {TIMEOUT} seconds.") from exc
     except requests.ConnectionError as exc:
         raise AlertError("Couldn't connect to the webhook.") from exc
     except requests.RequestException as exc:
         # The exception text can include the URL and its access key: keep only the type.
         raise AlertError(f"Request failed ({type(exc).__name__}).") from exc
-    if 300 <= resp.status_code < 400:
-        raise AlertError(f"The webhook answered with a redirect (HTTP {resp.status_code}), which isn't followed.")
-    if resp.status_code >= 400:
-        raise AlertError(f"The webhook answered HTTP {resp.status_code}.")
+    if 300 <= resp.status < 400:
+        raise AlertError(f"The webhook answered with a redirect (HTTP {resp.status}), which isn't followed.")
+    if resp.status >= 400:
+        raise AlertError(f"The webhook answered HTTP {resp.status}.")
 
 
 def send(conn, vault: Vault, message: Message, s: dict | None = None) -> None:

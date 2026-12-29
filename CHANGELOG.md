@@ -29,6 +29,10 @@ None.
 
 - The files attached to a release, `install.sh` included, are signed. Check one with `gh attestation verify install.sh --repo JackD99/OfficeSentry` ([Checking a release](SECURITY.md#checking-a-release)).
 
+### Fixed
+
+- A webhook that answers slowly or at length no longer holds up other alerts.
+
 ## [2.31.0] - 2026-12-29
 
 **One product instead of a set of add-ons.** Nothing waits to be switched on: from the first night after updating, Office Sentry keeps

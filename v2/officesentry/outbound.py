@@ -132,14 +132,17 @@ def service_address(host: str, port: int, private: Collection[str] = ()) -> str:
 
 
 class PinnedAdapter(HTTPAdapter):
-    """Connects to one vetted address whatever DNS says later; TLS still checks the certificate for the name."""
+    """Connects to one vetted address whatever DNS says later; TLS still checks the certificate for the name. None
+    looks the name up as usual."""
 
-    def __init__(self, address: str, **kwargs):
+    def __init__(self, address: str | None, **kwargs):
         self.address = address
         super().__init__(**kwargs)
 
     def build_connection_pool_key_attributes(self, request, verify, cert=None):
         host_params, pool_kwargs = super().build_connection_pool_key_attributes(request, verify, cert)
+        if self.address is None:
+            return host_params, pool_kwargs
         name = host_params["host"]
         host_params = {**host_params, "host": self.address}
         if host_params["scheme"] == "https":
@@ -196,7 +199,7 @@ class _Connections:
 class _WatchedAdapter(PinnedAdapter):
     """A ``PinnedAdapter`` whose connections can be cut."""
 
-    def __init__(self, address: str, connections: _Connections):
+    def __init__(self, address: str | None, connections: _Connections):
         self._connections = connections
         super().__init__(address)
 
@@ -235,15 +238,16 @@ def request(
     headers: dict | None = None,
     params: dict | None = None,
     json: object = None,
-    data: dict | None = None,
-    find: Callable[[str, int], str] | None = None,
+    data: dict | bytes | None = None,
+    find: Callable[[str, int], str | None] | None = None,
     reading: Callable[[int], bool] = lambda status: not 300 <= status < 400,
 ) -> Answer:
     """One request to an https address: never an internal one, no redirects followed, ``max_bytes`` of answer at most
     (unpacked), and ``seconds`` for all of it together: the DNS lookup, connecting, sending, the headers and the body.
 
     ``find`` gives the address to connect to for a host and a port, and refuses any that mustn't be called
-    (``public_address``). ``reading`` says for which statuses the body is read.
+    (``public_address``); None leaves the lookup to the connection, for a host the server's owner allowed. ``reading``
+    says for which statuses the body is read.
 
     ``requests`` only limits how long each read may wait, which says nothing about the whole, so the request runs on a
     thread of its own and its connection is cut when the time is up. Raises ``LookupFailed``, ``NotPublic``,
