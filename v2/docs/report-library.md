@@ -32,12 +32,14 @@ Press **Favourite** on any report to keep it at the top of the page.
 Some detailed reports were folded into a wider one that shows the same rows with a filter. Their old links, favourites and
 schedules open that one with the filter on.
 
+<!-- since 2.32.0 -->
 ## Find a person
 
 The box at the top of every page finds people too. Type a first name, a surname or both, and people come before computers
 named after them. Short names work: "Liz" finds Elizabeth. Type a computer's whole name to open the computer.
 
 It finds clients by name, or by the kind of business where the name says it, such as "dentist" or "solicitors".
+<!-- /since -->
 
 ## Read one
 

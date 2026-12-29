@@ -1,5 +1,5 @@
-"""One search over every report (``web/report_search.py``): what people type finds the report they mean, on the Reports page
-and in the box at the top of every page; a name finds a person, not their computer; and nobody finds, lists or
+"""One search over every report (``web/report_search.py``): what people type finds the report they mean, on the Reports
+page and in the box at the top of every page; a name finds a person, not their computer; and nobody finds, lists or
 counts a report they can't open."""
 
 from __future__ import annotations

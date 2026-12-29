@@ -50,7 +50,7 @@
 
 {#- Reports as rows, each with what it says about the client, or what it shows. -#}
 {% macro report_rows(rows) -%}
-<ul class="row-list">{% for r in rows %}{{ list_row(r.name, r.href, r.say|ours, r.figure, r.unit, r.needs, title=r.title|ours, tag=r.tag) }}{% endfor %}</ul>
+<ul class="row-list">{% for r in rows %}{{ list_row(r.name, r.href, r.say|ours, r.figure, r.unit, r.needs, title=r.title|ours, tag=r.tag|ours) }}{% endfor %}</ul>
 {%- endmacro %}
 
 {#- How many rows. Red when most of them need somebody; words when it can't be told. -#}
@@ -72,7 +72,7 @@
 {% macro family_line(line, where='') -%}
 <li class="fam">
   <div class="fam-name">
-    <a href="{{ line.lead.href }}">{{ line.lead.name }}</a>{% if line.whole %}{{ number(line.lead) }}{% endif %}{% if where %} {{ team_only(line.lead.entry) }}{% endif %}
+    <a class="fam-link" href="{{ line.lead.href }}">{{ line.lead.name }}</a>{% if line.whole %}{{ number(line.lead) }}{% endif %}{% if where %} {{ team_only(line.lead.entry) }}{% endif %}
     <p>{{ (line.lead.entry.about if where else line.family.about)|ours }}</p>
     {% if where %}<p class="where">{{ line.family.topic.category.title }} / {{ line.family.title }}</p>{% endif %}
   </div>

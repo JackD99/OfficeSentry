@@ -328,7 +328,8 @@
   "settings for this client only exceptions retention alerts margin contact tickets laptop phone numbers": "settings for your company only exceptions retention alerts margin contact tickets laptop phone numbers",
   "shared with clients": "shared with report accounts",
   "the client hasn't approved the Defender app": "nobody has approved the Defender app",
-  "with client identifiers": "with company identifiers"
+  "with client identifiers": "with company identifiers",
+  "For clients": "For managers"
  },
  "templates": {
   "%) on its licences, for a client on a discount or a different reseller.": "%) on its licences, for a discount or a different reseller.",
@@ -568,7 +569,6 @@
   "Filter clients": "Filter companies",
   "Filter clients…": "Filter companies…",
   "Find a client": "Find a company",
-  "Find a report, client or setting…": "Find a report, company or setting…",
   "Finished, but still in the client's latest data": "Finished, but still in your company's latest data",
   "For a client that hasn't approved it, reports can't say:": "Until it's approved, reports can't say:",
   "For a client you've stopped working with who may come back.": "For a company you've stopped looking after but may come back to.",
@@ -1114,6 +1114,9 @@
   "your client": "your company",
   "your clients": "your company",
   "your other clients": "other companies",
-  "{client} becomes the client's name and {month} the month, like “October 2026”. Leave it empty for the usual subject.": "{client} becomes your company's name and {month} the month, like “October 2026”. Leave it empty for the usual subject."
+  "{client} becomes the client's name and {month} the month, like “October 2026”. Leave it empty for the usual subject.": "{client} becomes your company's name and {month} the month, like “October 2026”. Leave it empty for the usual subject.",
+  "For clients": "For managers",
+  "No report for clients matches": "No report for managers matches",
+  "search all clients": "search everything"
  }
 }
