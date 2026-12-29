@@ -1,14 +1,15 @@
-/* The public demo's short tours (_demo_tour.html): only requested there, by the portal's pages and by the client's
+/* The public demo's tours (_demo_tour.html): only requested there, by the portal's pages and by the client's
    report page, which has neither app.css nor the staff themes. So it brings its own buttons. */
 .tour-picker, .tour-words { padding: var(--space-3) 24px; background: var(--surface); border-bottom: 1px solid var(--border); color: var(--text); font: 1rem/1.45 var(--font-ui); }
 .tour-picker h2, .tour-words h2 { margin: 0; padding: 0; border: 0; color: var(--text); font: 600 1.0625rem/1.3 var(--font-ui); }
-.tour-picker ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2-5); margin: var(--space-2) 0; padding: 0; list-style: none; }
+.tour-picker ul { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-2-5); margin: var(--space-2) 0; padding: 0; list-style: none; }
 .tour-picker li { margin: 0; }
 .tour-picker li a { display: flex; align-items: center; gap: var(--space-2-5); height: 100%; min-height: 44px; padding: var(--space-2) var(--space-3); border: 1px solid var(--control-edge); border-radius: 8px; color: var(--text); text-decoration: none; }
 .tour-picker li a:hover { border-color: var(--accent); background: var(--accent-soft); }
 .tour-picker li svg { flex: none; width: 20px; height: 20px; color: var(--accent); }
 .tour-picker li strong, .tour-picker .about { display: block; }
-.tour-picker .about, .tour-picker p { color: var(--muted); font-size: 14px; }
+.tour-picker .pages { margin-left: 4px; font-weight: 400; white-space: nowrap; }
+.tour-picker .pages, .tour-picker .about, .tour-picker p { color: var(--muted); font-size: 14px; }
 .tour-picker p { margin: 0; }
 .tour-words { background: var(--accent-soft); }
 .tour-words p { max-width: 90ch; margin: 2px 0 0; color: var(--text); }
@@ -24,6 +25,7 @@
 .tour-bar .tour-go { background: var(--accent); color: var(--accent-text); }
 .tour-bar .tour-go:hover { background: var(--accent-hover); }
 .tour-bar .long { white-space: pre; }
+@media (max-width: 1240px) { .tour-picker ul { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 790px) {
   .tour-picker, .tour-words { padding-inline: 16px; }
   .tour-picker ul { grid-template-columns: 1fr; gap: var(--space-2); }

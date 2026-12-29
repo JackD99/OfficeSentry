@@ -704,17 +704,21 @@ def test_the_tours_follow_the_front_pages_client(demo):
     assert demo_tours.CLIENT == website_example.CLIENT == screenshots.SHOWCASE
     visitor = _app(demo).test_client()
     for key, tour in demo_tours.TOURS.items():
-        assert 3 <= len(tour.stops) <= 4
+        assert len(tour.stops) == (4 if key == "safety" else 8)
         for n, stop in enumerate(tour.stops, 1):
             resp = visitor.get(f"/demo/tours/{key}/{n}", follow_redirects=True)
             page = html.unescape(resp.get_data(as_text=True))
             assert resp.status_code == 200 and stop.title in page and stop.text in page, (key, n)
             assert f"{n} of {len(tour.stops)}" in page
+            assert "tour-words" in page and ("Read-only preview" in page) == stop.as_client
             if stop.jump:
                 assert f'id="{stop.jump[1]}"' in page
     account = "breakglass@fabrikam.example"
-    for n in (2, 3):  # the problem, then the account it's about
+    for n in (3, 4):  # the problem, then the account it's about
         assert account in visitor.get(f"/demo/tours/engineer/{n}", follow_redirects=True).get_data(as_text=True)
+    # The words name clients: Fabrikam is on Today, and Northwind is over what was agreed.
+    assert demo_tours.CLIENT in visitor.get("/today").get_data(as_text=True)
+    assert " more" in visitor.get("/demo/tours/month-end/7", follow_redirects=True).get_data(as_text=True)
 
 
 def test_pictures_beside_the_example_reports_are_of_these_clients():
