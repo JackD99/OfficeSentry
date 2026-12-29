@@ -26,6 +26,8 @@ THEMES = {
     "graphite": "Graphite",
     "plum": "Plum",
 }
+# The keys are what accounts and browsers have saved since the layouts had other names. Everything else (Look.layout,
+# data-design on a page, templates/compact/) says "compact" and "modern".
 DESIGNS = {
     "previous": ("Compact", "Smaller text and shorter rows"),
     "compare": ("Modern", "Larger text and more room"),
@@ -60,8 +62,13 @@ COOKIE_MAX_AGE = 365 * 24 * 3600
 class Look:
     theme: str  # "light", "dark" or "" (follow the device)
     accent: str  # a key of THEMES, or "" for the default
-    design: str = DEFAULT_DESIGN  # "compare" or "previous"
+    design: str = DEFAULT_DESIGN  # as saved: "compare" (Modern) or "previous" (Compact)
     rows: str = ""  # "tight", "roomy" or "" for the layout's own
+
+    @property
+    def layout(self) -> str:
+        """The layout by its name: "compact" or "modern"."""
+        return "compact" if self.design == "previous" else "modern"
 
 
 def mode_of(user) -> str:
@@ -112,8 +119,8 @@ def current() -> Look:
     return look(g.get("user"))
 
 
-def previous() -> bool:
-    return current().design == "previous"
+def compact() -> bool:
+    return current().layout == "compact"
 
 
 def cookie_design() -> str:

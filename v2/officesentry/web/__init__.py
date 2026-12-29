@@ -181,9 +181,9 @@ class _DesignLoader(BaseLoader):
         self.inner = inner
 
     def get_source(self, environment, template):
-        if has_request_context() and not template.startswith("previous/") and appearance.previous():
+        if has_request_context() and not template.startswith("compact/") and appearance.compact():
             try:
-                return self.inner.get_source(environment, "previous/" + template)
+                return self.inner.get_source(environment, "compact/" + template)
             except TemplateNotFound:
                 pass
         return self.inner.get_source(environment, template)
@@ -200,7 +200,7 @@ class _DesignCache(dict):
         self._inner = inner if inner is not None else {}
 
     def _key(self, key):
-        design = "previous" if has_request_context() and appearance.previous() else "compare"
+        design = "compact" if has_request_context() and appearance.compact() else "modern"
         return (design, key)
 
     def get(self, key, default=None):
@@ -222,19 +222,19 @@ def _all_rows_href() -> str:
     return f"{request.path}?{urlencode([*rest, ('rows', 'all')])}"
 
 
-def _use_previous_templates(app: Flask) -> None:
-    """Jinja caches by name, so Compact asks for previous/<name> rather than swapping base.html in place."""
+def _use_compact_templates(app: Flask) -> None:
+    """Jinja caches by name, so Compact asks for compact/<name> rather than swapping base.html in place."""
     get_or_select = app.jinja_env.get_or_select_template
 
     def selected(template_name_or_list, parent=None, globals=None):
         names = [template_name_or_list] if isinstance(template_name_or_list, str) else list(template_name_or_list)
-        if has_request_context() and appearance.previous():
+        if has_request_context() and appearance.compact():
             mapped = []
             for name in names:
-                if isinstance(name, str) and not name.startswith("previous/"):
+                if isinstance(name, str) and not name.startswith("compact/"):
                     try:
-                        app.jinja_env.get_template("previous/" + name)
-                        mapped.append("previous/" + name)
+                        app.jinja_env.get_template("compact/" + name)
+                        mapped.append("compact/" + name)
                         continue
                     except TemplateNotFound:
                         pass
@@ -286,7 +286,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.jinja_environment = company_words.Words  # before jinja_env is made
     app.jinja_loader = _DesignLoader(app.jinja_loader)
     app.jinja_env.cache = _DesignCache(app.jinja_env.cache)
-    _use_previous_templates(app)
+    _use_compact_templates(app)
     app.config.update(
         SECRET_KEY=cfg.secret_key,
         # "__Host-" makes browsers insist on Secure, path=/ and no Domain, so a

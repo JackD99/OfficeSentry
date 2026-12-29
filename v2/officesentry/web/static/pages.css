@@ -5,9 +5,9 @@
    Every list and table takes its rows' height from here. On a phone rows keep a height a thumb can hit. */
 @media (min-width: 40.01em) {
   :root[data-rows="tight"] { --row-h: 29px; }
-  :root[data-rows="tight"][data-design="previous"] { --row-h: 26px; }
+  :root[data-rows="tight"][data-design="compact"] { --row-h: 26px; }
   :root[data-rows="roomy"] { --row-h: 46px; }
-  :root[data-rows="roomy"][data-design="previous"] { --row-h: 42px; }
+  :root[data-rows="roomy"][data-design="compact"] { --row-h: 42px; }
   :root[data-rows="tight"] tbody td { padding-block: 4px; }
   :root[data-rows="roomy"] tbody td { padding-block: 13px; }
 }
@@ -52,9 +52,9 @@
   .tenant-head .tabs { order: 3; flex: 1 1 100%; min-height: 40px; }
 }
 @media (min-width: 60.01em) and (max-width: 1399px) {
-  :root[data-design="previous"]:not(.menu-folded) .client-line { flex-wrap: wrap; justify-content: space-between; }
-  :root[data-design="previous"]:not(.menu-folded) .client-id { min-height: 48px; }
-  :root[data-design="previous"]:not(.menu-folded) .tenant-head .tabs { order: 3; flex: 1 1 100%; min-height: 40px; }
+  :root[data-design="compact"]:not(.menu-folded) .client-line { flex-wrap: wrap; justify-content: space-between; }
+  :root[data-design="compact"]:not(.menu-folded) .client-id { min-height: 48px; }
+  :root[data-design="compact"]:not(.menu-folded) .tenant-head .tabs { order: 3; flex: 1 1 100%; min-height: 40px; }
 }
 @media (min-width: 641px) and (min-height: 600px) {
   /* Under the bar across the top (20), so its menus open over it. */
@@ -298,7 +298,7 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
   .client-list .grade-col a { position: relative; z-index: 1; width: 24px; height: 24px; }
 }
 .client-list .table-scroll { position: relative; } /* what's read out but not seen stays inside it */
-@media (min-width: 60.01em) and (max-width: 1400px) { [data-design="previous"]:not(.menu-folded) .client-list :is(th, td):not(:first-child) { padding-inline: 3px; } }
+@media (min-width: 60.01em) and (max-width: 1400px) { [data-design="compact"]:not(.menu-folded) .client-list :is(th, td):not(:first-child) { padding-inline: 3px; } }
 
 /* -- One client (tenant.html): what to fix, beside its figures and what changed -------------------------------------- */
 .page-says { margin: 0 0 var(--space-3); font-size: var(--fs-md); text-wrap: pretty; }

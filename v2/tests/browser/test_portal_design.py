@@ -304,7 +304,9 @@ def test_account_layout_previews_and_folded_menu(browser, site):
             page.goto(server.url + "/account#appearance")
             page.locator(f'#appearance input[value="{layout}"]').check()
             page.locator("#appearance button.primary").click()
-            expect(page.locator("html")).to_have_attribute("data-design", layout)
+            expect(page.locator("html")).to_have_attribute(
+                "data-design", {"previous": "compact", "compare": "modern"}[layout]
+            )
 
         def check_picker():
             page.goto(server.url + "/")

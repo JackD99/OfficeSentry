@@ -102,7 +102,7 @@
 {%- if op == 'undo' and said %}<span class="sub">By {{ said.by }}, {{ said.at|day }}</span>{% endif %}
 {%- endif %}
 {% endcall %}
-{% else %}{{ report_table(tv, csv, lead=lead, **({'compare': key == 'mfa' and tv.section.columns and tv.section.columns[0] in ('Account', 'Guest')} if look.design != 'previous' else {})) }}
+{% else %}{{ report_table(tv, csv, lead=lead, **({'compare': key == 'mfa' and tv.section.columns and tv.section.columns[0] in ('Account', 'Guest')} if look.layout != 'compact' else {})) }}
 {% endif %}
 {% endif %}
 {% endmacro %}

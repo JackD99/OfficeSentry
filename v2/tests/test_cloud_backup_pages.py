@@ -6,6 +6,7 @@ import pytest
 
 from officesentry import backup_copies, backups, cloud_backups, cloud_log, permissions, roles, tasks, tenant_keys
 from officesentry.crypto import Vault
+from officesentry.web import appearance
 from tests.conftest import PASSWORD, login, make_user
 from tests.test_backup_page import worker  # noqa: F401 (a fixture)
 from tests.test_confirm_first import asking  # noqa: F401 (a fixture)
@@ -252,7 +253,7 @@ def test_the_pages_open_in_both_layouts_for_someone_who_confirmed_long_ago(form,
     for path in ("", "/cloud", "/recovery-key"):
         page = browser.get(f"/admin/backups{path}")
         assert page.status_code == 200 and '<h1><a href="/admin/settings">' in page.text, path
-        assert f'data-design="{design}"' in page.text
+        assert f'data-design="{appearance.Look("", "", design).layout}"' in page.text
     assert 'name="confirm_password"' in browser.get("/admin/backups/cloud").text
 
 

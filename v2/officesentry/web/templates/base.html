@@ -2,7 +2,7 @@
 {% from "_demo_tour.html" import tour_bar, tour_picker, tour_words %}
 <!doctype html>
 {#- The person's own light or dark and colour theme (Account, Appearance; web/appearance.py). -#}
-<html lang="en" data-design="{{ look.design }}"{% if look.rows %} data-rows="{{ look.rows }}"{% endif %}{% if look.theme %} data-theme="{{ look.theme }}"{% endif %}{% if look.accent %} data-accent="{{ look.accent }}"{% endif %}>
+<html lang="en" data-design="{{ look.layout }}"{% if look.rows %} data-rows="{{ look.rows }}"{% endif %}{% if look.theme %} data-theme="{{ look.theme }}"{% endif %}{% if look.accent %} data-accent="{{ look.accent }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,7 +10,7 @@
   <link rel="icon" href="{{ url_for('branding.logo', v=brand.version) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='tokens.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='themes.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='app-previous.css' if look.design == 'previous' else 'app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='shared.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='menu.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='pages.css') }}">
@@ -21,7 +21,7 @@
   {% if public_demo %}<link rel="stylesheet" href="{{ url_for('static', filename='public-demo.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='demo-tour.css') }}">{% endif %}
   {#- Compact's menu folded to its icons stays folded (menu.js), set before the page draws so it doesn't jump. -#}
-  {% if look.design == 'previous' %}<script nonce="{{ csp_nonce }}">try { if (localStorage.getItem('menu') === 'folded') document.documentElement.classList.add('menu-folded'); } catch (e) {}</script>{% endif %}
+  {% if look.layout == 'compact' %}<script nonce="{{ csp_nonce }}">try { if (localStorage.getItem('menu') === 'folded') document.documentElement.classList.add('menu-folded'); } catch (e) {}</script>{% endif %}
   {% set layout_guide = setup_guide() if current_user else none %}
   {% if layout_guide %}<link rel="stylesheet" href="{{ url_for('static', filename='setup-guide.css') }}">{% endif %}
   {% block head %}{% endblock %}
@@ -184,7 +184,7 @@
       </div>
     </details>
   </header>
-  {% if look.design == 'previous' %}
+  {% if look.layout == 'compact' %}
   <aside class="sidebar" aria-label="Menu and account">
     {{ menu_brand_mark() }}
     <nav class="nav" aria-label="Main">{{ menu_find() }}{{ menu_places() }}</nav>
@@ -282,7 +282,7 @@
 <script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
 <script src="{{ url_for('static', filename='rows.js') }}" nonce="{{ csp_nonce }}"></script>
 <script src="{{ url_for('static', filename='return.js') }}" nonce="{{ csp_nonce }}"></script>
-{% if look.design != 'previous' %}<script src="{{ url_for('static', filename='compare.js') }}" nonce="{{ csp_nonce }}"></script>{% endif %}
+{% if look.layout != 'compact' %}<script src="{{ url_for('static', filename='compare.js') }}" nonce="{{ csp_nonce }}"></script>{% endif %}
 <script src="{{ url_for('static', filename='place.js') }}" nonce="{{ csp_nonce }}"></script>
 {% if current_user and current_user.role != 'client' %}
 {% include "_jump.html" %}

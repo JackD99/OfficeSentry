@@ -32,18 +32,18 @@
 
 /* Room for the list beside the page: Modern from a small laptop up, Compact once its own menu leaves as much. */
 @media (min-width: 62em) {
-  [data-design="compare"] .settings { display: grid; grid-template-columns: 188px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: var(--space-6); }
-  [data-design="compare"] .settings-head { grid-column: 1; margin-bottom: var(--space-1); }
-  [data-design="compare"] .settings-group { display: none; }
-  [data-design="compare"] .settings-nav { display: block; grid-column: 1; }
-  [data-design="compare"] .settings-body { grid-column: 2; grid-row: 1 / span 2; }
+  [data-design="modern"] .settings { display: grid; grid-template-columns: 188px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: var(--space-6); }
+  [data-design="modern"] .settings-head { grid-column: 1; margin-bottom: var(--space-1); }
+  [data-design="modern"] .settings-group { display: none; }
+  [data-design="modern"] .settings-nav { display: block; grid-column: 1; }
+  [data-design="modern"] .settings-body { grid-column: 2; grid-row: 1 / span 2; }
 }
 @media (min-width: 78em) {
-  [data-design="previous"] .settings { display: grid; grid-template-columns: 180px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: var(--space-5); }
-  [data-design="previous"] .settings-head { grid-column: 1; margin-bottom: var(--space-1); }
-  [data-design="previous"] .settings-group { display: none; }
-  [data-design="previous"] .settings-nav { display: block; grid-column: 1; }
-  [data-design="previous"] .settings-body { grid-column: 2; grid-row: 1 / span 2; }
+  [data-design="compact"] .settings { display: grid; grid-template-columns: 180px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: var(--space-5); }
+  [data-design="compact"] .settings-head { grid-column: 1; margin-bottom: var(--space-1); }
+  [data-design="compact"] .settings-group { display: none; }
+  [data-design="compact"] .settings-nav { display: block; grid-column: 1; }
+  [data-design="compact"] .settings-body { grid-column: 2; grid-row: 1 / span 2; }
 }
 .settings-nav p { margin: var(--space-3) 0 var(--space-0-5); padding-inline: var(--space-2-5); color: var(--text-2); font-size: var(--fs-xs); font-weight: 600; }
 .settings-nav p:first-child { margin-top: 0; }

@@ -5,7 +5,7 @@
    The widths are in em, so larger text in the browser moves to the roomier menu sooner.
    Where you are has a line (under a label at the top, beside it in a list); what's open has a fill. */
 :root { --bar-h: 57px; --page-x: 24px; } /* the bar's height, and the space each side of a page */
-@media (max-width: 1279px) { :root:not([data-design="previous"]) { --page-x: var(--space-4); } }
+@media (max-width: 1279px) { :root:not([data-design="compact"]) { --page-x: var(--space-4); } }
 @media (max-width: 960px) { :root { --page-x: var(--space-4); } }
 .app { min-height: 100vh; background: var(--bg); }
 .content { min-width: 0; }
@@ -171,11 +171,11 @@ body.branded .brand .logo { background: var(--brand); color: var(--on-brand); }
 }
 
 /* -- Compact's side menu ---------------------------------------------------------------------------------- */
-@media (max-width: 60em) { [data-design="previous"] { --sidebar-w: 0px; } }
+@media (max-width: 60em) { [data-design="compact"] { --sidebar-w: 0px; } }
 @media (min-width: 60.01em) {
-  [data-design="previous"] { --bar-h: 0px; }
-  [data-design="previous"] .app { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); }
-  [data-design="previous"] .topbar { display: none; }
+  [data-design="compact"] { --bar-h: 0px; }
+  [data-design="compact"] .app { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); }
+  [data-design="compact"] .topbar { display: none; }
   .sidebar { position: sticky; top: 0; z-index: 20; display: flex; flex-direction: column; height: 100vh; padding: var(--space-3) var(--space-2-5) var(--space-2); background: var(--sidebar); color: var(--sidebar-text); border-right: 1px solid var(--sidebar-line); }
   .sidebar .brand { padding: var(--space-1) var(--space-2-5) var(--space-3-5); }
   .sidebar .nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--sidebar-line) transparent; }

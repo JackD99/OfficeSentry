@@ -55,10 +55,10 @@
 }
 
 /* Compact keeps tight rows without reducing touch targets. */
-[data-design="previous"] .card { box-shadow: none; border-radius: var(--radius); }
-[data-design="previous"] .page-head h1 { letter-spacing: -.02em; }
+[data-design="compact"] .card { box-shadow: none; border-radius: var(--radius); }
+[data-design="compact"] .page-head h1 { letter-spacing: -.02em; }
 @media (min-width: 960px) and (pointer: fine) {
-  [data-design="previous"] #rollup-table td { padding-block: 9px; }
+  [data-design="compact"] #rollup-table td { padding-block: 9px; }
 }
 .compare-table tbody tr.is-selected:hover td.tenant-col, .compare-table tr.is-selected:hover td { background: var(--accent-soft); }
 @media (prefers-reduced-motion: no-preference) {
@@ -149,12 +149,12 @@
   .clients-tools .client-tools { margin-left: auto; }
 }
 @media (max-width: 790px) {
-  [data-design="previous"] [data-client-totals] .tile:has(.warn-text) { flex-wrap: wrap; }
-  [data-design="previous"] [data-client-totals] .tile:first-child .label { align-self: center; }
-  [data-design="previous"] [data-client-totals] .tile { display: flex; align-items: center; flex-direction: row-reverse; justify-content: flex-end; gap: 8px; }
-  [data-design="previous"] [data-client-totals] .tile .value { align-self: center; margin: 0; font-size: 24px; }
-  [data-design="previous"] [data-client-totals] .tile .foot:not(:has(.warn-text)),
-  [data-design="previous"] [data-client-totals] .tile svg { display: none; }
+  [data-design="compact"] [data-client-totals] .tile:has(.warn-text) { flex-wrap: wrap; }
+  [data-design="compact"] [data-client-totals] .tile:first-child .label { align-self: center; }
+  [data-design="compact"] [data-client-totals] .tile { display: flex; align-items: center; flex-direction: row-reverse; justify-content: flex-end; gap: 8px; }
+  [data-design="compact"] [data-client-totals] .tile .value { align-self: center; margin: 0; font-size: 24px; }
+  [data-design="compact"] [data-client-totals] .tile .foot:not(:has(.warn-text)),
+  [data-design="compact"] [data-client-totals] .tile svg { display: none; }
   .compare-table:not(.stack-sm) .tenant-col .client-domain { display: none; }
   .compare-table:not(.stack-sm) .tenant-col { width: 48%; }
   .compare-table:not(.stack-sm) .pick { min-width: 40px; padding: 6px; }
@@ -241,9 +241,9 @@
 .fit-64 { font-size: 1.6rem; } .fit-70 { font-size: 1.75rem; } .fit-76 { font-size: 1.9rem; }
 /* Compact's text and spacing are smaller, so its tables need less room. The widest ones scroll sideways beside
    the menu (wide.js), so a window half a screen wide still has a row for each client. */
-[data-design="previous"] .fit-40 { font-size: .84rem; } [data-design="previous"] .fit-46 { font-size: .966rem; }
-[data-design="previous"] .fit-52 { font-size: 1.092rem; }
-[data-design="previous"] :is(.fit-58, .fit-64, .fit-70, .fit-76) { font-size: 1.218rem; }
+[data-design="compact"] .fit-40 { font-size: .84rem; } [data-design="compact"] .fit-46 { font-size: .966rem; }
+[data-design="compact"] .fit-52 { font-size: 1.092rem; }
+[data-design="compact"] :is(.fit-58, .fit-64, .fit-70, .fit-76) { font-size: 1.218rem; }
 [class*="fit-"] > * { font-size: var(--fs-base); }
 @container comparison (max-width: 40em) {
   table.cards, table.cards :is(tbody, tfoot) { display: block; }
