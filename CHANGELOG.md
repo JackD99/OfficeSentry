@@ -41,6 +41,9 @@ None.
 - **Find a setting by what it does.** Type "lost phone", "stop alert emails" or "who can sign in" in the box on **Settings**, and it opens the right part of the right page.
 - **A warning before you lose changes.** Every settings form counts what you've changed but not saved, and asks before you leave.
 - **Settings → Ticketing** opens the ticketing system you use, or lets you choose one.
+- **Who does it, what we need from you, and the cost** are beside every suggestion in the monthly review, the client's home page and the report email. No price is ever guessed: it reads *Ask us about the cost*.
+- **A review page that says which one the client sees**, at the top of your team's copy.
+- Clients who have nothing to open yet get a page that says so and who to ask, instead of an empty review.
 
 ### Changed
 
@@ -72,6 +75,14 @@ None.
 - **Shorter pages, above all on a phone.** Everyday choices come first. Rarely used ones are folded away, with a line that says what's inside. *Alerts* went from ten phone screens to four, and *Data retention* from eight to two.
 - **A client's Settings tab has four subjects**: Collection, Manage, Portal and sign-in, and Own settings.
 - *Confirm with Microsoft* and signing in with a code now say to use Edge or Chrome if your organisation asks for a passkey.
+- **A review a client opens is one you've approved.** Their home page, the review, its PDFs, spreadsheet and CSV stay as you approved them until you approve the next. A scheduled email with the review in it waits for the approval too, and goes by itself afterwards. That includes a custom report.
+- **The monthly review on the web reads like the Summary PDF.** The answer, what was put right and what to decide fit on a page or two. Everything else is underneath, to open when it's wanted.
+- **A client's home page answers "are we all right?" first**, then shows what you've put right, even in a month when the grade didn't move.
+- **Report emails open with the one thing that matters**, in the subject as well: "Contoso: 2 things for you to decide". A subject you wrote yourself stays. A plan still using the old standard subject gets the new one. They also say how many serious problems are open in all.
+- **"Critical or high" always counts findings, and "Serious problems" always counts checks.** The Findings page says both.
+- **Evidence packs for the client's country come first.** HIPAA and the Essential Eight are behind a link for a client in the UK, for example. If you've picked which packs a client sees, they see exactly those.
+- Plainer words where clients read them: MFA is explained the first time it's mentioned, and no advice tells a client to accept a risk.
+- A copy that leaves something out now says "This copy doesn't list everything we found. Ask us, and we'll go through the rest with you."
 
 ### Security
 
@@ -94,11 +105,19 @@ None.
 - The "…" menu on Checks and the other all-client pages opened off the edge of a phone's screen in Modern. In Compact its links ran together on one line.
 - A long figure at the top of a page wraps in Compact rather than run out of its place, as it already did in Modern.
 - When a Conditional Access policy blocks signing in with a code, the message no longer assumes the code itself is what's blocked. It says to look up which policy it was, and what else can cause it.
+- Something put right no longer reads as still open when a file or folder of the same name is found again.
+- Evidence packs count how many company computers are encrypted, without people's own, as the check does.
+- The Summary PDF's cover says when Microsoft didn't say whether more administrators have a second sign-in step.
 
 ### Database upgrade
 
 - Migration 0135 adds a table for the settings of client groups, and their order. It runs by itself when the new version starts and changes no existing setting.
 - Migration 0136 adds what was stopped and by whom, and the questions about reviews. It changes no existing rows.
+- Migration 0139 adds a table for the last approved review of each client.
+
+### Before you update
+
+- **If you approve reviews before they go out, clients now see the last review you approved, not today's.** Clients whose month you've already approved or sent keep seeing what they see now. The others see *Your next review is on its way* until you approve one, with the reports you've sent them before. Approve anything that's waiting if you'd like them to see it straight away.
 
 ## [2.31.0] - 2026-12-29
 
