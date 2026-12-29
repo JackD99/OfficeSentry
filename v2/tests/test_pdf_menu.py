@@ -210,7 +210,9 @@ def test_only_the_msps_own_copies_link_into_a_clients_microsoft_365(app, staff, 
 @pytest.mark.parametrize("style", ["detailed", "summary", "number", "board"])
 def test_what_was_left_out_of_a_months_glance_stays_out(staff, db, alpha, style):
     url = f"/tenants/{alpha}/report.pdf?as={style}"
-    glance = re.compile(r"Where it is</h3>|class=\"legend\"|checks passed|serious problems? (?:is|are) still open")
+    glance = re.compile(
+        r"Where it is</h3>|class=\"legend\"|checks passed|serious problems?(?: in this report)? (?:is|are) still open"
+    )
     assert glance.search(staff.get(url).text)
     for part in ("breakdown", "summary"):
         month_end.leave_out(db, alpha, month_end.current_period("UTC"), f"part:{part}", "admin")

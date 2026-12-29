@@ -3,6 +3,7 @@ left out, and nobody approves a month before somebody decided about each serious
 
 import json
 import re
+from dataclasses import replace
 from html import unescape
 from io import BytesIO
 
@@ -10,7 +11,7 @@ import pytest
 from openpyxl import load_workbook
 
 from officesentry import client_portal, delivery, month_end, store, worker
-from officesentry.reports import benchmark, designs, monthly_review, summary
+from officesentry.reports import benchmark, designs, monthly_review, review_papers, summary
 from tests.conftest import approve, login, make_user
 from tests.seed import seed_tenant
 from tests.test_email import _smtp_ready, fake_smtp, sends  # noqa: F401 (autouse fixture)
@@ -343,3 +344,29 @@ def test_decisions_keep_to_their_own_client(client, db, two_tenants, period):
     assert client.post(f"/reporting/{period}/{alpha}/decide", data=data).status_code in (403, 404)
     db.execute("DELETE FROM tenants WHERE id = ?", (alpha,))
     assert db.execute("SELECT COUNT(*) FROM report_decisions").fetchone()[0] == 0
+
+
+def _said(report) -> str:
+    return " ".join(review_papers.page(report, None, "Harbour IT", {}).found)
+
+
+def test_whats_open_is_never_nothing_serious_when_something_was_left_out(db, seeded):
+    whole = monthly_review.build(db, store.get_tenant(db, seeded))
+    serious = [r for r in whole.failing if r.severity in month_end.SERIOUS]
+    assert "serious problems are still open" in _said(whole)
+    copy = monthly_review.leave_out(whole, {f"check:{r.key}" for r in serious})
+    assert "in this report could be tidied up" in _said(copy) and "serious" not in _said(copy)
+    small = [r for r in whole.failing if r not in serious]
+    assert "Nothing serious is open" in _said(replace(whole, results=small))
+
+
+def test_whats_open_names_no_area_of_what_was_left_out(db, seeded):
+    whole = monthly_review.build(db, store.get_tenant(db, seeded))
+    by_area = {
+        review_papers.AREAS[p.key]: {x.key for x in p.pulls if x.severity in month_end.SERIOUS}
+        for p in whole.graded.parts
+        if p.key in review_papers.AREAS
+    }
+    area, keys = next((a, k) for a, k in by_area.items() if k and a in _said(whole))
+    copy = monthly_review.leave_out(whole, {f"check:{k}" for k in keys})
+    assert "serious" in _said(copy) and area not in _said(copy)
