@@ -18,14 +18,16 @@ from pathlib import Path
 from zoneinfo import available_timezones
 
 from flask import Blueprint, Response, current_app, flash, g, redirect, render_template, request, url_for
+from jinja2 import pass_context
 from markupsafe import escape
 from werkzeug.local import LocalProxy
 
 from .. import client_settings, first_reports, formatting, numerals
 from ..db import audit, connect, transaction
 from ..mailer import valid_email
-from ..reports import branding, charts, summary
+from ..reports import branding, charts, cover_pictures, detailed, pdf_choice, stationery, stories, styles, summary
 from ..reports.monthly_review import setting
+from ..reports.papers import model
 from . import client_overrides
 from .access import needs
 
@@ -54,6 +56,38 @@ def current_brand() -> branding.Brand:
     return brand
 
 
+@pass_context
+def _printed_on(ctx, tenant=None) -> stationery.Stationery:
+    """``stationery_for`` in a template, with or without the letter and the wording as asked for this PDF."""
+    choice = ctx.get("choice")
+    own = stationery_for(tenant)
+    return pdf_choice.printed_on(own, choice) if isinstance(choice, pdf_choice.Choice) else own
+
+
+def stationery_for(tenant=None) -> stationery.Stationery:
+    """What a report about ``tenant`` (a row or anything with its id) is printed on; every client's when it's about
+    none, or more than one."""
+    try:
+        tenant_id = tenant["id"] if tenant is not None else None
+    except (KeyError, IndexError, TypeError):
+        tenant_id = getattr(tenant, "id", None)
+    if "db" in g:
+        return stationery.load(g.db, tenant_id)
+    conn = connect(current_app.extensions["officesentry.config"].db_path)
+    try:
+        return stationery.load(conn, tenant_id)
+    finally:
+        conn.close()
+
+
+def _today() -> str:
+    """The date on a letter: today's, in the portal's time zone, with the month in full."""
+    today = formatting.local(datetime.now(UTC))
+    if formatting.current().style == "us":
+        return f"{today:%B} {today.day}, {today.year}"
+    return f"{today.day} {today:%B %Y}"
+
+
 @bp.app_context_processor
 def _inject():
     return {"brand": LocalProxy(current_brand)}
@@ -76,6 +110,13 @@ def page_title(title: str) -> str:
     return title + " · " + name
 
 
+@pass_context
+def _style_href(ctx, style: str) -> str:
+    """A style's sheet: a file for a PDF, an address for the page a browser prints."""
+    name = f"report-{style}.css"
+    return (styles.STATIC / name).as_uri() if ctx.get("pdf") else url_for("static", filename=name)
+
+
 @bp.record_once
 def _globals(state):
     state.app.jinja_env.globals.update(
@@ -84,8 +125,19 @@ def _globals(state):
         stacked_bar=charts.stacked_bar,
         meter=charts.meter,
         sparkline=charts.sparkline,
+        stationery_for=_printed_on,
+        letter_date=_today,
+        style_href=_style_href,
+        review_story=stories.review,
+        in_words=stories.number,
+        shades=lambda: cover_pictures.ink(current_brand().accent),
+        paper_strip=detailed.strip,
+        paper_bar=detailed.bar,
+        paper_colours=model.COLOURS,
+        style_css=lambda own, **how: styles.css(current_brand(), own, **how),
     )
     state.app.jinja_env.filters["page_title"] = page_title
+    state.app.jinja_env.tests["amounts"] = lambda value: model.amount(value) is not None
 
 
 @bp.get("/brand.css")

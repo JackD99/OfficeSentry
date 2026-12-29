@@ -157,6 +157,9 @@ def test_every_address_in_every_cloud(db, contoso, cloud):
         "groups": "#view/Microsoft_AAD_IAM/GroupsManagementMenuBlade/~/AllGroups/menuId/AllGroups",
         "policy": f"{ca}PolicyBlade/policyId/{ANN}",
         "policies": f"{ca}ConditionalAccessBlade/~/Policies",
+        "app": f"#view/Microsoft_AAD_IAM/ManagedAppMenuBlade/~/Overview/objectId/{ANN}/appId/{MANAGED}",
+        "apps": "#view/Microsoft_AAD_IAM/StartboardApplicationsMenuBlade/~/AppAppsPreview",
+        "app_registrations": "#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade",
         "entra": "",
     }
     intune = {
@@ -174,7 +177,7 @@ def test_every_address_in_every_cloud(db, contoso, cloud):
     expected["sharepoint"] = "https://contoso-admin.sharepoint.com/" if cloud == "commercial" else None
     assert set(expected) == set(ADDRESSES)
     for key, href in expected.items():
-        link = client.link(key, ANN)
+        link = client.link(key, ANN, app=MANAGED)
         assert (link.href if link else None) == href, key
         assert bool(link) == ((ADDRESSES[key].place, cloud) in HOSTS), key
         microsoft_links.documented(key, cloud) if link else None
@@ -400,16 +403,17 @@ def test_the_ticket_the_email_and_the_files_have_no_links(staff, db, contoso):
 
 
 def test_only_pages_for_the_screen_ask_for_links():
-    """Files, emails, share links and the API are made without them: nothing else names the module or the macro."""
+    """The Detailed PDF has them too (``paper_links``). Spreadsheets, emails, share links and the API are made without
+    them: nothing else names the module or the macro."""
     from pathlib import Path
 
     root = Path(microsoft_links.__file__).parent
     code = [
         p.relative_to(root).as_posix()
         for p in root.rglob("*.py")
-        if re.search(r"microsoft_links", p.read_text(encoding="utf-8"))
+        if re.search(r"(?m)^\s*(from|import) .*microsoft_links", p.read_text(encoding="utf-8"))
     ]
-    assert sorted(code) == ["clouds.py", "web/__init__.py", "web/microsoft.py"]
+    assert sorted(code) == ["reports/paper_links.py", "web/microsoft.py"]
     drawn = [
         p.relative_to(root / "web/templates").as_posix()
         for p in (root / "web/templates").rglob("*.html")

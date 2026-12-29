@@ -338,7 +338,9 @@ def test_report_page_filters_hides_and_downloads_the_same_rows(client, db, two_t
     table = page[page.index('id="tbl-forwarding"') :]
     table = table[: table.index("</table>")]
     assert "Keeps a copy" not in table and table.count("<tr") == 3  # header + two rows
-    assert f"/tenants/{alpha}/data/mailboxes.pdf?{q}" in page.replace("%2F", "/").replace("%3A", ":")
+    pdf = page[page.index(f'action="/tenants/{alpha}/data/mailboxes.pdf"') :]
+    for name, value in (part.split("=") for part in q.split("&")):
+        assert f'<input type="hidden" name="{name}" value="{value}">' in pdf[: pdf.index("</form>")]
     body = client.get(f"{base}.csv?section=1&{q}").get_data(as_text=True).lstrip("\ufeff")
     rows = list(csv.reader(io.StringIO(body)))
     assert rows[0] == ["Flag", "Mailbox", "Forwards to", "Set by", "Outside the organisation", "Reaches outside"]

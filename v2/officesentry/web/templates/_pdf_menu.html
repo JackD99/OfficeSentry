@@ -1,0 +1,20 @@
+{# The PDF part of a Download menu (web/pdf_choices.py): a form that asks for the PDF's own address, so it needs no
+   script. m: pdf_choices.Menu. label and about are the menu's own words for it. #}
+{% from "_pdf_looks.html" import look_picture %}
+{% macro pdf_part(m, label='PDF', about='') -%}
+<form class="pdf-part" action="{{ m.action }}" method="get">
+  {% for name, value in m.hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+  {% if m.styled %}<p class="pdf-head"><strong>{{ label }}</strong>{% if about %}<span>{{ about }}</span>{% endif %}</p>
+  {% for key in ('summary', 'detailed') %}<button type="submit" name="as" value="{{ key }}"><strong>{{ key|capitalize }}</strong><span>{{ pdf_about[key] }}</span></button>
+  {% endfor %}
+  {% else %}<button type="submit"><strong>{{ label }}</strong>{% if about %}<span>{{ about }}</span>{% endif %}</button>{% endif %}
+  {% if m.ticks %}<div class="pdf-ticks">
+    {% if m.letter_ready %}<label class="pdf-tick"><input type="checkbox" name="letter" value="1"{% if m.letter %} checked{% endif %}> Cover letter</label>
+    {% elif m.set_up %}<a href="{{ m.set_up }}">Set up a cover letter</a>{% endif %}
+    <label class="pdf-tick"><input type="checkbox" name="legal" value="1"{% if m.legal %} checked{% endif %}> Legal wording</label>
+  </div>{% endif %}
+  {% if m.looks %}<details class="pdf-more"><summary>More styles</summary>
+    <div class="pdf-looks">{% for s in m.looks %}<button type="submit" name="as" value="{{ s.key }}" title="{{ s.about }}">{{ look_picture(s.key, m.brand) }}<strong>{{ s.name }}</strong></button>{% endfor %}</div>
+  </details>{% endif %}
+</form>
+{%- endmacro %}

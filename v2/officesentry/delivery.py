@@ -31,7 +31,7 @@ import json
 import logging
 import re
 from contextlib import nullcontext
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -80,6 +80,7 @@ from .reports import (
     export,
     findings_report,
     monthly_review,
+    pdf_choice,
     rollups,
     said_once,
     scheme_export,
@@ -95,17 +96,22 @@ from .reports import (
     schemes_nist_csf,  # noqa: F401
     schemes_soc2,  # noqa: F401
     schemes_uk_gdpr,  # noqa: F401
+    stationery,
     summary,
     tables,
     unsure,
     views,
     workbook,
 )
+from .reports.pdf_choice import Choice
 from .severity import PROBLEMS
+from .snapshot import TenantSnapshot
 from .text import day, listed, plural, subject_label
 from .times import ISO
 
 log = logging.getLogger(__name__)
+
+AS_BEFORE = Choice(pdf_choice.DETAILED)  # a PDF nobody was asked about, the letter and wording as the settings say
 
 FREQUENCIES = {"weekly": "Weekly", "monthly": "Monthly", "quarterly": "Quarterly"}
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -410,6 +416,11 @@ def view_attachments(who: str, chosen: list[ScheduledView]) -> list[tuple[Schedu
     return [(v, name) for v in chosen for _, name in view_plan(v, view_stem(v, who))]
 
 
+def nobody_there(contacts) -> bool:
+    """Whether an email goes to the MSP's own team alone."""
+    return all(c["tenant_id"] is None for c in contacts)
+
+
 def shared_with(conn, tenant, contacts) -> data_reports.Opens | None:
     """What lends columns to an email these contacts get: what the client's portal shows, when one of them is the
     client's own (``borrowed.for_email``), else None."""
@@ -450,7 +461,9 @@ def view_report(
     return views.apply(report, v.view())
 
 
-def view_files(app, conn, report, v: ScheduledView, stem: str, brand=None) -> list[tuple[str, str, bytes]]:
+def view_files(
+    app, conn, report, v: ScheduledView, stem: str, brand=None, pdf: Choice = AS_BEFORE, links: bool = False
+) -> list[tuple[str, str, bytes]]:
     """The files for one view of an already viewed ``report``: the names ``view_plan`` promised (a CSV for a
     table the report no longer has is left out)."""
     files = []
@@ -458,7 +471,8 @@ def view_files(app, conn, report, v: ScheduledView, stem: str, brand=None) -> li
         if filename.endswith(".pdf"):
             from .web.printing import cap_rows  # the web package imports this module
 
-            files.append((filename, "application/pdf", _pdf(app, "reports/detail.html", report=cap_rows(report))))
+            data = _pdf(app, conn, "reports/detail.html", pdf, links, no_sheet=True, report=cap_rows(report))
+            files.append((filename, "application/pdf", data))
         elif filename.endswith(".xlsx"):
             files.append((filename, XLSX, data_reports.to_xlsx(report, brand=brand or branding.load(conn))))
         else:
@@ -803,8 +817,17 @@ def render(app, template: str, **context) -> str:
     return numerals.document(page) if template.endswith(".html") else page
 
 
-def _pdf(app, template: str, **context) -> bytes:
+def _pdf(app, conn, template: str, choice: Choice = AS_BEFORE, links: bool = False, **context) -> bytes:
+    """A PDF to attach. ``links`` puts links to Microsoft's admin centres in it: only when nobody at the
+    client gets it, as on the client's own pages."""
     static = Path(app.static_folder)
+    client = pdf_choice.client_of(context)
+    known = client is not None and "tenant_ref" in client.keys()  # noqa: SIM118 - a sqlite row
+    own = stationery.load(conn, client["id"] if known else None)
+    given = {**context, "msp": branding.load(conn).display_name}
+    snap = TenantSnapshot(conn, client) if links and known else None
+    template, more = pdf_choice.drawn(own, choice, template, given, snap)
+    context |= more
     html = render(app, template, pdf=True, css_href=(static / "report.css").as_uri(), pdf_available=True, **context)
     return export.to_pdf(html, static.as_uri() + "/")
 
@@ -861,9 +884,20 @@ def client_file(app, conn, schedule, tenant, n: int, now: datetime | None = None
         view, name = every[n - len(plan)]
         keys, views_ = [], [view]
     review = monthly_review.build(conn, tenant, now, period=period)
-    shared = shared_with(conn, tenant, who_gets(conn, schedule)[0])
+    gets = who_gets(conn, schedule)[0]
     files = _attachments(
-        app, conn, tenant, keys, xlsx, now, review, review_context=context, chosen_views=views_, shared=shared
+        app,
+        conn,
+        tenant,
+        keys,
+        xlsx,
+        now,
+        review,
+        review_context=context,
+        chosen_views=views_,
+        shared=shared_with(conn, tenant, gets),
+        pdf=pdf_choice.emailed(schedule),
+        links=nobody_there(gets),
     )
     return next((f for f in files if f[0] == name), None)
 
@@ -879,14 +913,18 @@ def _attachments(
     review_context: dict | None = None,
     chosen_views=(),
     shared: data_reports.Opens | None = None,
+    pdf: Choice = AS_BEFORE,
+    links: bool = False,
 ) -> list[tuple[str, str, bytes]]:
     """Build every file a bundle attaches. ``review_context`` is extra template context for the review PDF
     (the month-end commentary, recommendations and notes, see ``month_end.report_context``), and what the
     reviewer left out of this client's month is left out of every file. Saved views (``chosen_views``) come
-    after the reports, with the columns ``shared`` allows (``shared_with``)."""
+    after the reports, with the columns ``shared`` allows (``shared_with``). ``pdf`` is how its PDFs are made, and
+    ``links`` as ``_pdf`` has it."""
     files, built = [], {}
     brand = branding.load(conn)
-    me = (review_context or {}).get("month_end") or {}
+    extra = review_context or {}
+    me = extra.get("month_end") or {}
 
     def monthly():
         if "review" not in built:
@@ -897,24 +935,38 @@ def _attachments(
         if key == "review":
             report = monthly()
             data = (
-                _pdf(app, "reports/monthly_review.html", report=report, **(review_context or {}))
+                _pdf(
+                    app,
+                    conn,
+                    "reports/monthly_review.html",
+                    pdf,
+                    links,
+                    no_sheet=not include_xlsx,
+                    report=report,
+                    **extra,
+                )
                 if filename.endswith(".pdf")
                 else export.to_xlsx(report, brand=brand)
             )
         elif key == monthly_review.SUMMARY_KEY:
-            data = _pdf(app, "reports/monthly_review.html", report=monthly(), appendix=False, **(review_context or {}))
+            brief = replace(pdf, style=pdf_choice.SUMMARY)
+            data = _pdf(app, conn, "reports/monthly_review.html", brief, report=monthly(), **extra)
         elif key == "evidence":
             held_back = client_portal.checks_held_back(conn, tenant["id"])
             result = built.setdefault(key, schemes.assess(conn, tenant, "insurance", now, held_back=held_back))
             data = (
-                _pdf(app, "reports/scheme_pack.html", r=result, V=schemes)
+                _pdf(app, conn, "reports/scheme_pack.html", pdf, r=result, tenant=tenant, V=schemes)
                 if filename.endswith(".pdf")
                 else scheme_export.to_xlsx(result, brand=brand)
             )
         elif (design_id := designs.id_of(key)) is not None:
             row = designs.get(conn, design_id)
             data = _pdf(
-                app, "reports/design.html", **designs.context(conn, tenant, row, now, brand=brand, month_end=me)
+                app,
+                conn,
+                "reports/design.html",
+                pdf,
+                **designs.context(conn, tenant, row, now, brand=brand, month_end=me),
             )
         else:
             # The team's default view for the report, when it has one (reports/defaults.py).
@@ -924,7 +976,7 @@ def _attachments(
         files.append((filename, "application/pdf" if filename.endswith(".pdf") else XLSX, data))
     for v in chosen_views:
         report = view_report(conn, tenant, v, now, me.get("hidden") or (), shared)
-        files += view_files(app, conn, report, v, view_stem(v, tenant["name"]), brand)
+        files += view_files(app, conn, report, v, view_stem(v, tenant["name"]), brand, pdf, links)
     return files
 
 
@@ -1097,6 +1149,8 @@ def build_report_email(
             review_context=context,
             chosen_views=chosen,
             shared=shared_with(conn, tenant, contacts),
+            pdf=pdf_choice.emailed(schedule),
+            links=nobody_there(contacts),
         )
     return Built(
         Email(

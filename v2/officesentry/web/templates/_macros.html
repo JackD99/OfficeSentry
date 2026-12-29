@@ -264,6 +264,7 @@
 {%- if can_open(href) %}<a href="{{ href }}"{{ attrs }}>{{ text }}</a>{% elif attrs %}<span{{ attrs }}>{{ text }}</span>{% else %}{{ text }}{% endif -%}
 {%- endmacro %}
 
+{% from "_pdf_menu.html" import pdf_part %}
 {# One "Download" control for a page's formats. links: [(label, href, title)]; only the ones the person
    opens are drawn (can_open), and nothing when that's none of them. A link without a title gets its
    format's usual one (DOWNLOAD_TIPS), so every page explains its formats the same way.
@@ -272,7 +273,8 @@
 {% set DOWNLOAD_TIPS = {'PDF': 'This page as a PDF', 'XLSX': 'This page as a spreadsheet', 'CSV': 'This table as CSV'} %}
 {% macro downloads(links, label='Download', menu=true) -%}
 {%- set shown = [] %}{% for link in links if link[1].startswith('#') or can_open(link[1]) %}{% set _ = shown.append(link) %}{% endfor %}
-{%- if menu and shown|length == 1 %}
+{%- set choices = shown|length == 1 and pdf_menu(shown[0][1]) %}
+{%- if menu and shown|length == 1 and not choices %}
 {%- set format, href, title = shown[0] %}<a class="btn sm" href="{{ href }}" title="{{ title or DOWNLOAD_TIPS.get(format, '') }}">{{ icon('download') }} {{ label }} <span>{{ format }}</span></a>
 {%- elif shown and not menu %}
 <div class="downloads{{ ' downloads-wide' if shown|length > 1 }}" role="group" aria-label="{{ label }}">
@@ -280,11 +282,12 @@
   {% for format, href, title in shown %}{% set title = title or DOWNLOAD_TIPS.get(format, '') %}<a href="{{ href }}"{% if title %} title="{{ title }}"{% endif %}>{{ format }}</a>{% endfor %}
 </div>
 {%- endif %}
-{%- if shown|length > 1 %}
+{%- if shown|length > 1 or choices %}
 <details class="menu downloads-menu{{ ' always' if menu }}">
   <summary class="btn sm">{{ icon('download') }} <span class="word">{{ label }}</span>{{ icon('chevron', 'chev') }}</summary>
   <div class="menu-panel">
-    {% for format, href, title in shown %}{% set title = title or DOWNLOAD_TIPS.get(format, '') %}<a href="{{ href }}"><strong>{{ format }}</strong>{% if title %}<span>{{ title }}</span>{% endif %}</a>
+    {% for format, href, title in shown %}{% set title = title or DOWNLOAD_TIPS.get(format, '') %}{% set m = pdf_menu(href) %}{% if m %}{{ pdf_part(m, format, title) }}{% else %}<a href="{{ href }}"><strong>{{ format }}</strong>{% if title %}<span>{{ title }}</span>{% endif %}</a>{% endif %}
+
     {% endfor %}
   </div>
 </details>

@@ -1,0 +1,38 @@
+{#- The Magazine style, for a client's owner: a cover with a picture of what matters, the story in plain words, and what
+    to decide. Children fill: title, client, date_line, lines (three things at the foot of the cover), body and
+    sources, and set story (papers.model.Story) and client_of. Needs what reports/_layout.html needs. -#}
+{%- set internal = internal is defined and internal -%}
+{%- set own = stationery_for(client_of if client_of is defined else none) -%}
+{%- set letter_client, letter_title = self.client()|striptags|trim, self.title()|striptags|trim -%}
+{%- set said = [] if internal else own.said(letter_client, brand.display_name) -%}
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <title>{% if print_view %}{{ print_name }}{% else %}{{ self.title() }}: {{ self.client() }}{% endif %}</title>
+  <link rel="stylesheet" href="{{ style_href('magazine') }}">
+  <style{% if print_view %} nonce="{{ csp_nonce }}"{% endif %}>{{ style_css(own, magazine=true)|safe }}</style>
+</head>
+<body class="loose magazine{% if print_view %} print-view{% endif %}">
+{% include "reports/styles/_print_bar.html" %}
+<header class="cover{{ ' plain' if not story.picture }}">
+  <div class="strings"><span class="t">{{ self.title() }}</span><span class="f">{% if own.label and not internal %}{{ own.label }}  ·  {% endif %}{{ brand.display_name }}{% if not internal %} for {{ self.client() }}{% endif %}</span></div>
+  {% if story.picture %}<div class="art">{{ story.picture(shades())|safe }}</div>{% endif %}
+  <div class="mast"><div class="msp">{% if own.logo_on_colour %}<img src="{{ own.logo_on_colour }}" alt="{{ brand.display_name }}">{% elif brand.logo %}<span class="chip"><img src="{{ brand.logo }}" alt="{{ brand.display_name }}"></span>{% else %}{{ brand.display_name }}{% endif %}</div><p>{% if story.headline|trim != self.title()|striptags|trim %}{% block title %}{% endblock %}<br>{% endif %}{% block date_line %}{% endblock %}</p></div>
+  <h1 class="{{ story.size }}">{{ story.headline }}</h1>
+  <p class="deck">{{ story.deck }}</p>
+  <div class="feet"><p class="for">For {% block client %}{% endblock %}</p>{% if own.client_logo and not internal %}<span class="chip"><img src="{{ own.client_logo }}" alt=""></span>{% endif %}<div class="lines">{% block lines %}{% endblock %}</div></div>
+</header>
+{% if own.letter and not internal %}{% include "reports/styles/_letter.html" %}{% endif %}
+<main>
+{% block body %}{% endblock %}
+<footer class="ending" data-verbatim>
+  {% if said %}<h3>Important information</h3><div class="notices">{% for title, words in said %}<p><b>{{ title }}.</b> {{ words }}</p>{% endfor %}</div>{% endif %}
+  {% block sources %}{% endblock %}
+  {% if own.company_line and not internal and not own.letter %}<p>{{ own.company_line }}</p>{% endif %}
+  {% if brand.report_footer %}<p>{{ brand.report_footer }}</p>{% endif %}
+</footer>
+</main>
+{% if print_view %}<script src="{{ url_for('static', filename='print.js') }}" nonce="{{ csp_nonce }}"></script>{% endif %}
+</body>
+</html>

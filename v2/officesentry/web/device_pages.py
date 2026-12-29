@@ -7,7 +7,7 @@ import re
 from flask import Blueprint, Response, abort, g, render_template
 
 from ..db import audit
-from ..reports import branding, data_reports, device_page, glance, problems
+from ..reports import branding, data_reports, device_page, documents, glance, problems
 from . import follow, recent, story
 from .access import needs, tenant_or_404
 from .printing import pdf_response
@@ -50,7 +50,7 @@ def device(tenant_id: int, device_id: str):
 @needs("reports.devices", "export")
 def device_pdf(tenant_id: int, device_id: str):
     t, page = _page(tenant_id, device_id)
-    resp = pdf_response("reports/detail.html", f"device-{_slug(page.name)}", report=page.as_report())
+    resp = pdf_response("reports/detail.html", f"device-{_slug(page.name)}", report=documents.thing(page))
     audit(g.db, g.user["username"], "report_downloaded", t["id"], "device.pdf")
     return resp
 

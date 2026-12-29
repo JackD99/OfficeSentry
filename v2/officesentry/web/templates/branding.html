@@ -32,7 +32,7 @@
 
   <h2>Report footer</h2>
   <label>Footer note <textarea name="report_footer" rows="3" maxlength="{{ max_footer }}" placeholder="e.g. This report is provided for information only and doesn't replace a full security audit.">{{ b.report_footer }}</textarea></label>
-  <p class="footnote">Printed at the end of every client report and PDF, for a disclaimer or terms. Up to {{ max_footer }} characters.</p>
+  <p class="footnote">Printed at the end of every client report and PDF, for anything of your own to add. Up to {{ max_footer }} characters.{% if can_open('stationery.settings') %} Confidentiality, limits on liability and company details are under <a href="{{ url_for('stationery.settings') }}">Report covers and wording</a>.{% endif %}</p>
 
   <h2 id="dates">Dates and times</h2>
   <label>Time zone <input name="timezone" value="{{ display.zone }}" list="zones" autocomplete="off" spellcheck="false" maxlength="64" placeholder="Europe/London" aria-describedby="zone-hint"></label>

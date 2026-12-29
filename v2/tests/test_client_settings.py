@@ -764,7 +764,11 @@ def test_every_setting_a_client_may_have_is_on_a_page(app):
     from officesentry.web import client_overrides as page
 
     grouped = {k for group in page.GROUPS.values() for k in group.keys}
-    elsewhere = {*client_settings.SEAT_KEYS, client_settings.STANDARD_KEY}  # each on a page of the client's own
+    elsewhere = {
+        *client_settings.SEAT_KEYS,
+        client_settings.STANDARD_KEY,
+        client_settings.STATIONERY_KEY,
+    }  # each on a page of the client's own
     assert client_settings.KEYS == (page.SAVED_HERE - {page.MARGIN, *page.GROUPS}) | grouped | elsewhere
     from officesentry.desks import DESKS
 

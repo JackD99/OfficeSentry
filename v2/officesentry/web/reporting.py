@@ -20,7 +20,18 @@ from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template
 from .. import client_portal, delivery, emergency, first_reports, mailer, month_end, standards, tasks, worker
 from ..db import audit, transaction, utcnow
 from ..findings import finding_key
-from ..reports import branding, designs, glance, monthly_review, precomputed, said_once, summary, ticket_text
+from ..reports import (
+    branding,
+    designs,
+    glance,
+    monthly_review,
+    pdf_choice,
+    precomputed,
+    said_once,
+    stationery,
+    summary,
+    ticket_text,
+)
 from ..reports.data_reports import grouped as report_groups
 from ..reports.data_reports import hidden
 from ..reports.month_changes import CHANGE_REPORTS, FIGURE_REPORTS
@@ -123,6 +134,7 @@ def _blank_plan() -> dict:
         "name": "Monthly security report",
         "reports": ["review"],
         "include_xlsx": 1,
+        "pdf": "",
         "day_of_month": 1,
         "hour": 8,
         "timezone": "",
@@ -147,6 +159,7 @@ def _plan_values() -> dict:
         "name": f.get("name", "").strip()[:100],
         "reports": [k for k in dict.fromkeys(f.getlist("reports")) if k in valid],
         "include_xlsx": 1 if f.get("include_xlsx") else 0,
+        "pdf": pdf_choice.from_form(f, stationery.load(g.db)),
         "day_of_month": f.get("day_of_month", type=int, default=0),
         "hour": f.get("hour", type=int, default=-1),
         "timezone": f.get("timezone", "").strip(),
@@ -198,6 +211,7 @@ def _render_plan(values: dict, chosen: set[int]):
         modes=month_end.MODES,
         deliveries=month_end.DELIVERIES,
         pdf_available=delivery.export.pdf_available(),
+        pdf=pdf_choice.question(values["pdf"], stationery.load(g.db), saved=bool(values["id"])),
         recipients_limit=delivery.mailer.MAX_RECIPIENTS,
     )
 

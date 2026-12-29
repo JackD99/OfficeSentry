@@ -13,8 +13,10 @@ hosts are ``clouds.py``'s, one per Microsoft cloud, and ``HOSTS`` says where eac
 **An address always names the client.** Without it Microsoft opens whichever client the engineer used last, so where
 one can't be named there's no link to that page.
 
-Staff only: ``web/microsoft.py`` gives nobody else a link, and nothing that makes a PDF, a spreadsheet, an email or a
-ticket's text uses this.
+On a page only staff get one (``web/microsoft.py``). The Detailed PDF has them too when staff make it
+(``reports/paper_links.py``), so whoever does the work can open what each row names: such a PDF holds the client's
+tenant ID or domain and the things' own IDs, which give nobody access by themselves. No spreadsheet, email or ticket's
+text has one.
 """
 
 from __future__ import annotations
@@ -133,6 +135,21 @@ ADDRESSES = {
         ENTRA,
         _CA + "ConditionalAccessBlade/~/Policies",
         Source(LEARN + "microsoft-365/security/set-up-multi-factor-authentication"),
+    ),
+    "app": Address(
+        ENTRA,
+        "#view/Microsoft_AAD_IAM/ManagedAppMenuBlade/~/Overview/objectId/{id}/appId/{app}",
+        Source("https://github.com/maester365/maester", documented=False),
+    ),
+    "apps": Address(
+        ENTRA,
+        "#view/Microsoft_AAD_IAM/StartboardApplicationsMenuBlade/~/AppAppsPreview",
+        Source(LEARN + "microsoftteams/manage-consent-app-permissions"),
+    ),
+    "app_registrations": Address(
+        ENTRA,
+        "#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade",
+        Source(LEARN + "exchange/permissions-exo/application-access-policies"),
     ),
     "entra": Address(ENTRA, "", _TENANT),
     "device": Address(
@@ -282,6 +299,9 @@ FROM_HOME = {
     "groups": "Groups",
     "policy": "Conditional Access",
     "policies": "Conditional Access",
+    "app": "Enterprise apps",
+    "apps": "Enterprise apps",
+    "app_registrations": "App registrations",
     "device": "Devices",
     "devices": "Devices",
 }
@@ -378,14 +398,16 @@ class Client:
         host = {ENTRA: cloud.admin_centre, INTUNE: cloud.intune_portal, AZURE: cloud.azure_portal}[place]
         return f"{host}/{quote(self.ref, safe='')}/" if host and self.ref else ""
 
-    def link(self, address: str, thing: str = "", hint: str = "", site: str = "") -> Link | None:
+    def link(self, address: str, thing: str = "", hint: str = "", site: str = "", app: str = "") -> Link | None:
         a = ADDRESSES[address]
+        if "{app}" in a.path and not (app := _guid(app)):
+            return None
         if a.exact and not (thing := _guid(thing)):
             return None
         root = self._root(a.place, site)
         if not root:
             return None
-        href = root + a.path.replace("{id}", thing)
+        href = root + a.path.replace("{id}", thing).replace("{app}", app)
         return Link(href, f"Open in {NAMES[a.place]}", hint, a.place, self.instead(address, root))
 
     def instead(self, address: str, root: str) -> Instead | None:
@@ -461,6 +483,15 @@ class Client:
         return self.link(
             "entra", hint="Then go to Devices, All devices" + (f" and search for “{name}”" if name else "")
         )
+
+    def app(self, app_id: str) -> Link | None:
+        """An enterprise app by its application ID, which the reports show. Its page wants the client's own ID too."""
+        found = [
+            a["_id"]
+            for a in self.snap.objects("app_consents", "service_principal") or []
+            if isinstance(a, dict) and _guid(a.get("appId")) and _guid(a.get("appId")) == _guid(app_id)
+        ]
+        return self.link("app", found[0], app=app_id) if len(found) == 1 else None
 
     def policy_named(self, name: str) -> Link | None:
         """The Conditional Access policy with this name, when only one has it."""

@@ -36,8 +36,8 @@
       {% endif %}
       <div class="actions">
         <a class="btn primary" href="{{ url_for('reports.tenant_report', tenant_id=t.id) }}">Open your monthly review</a>
-        {% if can('export', t.id) %}<a class="btn" href="{{ url_for('reports.tenant_report_pdf', tenant_id=t.id) }}">Download PDF</a>
-        <a class="btn" href="{{ url_for('reports.tenant_report_pdf', tenant_id=t.id, appendix=0) }}" title="The two summary pages">Two-page summary</a>{% endif %}
+        {% if can('export', t.id) %}<a class="btn" href="{{ url_for('reports.tenant_report_pdf', tenant_id=t.id, as='summary') }}" title="{{ pdf_about.summary }}">Summary PDF</a>
+        <a class="btn" href="{{ url_for('reports.tenant_report_pdf', tenant_id=t.id, as='detailed') }}" title="{{ pdf_about.detailed }}">Detailed PDF</a>{% endif %}
       </div>
       {% if row.data_as_of %}<p class="small muted m0">Based on data collected {{ ts(row.data_as_of) }}.</p>{% endif %}
     </div>

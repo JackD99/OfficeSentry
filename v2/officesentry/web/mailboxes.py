@@ -7,7 +7,7 @@ import re
 from flask import Blueprint, Response, abort, g, render_template
 
 from ..db import audit
-from ..reports import branding, data_reports, glance, mailbox_page, problems
+from ..reports import branding, data_reports, documents, glance, mailbox_page, problems
 from . import story
 from .access import needs, tenant_or_404
 from .printing import pdf_response
@@ -57,7 +57,9 @@ def mailbox(tenant_id: int, mailbox_id: str):
 @needs("reports.email", "export")
 def mailbox_pdf(tenant_id: int, mailbox_id: str):
     t, page = _page(tenant_id, mailbox_id)
-    resp = pdf_response("reports/detail.html", f"mailbox-{_slug(page.subtitle or page.name)}", report=page.as_report())
+    resp = pdf_response(
+        "reports/detail.html", f"mailbox-{_slug(page.subtitle or page.name)}", report=documents.thing(page)
+    )
     audit(g.db, g.user["username"], "report_downloaded", t["id"], "mailbox.pdf")
     return resp
 

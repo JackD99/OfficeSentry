@@ -60,8 +60,9 @@ def says(db, tenant_id: int, text: str) -> bool:
     return any(t in text for t in told)
 
 
-PAGES = ("findings", "findings.csv", "findings.xlsx", "report", "report.pdf", "report.xlsx", "report.csv")
-MORE = ("findings/resolved", "findings/resolved.csv", "changes", "changes.pdf", "changes.xlsx")
+PDFS = ("report.pdf?as=summary", "report.pdf?as=detailed")
+PAGES = ("findings", "findings.csv", "findings.xlsx", "report", "report.xlsx", "report.csv", *PDFS)
+MORE = ("findings/resolved", "findings/resolved.csv", "changes", "changes.pdf?as=detailed", "changes.xlsx")
 
 
 def opened(client, db, tenant_id: int, paths) -> dict[str, bool]:
@@ -88,6 +89,7 @@ def test_a_clients_people_never_come_across_it(client, db, alpha, choice):
 
     portal.save(db, PICKED, "admin", alpha)
     shown = opened(client, db, alpha, ("", *PAGES, *MORE))
+    del shown[PDFS[0]]  # a Summary only names what matters most
     assert all(shown.values()), shown
     assert client.get(f"/findings/{fid}/sheet").status_code == 200
 
@@ -146,7 +148,7 @@ def test_a_month_approved_before_leaves_it_out_and_need_not_be_approved_again(cl
     login(client, "jo")
     assert not any(opened(client, db, alpha, ("", *PAGES)).values())
     portal.save(db, PICKED, "admin", alpha)
-    assert all(opened(client, db, alpha, ("", *PAGES)).values())
+    assert all(opened(client, db, alpha, ("", *(p for p in PAGES if p != PDFS[0]))).values())
     assert not month_end.changed_since_approval(db, alpha, PERIOD)
 
 
@@ -203,7 +205,8 @@ def test_nothing_emailed_to_the_client_says_it(app, db, vault, alpha):
     portal.save(db, PICKED, "admin", alpha)
     msg = send()
     told = {name: says(db, alpha, text) for name, text in _files(msg).items()}
-    assert all(told.values()), told
+    told = {name: said for name, said in told.items() if "review-summary" not in name}
+    assert len(told) == 7 and all(told.values()), told
 
 
 @pytest.fixture

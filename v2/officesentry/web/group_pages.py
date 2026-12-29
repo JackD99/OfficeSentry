@@ -7,7 +7,7 @@ import re
 from flask import Blueprint, Response, abort, g, render_template
 
 from ..db import audit
-from ..reports import branding, data_reports, glance, group_page, problems
+from ..reports import branding, data_reports, documents, glance, group_page, problems
 from . import follow, story
 from .access import needs, tenant_or_404
 from .printing import pdf_response
@@ -58,7 +58,7 @@ def group(tenant_id: int, gid: str):
 @needs("reports.people", "export")
 def group_pdf(tenant_id: int, gid: str):
     t, page = _page(tenant_id, gid)
-    resp = pdf_response("reports/detail.html", f"group-{_slug(page.name)}", report=page.as_report())
+    resp = pdf_response("reports/detail.html", f"group-{_slug(page.name)}", report=documents.thing(page))
     audit(g.db, g.user["username"], "report_downloaded", t["id"], "group.pdf")
     return resp
 

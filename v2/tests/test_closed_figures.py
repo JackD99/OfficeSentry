@@ -10,7 +10,7 @@ import openpyxl
 import pytest
 
 from officesentry import grades, roles, store
-from officesentry.reports import monthly_review, rollups
+from officesentry.reports import documents, monthly_review, rollups
 
 from .conftest import login
 from .seed import seed_tenant
@@ -63,10 +63,8 @@ def test_the_reviews_files_leave_out_closed_figures(client, signed_in, monkeypat
     line = next(r for ws in sheets for r in ws.iter_rows(values_only=True) if "Bravo Inc" in r)
     assert 42 not in line and 33.3 not in line
 
-    drawn = {}
-    monkeypatch.setattr(
-        "officesentry.web.across.pdf_response", lambda _t, _n, rollup, **_: drawn.update(rollup=rollup) or "ok"
-    )
+    drawn, built = {}, documents.rollup
+    monkeypatch.setattr(documents, "rollup", lambda data, *more: drawn.update(rollup=data) or built(data, *more))
     client.get("/across/review.pdf")
     review = drawn["rollup"]
     row = next(r for r in review.rows if r.tenant["name"] == "Bravo Inc")

@@ -190,6 +190,8 @@ NOT_CONFIRMED = {
     "seats.record": STAFF_WORK,
     "seats.record_ticked": STAFF_WORK,
     "seats.settings": STAFF_WORK,
+    "stationery.client": STAFF_WORK,
+    "stationery.settings": STAFF_WORK,
     "prospects.again": STAFF_WORK,
     "prospects.delete": STAFF_WORK,
     "prospects.start": STAFF_WORK,

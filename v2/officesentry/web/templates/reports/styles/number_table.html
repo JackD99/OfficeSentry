@@ -1,0 +1,26 @@
+{#- A table report (data_reports.DataReport) as One number, from ``owner`` (papers.model.Owner): one page, with the figure
+    that matters most as large as it goes. -#}
+{% extends "reports/styles/_summary.html" %}
+{% import "reports/_components.html" as ui with context %}
+{% set style = 'number' %}
+{% set client_of = report.tenant %}
+{% set internal = report.tenant.clients is defined and report.tenant.clients > 0 %}
+{% block title %}{{ report.title }}{% endblock %}
+{% block date_line %}{% if day is defined and day.on %}As it was on {{ day.label }}{% else %}{{ report.generated_at|day }}{% endif %}{% if report.tenant.clients %}, {{ report.tenant.clients|plural("client") }}{% endif %}{% endblock %}
+{% block client %}{{ report.tenant.name }}{% endblock %}
+{% set main = owner.figures[0] if owner.figures and owner.figures[0][0]|length <= 14 else none %}
+{% block body %}
+<section class="main">
+{% if main %}<p class="for">{{ report.tenant.name }}</p><p class="figure{{ ' f' ~ main[0]|length }}">{{ main[0] }}</p><h1>{{ main[1] }}</h1>{% if main[2] %}<p class="foot">{{ main[2] }}</p>{% endif %}
+{% else %}<p class="for">{{ report.tenant.name }}</p><p class="figure words">{{ owner.story.headline }}</p>{% endif %}
+<p class="deck">{{ owner.story.deck }}</p>
+{% if report.following %}<p class="cut"><b>Only what's about {{ report.following }}.</b> {{ report.filtered|join(' ') }}</p>{% elif report.filtered %}<p class="cut"><b>Filtered view.</b> {{ report.filtered|join(' ') }} The headline figures cover everything.</p>{% endif %}
+{% block early %}{% endblock %}
+</section>
+{% if owner.blocks %}<section class="parts">{{ paper_strip(owner.strip) }}
+<div class="key">{% for label, value, share, colour in owner.blocks %}<p><i class="c-{{ colour }}"></i><b>{{ value }}</b> {{ label }}</p>{% endfor %}</div></section>
+{% elif owner.figures|length > 1 %}<section class="also">{% for value, label, foot in owner.figures[1:4] %}<div><b{% if value|length > 10 %} class="long"{% endif %}>{{ value }}</b><p>{{ label }}</p></div>{% endfor %}</section>{% endif %}
+{% if owner.asks %}<section class="next"><h2>{{ owner.asking }}</h2><div class="n{{ owner.asks[:3]|length }}">{% for a in owner.asks[:3] %}<div><h3>{{ a.title }}</h3>{% if a.you %}<p><b>From you:</b> {{ a.you }}</p>{% elif a.why %}<p>{{ a.why }}</p>{% endif %}</div>{% endfor %}</div></section>{% endif %}
+{% block notes %}{% for n in [report.notice] + report.notes if n %}<p class="cut">{{ n }}</p>{% endfor %}{% endblock %}
+{% endblock %}
+{% block sources %}<p>{% if report.footnote and not report.unavailable %}{{ report.footnote }} {% endif %}Read from Microsoft 365 with read-only access; nothing was changed. {{ ui.collected(report.sources) }}</p>{% endblock %}

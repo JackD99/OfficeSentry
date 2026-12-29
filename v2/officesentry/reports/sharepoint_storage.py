@@ -232,6 +232,12 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             trend=metric_trend(snap, "sharepoint.storage.stale_bytes", now, size),
         ),
     ]
+    if used and quota and whole and all(s.get("recycleBin") is not None for s in sites):
+        report.facts["storage"] = {
+            "used": used, "limit": quota.total, "files": current + unsplit, "versions": versions, "bins": recycle,
+            "holds": hold, "other": max(used - current - versions - unsplit - recycle - hold, 0), "old": stale_bytes,
+            "unsplit": unsplit,
+        }  # fmt: skip
     # Storage over time and where it's heading, against the tenant's limit: the question a client with full
     # SharePoint asks first ("when do we run out?").
     report.chart = storage_chart(

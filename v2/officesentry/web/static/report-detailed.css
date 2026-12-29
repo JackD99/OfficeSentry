@@ -1,0 +1,73 @@
+/* The Detailed style of a PDF report: landscape, the answer on one page, then one job at a time in two columns of rows.
+   Colour says how serious something is or which job it belongs to; blue and underlined is a link. --deep is the MSP's
+   colour, dark enough for white words (styles.css). */
+@font-face { font-family: Plex; src: url("fonts/PlexSans-latin-400.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: Plex; src: url("fonts/PlexSans-latin-600.woff2") format("woff2"); font-weight: 600; }
+@font-face { font-family: "Plex Ext"; src: url("fonts/PlexSans-latin-ext-400.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "Plex Ext"; src: url("fonts/PlexSans-latin-ext-600.woff2") format("woff2"); font-weight: 600; }
+@page {
+  size: A4 landscape; margin: 16mm 12mm 13mm;
+  @top-left { content: element(running); width: 100%; vertical-align: bottom; padding-bottom: 3mm; }
+  @bottom-left { content: string(foot); font: 8.2pt Plex, "Plex Ext", sans-serif; color: #3f4d59; }
+  @bottom-right { content: counter(page) " of " counter(pages); font: 600 8.7pt Plex, sans-serif; color: #141c24; }
+}
+@page letter { size: A4 landscape; margin: 20mm 24mm 15mm; @top-left { content: none; } @bottom-left { content: none; } @bottom-right { content: none; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 9.4pt/1.38 Plex, "Plex Ext", sans-serif; color: #141c24; }
+p, h1, h2, h3, table { margin: 0; padding: 0; } b { font-weight: 600; } svg { display: block; } .bar { width: 100%; }
+a { color: #1d5fa8; text-decoration: underline; text-decoration-thickness: 0.4pt; text-underline-offset: 1.2pt; }
+h2 { font-size: 14pt; line-height: 1.12; font-weight: 600; letter-spacing: -0.018em; break-after: avoid; } h3 { font-size: 11pt; line-height: 1.2; font-weight: 600; break-after: avoid; }
+table { border-collapse: collapse; width: 100%; } td, th { text-align: left; font-weight: 400; vertical-align: top; } th { font-weight: 600; } tr { break-inside: avoid; } thead { display: table-header-group; }
+.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.strings { height: 0; overflow: hidden; } .strings .f { string-set: foot content(); }
+.running { position: running(running); width: 100%; font-size: 8.7pt; line-height: 1.4; border-bottom: 0.5pt solid #b9c3cb; padding-bottom: 1.4mm; } .running a { margin-right: 4.5mm; } .running .here { float: right; margin-left: 6mm; color: #3f4d59; }
+
+.b-red { background: #b93a16; } .b-amber { background: #8a5a0c; } .b-teal { background: #0f766e; } .b-blue { background: #2f5f8f; } .b-slate { background: #4f6070; } .b-critical { background: #9b1c12; }
+.c-red { background: #d9480f; } .c-amber { background: #c58a1e; } .c-teal { background: #0f766e; } .c-blue { background: #7fa3c7; } .c-slate { background: #a3b0bd; } .c-critical { background: #c0261a; } .c-free { background: #e3e9ee; }
+
+.head { display: grid; grid-template-columns: auto 1fr auto auto; column-gap: 8mm; align-items: center; background: var(--deep); color: #fff; border-radius: 2mm; padding: 4mm 5mm; margin-bottom: 6mm; }
+.head h1 { font-size: 21pt; font-weight: 600; letter-spacing: -0.028em; line-height: 1.08; } .head p { text-align: right; line-height: 1.4; } .head img { display: block; max-height: 9mm; max-width: 52mm; } .head .msp { font-size: 13pt; line-height: 1.1; max-width: 60mm; } .chip { display: block; background: #fff; border-radius: 1.2mm; padding: 1.5mm 2.2mm; }
+.lead { font-size: 11.5pt; line-height: 1.42; margin-bottom: 5mm; max-width: 235mm; }
+.note { border-left: 1.6pt solid #c58a1e; padding: 0.6mm 0 0.6mm 3mm; margin: 2.5mm 0; max-width: 240mm; }
+.two { display: grid; grid-template-columns: 92mm 1fr; column-gap: 11mm; }
+.big { font-size: 28pt; font-weight: 600; letter-spacing: -0.038em; line-height: 1.02; } .say { margin: 1.6mm 0 0; color: #3b4a56; font-size: 9.8pt; } .answer .bar { height: 5mm; margin-top: 3mm; }
+.legend { margin-top: 1.4mm; } .legend td { font-size: 9.8pt; padding: 1.3mm 0; border-bottom: 0.35pt solid #d6dde2; vertical-align: middle; } .legend .n { font-weight: 600; } .legend .key { width: 5mm; } .legend i { display: block; width: 2.6mm; height: 2.6mm; }
+.grid h3 { margin-bottom: 1.6mm; } .grid th { font-size: 8.7pt; padding: 0 2.4mm 1.2mm; vertical-align: bottom; border-bottom: 0.9pt solid #141c24; line-height: 1.2; } .grid td { font-size: 9.8pt; padding: 1.7mm 2.4mm; border-bottom: 0.35pt solid #d6dde2; } .grid td:first-child, .grid th:first-child { padding-left: 0; font-weight: 600; } .grid .n a { color: #141c24; }
+.figures { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4mm 7mm; align-content: start; } .two .figures { grid-template-columns: repeat(3, 1fr); } .two + .figures { margin-top: 5mm; } .figures > div { border-top: 0.9pt solid #141c24; padding-top: 1.6mm; break-inside: avoid; }
+.figures b { display: block; font-size: 17pt; line-height: 1.1; letter-spacing: -0.025em; } .figures b.long { font-size: 12pt; line-height: 1.25; } .figures span { display: block; font-weight: 600; margin-top: 0.6mm; } .figures small { display: block; font-size: 8.7pt; line-height: 1.32; color: #3f4d59; margin-top: 0.4mm; }
+.after { margin-top: 5mm; } .month .lead { margin-bottom: 3mm; max-width: none; } .month .over { margin-top: 4mm; } .month .cards { margin-top: 5mm; } .month .after { margin-top: 3.5mm; } .figures.k5, .figures.k6 { grid-template-columns: repeat(6, 1fr); } .figures.k5 b, .figures.k6 b { font-size: 14pt; } h3.over { margin: 5mm 0 -3.5mm; font-size: 12pt; } .from { border-left: 1.6pt solid var(--deep); padding-left: 3.5mm; margin-bottom: 5mm; max-width: 235mm; } .from p + p { margin-top: 1.5mm; }
+.cards { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4mm; margin-top: 6mm; } .cards.n1 { grid-template-columns: 1fr; } .cards.n2 { grid-template-columns: 1fr 1fr; } .cards.n4:not(.x) { grid-template-columns: 1fr 1fr; } .card { border: 0.6pt solid #c4ced6; border-top-width: 2.4pt; border-radius: 1.4mm; padding: 2.6mm 3.4mm 3mm; font-size: 9.6pt; break-inside: avoid; }
+.card.t-red { border-top-color: #d9480f; } .card.t-amber { border-top-color: #c58a1e; } .card.t-teal { border-top-color: #0f766e; } .card.t-blue { border-top-color: #2f5f8f; } .card.t-slate { border-top-color: #4f6070; } .card.t-critical { border-top-color: #9b1c12; }
+.card .worth { font-size: 17pt; font-weight: 600; letter-spacing: -0.028em; line-height: 1.15; } .card p { margin-top: 0.8mm; }
+.before { margin-top: 3.5mm; color: #3b4a56; max-width: 250mm; } .contents { margin-top: 4mm; line-height: 1.6; } .contents b { margin-right: 2mm; }
+
+.job, .look { margin-top: 8mm; } .job.own, .look.own { break-before: page; margin-top: 0; } .small { break-inside: avoid; }
+/* A heading needs room for the first of what it's over, or it starts the next page. */
+.start { break-inside: avoid; padding-bottom: 32mm; margin-bottom: -32mm; }
+.band { display: grid; grid-template-columns: auto 1fr auto; column-gap: 8mm; align-items: center; padding: 3mm 4.5mm; color: #fff; border-radius: 2mm; margin-bottom: 2.5mm; break-after: avoid; } .band h2 { font-size: 15pt; width: max-content; max-width: 84mm; } .band .line { white-space: nowrap; } .band a { color: #fff; } .band .worth { font-size: 18pt; line-height: 1.05; font-weight: 600; letter-spacing: -0.03em; white-space: nowrap; }
+.slim .band { padding: 1.3mm 3.5mm; border-radius: 1.2mm; margin-bottom: 1mm; } .slim .band h2 { font-size: 11.5pt; } .slim .band p { font-size: 8.9pt; line-height: 1.28; } .slim .band .worth { font-size: 12pt; } .slim .start { padding-bottom: 14mm; margin-bottom: -14mm; } .slim + .slim { margin-top: 5mm; }
+.title { border-bottom: 1.2pt solid #141c24; padding-bottom: 1.2mm; margin-bottom: 1.6mm; break-after: avoid; } .title h2 { display: inline; } .title span { margin-left: 3mm; color: #3f4d59; } .how { max-width: 235mm; margin-bottom: 2mm; color: #3b4a56; break-after: avoid; } .same { margin: 1mm 0 2mm; color: #3f4d59; }
+.cols { columns: 2; column-gap: 9mm; } .cols .gr { border-bottom: 0.8pt solid #141c24; padding: 2.4mm 0 0.8mm; display: flex; justify-content: space-between; break-after: avoid; } .cols .gr b { font-size: 10.4pt; } .cols .gr > div { flex: 1 1 0; min-width: 0; padding-right: 4mm; } .cols .gr span { flex: none; white-space: nowrap; font-size: 8.7pt; padding-top: 0.6mm; } .cols .gr span a { margin-left: 3mm; }
+/* A row is a small table: laying out as many grids takes several times as long. */
+.i { display: table; table-layout: fixed; width: 100%; border-bottom: 0.35pt solid #dde3e8; line-height: 1.3; break-inside: avoid; } .i > div { display: table-cell; vertical-align: middle; padding: 0.95mm 0; } .i > div:first-child { width: 5mm; } .i > .when { width: 21mm; } .i > .n { width: 23mm; } .b .i > .n { width: 19mm; } .i > div:last-child:not(.what, .n, .when) { width: 15mm; } .facts .i > div:first-child { width: 0; }
+.facts .what b, .facts .what small { display: inline-block; vertical-align: top; width: 57%; } .facts .what b { width: 39%; margin-right: 3%; }
+.i > .what { padding-right: 3mm; } .what small { display: block; font-size: 8.7pt; color: #3f4d59; } .when { font-size: 8.8pt; } .i > .n { font-weight: 600; white-space: normal; padding-right: 2mm; } .i .bar { height: 2.2mm; } .i .what { font-size: 9.4pt; }
+.box { display: block; width: 3mm; height: 3mm; border: 0.8pt solid #44525f; border-radius: 0.5mm; } .dot { display: block; width: 2mm; height: 2mm; border-radius: 1mm; background: #a3b0bd; }
+.box.f-critical { border-color: #9b1c12; background: #f6d9d5; } .box.f-high { border-color: #b93a16; background: #fbe2d7; } .box.f-medium { border-color: #8a5a0c; background: #f8ecd0; } .dot.f-critical { background: #9b1c12; } .dot.f-high { background: #d9480f; } .dot.f-medium { background: #c58a1e; }
+.wide th { font-size: 8.7pt; line-height: 1.22; vertical-align: bottom; border-bottom: 0.9pt solid #141c24; padding: 1mm 2.4mm 1mm 0; } .wide td { font-size: 9pt; line-height: 1.32; border-bottom: 0.35pt solid #dde3e8; padding: 1.1mm 2.4mm 1.1mm 0; } .wide .m { width: 5mm; padding-right: 0; } .wide .m i { margin-top: 0.4mm; } .wide .first { font-weight: 600; } .wide th:last-child, .wide td:last-child { padding-right: 0; } .wide .gr td { padding-top: 2.6mm; border-bottom: 0.8pt solid #141c24; font-size: 9.6pt; } .wide .gr { break-after: avoid; }
+.more { color: #3f4d59; } p.more { font-size: 8.7pt; padding: 1mm 0 0 5mm; } .read { font-size: 8.6pt; color: #3f4d59; text-align: right; margin: -0.6mm 0 -1.4mm; } .alike, .wide .gr small { font-size: 8.8pt; line-height: 1.34; color: #3b4a56; } .alike { padding: 0.9mm 0 0.7mm; break-after: avoid; } .alike b { color: #141c24; } .wide .gr small { display: block; font-weight: 400; }
+.part { margin-top: 9mm; break-before: page; } .part h2 { font-size: 18pt; margin-bottom: 2mm; } .graph { margin-top: 7mm; break-inside: avoid; } .graph svg { max-height: 46mm; max-width: 100%; }
+.clear { margin-top: 7mm; break-inside: avoid; } .clear h3 { margin-bottom: 1mm; } .clear p { margin-top: 0.6mm; }
+.ending { break-inside: avoid; margin-top: 6mm; border-top: 0.5pt solid #b9c3cb; padding-top: 2.6mm; font-size: 8.6pt; line-height: 1.42; color: #3f4d59; } .ending h3 { color: #141c24; font-size: 9.6pt; margin-bottom: 1mm; } .notices { columns: 3; column-gap: 7mm; font-size: 8.2pt; line-height: 1.36; } .notices p { margin-bottom: 1.6mm; } .ending > p { margin-top: 1.2mm; }
+
+.letter { page: letter; break-after: page; font-size: 10.6pt; line-height: 1.55; } .letter.long { font-size: 10.4pt; line-height: 1.45; } .letter p { margin-bottom: 3mm; } .letter { display: block; }
+.letter-body { display: grid; grid-template-columns: 58mm 1fr; column-gap: 14mm; } .letter-text, .letter-dear, .letter-about { max-width: 165mm; }
+.letter-head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1.2pt solid var(--deep); padding-bottom: 4mm; margin: -4mm 0 9mm; } .letter-head img { max-height: 14mm; max-width: 65mm; } .letter-head .msp { font-size: 16pt; font-weight: 600; } .letter-contact { font-size: 8.8pt; text-align: right; }
+.letter-about { font-size: 14pt; font-weight: 600; letter-spacing: -0.015em; } .letter-sign { margin-top: 5mm; break-inside: avoid; } .letter-sign p { margin: 0; } .signature { display: block; max-height: 18mm; max-width: 60mm; margin: 2mm 0; } .signature-space { height: 16mm; } .signer { font-weight: 600; }
+.letter-foot { position: absolute; bottom: -7mm; left: 0; right: 0; font-size: 8.6pt; color: #3f4d59; border-top: 0.4pt solid #b9c3cb; padding-top: 2mm; }
+.print-bar { display: flex; gap: 8px; align-items: center; padding: 12px; } @media print { .print-bar { display: none; } }
+
+/* Set closer, when that loses a last page with hardly anything on it (export.py). */
+.tight .head { margin-bottom: 4mm; padding: 3mm 5mm; } .tight .lead { margin-bottom: 3.5mm; } .tight .job, .tight .look { margin-top: 5mm; } .tight .band { padding: 2.2mm 4.5mm; } .tight .i { line-height: 1.24; } .tight .i > div { padding-top: 0.55mm; padding-bottom: 0.55mm; } .tight .wide td { padding-top: 0.75mm; padding-bottom: 0.75mm; } .tight .clear { margin-top: 3mm; } .tight .what small, .tight .when { font-size: 8.4pt; } .tight .ending { margin-top: 2.5mm; padding-top: 1.4mm; line-height: 1.25; } .tight .ending h3 { margin-bottom: 0; } .tight .contents { margin-top: 2mm; } .tight .title { margin-bottom: 0.8mm; } .tight .same { margin: 0.4mm 0 1mm; } .tight .part { margin-top: 5mm; } .tight .figures { row-gap: 2.5mm; } .tight .notices { columns: 4; font-size: 7.8pt; line-height: 1.24; } .tight .notices p { margin-bottom: 0.8mm; } .tight .cards { margin-top: 4mm; }
+/* A chart with a choice of views is one chart on paper: the last, which has everything the others do. */
+.chart-views > .seg, .chart-view:not(:last-child) { display: none; }

@@ -5,8 +5,7 @@ Nothing is worked out here that another page works out differently. The figures 
 tab's (``profile.directory``), and who needs attention is People to look at first (``people_first``), as whoever is
 reading would see it. Building every person's page instead would take minutes at a client of 2,000.
 
-The PDF stays short at any size. Up to ``LIST_ALL`` accounts everybody is in it; above that, only the ``LINES`` that
-most need a look, with how many there are in all. The spreadsheet always has everybody.
+The spreadsheet has everybody. The PDF (``documents.everyone``) has whoever most needs a look, up to its paper's limit.
 """
 
 from __future__ import annotations
@@ -30,9 +29,6 @@ from .profile.base import COSTS_IN
 from .profile.directory import DirectoryRow
 from .profile.licences import _held, _skus
 
-LIST_ALL = 150  # accounts the PDF lists in full
-LINES = 100  # and how many it lists at a bigger client
-FIRST = 25  # people to look at first that the PDF names
 FIRST_FIGURE = "People to look at first"
 RECENT_DAYS = (7, 30, 90)
 SOURCES = ("users", "mfa_registration", "conditional_access", "admin_roles", "devices")
@@ -65,25 +61,6 @@ class Line:
     department: str = ""
     address: str = ""  # for a guest, and for somebody who shares their name with another account
 
-    @property
-    def worth_a_look(self) -> bool:
-        return self.rank < NOTHING
-
-    @property
-    def rank(self) -> tuple:
-        """Where a line comes when there's no room for everybody: whoever most needs a look first."""
-        r = self.row
-        return (
-            {"critical": 0, "high": 0, "medium": 1}.get(self.flag, 2),
-            {"bad": 0, "warn": 1}.get(r.mfa_tone, 2),
-            -(r.findings or 0),
-            not self.device_problems,
-            not r.roles,
-        )
-
-
-NOTHING = (2, 2, 0, True, True)  # the rank of somebody nothing stands out about
-
 
 @dataclass
 class Everyone:
@@ -103,40 +80,6 @@ class Everyone:
     @property
     def can_sign_in(self) -> int:
         return sum(line.row.enabled for line in self.lines)
-
-    @property
-    def everybody(self) -> bool:
-        """Whether the PDF has a line for every account."""
-        return len(self.lines) <= LIST_ALL
-
-    @property
-    def named(self) -> Section | None:
-        """The people to look at first that the PDF names, saying how many it leaves out."""
-        if self.first is None or len(self.first.rows) <= FIRST:
-            return self.first
-        rows, flags = self.first.rows[:FIRST], self.first.flags[:FIRST]
-        cut = f"The first {FIRST} of {len(self.first.rows):,}, in the order to look."
-        return Section(self.first.title, self.first.columns, rows, flags, cut=cut, uncut=self.first)
-
-    @property
-    def listed(self) -> list[Line]:
-        """The lines the PDF has room for: everybody by name, or at a bigger client whoever most needs a look."""
-        if self.everybody:
-            return self.lines
-        return sorted((line for line in self.lines if line.worth_a_look), key=lambda line: line.rank)[:LINES]
-
-    @property
-    def listed_note(self) -> str:
-        if self.everybody:
-            return ""
-        worth = sum(line.worth_a_look for line in self.lines)
-        rest = len(self.lines) - worth
-        which = f"the {LINES} to look at first of {worth:,}" if worth > LINES else f"the {worth:,}"
-        them = "account" if worth == 1 else "accounts"
-        return (
-            f"{len(self.lines):,} accounts are too many to list here. These are {which} {them} with something to look "
-            f"at. Nothing stands out about the other {rest:,}. The spreadsheet (XLSX) has a line for everybody."
-        )
 
     def as_report(self) -> DataReport:
         """All of it as tables, for the spreadsheet."""
@@ -338,9 +281,3 @@ def build(
     elif left and SHARED not in out.notes:
         out.notes.append(SHARED)
     return out
-
-
-def few(names: Collection[str]) -> str:
-    """A person's licences or roles in one line of the PDF."""
-    names = list(names)
-    return ", ".join(names) if len(names) <= 2 else f"{names[0]} and {len(names) - 1} more"

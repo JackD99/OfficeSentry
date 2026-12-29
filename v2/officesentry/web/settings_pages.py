@@ -235,6 +235,17 @@ SETTINGS: tuple[Setting, ...] = (
     ),
     Setting(
         EMAIL,
+        "stationery.settings",
+        "Report covers and wording",
+        "What do reports look like, and what small print do they carry?",
+        "clients",
+        "A client can have a letter, logo and wording of its own.",
+        keywords="cover letter signature signed legal disclaimer confidentiality liability terms notice company number "
+        "registered address vat paper size a4 us letter pdf headings stationery letterhead",
+        also=("stationery.sample",),
+    ),
+    Setting(
+        EMAIL,
         "reports.prices",
         "Licence prices",
         "What does a licence cost?",

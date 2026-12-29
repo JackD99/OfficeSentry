@@ -1,0 +1,38 @@
+{#- The Detailed style, for whoever does the work and a client who asks for it: the answer on one landscape page, then
+    one job at a time. Links to every part of it are at the top of every page. Children fill: title, client, date_line,
+    body and sources, and set nav (a list of [address, words]) and client_of. Needs what reports/_layout.html needs. -#}
+{%- set internal = internal is defined and internal -%}
+{%- set own = stationery_for(client_of if client_of is defined else none) -%}
+{%- set letter_client, letter_title = self.client()|striptags|trim, self.title()|striptags|trim -%}
+{%- set said = [] if internal else own.said(letter_client, brand.display_name) -%}
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <title>{% if print_view %}{{ print_name }}{% else %}{{ self.title() }}: {{ self.client() }}{% endif %}</title>
+  <link rel="stylesheet" href="{{ style_href('detailed') }}">
+  <style{% if print_view %} nonce="{{ csp_nonce }}"{% endif %}>{{ style_css(own, wide=true)|safe }}</style>
+</head>
+<body class="loose detailed{% if print_view %} print-view{% endif %}">
+{% include "reports/styles/_print_bar.html" %}
+{% if own.letter and not internal %}{% include "reports/styles/_letter.html" %}{% endif %}
+<nav class="running" aria-label="In this report"><span class="here">{{ self.title() }}, {{ self.client() }}</span><a href="#top">Overview</a>{% for to, words in nav %}<a href="#{{ to }}">{{ words }}</a>{% endfor %}</nav>
+<div class="strings"><span class="f">{% if own.label and not internal %}{{ own.label }}. {% endif %}{% if internal %}{{ brand.display_name }} internal{% else %}Prepared by {{ brand.display_name }} for {{ self.client() }}{% endif %}</span></div>
+<header class="head" id="top">
+  <div class="msp">{% if own.logo_on_colour %}<img src="{{ own.logo_on_colour }}" alt="{{ brand.display_name }}">{% elif brand.logo %}<span class="chip"><img src="{{ brand.logo }}" alt="{{ brand.display_name }}"></span>{% else %}<b>{{ brand.display_name }}</b>{% endif %}</div>
+  <h1>{% block title %}{% endblock %}</h1>
+  <p>{% block client %}{% endblock %}<br>{% block date_line %}{% endblock %}</p>
+  {% if own.client_logo and not internal %}<div class="theirs"><span class="chip"><img src="{{ own.client_logo }}" alt=""></span></div>{% endif %}
+</header>
+<main>
+{% block body %}{% endblock %}
+<footer class="ending" data-verbatim>
+  {% if said %}<h3>Important information</h3><div class="notices">{% for title, words in said %}<p><b>{{ title }}.</b> {{ words }}</p>{% endfor %}</div>{% endif %}
+  {% block sources %}{% endblock %}
+  {% if own.company_line and not internal and not own.letter %}<p>{{ own.company_line }}</p>{% endif %}
+  {% if brand.report_footer %}<p>{{ brand.report_footer }}</p>{% endif %}
+</footer>
+</main>
+{% if print_view %}<script src="{{ url_for('static', filename='print.js') }}" nonce="{{ csp_nonce }}"></script>{% endif %}
+</body>
+</html>

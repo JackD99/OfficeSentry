@@ -364,7 +364,7 @@ def test_worker_once_runs_the_tasks_it_queues(db, cfg, two_tenants, monkeypatch)
 # -- Big PDFs --------------------------------------------------------------------------------
 
 
-def test_pdfs_keep_the_first_rows_of_a_big_table(app, monkeypatch):
+def test_pdfs_keep_the_first_rows_of_a_big_table(app, db, monkeypatch):
     big = Section("Files", ["Name"], rows=[[f"f{i}"] for i in range(25)], flags=["high", None] * 12 + [None])
     small = Section("Sites", ["Name"], rows=[["s"]], flags=[None])
     report = DataReport(
@@ -380,17 +380,15 @@ def test_pdfs_keep_the_first_rows_of_a_big_table(app, monkeypatch):
     monkeypatch.setattr(printing.export, "pdf_available", lambda: True)
     html = []
     monkeypatch.setattr(printing.export, "to_pdf", lambda h, base: html.append(h) or b"%PDF")
-    with app.test_request_context():
+    with app.test_request_context("/?as=detailed"):
         from flask import g
 
-        g.db, g.user = None, None
+        g.db, g.user = db, None
         printing.pdf_response("reports/detail.html", "files", report=report)
     assert "f9" in html[0] and "f10<" not in html[0]
-    # It says so in a box of its own, above the table it's about.
-    note = '<div class="callout warn"><strong>Not every row is here.</strong> This PDF shows the first 10 of 25 rows.'
-    assert html[0].index("Files <span") < html[0].index(note) < html[0].index("f0<") and html[0].count(note) == 1
-    # The heading counts the whole table, as the page and the spreadsheet do.
-    assert '<span class="count">25</span> <span class="pill warn">12 to review</span>' in html[0]
+    # The sheet itself says so, and counts the whole table, as the page and the spreadsheet do.
+    sheet = " ".join(re.sub("<[^>]+>", " ", html[0][html[0].index("<main") :]).split())
+    assert "15 more in the spreadsheet" in sheet and "Files 25 rows" in sheet and "12 to look at" in sheet
 
 
 def test_a_findings_pdf_keeps_the_worst_ones():
@@ -429,82 +427,3 @@ def test_a_long_report_doesnt_push_the_others_out_of_a_change_pdf():
     # Short reports whole, and the rest of the room split between the long ones.
     assert views.shares([3000, 2, 0, 30, 900], 102) == [35, 2, 0, 30, 35]
     assert views.shares([], 10) == []
-
-
-def test_pdfs_cap_rollups_and_change_reports(app, monkeypatch):
-    from officesentry.changes import Change
-    from officesentry.reports.month_changes import ReportChanges, RowChange, SectionChanges, TenantChanges
-    from officesentry.reports.rollups import Column, Rollup, RollupRow
-
-    tenants = [{"id": i, "name": f"T{i}", "tenant_ref": str(i)} for i in range(25)]
-    rows = [RollupRow(t, {"n": 1}, attention=t["id"] % 2) for t in tenants]
-    rollup = Rollup("mfa", "MFA", "", [Column("n", "N")], rows, datetime.now(UTC))
-    capped = printing.cap_rollup(rollup, 10)
-    assert len(capped.rows) == 10 and "first 10 of 25 clients" in capped.cut and len(rollup.rows) == 25
-    assert printing.cap_rollup(capped, 10) is capped
-
-    changes = [RowChange("added", [f"row {i}"], columns=["Name"]) for i in range(25)]
-    tc = TenantChanges(
-        tenants[0],
-        datetime.now(UTC),
-        datetime.now(UTC),
-        [],
-        [{"severity": "high", "rule_key": "x", "subject": "s"}] * 12,
-        [],
-        [Change("Accounts", "added", f"ann{i}@x.com", "New account") for i in range(13)],
-        [
-            ReportChanges("a", "A", [SectionChanges("One", ["Name"], changes[:15])]),
-            ReportChanges("b", "B", [SectionChanges("Two", ["Name"], changes[15:])]),
-        ],
-        None,
-    )
-    cut = printing.cap_changes(tc, 10)
-    assert [(r.count, r.cut_from) for r in cut.reports] == [(5, 15), (5, 10)]
-    assert len(cut.new_findings) == len(cut.key_changes) == cut.report_changes == 10
-    assert tc.report_changes == 25 and len(tc.new_findings) == 12 and len(tc.key_changes) == 13
-    assert cut.notes == [
-        "Not everything is here. This PDF shows the first 10 of 12 new findings; the first 10 of 13 key changes; "
-        "10 of 25 changes in detail reports, some from each report. The spreadsheet (XLSX) has them all."
-    ]
-    assert printing.cap_changes(cut, 10) is cut
-
-    monkeypatch.setattr(printing, "PDF_MAX_ROWS", 10)
-    monkeypatch.setattr(printing.export, "pdf_available", lambda: True)
-    html = []
-    monkeypatch.setattr(printing.export, "to_pdf", lambda h, base: html.append(h) or b"%PDF")
-    with app.test_request_context():
-        from flask import g
-
-        g.db, g.user = None, None
-        printing.pdf_response("reports/rollup.html", "mfa", rollup=rollup, key="mfa")
-        printing.pdf_response(
-            "reports/tenant_changes.html",
-            "changes",
-            report=tc,
-            title="What changed",
-            titles={},
-            found=lambda *a: "Found",
-        )
-        from officesentry.reports.month_changes import Summary
-
-        summaries = [Summary(t, 1, 0, 0, 0, {}, True, ["Accounts"]) for t in tenants]
-        totals = {"changed": 25, "new_severe": 0, "new": 0, "fixed": 0, "score": None, "no_baseline": 0, "pending": 0}
-        printing.pdf_response(
-            "reports/changes.html",
-            "changes",
-            summaries=summaries,
-            totals=totals,
-            days=30,
-            generated_at=datetime.now(UTC),
-        )
-    assert "first 10 of 25 clients" in html[0] and "T9<" in html[0] and "T10<" not in html[0]
-    # The figures and the total count every client, as the page does.
-    assert '<span class="count">25</span>' in html[0] and "<strong>25</strong>" in html[0]
-    assert re.search(r"Clients to review</div>\s*<div[^>]*><span>12<", html[0])
-    # The change report counts every change and finding, not the ones the PDF keeps.
-    assert re.search(r"Changes</div>\s*<div[^>]*><span>38<", html[1]) and "13 key, 25 in detail reports" in html[1]
-    assert 'A <span class="count">15</span>' in html[1] and "5 of 15 changes are here." in html[1]
-    assert 'Key changes <span class="count">13</span>' in html[1]
-    assert re.search(r"New findings</div>\s*<div[^>]*><span>12<", html[1])
-    assert "first 10 of 25 clients" in html[2] and "T9<" in html[2] and "T10<" not in html[2]
-    assert '<span class="count">25</span>' in html[2] and "of 25" in html[2]

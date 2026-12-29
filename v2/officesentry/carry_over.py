@@ -239,7 +239,7 @@ def losses(conn, made_at: str) -> list[str]:
 
 SCHEDULE = (
     "kind tenant_id reports include_xlsx message frequency day_of_week day_of_month hour timezone enabled plan_id"
-    " subject on_approval group_id"
+    " subject on_approval group_id pdf"
 ).split()
 
 

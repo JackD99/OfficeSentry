@@ -1,0 +1,132 @@
+{#- What reports are printed on (web/stationery_pages.py): for all clients, or one client's own letter, logo and
+    wording, where anything left alone follows the one for all clients. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, icon, tenant_header with context %}
+{% from "_scope.html" import scope, scope_here with context %}
+{% from "_overrides.html" import differing as clients_that_differ with context %}
+{% from "_pdf_looks.html" import look_picture %}
+{% block title %}Report covers and wording{{ ' · ' ~ tenant.name if tenant }} · Office Sentry{% endblock %}
+
+{% macro picture(name, label, hint, shown, dark=false) -%}
+<label>{{ label }} <input type="file" name="{{ name }}" accept="image/png,image/jpeg"><span class="hint">{{ hint }}</span></label>
+{% if shown %}<div class="stationery-picture{{ ' on-brand' if dark }}"><img src="{{ shown }}" alt="The {{ label|lower }} saved now"></div>
+<label class="check"><input type="checkbox" name="remove_{{ name }}" value="1"> Remove it</label>{% endif %}
+{%- endmacro %}
+
+{% macro options(name, legend, choices, now) -%}
+<fieldset class="choices compact">
+  <legend>{{ legend }}</legend>
+  {% for key, label in choices.items() %}<label class="choice"><input type="radio" name="{{ name }}" value="{{ key }}"{% if key == now %} checked{% endif %}>
+    <span><span class="choice-title">{{ label }}</span></span></label>
+  {% endfor %}
+</fieldset>
+{%- endmacro %}
+
+{% macro looks(now) -%}
+<fieldset class="choices compact looks">
+  <legend>What a Summary PDF looks like</legend>
+  {% for key, label in k.SUMMARY_LOOKS.items() %}<label class="choice"><input type="radio" name="summary_look" value="{{ key }}"{% if key == now %} checked{% endif %}>
+    <span>{{ look_picture(key, brand) }}<span class="choice-title">{{ label }}</span></span></label>
+  {% endfor %}
+</fieldset>
+{%- endmacro %}
+
+{% block content %}
+{% set sample = url_for('stationery.client_sample', tenant_id=tenant.id) if tenant else url_for('stationery.sample') %}
+{% if tenant %}
+{{ tenant_header(tenant, 'overrides', title='Report covers and wording', back=('Defaults and overrides', url_for('client_overrides.page', tenant_id=tenant.id))) }}
+{{ scope('Applies to ' ~ tenant.name ~ ' only.', 'Anything you leave alone follows the setting for all clients.') }}
+{% else %}
+<div class="page-head"><div><h2 class="page-title">Report covers and wording</h2>
+  <div class="sub">The cover, letter, small print and company details on the PDFs your clients get. Your name, logo and colour are under <a href="{{ url_for('branding.settings') }}">Branding</a>.</div></div></div>
+{{ scope_here() }}
+{% endif %}
+<div class="grid-main">
+<form method="post" enctype="multipart/form-data" data-changes>
+  {{ csrf() }}
+  {% if tenant %}
+  <section class="card">
+    <h2>This client</h2>
+    <label>Letters are addressed to <input name="addressee" maxlength="{{ k.SHORT.addressee }}" value="{{ own.addressee }}" placeholder="e.g. Priya Shah">
+      <span class="hint">Blank writes to {{ writes_to ~ ", your contact there" if writes_to else tenant.name }}.</span></label>
+    <label>What a Summary PDF looks like <select name="summary_look"><option value="">As for all clients ({{ k.SUMMARY_LOOKS[shared.summary_look] }})</option>{% for key, label in k.SUMMARY_LOOKS.items() %}<option value="{{ key }}"{% if own.summary_look == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    {{ picture('client_logo', "The client's logo", 'On the cover page, beside the date. PNG or JPEG under 512 KB.', own.client_logo) }}
+  </section>
+  {% else %}
+  <section class="card">
+    <h2>Look</h2>
+    {{ looks(s.summary_look) }}
+    {{ options('paper', 'Paper', k.PAPERS, s.paper) }}
+    <label>Label <input name="label" maxlength="{{ k.SHORT.label }}" value="{{ s.label }}" placeholder="None">
+      <span class="hint">At the foot of every page, like Confidential. Blank leaves it out.</span></label>
+    {{ picture('logo_on_colour', 'Logo for coloured covers', 'A white version of your logo with a transparent background. Without one, your usual logo sits on a white panel.', s.logo_on_colour, dark=true) }}
+  </section>
+  {% endif %}
+
+  <section class="card" id="letter">
+    <h2>Cover letter</h2>
+    {% if tenant %}
+    <label>Letter <select name="letter">{% for key, label in k.LETTER_CHOICES.items() %}<option value="{{ key }}"{% if key == ('' if 'letter' not in own else 'on' if own.letter else 'off') %} selected{% endif %}>{{ label }}{% if not key %} ({{ 'with a letter' if shared.letter else 'no letter' }}){% endif %}</option>{% endfor %}</select></label>
+    {% else %}
+    <label class="check"><input type="checkbox" name="letter" value="1"{% if s.letter %} checked{% endif %}> Send reports with a letter</label>
+    {{ options('letter_on', 'Which reports get it', k.LETTER_ON, s.letter_on) }}
+    {% endif %}
+    <p class="footnote">It's dated the day the report is made. Anybody downloading or emailing a report can add it or leave it out.</p>
+    {% if tenant %}{% set usual = shared.letter_text or k.LETTER %}{% endif %}
+    <label>What it says <textarea name="letter_text" rows="10" maxlength="{{ k.MAX_LETTER }}"{% if tenant %} placeholder="{{ usual }}"{% endif %}>{{ (own.letter_text or '') if tenant else (s.letter_text or k.LETTER) }}</textarea>
+      <span class="hint">It starts with "Dear" and ends with "Yours sincerely" for you.{% if tenant %} Blank uses the letter for all clients.{% endif %}</span></label>
+    <div class="form-row">
+      <label>Signed by <input name="signer" maxlength="{{ k.SHORT.signer }}" value="{{ own.signer }}" placeholder="{{ (shared.signer if tenant) or 'e.g. Morgan Hale' }}"></label>
+      <label>Job title <input name="signer_title" maxlength="{{ k.SHORT.signer_title }}" value="{{ own.signer_title }}" placeholder="{{ (shared.signer_title if tenant) or 'e.g. Account manager' }}"></label>
+    </div>
+    {% if tenant %}<p class="footnote">With somebody else's name here, the saved signature is left off and there's space to sign by hand.</p>
+    {% else %}{{ picture('signature', 'Signature', 'A picture of it, ideally with a transparent background. Without one there\'s space to sign by hand.', s.signature) }}{% endif %}
+  </section>
+
+  <section class="card" id="wording">
+    <h2>Legal wording</h2>
+    <p>Printed at the end of every client report. The wording here is only a starting point and isn't legal advice, so have your own legal adviser check what you use.</p>
+    {% for n in k.NOTICES %}
+    {% set mine = (own.notices or {}).get(n.key, {}) %}
+    <div class="stationery-notice">
+    {% if tenant %}
+    <label>{{ n.title }} <select name="{{ n.key }}_on">
+      <option value="">As for all clients ({{ 'shown' if shared.has(n.key) else 'left out' }})</option>
+      <option value="on"{% if mine.on is defined and mine.on %} selected{% endif %}>Show it</option>
+      <option value="off"{% if mine.on is defined and not mine.on %} selected{% endif %}>Leave it out</option></select></label>
+    <label><span class="sr-only">{{ n.title }} wording</span><textarea name="{{ n.key }}_text" rows="3" maxlength="{{ k.MAX_TEXT }}" placeholder="{{ shared.text(n.key) }}">{{ mine.text }}</textarea></label>
+    {% else %}
+    <label class="check"><input type="checkbox" name="{{ n.key }}_on" value="1"{% if s.has(n.key) %} checked{% endif %}> <strong>{{ n.title }}</strong></label>
+    <label><span class="sr-only">{{ n.title }} wording</span><textarea name="{{ n.key }}_text" rows="{{ 6 if n.key == 'liability' else 3 }}" maxlength="{{ k.MAX_TEXT }}">{{ s.text(n.key) }}</textarea></label>
+    {% endif %}
+    </div>
+    {% endfor %}
+  </section>
+
+  {% if not tenant %}
+  <section class="card" id="company">
+    <h2>Company details</h2>
+    <p class="footnote">Printed at the foot of the letter and the end of each report. Fill in what your country asks for on business letters; blank ones are left out.</p>
+    <label>Registered name <input name="legal_name" maxlength="{{ k.SHORT.legal_name }}" value="{{ s.legal_name }}" placeholder="e.g. Harbour IT Services Ltd"></label>
+    <div class="form-row">
+      <label>Company number <input name="number" maxlength="{{ k.SHORT.number }}" value="{{ s.number }}"></label>
+      <label>Registered in <input name="place" maxlength="{{ k.SHORT.place }}" value="{{ s.place }}" placeholder="e.g. England and Wales"></label>
+    </div>
+    <label>Registered office <input name="address" maxlength="{{ k.SHORT.address }}" value="{{ s.address }}"></label>
+    <label>VAT or tax number <input name="tax" maxlength="{{ k.SHORT.tax }}" value="{{ s.tax }}"></label>
+  </section>
+  {% endif %}
+  <div class="form-actions"><button class="primary">Save</button></div>
+</form>
+<aside class="card">
+  <h2>See it on a PDF</h2>
+  <p>A short made-up report{% if tenant %} for {{ tenant.name }}{% endif %}, with what's saved now.</p>
+  {% if can_open(sample) %}<p><a class="btn" href="{{ sample }}">{{ icon('download') }} Sample PDF</a></p>{% else %}<p class="muted small">The sample isn't part of the demo. Any client's report shows the same cover and wording.</p>{% endif %}
+  <h3>Words that fill themselves in</h3>
+  <dl class="kv stacked">{% for word, what in placeholders.items() %}<dt><code>{{ word }}</code></dt><dd>{{ what|capitalize }}</dd>{% endfor %}</dl>
+  <p class="muted small">Use them in the letter and the legal wording, braces included. <code>{report}</code> and <code>{about}</code> work in the letter only.</p>
+</aside>
+</div>
+{% if not tenant %}{{ clients_that_differ(differing, 'letter, logo or wording', 'stationery') }}{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}

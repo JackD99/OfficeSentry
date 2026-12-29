@@ -1185,6 +1185,15 @@ def licences(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         accounts.add(row, flag)
     report.sections = [subs, accounts, overlaps]
 
+    if users is not None and summary.stale_available and summary.trials_known:
+        report.facts["licences"] = {
+            "bought": sum(line.purchased for line in paid.values()),
+            "unassigned": sum(line.unassigned for line in paid.values()),
+            "disabled": sum(line.on_disabled_users for line in paid.values()),
+            "inactive": sum(line.on_stale_users for line in paid.values()),
+            "waste": {p.label: Money(p.monthly, currency) for p in summary.waste_parts},
+            "held": Money(sum(p.monthly for p in summary.waste_parts if p.check_first), currency),
+        }
     wasted = sum(line.wasted_units for line in paid.values())
     priced = any(line.monthly_price is not None for line in paid.values())
     unpriced = sum(line.wasted_units for line in paid.values() if line.monthly_price is None)

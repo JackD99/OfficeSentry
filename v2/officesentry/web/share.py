@@ -59,7 +59,7 @@ def _files(r: schemes.SchemeResult) -> dict[str, IssuedFile]:
         "txt": ("text/plain; charset=utf-8", scheme_export.to_text(r, brand.display_name).encode("utf-8")),
     }
     if export.pdf_available():
-        pdf = pdf_response("reports/scheme_pack.html", stem, r=r, V=schemes)
+        pdf = pdf_response("reports/scheme_pack.html", stem, r=r, V=schemes, no_letter=True)
         built["pdf"] = (MIMETYPES["pdf"], pdf.get_data())
     return {
         ext: IssuedFile(

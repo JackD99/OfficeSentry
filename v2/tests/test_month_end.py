@@ -44,6 +44,8 @@ def _plan(client, tenants, mode="approval", delivery_="email", **extra):
         "name": "Monthly",
         "reports": ["review"],
         "include_xlsx": "1",
+        "pdf_style": "detailed",
+        "pdf_legal": "1",
         "day_of_month": "1",
         "hour": "8",
         "timezone": "UTC",

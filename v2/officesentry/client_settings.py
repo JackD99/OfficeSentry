@@ -14,6 +14,7 @@ works out the value in force from what's here, and everything else asks that mod
 * ``phone_numbers.show_full(conn, tenant_id)``: whether its phone numbers show in full;
 * ``share_links.allowed(conn, tenant_id)``: whether links for auditors work for it;
 * ``reports.branding.load(conn, tenant_id)``: who its people contact for support;
+* ``reports.stationery.load(conn, tenant_id)``: the letter, logo and wording its reports carry;
 * ``daytime.choice(conn, tenant_id)``: whether its security data is read through the day as well;
 * ``seats.rules(conn, tenant_id)``: which of its people and computers count towards its bill;
 * ``standards.in_review(conn, tenant_id)``: which of its standards its monthly review shows.
@@ -73,6 +74,8 @@ TICKET_KEYS = tuple(
 )
 # One value, not three: a client's own contact name must never sit beside the default contact's phone number.
 SUPPORT_KEY = "support_contact"
+# Its own letter, logo and wording on its reports, as one value (reports/stationery.py). Set on a page of its own.
+STATIONERY_KEY = "report_stationery"
 DAYTIME_KEY = "collect.daytime"  # whether its security data is read through the day too (daytime.py)
 LOOKUP_KEY = "domain_lookups"  # "off" leaves the client out of domain lookups (domain_lookups.py)
 SHARE_KEY = "share_links"  # "off": no link for auditors can be made or opened for it (share_links.py)
@@ -108,6 +111,7 @@ KEYS = frozenset(
         *ALERT_KEYS,
         *TICKET_KEYS,
         SUPPORT_KEY,
+        STATIONERY_KEY,
         LOOKUP_KEY,
         SHARE_KEY,
         PARTS_KEY,

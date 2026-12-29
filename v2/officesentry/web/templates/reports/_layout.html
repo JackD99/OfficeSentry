@@ -4,10 +4,10 @@
       doc_title     report name, e.g. "Monthly Security & Licensing Review"
       client        who it's for (the client's name, or "All clients")
       cover_meta    <div><dt>..</dt><dd>..</dd></div> pairs under the cover band
-      cover_status  optional verdict shown on the cover
+      cover_status  optional verdict the report opens with
       contents      optional <li><a href="#id">Section</a></li> items: the PDF
-                    cover lists them with page numbers
-      footer_note   page footer after "Confidential" (default: Prepared for <client>)
+                    lists them with page numbers, after the verdict
+      footer_note   page footer after the label (default: Prepared for <client>)
       toolbar       links and download buttons (web only)
       staff_bar     optional links only staff see, under the toolbar (web only)
       body          the report itself
@@ -15,12 +15,27 @@
     Set `compact_cover = true` before extending for one-page documents and
     `document = true` for table reports (detail, all clients, changes), with
     `wide = true` for landscape pages.
+    Say whose report it is, before extending or at the top of the child:
+      client_of     the client's row (anything with its id): its own letter, logo and wording are used
+      internal      true for the MSP's own (every client's figures): no letter, no notices to clients
+      paperwork     true for a form or instructions: no letter or notices, which are about a report
+      letter_about  a sentence for the letter on what it shows
+      no_letter     true for somebody other than the client, like an auditor: the letter is to the client
+      about_one     true when client is a person or a thing, and doc_title the client it belongs to
+    What a report is printed on (paper, letter, notices, company details) is reports/stationery.py.
     Needs: pdf, css_href, brand (injected), and report.css components.
     print_view (web/printing.py) is the browser-made PDF: the page as it
     prints, opening the print window, for servers without WeasyPrint.
     preview (an editor's or reviewer's preview pane) leaves the toolbar out;
     paper draws the page light, as the PDF is, whatever the viewer's theme. Otherwise the page is light or
     dark as the viewer chose under Account, Appearance; a colour theme never reaches a client report. -#}
+{%- set internal = internal is defined and internal -%}
+{%- set paperwork = paperwork is defined and paperwork -%}
+{%- set about_one = about_one is defined and about_one -%}
+{%- set own = stationery_for(client_of if client_of is defined else none) -%}
+{%- set printed = pdf or print_view or (paper is defined and paper) -%}
+{%- set compact = compact_cover and (internal or paperwork or not own.letter or own.letter_on != 'every') -%}
+{%- set said = [] if internal or paperwork else own.said(self.client()|striptags|trim, brand.display_name) -%}
 <!doctype html>
 <html lang="en"{% if pdf or print_view or (paper is defined and paper) %} data-theme="light"{% elif look is defined and look.theme %} data-theme="{{ look.theme }}"{% endif %}>
 <head>
@@ -28,7 +43,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% if print_view %}{{ print_name }}{% else %}{{ self.doc_title() }}: {{ self.client() }}{% endif %}</title>
   <link rel="stylesheet" href="{{ css_href }}">
-  {% if pdf %}<style>{{ brand.css|safe }}</style>
+  {% if pdf or print_view %}<style{% if print_view %} nonce="{{ csp_nonce }}"{% endif %}>{{ style_css(own)|safe }}{{ own.css|safe }}</style>
   {% else %}<link rel="stylesheet" href="{{ url_for('branding.brand_css', v=brand.version) }}">{% endif %}
   {#- The public demo's tour (web/demo_tours.py) stops at a client's report too: never in a PDF, print or preview. -#}
   {% set touring = demo_tour if demo_tour and not pdf and not print_view and not (preview is defined and preview) %}
@@ -45,32 +60,47 @@
 </nav>
 {% elif not pdf and not (preview is defined and preview) %}<nav class="toolbar">{% block toolbar %}{% endblock %}</nav>{% block staff_bar %}{% endblock %}{% endif %}
 <main>
-<article class="{{ 'doc-compact' if compact_cover }}{{ ' document' if document }}{{ ' wide' if wide }}">
-<header class="cover{% if compact_cover %} compact{% endif %}">
-  <div class="doc-strings" aria-hidden="true"><span class="t">{% block doc_title %}{% endblock %}</span><span class="c">{% block client %}{% endblock %}</span><span class="f">{% block footer_note %}Prepared for {{ self.client() }}{% endblock %}</span></div>
+<article class="{{ 'doc-compact' if compact }}{{ ' document' if document }}{{ ' wide' if wide }}">
+<header class="cover{{ ' compact' if compact }}">
+  <div class="doc-strings" aria-hidden="true"><span class="t">{% block doc_title %}{% endblock %}</span><span class="c">{% block client %}{% endblock %}</span><span class="f">{% if own.label %}{{ own.label }}  ·  {% endif %}{% block footer_note %}Prepared for {{ self.client() }}{% endblock %}</span></div>
   <div class="runhead">{% if brand.logo %}<img src="{{ brand.logo }}" alt="{{ brand.display_name }}">{% else %}{{ brand.display_name }}{% endif %}</div>
   <div class="cover-band">
-    <div class="cover-logo">{% if brand.logo %}<span class="chip"><img src="{{ brand.logo }}" alt="{{ brand.display_name }}"></span>{% else %}<span class="msp{{ ' long' if brand.display_name|length > 24 }}">{{ brand.display_name }}</span>{% endif %}</div>
+    <div class="cover-logo">
+      {%- if own.logo_on_colour and printed %}<img src="{{ own.logo_on_colour }}" alt="{{ brand.display_name }}">
+      {%- elif brand.logo %}<span class="chip"><img src="{{ brand.logo }}" alt="{{ brand.display_name }}"></span>
+      {%- else %}<span class="msp{{ ' long' if brand.display_name|length > 24 }}">{{ brand.display_name }}</span>{% endif -%}
+    </div>
     <div class="cover-titles">
-      <div class="eyebrow">{{ self.doc_title() }}</div>
-      <h1>{{ self.client() }}</h1>
+      {% set title, about = (self.client(), self.doc_title()) if about_one else (self.doc_title(), self.client()) %}
+      <h1{% if title|trim|length > 34 %} class="long"{% endif %}>{{ title }}</h1>
+      <p class="cover-for">{{ about }}</p>
       {% block cover_subtitle %}{% endblock %}
     </div>
   </div>
-  <dl class="cover-meta">{% block cover_meta %}{% endblock %}</dl>
-  <div class="cover-status">{% block cover_status %}{% endblock %}</div>
-  {#- A long contents list goes in two columns, so it stays clear of the cover's foot (report.css). A client's long name
-      takes two lines, here and in the sentence above, and leaves room for fewer. -#}
-  {% set toc = self.contents()|trim %}
-  {% if toc %}<nav class="toc{{ ' long' if toc.count('<li') > (8 if self.client()|trim|length > 30 else 10) }}" aria-label="Contents"><div class="col-title">In this report</div><ol>{% block contents %}{% endblock %}</ol></nav>{% endif %}
-  <div class="cover-foot">
-    {% if brand.contact %}<div class="contact">{{ brand.display_name }} · {{ brand.contact }}</div>{% endif %}
-    Confidential. This report describes security settings for {{ self.client() }}; share it only with people who need it.
-  </div>
+  {% if printed and not compact and own.client_logo %}<div class="cover-client-logo"><img src="{{ own.client_logo }}" alt="{{ self.client() }}"></div>{% endif %}
+  {% set meta %}{% block cover_meta %}{% endblock %}{% endset %}{% if meta|trim %}<dl class="cover-meta">{{ meta }}</dl>{% endif %}
 </header>
+{#- The letter goes with a cover page, so a report in a band at the top of page one has neither. -#}
+{% if printed and not compact and own.letter and not internal and not paperwork and not no_letter %}
+{% set letter_client, letter_title = self.client()|striptags|trim, self.doc_title()|striptags|trim %}{% include "reports/styles/_letter.html" %}
+{% endif %}
+{#- A long contents list goes in two columns. The answer comes before it, and the report carries on after it. -#}
+{% set toc = self.contents()|trim %}
+<div class="opening{{ ' bare' if not toc and not self.cover_status()|trim }}">
+  <div class="cover-status">{% block cover_status %}{% endblock %}</div>
+  {% if toc %}<nav class="toc{{ ' long' if toc.count('<li') > 10 }}" aria-label="Contents"><div class="col-title">In this report</div><ol>{% block contents %}{% endblock %}</ol></nav>{% endif %}
+</div>
 <div class="content">
 {% block body %}{% endblock %}
 </div>
+{% if said or (own.company_line and not internal) %}
+<footer class="notices" data-verbatim>
+  {% if said %}<h2>Important information</h2>
+  <div class="notice-list">{% for title, words in said %}<p><strong>{{ title }}.</strong> {{ words }}</p>
+  {% endfor %}</div>{% endif %}
+  {% if own.company_line %}<p class="company-line">{{ own.company_line }}</p>{% endif %}
+</footer>
+{% endif %}
 {% if brand.report_footer %}<footer class="report-footer" data-verbatim>{{ brand.report_footer }}</footer>{% endif %}
 </article>
 </main>

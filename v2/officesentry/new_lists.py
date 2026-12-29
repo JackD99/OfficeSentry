@@ -18,7 +18,7 @@ from .findings import OPENED
 from .mail_text import mail_name
 from .mailer import Email, MailError
 from .new_rows import MAYBE, NEW, Check
-from .reports import branding, data_reports, findings_report, rollups, views
+from .reports import branding, data_reports, findings_report, pdf_choice, rollups, views
 from .reports.data_reports import DataReport, Link, Section
 from .snapshot import TenantSnapshot
 from .text import day, listed, plural, verb
@@ -489,13 +489,14 @@ def build(app, conn, schedule, contacts, look: Look, *, attach: bool = True) -> 
     files, attachments = [], []
     if not look.starts:
         brand = branding.load(conn)
+        pdf, links = pdf_choice.emailed(schedule), delivery.nobody_there(contacts)
         for one in look.lists:
             if not any(c.news for c in one.checks):
                 continue
             stem = delivery.view_stem(one.view, look.who)
             files += [(one.view.title, name) for _, name in delivery.view_plan(one.view, stem)]
             if attach:
-                attachments += delivery.view_files(app, conn, one.file, one.view, stem, brand)
+                attachments += delivery.view_files(app, conn, one.file, one.view, stem, brand, pdf, links)
     message = schedule["message"]
     if not look.across:
         message = delivery.fill_placeholders(message, look.who, "")

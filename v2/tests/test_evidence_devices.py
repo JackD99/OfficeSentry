@@ -279,7 +279,7 @@ def test_what_is_sent_leaves_them_out_too(app, db, alpha, monkeypatch):
     found_out(db, alpha)
     portal.save(db, portal.Choice(portal.EVERYTHING.pages, frozenset(), None), "admin", alpha)
     tenant, kept = store.get_tenant(db, alpha), []
-    monkeypatch.setattr(delivery, "_pdf", lambda app, template, **kw: kept.append(kw["r"]) or b"")
+    monkeypatch.setattr(delivery, "_pdf", lambda app, template, *a, **kw: kept.append(kw["r"]) or b"")
     delivery._attachments(app, db, tenant, ["evidence"], False, datetime.now(UTC))
     (sent,) = kept
     assert sent.scheme.key == "insurance" and sent.by_key["patching_14_days"].verdict == MANUAL

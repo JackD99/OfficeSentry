@@ -24,6 +24,7 @@ from ..reports import (
     branding,
     data_reports,
     defaults,
+    documents,
     kept_rows,
     month_changes,
     one_app,
@@ -757,7 +758,8 @@ def our_work_pdf():
     work = _our_work()
     named = request.args.get("names") != "0"
     name = _our_work_name(work) + ("" if named else "-without-names")
-    resp = pdf_response("reports/our_work.html", name, work=work, named=named, prepared=datetime.now(UTC))
+    report = documents.our_work(work, named, scope().label, datetime.now(UTC))
+    resp = pdf_response("reports/detail.html", name, report=report)
     audit(g.db, g.user["username"], "rollup_downloaded", None, f"{name}.pdf")
     return resp
 
@@ -951,7 +953,8 @@ def rollup_download(key: str, ext: str):
 def rollup_pdf(key: str):
     data = _rollup_or_404(key)
     line = since.line(data, request.args.get("show", ""))
-    resp = pdf_response("reports/rollup.html", _across_name(key), rollup=data, since=line)
+    report = documents.rollup(data, scope().label, line)
+    resp = pdf_response("reports/detail.html", _across_name(key), report=report)
     audit(g.db, g.user["username"], "rollup_downloaded", None, f"{key}.pdf")
     return resp
 
@@ -1000,14 +1003,8 @@ def changes():
 def changes_pdf():
     days = _days()
     summaries, totals = _across_changes(days)
-    resp = pdf_response(
-        "reports/changes.html",
-        _across_name("changes", f"{days}-days"),
-        summaries=summaries,
-        totals=totals,
-        days=days,
-        generated_at=datetime.now(UTC),
-    )
+    report = documents.all_changes(summaries, totals, days, scope().label, datetime.now(UTC))
+    resp = pdf_response("reports/detail.html", _across_name("changes", f"{days}-days"), report=report)
     audit(g.db, g.user["username"], "rollup_downloaded", None, f"changes-{days}d.pdf")
     return resp
 
@@ -1149,7 +1146,8 @@ def _together(t, page: dict) -> dict:
 def tenant_changes_pdf(tenant_id: int):
     t = tenant_or_404(tenant_id)
     page = _tenant_changes(t)
-    resp = pdf_response("reports/tenant_changes.html", tables.filename("changes", page["slug"], t["name"]), **page)
+    name = tables.filename("changes", page["slug"], t["name"])
+    resp = pdf_response("reports/detail.html", name, report=documents.changes(page["report"], page["title"]))
     audit(g.db, g.user["username"], "report_downloaded", t["id"], f"changes-{page['slug']}.pdf")
     return resp
 

@@ -65,6 +65,7 @@ from scripts import (  # noqa: E402
     demo_renewals,
     demo_score,
     demo_seats,
+    demo_stationery,
     demo_told,
     demo_year_plan,
 )
@@ -2336,6 +2337,8 @@ def sharepoint(
         if u["id"] == "du1"
     ]
     onedrives[0]["storageUsedInBytes"] = NEARLY_FULL  # Ann's: what's filling it is in the storage report
+    # OneDrive fills up at the same pace, to what the OneDrives above hold today.
+    newest, held = history[0]["storageUsedInBytes"], sum(d["storageUsedInBytes"] for d in onedrives)
     return {
         "SITES": sites,
         "DRIVES": drives,
@@ -2345,6 +2348,9 @@ def sharepoint(
         "RECYCLE_BIN": recycle,
         "SITE_USAGE": usage,
         "SITE_STORAGE": history,
+        "ONEDRIVE_STORAGE": [
+            {**h, "storageUsedInBytes": int(h["storageUsedInBytes"] / newest * held)} for h in history
+        ],
         "ONEDRIVE_USAGE": onedrives,
         "DELTA": delta,
         "DELTA_CHANGES": shared["DELTA_CHANGES"],
@@ -2710,7 +2716,7 @@ ADMIN_METHODS = {"u4": "fido2", "u3": "microsoftAuthenticatorPush", "u5": "micro
 def mfa_registration(t: dict, everyone: list[dict], staff_rows: list[dict]) -> list[dict]:
     """MFA registration: the fixtures' rows and the staff's. On a client whose admins all have MFA, each admin
     has a method, so its grade isn't held at E by an admin without one."""
-    rows = graphdata.REGISTRATION_DETAILS
+    rows = [r for r in graphdata.REGISTRATION_DETAILS if r["id"] != "u6"]  # who isn't in the demo's directory
     if t.get("admins_mfa"):
         held = graphdata.ROLE_ASSIGNMENTS + graphdata.ROLE_ELIGIBILITY  # the eligible admin isn't in the user list
         people = {a["principalId"]: a["principal"] for a in held if a.get("principal")}
@@ -3554,6 +3560,7 @@ def populate(
     settings[real_clients.ANSWERS] = json.dumps(done | out)
     if (png := logo_png(msp, accent)) and (uri := branding.logo_data_uri(png)):
         settings["brand_logo"] = uri
+    settings |= demo_stationery.setting(msp)
     for key, value in settings.items():
         db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, value))
     # A report design to show under Custom reports, and a quarter's worth of project decisions behind it.

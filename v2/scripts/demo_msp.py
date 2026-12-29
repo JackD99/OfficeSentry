@@ -33,6 +33,7 @@ import demo_renewals
 import demo_score
 import demo_seats
 import demo_settings
+import demo_stationery
 import demo_told
 import demo_year_plan
 import responses
@@ -896,6 +897,7 @@ def populate(db, vault, cfg=None, *, clients: list[Client] | None = None, say=la
     }
     if (png := dd.logo_png("Harbour IT", "#2b4a6b")) and (uri := branding.logo_data_uri(png)):
         look["brand_logo"] = uri
+    look |= demo_stationery.setting("Harbour IT")
     for key, value in look.items():
         db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, value))
     if clients is None:

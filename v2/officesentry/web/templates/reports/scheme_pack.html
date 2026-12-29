@@ -1,5 +1,7 @@
 {% extends "reports/_layout.html" %}
 {% import "reports/_components.html" as ui with context %}
+{%- set client_of = r.tenant -%}
+{%- set letter_about = 'It shows how your Microsoft 365 measures up against ' ~ r.scheme.title ~ ', what to fix, and the evidence we found for each part.' -%}
 {%- set n = r.counts -%}
 {%- set TONE = {'Pass': 'yes', 'Fail': 'no', 'Partly': 'partly', 'Your evidence': 'not-known', 'Not collected': 'not-known'} -%}
 {%- set ANSWER_TONE = {'Yes': 'yes', 'Answered': 'yes', 'Partly': 'partly', 'No': 'no', 'Your input': 'not-known', 'Not known': 'not-known'} -%}
@@ -68,7 +70,7 @@
 {% endif %}
 
 {% if r.all_year %}
-<section id="all-year" class="keep">
+<section id="all-year">
   <h2>Were these policies on all year?</h2>
   <p class="section-intro">The Conditional Access policies these controls rest on, over the last 12 months. {{ r.all_year.read }} {{ r.all_year.key }}</p>
   <table class="answers-table year-table">
@@ -79,12 +81,12 @@
 {% endif %}
 
 {% if r.to_fix or r.to_review %}
-<section id="fix" class="keep">
+<section id="fix">
   <h2>{{ r.scheme.fix_heading }}</h2>
   <p class="section-intro">{% if r.scheme.strict %}An assessor won't accept a gap in these. Each one names the accounts or settings behind it and the fix.{% elif r.scheme.unread %}The settings that aren't met, or only partly, with what to change for each. Check who would be affected first.{% else %}The controls most likely to be queried, with the fix for each.{% endif %}</p>
   <ol class="actions">
     {% for c in r.to_fix + r.to_review %}<li>
-      <div class="act-title">{{ c.control.ref }} {{ c.control.title }}{% if c.control.autofail %} (auto-fail){% endif %}</div>
+      <div class="act-title"><a href="#control-{{ c.control.key }}">{{ c.control.ref }} {{ c.control.title }}</a>{% if c.control.autofail %} (auto-fail){% endif %}</div>
       <p class="act-why">{% if c.gaps %}{{ c.gaps[0].strip() }}{% endif %}{% if c.fix %} Fix: {{ c.fix.rstrip('.') }}.{% endif %}</p>
     </li>{% endfor %}
   </ol>
@@ -92,7 +94,7 @@
 {% endif %}
 
 {% for t in r.themes %}
-<section id="theme-{{ t.theme.key }}" class="page-break">
+<section id="theme-{{ t.theme.key }}">
   <div class="check-head"><h2>{{ t.theme.title }}</h2><span class="answer answer-{{ TONE[t.verdict] }}">{{ r.scheme.say(t.verdict) }}</span></div>
   <p class="section-intro">{{ t.theme.intro }}</p>
   {% for c in t.controls %}

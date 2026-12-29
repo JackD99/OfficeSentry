@@ -105,6 +105,7 @@ from . import (
     one_off,
     own_app,
     own_checks,
+    pdf_choices,
     people,
     places,
     projects,
@@ -127,6 +128,7 @@ from . import (
     specific,
     standard_answers,
     standards,
+    stationery_pages,
     styleguide,
     support,
     switcher,
@@ -415,8 +417,9 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         nonce = getattr(g, "csp_nonce", "")
         # A rendered email preview sets its own, stricter policy and may be framed by the portal.
         override = g.get("csp_override")
+        own_style = f" 'nonce-{nonce}'" if g.get("own_style") else ""  # a report printed by the browser (printing.py)
         resp.headers["Content-Security-Policy"] = override or (
-            f"default-src 'self'; script-src 'self' 'nonce-{nonce}'; style-src 'self'; "
+            f"default-src 'self'; script-src 'self' 'nonce-{nonce}'; style-src 'self'{own_style}; "
             "img-src 'self' data:; object-src 'none'; base-uri 'none'; "
             "frame-ancestors 'none'; form-action 'self'"
         )
@@ -723,6 +726,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(projects.bp)
     app.register_blueprint(prospects.bp)
     app.register_blueprint(seats.bp)
+    app.register_blueprint(stationery_pages.bp)
+    app.register_blueprint(pdf_choices.bp)
     app.register_blueprint(bills.bp)
     app.register_blueprint(renewals.bp)
     app.register_blueprint(year_plan.bp)

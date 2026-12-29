@@ -52,7 +52,7 @@ from . import (
 from .checks import RULES, SEVERITY_RANK
 from .db import audit, transaction, utcnow
 from .findings import IS_NEWS, finding_key
-from .reports import designs, monthly_review, precomputed, summary
+from .reports import designs, monthly_review, pdf_choice, precomputed, summary
 from .reports.precomputed import Rows, stored_rows
 from .text import plural
 
@@ -128,6 +128,7 @@ PLAN_COLUMNS = (
     "name",
     "reports",
     "include_xlsx",
+    "pdf",
     "day_of_month",
     "hour",
     "timezone",
@@ -140,6 +141,7 @@ PLAN_COLUMNS = (
 
 
 def save_plan(conn, values: dict, user: str, plan_id: int | None = None) -> int:
+    values = {"pdf": "", **values}
     params = [json.dumps(values["reports"]) if k == "reports" else values[k] for k in PLAN_COLUMNS]
     if plan_id is None:
         return conn.execute(
@@ -177,6 +179,7 @@ def apply_plan(conn, plan, tenant_ids: list[int], user: str, default_tz: str, no
     cols = {
         "reports": plan["reports"],
         "include_xlsx": plan["include_xlsx"],
+        "pdf": plan["pdf"],
         "message": plan["message"],
         "subject": plan["subject"],
         "frequency": "monthly",
@@ -1327,6 +1330,7 @@ def render_files(
         now,
         report,
         review_context={"month_end": month},
+        pdf=pdf_choice.emailed(plan),
     )
 
 

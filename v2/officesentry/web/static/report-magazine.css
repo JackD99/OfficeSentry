@@ -1,0 +1,78 @@
+/* The Magazine style of a PDF report, for a client's owner. Newsreader for reading, Archivo for labels and figures.
+   The cover is the MSP's colour (--deep, styles.css); --spot is the one bright colour inside. */
+@font-face { font-family: Head; src: url("fonts/NewsreaderDisplay-500-latin.woff2") format("woff2"); font-weight: 500; }
+@font-face { font-family: Head; src: url("fonts/NewsreaderDisplay-400i-latin.woff2") format("woff2"); font-weight: 400; font-style: italic; }
+@font-face { font-family: "Head Ext"; src: url("fonts/NewsreaderDisplay-500-latin-ext.woff2") format("woff2"); font-weight: 500; }
+@font-face { font-family: "Head Ext"; src: url("fonts/NewsreaderDisplay-400i-latin-ext.woff2") format("woff2"); font-weight: 400; font-style: italic; }
+@font-face { font-family: Read; src: url("fonts/NewsreaderText-400-latin.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: Read; src: url("fonts/NewsreaderText-600-latin.woff2") format("woff2"); font-weight: 600; }
+@font-face { font-family: "Read Ext"; src: url("fonts/NewsreaderText-400-latin-ext.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "Read Ext"; src: url("fonts/NewsreaderText-600-latin-ext.woff2") format("woff2"); font-weight: 600; }
+@font-face { font-family: Label; src: url("fonts/ArchivoNarrow-400-latin.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: Label; src: url("fonts/ArchivoNarrow-700-latin.woff2") format("woff2"); font-weight: 700; }
+@font-face { font-family: "Label Ext"; src: url("fonts/ArchivoNarrow-400-latin-ext.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "Label Ext"; src: url("fonts/ArchivoNarrow-700-latin-ext.woff2") format("woff2"); font-weight: 700; }
+:root { --spot: #b3441e; --panel: #e9edf1; --ink: #16202b; }
+@page {
+  size: A4; margin: 23mm 14mm 18mm;
+  @top-left { content: string(name); font: 700 8.4pt Label, "Label Ext", sans-serif; color: #16202b; border-bottom: 0.6pt solid #16202b; vertical-align: bottom; padding-bottom: 2mm; margin-bottom: 8mm; width: 100%; }
+  @bottom-left { content: string(foot); font: 8pt Label, "Label Ext", sans-serif; color: #55616d; }
+  @bottom-right { content: counter(page); font: 700 9pt Label, sans-serif; color: #16202b; }
+}
+@page cover { margin: 0; @top-left { content: none; border: 0; } @bottom-left { content: none; } @bottom-right { content: none; } }
+@page letter { @top-left { content: none; border: 0; } @bottom-left { content: none; } @bottom-right { content: none; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 12.6pt/1.42 Read, "Read Ext", serif; color: var(--ink); }
+p, h1, h2, h3, table { margin: 0; padding: 0; } b { font-weight: 600; } a { color: inherit; }
+.strings { height: 0; overflow: hidden; } .strings .t { string-set: name content(); } .strings .f { string-set: foot content(); }
+.cover { page: cover; position: relative; height: 297mm; background: var(--deep); color: #fff; overflow: hidden; break-after: page; }
+.art { position: absolute; left: 0; top: 0; width: 210mm; height: 297mm; } .art svg { display: block; width: 210mm; height: 297mm; }
+.mast { position: absolute; left: 14mm; right: 14mm; top: 10mm; display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 0.6pt solid rgba(255, 255, 255, 0.55); padding-bottom: 3.5mm; }
+.mast .msp { font: 700 16pt/1.1 Label, "Label Ext", sans-serif; max-width: 112mm; } .cover img { display: block; max-height: 10mm; max-width: 50mm; } .chip { display: inline-block; background: #fff; border-radius: 1mm; padding: 1.6mm 2.4mm; }
+.mast p { max-width: 66mm; font: 700 9pt/1.35 Label, "Label Ext", sans-serif; text-align: right; }
+.cover h1 { position: absolute; left: 13mm; right: 12mm; top: 34mm; font: 500 52pt/0.94 Head, "Head Ext", serif; letter-spacing: -0.035em; }
+.cover h1.large { font-size: 80pt; line-height: 0.88; max-width: 178mm; } .cover h1.huge { font-size: 112pt; line-height: 0.86; width: 130mm; }
+.deck { position: absolute; left: 14mm; top: 98mm; width: 145mm; font-size: 16.5pt; line-height: 1.25; } .huge + .deck { top: 113mm; width: 120mm; }
+.plain h1 { font-size: 74pt; top: 52mm; } .plain h1 + .deck { top: auto; bottom: 62mm; font-size: 24pt; line-height: 1.22; width: 165mm; } .plain { border-top: 0; }
+.feet { position: absolute; left: 0; right: 0; bottom: 0; padding: 5mm 14mm 11mm; background: var(--deeper); } .feet .for { font: 700 10pt/1.2 Label, "Label Ext", sans-serif; padding-bottom: 3mm; } .feet .chip { position: absolute; right: 14mm; top: 4mm; } .feet .chip img { max-height: 7mm; }
+.lines { display: grid; grid-template-columns: 1fr 1fr 1fr; column-gap: 7mm; border-top: 0.6pt solid rgba(255, 255, 255, 0.55); padding-top: 3.5mm; font-size: 11pt; line-height: 1.3; } .lines b { display: block; font-size: 13pt; }
+
+.page { break-after: page; } .page:last-of-type { break-after: auto; }
+h2 { font: 500 50pt/0.95 Head, "Head Ext", serif; letter-spacing: -0.032em; margin-bottom: 6mm; max-width: 170mm; break-after: avoid; } h2.lesser { font-size: 27pt; line-height: 1; margin-bottom: 2.5mm; } .last > h2 { font-size: 42pt; margin-bottom: 5mm; }
+h2.long { font-size: 40pt; } h3 { font: 700 11.5pt/1.2 Label, "Label Ext", sans-serif; break-after: avoid; }
+.standfirst { font-size: 18pt; line-height: 1.27; color: #3b4a59; max-width: 155mm; margin-bottom: 8mm; }
+.article { columns: 3; column-gap: 6mm; margin-bottom: 11mm; } .article.brief { columns: 2; column-gap: 8mm; font-size: 14pt; } .article p + p { text-indent: 4mm; }
+.drop { float: left; font: 500 52pt/0.76 Head, serif; color: var(--spot); padding: 1.4mm 2mm 0 0; }
+.beside { display: grid; grid-template-columns: 1fr 66mm; column-gap: 10mm; align-items: end; break-inside: avoid; }
+.pull { font: italic 400 29pt/1.06 Head, "Head Ext", serif; letter-spacing: -0.022em; color: var(--spot); }
+.panel { background: var(--panel); padding: 6mm; } .panel h3 { margin-bottom: 2.5mm; }
+.kpi { border-top: 0.5pt solid #a9b4be; padding: 2.4mm 0; font: 9.6pt/1.3 Label, "Label Ext", sans-serif; } .kpi span { float: left; padding-top: 1.6mm; } .kpi b { display: block; text-align: right; font: 500 19pt/1 Head, serif; } .kpi small { display: block; text-align: right; font-size: 8.6pt; color: #4a5966; margin-top: 0.8mm; }
+.decision { border-top: 1pt solid var(--ink); padding-top: 3.6mm; margin-bottom: 5.5mm; display: grid; grid-template-columns: 27mm 1fr; column-gap: 4mm; break-inside: avoid; } .num { font: 500 62pt/0.78 Head, serif; color: var(--spot); letter-spacing: -0.04em; }
+.decision h3 { font: 500 22pt/1.1 Head, "Head Ext", serif; letter-spacing: -0.018em; margin-bottom: 2mm; } .request { font: 11pt/1.4 Label, "Label Ext", sans-serif; margin-top: 2mm; } .request b { font-weight: 700; }
+.grades { display: flex; justify-content: space-between; column-gap: 5mm; break-inside: avoid; } .grades b { display: block; font: 500 42pt/0.9 Head, serif; } .grades span { font: 9.6pt/1.2 Label, "Label Ext", sans-serif; } .spot { color: var(--spot); }
+.split { display: grid; grid-template-columns: 1fr 50mm; column-gap: 9mm; } .counts b { display: block; font: 500 42pt/0.9 Head, serif; letter-spacing: -0.04em; } .counts span { display: block; line-height: 1.25; margin: 1mm 0 5mm; } .counts span:last-child { margin-bottom: 0; }
+.gone { margin: 7mm 0 1.5mm; } .fixed { font: 10pt/1.35 Label, "Label Ext", sans-serif; margin-bottom: 1mm; }
+.rows { width: 100%; border-collapse: collapse; } .rows th, .rows td { font: 10pt/1.32 Label, "Label Ext", sans-serif; text-align: left; vertical-align: top; padding: 1.75mm 4mm 1.75mm 0; border-bottom: 0.4pt solid #b9c1c9; }
+.rows th { font-weight: 700; border-bottom: 1pt solid var(--ink); vertical-align: bottom; } .rows .first { font-weight: 700; } .rows .n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; } .rows td:last-child, .rows th:last-child { padding-right: 0; } .rows tr { break-inside: avoid; }
+.cut { font: 9.6pt/1.4 Label, "Label Ext", sans-serif; color: #4a5966; margin-top: 2.5mm; } .list { margin: 9mm 0 0; break-inside: avoid; } .intro { font-size: 12pt; margin-bottom: 3mm; max-width: 160mm; }
+.withstack { display: grid; grid-template-columns: 1fr 54mm; column-gap: 11mm; } .bigs { display: grid; grid-template-columns: 1fr 1fr; gap: 9mm 8mm; } .pull.alone { margin-bottom: 11mm; max-width: 165mm; }
+.bigs > div { border-top: 1pt solid var(--ink); padding-top: 3mm; break-inside: avoid; } .bigs b { display: block; font: 500 44pt/0.95 Head, serif; letter-spacing: -0.035em; } .bigs b.long { font-size: 34pt; line-height: 1; } .bigs b.longer { font-size: 24pt; line-height: 1.08; } .withstack .bigs { grid-template-columns: 1fr; align-content: start; } .bigs h3 { margin-top: 1.5mm; } .bigs p { font-size: 11.4pt; line-height: 1.36; margin-top: 1mm; }
+.stack .block { position: relative; margin-bottom: 0.8mm; } .stack svg { display: block; width: 100%; } .stack .block p { position: absolute; left: 3mm; top: 2mm; right: 2mm; font: 9.4pt/1.2 Label, "Label Ext", sans-serif; } .stack .block b { display: block; font-size: 15pt; font-weight: 700; } .scale { font: 8.6pt Label, sans-serif; color: #4a5966; margin-top: 2mm; }
+.c-red { background: #b3441e; color: #fff; } .c-critical { background: #d98a5f; } .c-amber { background: #f0b429; } .c-blue { background: #2f557b; color: #fff; } .c-slate { background: #b9c4ce; } .c-teal { background: #3d8a80; color: #fff; } .c-free { background: var(--panel); }
+.ending { break-inside: avoid; margin-top: 7mm; font: 8.2pt/1.36 Label, "Label Ext", sans-serif; color: #4a5966; } .ending h3 { color: var(--ink); margin-bottom: 1.6mm; } .ending b { font-weight: 700; } .notices { columns: 3; column-gap: 6mm; font-size: 8pt; line-height: 1.32; } .notices p { margin-bottom: 1.6mm; } .ending > p { margin-top: 1.6mm; }
+
+.letter { page: letter; break-after: page; font-size: 12.4pt; line-height: 1.5; } .letter.long { font-size: 10.6pt; line-height: 1.42; } .letter p { margin-bottom: 4.5mm; max-width: 150mm; }
+.letter-head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 0.6pt solid var(--ink); padding-bottom: 4mm; margin: -8mm 0 14mm; } .letter-head img { max-height: 14mm; max-width: 65mm; } .letter-head .msp { font: 700 17pt/1 Label, "Label Ext", sans-serif; } .letter-contact { font: 9.4pt/1.35 Label, "Label Ext", sans-serif; text-align: right; }
+.letter-about { font: 500 21pt/1.1 Head, "Head Ext", serif; letter-spacing: -0.02em; } .letter-sign { margin-top: 7mm; break-inside: avoid; } .letter-sign p { margin: 0; } .signature { display: block; max-height: 18mm; max-width: 60mm; margin: 2mm 0; } .signature-space { height: 16mm; } .signer { font-weight: 600; }
+.letter-foot { position: absolute; bottom: -7mm; left: 0; right: 0; font: 8.6pt/1.4 Label, "Label Ext", sans-serif; color: #4a5966; border-top: 0.4pt solid #b9c1c9; padding-top: 2mm; }
+.print-bar { display: flex; gap: 8px; align-items: center; padding: 12px; } @media print { .print-bar { display: none; } }
+
+/* Set closer, when that loses a last page with hardly anything on it (export.py). */
+.tight .ending { margin-top: 4mm; line-height: 1.28; } .tight .notices { line-height: 1.24; } .tight .notices p { margin-bottom: 0.8mm; } .tight .last { font-size: 96%; }
+/* What we suggest straight after the story, when both fit on one page. */
+.together .page { break-after: auto; } .together h2, .together h2.long { font-size: 38pt; margin-bottom: 4mm; } .together h2.lesser { font-size: 21pt; } .together .standfirst { font-size: 15pt; margin-bottom: 5mm; } .together .article { font-size: 10.6pt; line-height: 1.36; margin-bottom: 6mm; } .together .drop { font-size: 42pt; } .together .last { margin-top: 8mm; } .together .last > h2 { font-size: 27pt; margin-bottom: 4mm; }
+.together .bigs b { font-size: 32pt; } .together .bigs b.long { font-size: 26pt; } .together .bigs b.longer { font-size: 20pt; } .together .bigs { gap: 5mm 7mm; } .together .pull { font-size: 23pt; } .together .pull.alone { margin-bottom: 6mm; } .together .list { margin-top: 6mm; } .together .rows td, .together .rows th { padding-top: 1.1mm; padding-bottom: 1.1mm; }
+.together .decision { grid-template-columns: 14mm 1fr; padding-top: 2.4mm; margin-bottom: 3.2mm; font-size: 10.6pt; line-height: 1.36; } .together .num { font-size: 34pt; } .together .decision h3 { font-size: 16pt; margin-bottom: 1mm; } .together .request { font-size: 10pt; margin-top: 1mm; } .together .ending { margin-top: 5mm; font-size: 7.8pt; line-height: 1.28; } .together .notices { font-size: 7.4pt; line-height: 1.24; }
+/* A chart with a choice of views is one chart on paper: the last, which has everything the others do. */
+.chart-views > .seg, .chart-view:not(:last-child) { display: none; }
+.rows td.first a { color: var(--deep); text-decoration: underline; }

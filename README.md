@@ -97,6 +97,12 @@ Conditional Access to devices and Teams. Send it monthly and the newest copy is 
 
 Dates, times, figures and currency read the way your clients write them, under *Settings → Branding*.
 
+<!-- since 2.31.0 -->
+Every client report downloads as a *Summary* for the client's owner or a *Detailed* PDF for whoever does the work, in your
+colours, with your letter, legal wording and company details when you want them
+([Report covers and wording](v2/docs/report-covers.md)).
+<!-- /since -->
+
 ### SharePoint storage: why it's full and what to clean up
 
 The storage report shows how full a client's SharePoint is, when it will be full at the current rate, and where the space
@@ -832,6 +838,7 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 - [Year plan](v2/docs/year-plan.md): what each client needs to spend, by quarter, and a page for their yearly review
 - [Client portal](v2/docs/client-portal.md): what clients see when they sign in
 - [Distributors' bills](v2/docs/distributor-bills.md): compare what you're billed with what each client has
+- [Report PDFs, covers and wording](v2/docs/report-covers.md): Summary and Detailed PDFs, the letter and legal wording <!-- since 2.31.0 -->
 - [Defaults and overrides](v2/docs/client-overrides.md): settings for one client
 - [How often clients are read](v2/docs/how-often-clients-are-read.md): what's read through the day, and how to change it
 - [Our own standard](v2/docs/our-standard.md): the checks you promise at each service level, and who is below them

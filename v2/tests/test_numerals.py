@@ -133,6 +133,9 @@ def test_every_pdf_follows_it(monkeypatch):
         def __init__(self, string, **_):
             printed.append(string)
 
+        def render(self, **_):
+            return self
+
         def write_pdf(self, **_):
             return b"%PDF"
 

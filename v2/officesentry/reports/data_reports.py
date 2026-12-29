@@ -1964,7 +1964,7 @@ def domains(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         Tile(
             "Domains to fix",
             overview.flagged,
-            "SPF, DMARC or DKIM missing or weak",
+            "They send mail, and SPF, DMARC or DKIM is missing or weak",
             ("bad" if {"critical", "high"} & set(overview.flags) else "warn") if overview.flagged else "ok",
             Rows(overview.title, flagged=True),
         ),

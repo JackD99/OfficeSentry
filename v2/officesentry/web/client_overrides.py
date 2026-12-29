@@ -38,7 +38,7 @@ from ..desks import DESKS
 from ..documentation import content
 from ..documentation import settings as documentation
 from ..mailer import valid_email
-from ..reports import branding, evidence_answers, standard_answers
+from ..reports import branding, evidence_answers, standard_answers, stationery
 from ..text import one_line, plural
 from . import confirm_change
 from .access import can, can_open, needs, opens_on, tenant_or_404, visible_tenants
@@ -214,6 +214,7 @@ HELP = {
     phone_numbers.FULL_KEY: "In its phone reports, emailed copies included, and whether search looks for them.",
 }
 SUPPORT_TITLE = "Who its people contact"
+STATIONERY_TITLE = "Letter, logo and wording"
 DAYTIME_TITLE = "How often it's read"
 LOOKUP_TITLE, LOOKED_UP, LEFT_OUT = "Its domain names", "Looked up", "Left out"
 MARGIN_TITLE = "Licence margin"
@@ -224,6 +225,8 @@ def title_of(key: str) -> str:
         return MARGIN_TITLE
     if key == client_settings.SUPPORT_KEY:
         return SUPPORT_TITLE
+    if key == client_settings.STATIONERY_KEY:
+        return STATIONERY_TITLE
     if key == client_settings.LOOKUP_KEY:
         return LOOKUP_TITLE
     if key == client_settings.DAYTIME_KEY:
@@ -608,6 +611,22 @@ def _seats_row(tenant_id: int, changed) -> Row:
     )
 
 
+def _stationery_row(tenant_id: int, changed) -> Row:
+    """What its reports carry of its own: one row, set on a page of its own."""
+    by, at = changed.get(client_settings.STATIONERY_KEY, ("", ""))
+    words = stationery.own_words(stationery.own(g.db, tenant_id))
+    return Row(
+        client_settings.STATIONERY_KEY,
+        STATIONERY_TITLE,
+        words or "As for all clients",
+        "As for all clients",
+        bool(words),
+        by,
+        at,
+        link=("Report covers and wording", url_for("stationery.client", tenant_id=tenant_id)),
+    )
+
+
 def _areas(tenant) -> list[Area]:
     tid = tenant["id"]
     changed = client_settings.changed(g.db, tid)
@@ -640,7 +659,10 @@ def _areas(tenant) -> list[Area]:
     if client_settings.SHARE_KEY in offered:
         forms.append(_share_row(tid, changed))
     out.insert(0, Area("Forms and evidence", "What insurance and supplier forms say about this client.", forms))
-    out.append(Area("Reports", "What this client's reports are worked out with.", _report_rows(tid, changed)))
+    reports = _report_rows(tid, changed)
+    if can("settings.manage"):
+        reports.insert(0, _stationery_row(tid, changed))
+    out.append(Area("Reports", "What this client's reports look like and are worked out with.", reports))
     if client_settings.PARTS_KEY in offered:
         about = "What's kept about this client in your documentation tool."
         out.append(Area("Documentation", about, [_parts_row(tid, changed)]))
@@ -695,9 +717,11 @@ def _asks_for_all_clients() -> bool:
 
 LEAVES_OUT = (client_settings.LOOKUP_KEY, client_settings.SHARE_KEY)  # a client can only be left out of these
 # What this page saves: not what has a page of its own, and the ticket fields only with the others of their row.
-SAVED_HERE = client_settings.KEYS - {*client_settings.SEAT_KEYS, client_settings.STANDARD_KEY} - {
-    key for group in GROUPS.values() for key in group.keys
-} | {MARGIN, *GROUPS}
+SAVED_HERE = client_settings.KEYS - {
+    *client_settings.SEAT_KEYS,
+    client_settings.STANDARD_KEY,
+    client_settings.STATIONERY_KEY,
+} - {key for group in GROUPS.values() for key in group.keys} | {MARGIN, *GROUPS}
 
 
 @bp.post("/tenants/<int:tenant_id>/overrides")
@@ -944,6 +968,7 @@ OWN_PAGES = {
     "client_portal": "client_portal.client",
     "answers": "standard_answers.client",
     "seats": "seats.client_rules",
+    "stationery": "stationery.client",
 }
 
 
@@ -976,6 +1001,8 @@ def _clients():
 def _differs(tenant, key: str, items) -> Differs:
     if key in client_settings.SEAT_KEYS:
         href = url_for("seats.client_rules", tenant_id=tenant["id"])
+    elif key == client_settings.STATIONERY_KEY:
+        href = url_for("stationery.client", tenant_id=tenant["id"])
     else:
         group = _group_of(key)
         href = url_for("client_overrides.page", tenant_id=tenant["id"], _anchor=anchor(group.key if group else key))
@@ -989,6 +1016,8 @@ def _value_words(key: str, raw: str, tenant_id: int, plan) -> str:
     if key == client_settings.SUPPORT_KEY:
         found = branding.parse_support(raw)
         return support_words(**found) if found else "Can't be read, so the default is shown"
+    if key == client_settings.STATIONERY_KEY:
+        return stationery.own_words(stationery.parse(raw)) or "Nothing of its own"
     if key in client_settings.SEAT_KEYS:
         name = key.removeprefix(seats.PREFIX)
         value = seats.parse(name, raw)

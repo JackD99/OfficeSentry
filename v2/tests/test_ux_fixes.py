@@ -33,6 +33,7 @@ SETTINGS_AREAS = {
     ),
     "Reports and email": (
         "/admin/branding",
+        "/admin/branding/reports",
         "/admin/standard-answers",
         "/admin/report-defaults",
         "/admin/prices",

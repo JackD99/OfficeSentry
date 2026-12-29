@@ -3,6 +3,8 @@
     Global Administrator, so it names nothing they don't need. -#}
 {% extends "reports/_layout.html" %}
 {% import "reports/_components.html" as ui with context %}
+{% set client_of = tenant %}
+{% set paperwork = true %}
 {% set compact_cover = true %}
 {% set document = true %}
 

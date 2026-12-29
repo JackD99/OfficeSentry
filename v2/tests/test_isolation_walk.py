@@ -220,6 +220,7 @@ FORMS = {
     "renewals.save": lambda ids: {"on": RENEWS, "numbers": "suggested", "q:sub-of-b": "3", "why:sub-of-b": "Fewer"},
     "seats.agreed": lambda ids: {"from_month": f"{datetime.now(UTC):%Y-%m}", "agreed-people": "5", "price-people": "9"},
     "seats.client_rules": lambda ids: {"guests": "1", "stale_days": "60"},
+    "stationery.client": lambda ids: {"addressee": "Priya"},
     "seats.item": lambda ids: {"line": "people", "key": "seat-of-b", "counts": "never", "note": "Left"},
     "seats.record": lambda ids: {"month": f"{datetime.now(UTC):%Y-%m}", "digest": "0" * 32},
     "api_pages.set_client": lambda ids: {"choice": "left_out"},

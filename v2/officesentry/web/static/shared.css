@@ -1002,3 +1002,13 @@ a.row-name:focus-visible::after { outline: 2px solid var(--accent); outline-offs
   .browse-pick select { width: 100%; min-height: 44px; margin: 0; }
 }
 @media (max-width: 640px) { .report-browse.ready .browse-menu { grid-template-columns: minmax(0, 1fr); } }
+
+/* Report covers and wording (report_stationery.html) */
+.cover-thumb { display: block; width: 60px; height: 84px; margin-bottom: var(--space-1-5); }
+fieldset.choices.compact.looks { grid-template-columns: repeat(3, 1fr); }
+.looks label.choice { flex-direction: column; }
+.card:has(input[name=format][value=xlsx]:checked) .pdf-question { display: none; } /* email_this.html: a spreadsheet alone has no PDF to choose */
+.stationery-picture { display: inline-block; max-width: 100%; margin-bottom: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; }
+.stationery-picture.on-brand { background: var(--brand); }
+.stationery-picture img { display: block; max-width: 220px; max-height: 60px; }
+.stationery-notice + .stationery-notice { margin-top: var(--space-4); }

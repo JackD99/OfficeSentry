@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf %}
+{% from "_pdf_form.html" import pdf_question with context %}
 {% set heading = 'Edit report plan' if p.id else 'New report plan' %}
 {% block title %}{{ heading }} · Office Sentry{% endblock %}
 {% macro choice(o) -%}
@@ -24,7 +25,7 @@
     <div class="label-sm">Reports</div>
     <fieldset class="choices">
       <legend class="sr-only">Summary reports</legend>
-      {% for o in catalog if not o.key.startswith(('data:', 'design:')) %}{{ choice(o) }}{% endfor %}
+      {% for o in catalog if not o.key.startswith(('data:', 'design:')) and (o.key != 'review-summary' or o.key in p.reports) %}{{ choice(o) }}{% endfor %}
     </fieldset>
     {% set custom = [] %}{% for o in catalog if o.key.startswith('design:') %}{% set _ = custom.append(o) %}{% endfor %}
     <div class="label-sm">Custom reports <span class="muted">· your own, built from blocks, as a PDF</span></div>
@@ -46,7 +47,8 @@
     </details>
     {% endif %}
     {% endfor %}
-    {% if pdf_available %}<label class="check"><input type="checkbox" name="include_xlsx" value="1" {% if p.include_xlsx %}checked{% endif %}> Also attach spreadsheet (XLSX) versions of the review and evidence pack</label>{% endif %}
+    {% if pdf_available %}{{ pdf_question(pdf) }}
+    <label class="check"><input type="checkbox" name="include_xlsx" value="1" {% if p.include_xlsx %}checked{% endif %}> Also attach spreadsheet (XLSX) versions of the review and evidence pack</label>{% endif %}
   </section>
 
   <section class="card">

@@ -120,7 +120,7 @@ def test_the_report_email_carries_the_month_as_the_pdf_does(app, db, two_tenants
     assert "From Office Sentry:" in built.text  # the MSP's name, Office Sentry until branding is set up
 
 
-def test_the_summary_pdf_is_two_pages_with_a_band_for_a_cover(client, db, two_tenants, monkeypatch):
+def test_the_months_note_is_in_both_pdfs_of_the_review(client, db, two_tenants, monkeypatch):
     from officesentry.reports import export
 
     alpha, _ = two_tenants
@@ -130,16 +130,11 @@ def test_the_summary_pdf_is_two_pages_with_a_band_for_a_cover(client, db, two_te
     login(client, "admin")
     html = []
     monkeypatch.setattr(export, "to_pdf", lambda page, base: html.append(page) or b"%PDF-1.7")
-    client.get(f"/tenants/{alpha}/report.pdf?appendix=0")
-    client.get(f"/tenants/{alpha}/report.pdf")
-    summary_only, full = html
-    assert 'class="cover compact"' in summary_only and 'class="toc' not in summary_only
-    assert "Our note for the month." in summary_only.split('class="cover-status"')[1].split("</header>")[0]
-    # The full report's cover is a page of a fixed height with its contents list: the note opens the next page.
-    assert 'class="cover compact"' not in full and 'class="toc' in full
-    cover = full.split("</header>")[0]
-    assert "Our note for the month." not in cover and "Our note for the month." in full
-    assert full.index("Our note for the month.") < full.index('id="summary"')
+    for style in ("summary", "detailed"):
+        client.get(f"/tenants/{alpha}/report.pdf?as={style}")
+    summary, detailed = (page.split("<main>")[1] for page in html)
+    assert 'data-verbatim><span class="drop">O</span>ur note for the month.' in summary
+    assert "Our note for the month." in detailed.split("data-verbatim>")[1]
 
 
 def test_the_sign_in_page_says_who_to_ask(client, db):
@@ -173,7 +168,7 @@ def test_changes_in_a_percentage_are_in_points_wherever_a_client_reads_them(app,
     html = []
     monkeypatch.setattr(export, "to_pdf", lambda page, base: html.append(page) or b"%PDF-1.7")
     client.get(f"/tenants/{alpha}/changes.pdf")
-    assert "+7 pts</span>" in html[0] and "+7</span>" not in html[0]
+    assert "+7 pts<" in html[0] and "+7<" not in html[0]
 
     digest = delivery.build_digest_email(
         app, db, _row(db, "email_schedules", _schedule(db, None, [], kind="digest")), []
@@ -181,8 +176,10 @@ def test_changes_in_a_percentage_are_in_points_wherever_a_client_reads_them(app,
     assert "+7 pts</span>" in digest.email.html and "+7</span>" not in digest.email.html
 
 
-def test_a_covers_contents_stay_clear_of_its_foot_with_a_long_client_name(client, db, two_tenants, monkeypatch):
-    """The longest list in one column just fits under a name on one line, and a name on two lines pushes it down."""
+def test_contents_come_after_the_cover_page_where_a_long_client_name_cant_push_them(
+    client, db, two_tenants, monkeypatch
+):
+    """The cover page has a fixed height, so a list on it would run into its foot."""
     from officesentry.reports import export
 
     alpha, _ = two_tenants
@@ -194,6 +191,7 @@ def test_a_covers_contents_stay_clear_of_its_foot_with_a_long_client_name(client
     for name in ("Alpha Ltd", "The Fennimoor and Brackenthwick Schools Partnership Trust"):
         db.execute("UPDATE tenants SET name = ? WHERE id = ?", (name, alpha))
         client.get(f"/tenants/{alpha}/evidence/nist-csf.pdf")
-    short, long = html
-    assert 8 < short.split('class="toc"')[1].split("</nav>")[0].count("<li") <= 10
-    assert 'class="toc long"' in long
+    assert len(html) == 2
+    for page in html:
+        cover, _, after = page.partition("</header>")
+        assert 'class="toc' not in cover and 'class="toc' in after

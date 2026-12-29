@@ -1,5 +1,6 @@
 {% extends "reports/_layout.html" %}
 {% import "reports/_components.html" as ui with context %}
+{%- set client_of = report.tenant -%}
 {%- set cur = report.currency -%}
 {# Prefer a break after a slash in long screen addresses. Leave printed reports alone. #}
 {%- macro change_subject(value) -%}
@@ -69,13 +70,13 @@
   <a class="back" href="{{ url_for('tenants.tenant', tenant_id=report.tenant.id) }}">&larr; {{ report.tenant.name }}</a>
   <span class="spacer"></span>
   {% if can_open('reports.tenant_report_pdf', tenant_id=report.tenant.id) %}
-  <a class="button primary" href="{{ url_for('reports.tenant_report_pdf', tenant_id=report.tenant.id) }}">Download PDF</a>
+  {% from "_pdf_menu.html" import pdf_part %}
   <details class="more-formats">
-    <summary class="button">More formats</summary>
+    <summary class="button primary">Download</summary>
     <div class="formats">
-      <a href="{{ url_for('reports.tenant_report_pdf', tenant_id=report.tenant.id, appendix=0) }}"><strong>Summary PDF</strong> The two summary pages, without the detail</a>
+      {{ pdf_part(pdf_menu(url_for('reports.tenant_report_pdf', tenant_id=report.tenant.id))) }}
       <a href="{{ url_for('reports.tenant_report_xlsx', tenant_id=report.tenant.id) }}"><strong>XLSX</strong> The whole review as a workbook</a>
-      <a href="{{ url_for('across.review_csv', tenant_id=report.tenant.id) }}"><strong>Findings CSV</strong> Every finding, one row per affected account</a>
+      <a href="{{ url_for('across.review_csv', tenant_id=report.tenant.id) }}"><strong>CSV</strong> Every finding, one row per affected account</a>
     </div>
   </details>
   {% endif %}

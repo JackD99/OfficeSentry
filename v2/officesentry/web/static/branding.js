@@ -31,6 +31,7 @@
       signed: short(contact ? name + ' · ' + contact : name, 76)
     };
     card.querySelectorAll('[data-brand]').forEach(function (el) { el.setAttribute('fill', el.dataset.brand === 'accent' ? accent : on); });
+    card.querySelectorAll('[data-brand-line]').forEach(function (el) { el.parentNode.setAttribute('stroke', on); });
     card.querySelectorAll('[data-brand-text]').forEach(function (el) { el.textContent = words[el.dataset.brandText]; });
   }
   form.addEventListener('input', draw);

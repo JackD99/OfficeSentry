@@ -1,0 +1,23 @@
+{#- The monthly review in the Detailed style, from ``sheet`` and ``month`` (review_papers.detailed): each check that needs
+    attention is a job, under how serious it is. -#}
+{% extends "reports/styles/_detailed.html" %}
+{% import "reports/styles/detailed_parts.html" as parts with context %}
+{% import "reports/_components.html" as ui with context %}
+{% set client_of = report.tenant %}
+{% set nav = sheet.nav %}
+{% block title %}{{ report.title }}{% endblock %}
+{% block client %}{{ report.tenant.name }}{% endblock %}
+{% block date_line %}{{ report.period_start|day }} to {{ report.generated_at|day }}{% endblock %}
+{% block body %}
+<section class="first month">
+<p class="lead">{{ [month.es.verdict.headline, month.es.verdict.left_out]|select|join(' ') }}</p>
+{% if month.commentary %}<div class="from" data-verbatim>{% for p in month.commentary %}<p>{{ p }}</p>{% endfor %}</div>{% endif %}
+{{ ui.out_of_date(report.freshness|selectattr('stale')|selectattr('finished_at')|list) }}
+{% if sheet.answer %}<div class="two">{{ parts.answer(sheet.answer) }}{% if sheet.grid %}{{ parts.grid(sheet.grid) }}{% else %}{{ parts.kpis(month.kpis()) }}{% endif %}</div>{% endif %}
+{% if month.lead %}<h3 class="over">{{ month.asked.heading }}</h3>{% if month.asked.intro %}<p>{{ month.asked.intro }}</p>{% endif %}
+<div class="cards n{{ month.lead|length }}">{% for d in month.lead %}<div class="card t-{{ {'critical': 'critical', 'high': 'red', 'medium': 'amber'}.get(d.severity, 'blue') }}"><h3>{% if d.check and month.failed(d.check) %}<a href="#check-{{ d.check }}">{{ d.title }}</a>{% else %}{{ d.title }}{% endif %}</h3><p>{{ d.found }}</p>{% if d.request %}<p><b>From {{ report.tenant.name }}:</b> {{ d.request }}</p>{% endif %}</div>{% endfor %}</div>{% endif %}
+{% if sheet.grid %}<div class="after">{{ parts.kpis(month.kpis()) }}</div>{% endif %}
+</section>
+{% for s in sheet.pages %}{{ parts.sheet(s) }}{% endfor %}
+{% endblock %}
+{% block sources %}<p>Read from Microsoft 365 with read-only access; nothing was changed. {% if not (no_sheet is defined and no_sheet) %}The spreadsheet has every finding. {% endif %}Links open in Microsoft 365 with your own sign-in.</p>{% endblock %}

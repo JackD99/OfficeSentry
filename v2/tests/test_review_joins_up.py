@@ -269,7 +269,7 @@ def test_the_timeline_counts_the_same_days_as_what_changed(client, db, alpha):
     assert "The last 7 days, newest first." in page
     fixed = [r["rule_key"] for r in db.execute("SELECT rule_key FROM findings WHERE object_id LIKE 'fixed-%'")]
     assert len(fixed) == 2 and _fixes(page) == 1
-    for kept in ("show=findings", "timeline.csv?days=7", "timeline.pdf?days=7"):
+    for kept in ("show=findings", "timeline.csv?days=7", 'timeline.pdf" method="get"', 'name="days" value="7"'):
         assert kept in unescape(page)
     assert client.get(f"/tenants/{alpha}/timeline.csv?days=7").status_code == 200
     month = client.get(f"/tenants/{alpha}/timeline").text

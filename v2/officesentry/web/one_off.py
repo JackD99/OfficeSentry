@@ -13,7 +13,7 @@ from flask import Blueprint, Response, abort, current_app, flash, g, redirect, r
 
 from .. import client_portal, delivery, first_reports, mailer, one_off
 from ..db import audit
-from ..reports import data_reports, defaults, findings_report, registry, views
+from ..reports import data_reports, defaults, findings_report, pdf_choice, registry, stationery, views
 from . import as_of
 from .access import can, can_open, needs, require, tenant_or_404
 from .current import app_vault
@@ -79,12 +79,14 @@ def compose(tenant_id: int, key: str):
     earlier = one_off.row_of(g.db, t["id"], request.args.get("draft", 0, type=int))
     if earlier is not None and earlier["report_key"] != key:
         earlier = None
+    own = stationery.load(g.db, t["id"])
     if request.method == "POST":
         form = {
             "contacts": _ids(request.form.getlist("contacts")),
             "format": request.form.get("format", ""),
             "subject": request.form.get("subject", ""),
             "message": request.form.get("message", ""),
+            "pdf": pdf_choice.from_form(request.form, own, covered=False),
         }
         try:
             if not_yours:
@@ -101,6 +103,7 @@ def compose(tenant_id: int, key: str):
                 subject=form["subject"],
                 message=form["message"],
                 user=g.user["username"],
+                pdf=form["pdf"],
             )
         except one_off.Refused as exc:
             flash(str(exc), "error")
@@ -111,7 +114,7 @@ def compose(tenant_id: int, key: str):
     elif earlier is not None:
         form = {**dict(earlier), "contacts": json.loads(earlier["contacts"])}
     else:
-        form = {"contacts": [], "format": "", "subject": one_off.usual_subject(t, key), "message": ""}
+        form = {"contacts": [], "format": "", "subject": one_off.usual_subject(t, key), "message": "", "pdf": ""}
     formats = one_off.formats()
     if form["format"] not in formats:
         form["format"] = next(iter(formats))
@@ -137,6 +140,7 @@ def compose(tenant_id: int, key: str):
         if view.asks_about_rows
         else "",
         form=form,
+        pdf=pdf_choice.question(form["pdf"], own, covered=False),
         formats=formats,
         contacts=delivery.tenant_contacts(g.db, t["id"]),
         team=delivery.team_contacts(g.db),

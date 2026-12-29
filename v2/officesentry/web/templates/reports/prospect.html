@@ -3,6 +3,7 @@
 {% set compact_cover = true %}
 {% extends "reports/_layout.html" %}
 {% import "reports/_components.html" as ui with context %}
+{% set client_of = none %}
 {% set LEVEL = {'high': 'high', 'medium': 'medium', 'low': 'low', 'info': 'low'} %}
 
 {% block doc_title %}Email and Microsoft 365 check{% endblock %}

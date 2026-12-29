@@ -20,11 +20,12 @@ from pathlib import Path
 
 from flask import Response, g, render_template, request, url_for
 
-from ..reports import export
+from ..reports import branding, export, pdf_choice, stationery
 from ..reports.data_reports import DataReport
-from ..reports.month_changes import SEV_RANK, TenantChanges
-from ..reports.rollups import Rollup
-from ..reports.views import shares
+from ..reports.month_changes import SEV_RANK
+from ..snapshot import TenantSnapshot
+from . import pdf_choices
+from .access import is_staff
 
 PDF_MAX_ROWS = 500  # per table
 PDF_WAIT = 10  # seconds a long one waits for another before the browser is asked to try again
@@ -53,17 +54,32 @@ def _who() -> int | None:
     return None if user is None or g.get("public_demo") else user["id"]
 
 
+def _snapshot(report) -> TenantSnapshot | None:
+    """What's stored of the client a report is about, for the links in its Detailed PDF. None for anybody who isn't
+    staff, as on a page; on the public demo, whose clients aren't Microsoft's; and for a report about several."""
+    tenant = getattr(report, "tenant", None)
+    if "db" not in g or not is_staff() or g.get("public_demo") or tenant is None or "tenant_ref" not in tenant.keys():  # noqa: SIM118
+        return None
+    return TenantSnapshot(g.db, tenant)
+
+
 def pdf_response(template: str, filename: str, **context) -> Response:
-    """``filename`` without ``.pdf``. ``context`` is what the template needs besides the PDF flags."""
+    """``filename`` without ``.pdf``, which gains the style's name. The style, the letter and the wording are as asked
+    for (``pdf_choices.py``). ``context`` is what the template needs besides the PDF flags."""
     if isinstance(context.get("report"), DataReport):
         context["report"] = cap_rows(context["report"])
-    elif isinstance(context.get("report"), TenantChanges):
-        context["report"] = cap_changes(context["report"])
-    if isinstance(context.get("rollup"), Rollup):
-        context["rollup"] = cap_rollup(context["rollup"])
-    if isinstance(context.get("summaries"), list) and len(context["summaries"]) > PDF_MAX_ROWS:
-        context["cut"] = len(context["summaries"])
-        context["summaries"] = context["summaries"][:PDF_MAX_ROWS]
+    if "db" in g:
+        client = pdf_choice.client_of(context)
+        own = stationery.load(g.db, client["id"] if client is not None else None)
+        choice = pdf_choices.asked(own, covered=template in pdf_choice.COVERED, one_client=client is not None)
+        given = {**context, "msp": branding.load(g.db).display_name}
+        snap = _snapshot(context.get("report"))
+        usual = template
+        template, more = pdf_choice.drawn(own, choice, template, given, snap)
+        context.update(more)
+        g.pdf_style = choice.style
+        if template != usual:
+            filename += pdf_choice.suffix(choice.style)
     if export.pdf_available():
         html = render_template(
             template,
@@ -82,6 +98,7 @@ def pdf_response(template: str, filename: str, **context) -> Response:
             mimetype="application/pdf",
             headers={"Content-Disposition": f'attachment; filename="{filename}.pdf"'},
         )
+    g.own_style = True  # the page has the MSP's colour in it, so its one <style> is let through by the page's nonce
     # The browser names the saved PDF after the page title, so the title is the file name.
     return Response(
         render_template(
@@ -123,45 +140,3 @@ def cap_rows(report: DataReport, limit: int | None = None) -> DataReport:
         rows, flags = [s.rows[i] for i in kept], [s.flags[i] for i in kept] if s.flags else []
         sections.append(dataclasses.replace(s, rows=rows, flags=flags, cut=note, uncut=s))
     return dataclasses.replace(report, sections=sections, notice=notice)
-
-
-def cap_rollup(rollup: Rollup, limit: int | None = None) -> Rollup:
-    """The rollup with at most ``limit`` tenants, saying so above its table."""
-    limit = limit or PDF_MAX_ROWS
-    if len(rollup.rows) <= limit:
-        return rollup
-    note = _cut_note(limit, len(rollup.rows), "clients")
-    return dataclasses.replace(rollup, rows=rollup.rows[:limit], cut=note, uncut=rollup)
-
-
-def cap_changes(tc: TenantChanges, limit: int | None = None) -> TenantChanges:
-    """A tenant's change report with at most ``limit`` key changes, detail changes, new findings and fixed
-    findings each, the cut lists named in one of the report's notes and each cut report saying how many it had."""
-    limit = limit or PDF_MAX_ROWS
-    whole = {"new findings": tc.new_findings, "fixed findings": tc.fixed_findings, "key changes": tc.key_changes}
-    cut = [f"the first {limit:,} of {len(rows):,} {what}" for what, rows in whole.items() if len(rows) > limit]
-    reports = tc.reports
-    if tc.report_changes > limit:
-        cut.append(f"{limit:,} of {tc.report_changes:,} changes in detail reports, some from each report")
-        reports = []
-        for r, room in zip(tc.reports, shares([r.count for r in tc.reports], limit), strict=True):
-            if r.count <= room:
-                reports.append(r)
-                continue
-            sections = []
-            for s in r.sections:
-                kept = s.changes[:room]
-                room -= len(kept)
-                sections.append(dataclasses.replace(s, changes=kept))
-            reports.append(dataclasses.replace(r, sections=sections, cut_from=r.count))
-    if not cut:
-        return tc
-    return dataclasses.replace(
-        tc,
-        new_findings=tc.new_findings[:limit],
-        fixed_findings=tc.fixed_findings[:limit],
-        key_changes=tc.key_changes[:limit],
-        reports=reports,
-        notes=[*tc.notes, f"Not everything is here. This PDF shows {'; '.join(cut)}. {ALL_IN_XLSX}"],
-        uncut=tc,
-    )

@@ -98,6 +98,24 @@
 .downloads-menu.always .menu-panel a:hover { background: var(--surface-2); text-decoration: none; }
 .downloads-menu.always .menu-panel strong { flex: none; min-width: 3em; }
 .downloads-menu.always .menu-panel span { color: var(--muted); font-size: var(--fs-sm); }
+/* A PDF's styles, and the two things that can go with it (templates/_pdf_menu.html). */
+.downloads-menu:has(.pdf-part) > .menu-panel { width: 316px; padding: var(--space-1); }
+.pdf-part { display: block; margin: 0; }
+.pdf-part + a, .pdf-part + .pdf-part { margin-top: var(--space-1); border-top: 1px solid var(--border); border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
+.pdf-head { margin: 0; padding: var(--space-2) var(--space-3) 0; color: var(--muted); font-size: var(--fs-sm); }
+.downloads-menu.always .menu-panel .pdf-head strong { margin-right: var(--space-2); color: var(--text-2); }
+.pdf-part button { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-3); width: 100%; min-height: 40px; margin: 0; padding: var(--space-1-5) var(--space-3); border: 0; border-radius: var(--radius-sm); background: none; box-shadow: none; color: var(--text); font-size: var(--fs-base); font-weight: 400; line-height: 1.35; text-align: left; white-space: normal; }
+.pdf-part button:hover { background: var(--surface-2); }
+.downloads-menu.always .menu-panel .pdf-part:has(.pdf-head) button strong { min-width: 5.2em; }
+.downloads-menu.always .menu-panel .pdf-part .pdf-looks button strong { min-width: 0; }
+.pdf-ticks { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); padding: 0 var(--space-3); }
+.pdf-tick { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 36px; margin: 0; font-size: var(--fs-sm); font-weight: 400; }
+.pdf-tick input { margin: 0; }
+.downloads-menu.always .menu-panel .pdf-ticks a { min-height: 36px; padding: 0; color: var(--accent); font-size: var(--fs-sm); }
+.pdf-more > summary { min-height: 36px; padding: var(--space-2) var(--space-3); color: var(--muted); font-size: var(--fs-sm); cursor: pointer; }
+.pdf-looks { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); padding: 0 var(--space-3) var(--space-2); }
+.pdf-part .pdf-looks button { flex-direction: column; gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--border); font-size: var(--fs-sm); text-align: center; }
+.pdf-looks .cover-thumb { width: 44px; height: auto; }
 .report-bar .more-actions { display: inline-block; }
 .more-actions > summary { min-width: 34px; justify-content: center; }
 .more-actions > .menu-panel { width: 300px; }

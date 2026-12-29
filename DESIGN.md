@@ -89,6 +89,25 @@ own colour; an MSP that hasn't set one gets the ink (`DEFAULT_ACCENT` in `report
 reports have their own type sizes and layout in `report.css`, which uses only `--fs-2xs`, `--fs-xs`,
 `--fs-lg` and `--fs-3xl` from the scale below.
 
+### What a report is printed on
+
+A client report's PDF is a **Summary** or a **Detailed** one (`reports/styles.py`), and each is written for its reader.
+Every report says what to put in them in a `Paper` (`reports/papers/<area>.py`): the headline, the story, what to suggest,
+and the jobs. The figures come from the report itself, so both match the page.
+
+- **Summary** is for a client's owner. Its headline says the finding, not the report's name ("Four computers aren't
+  encrypted"). No jokes about people leaving or security. The story and *What we suggest* share a page when they fit.
+  Magazine is the usual look; One number and Board paper are the others.
+- **Detailed** is for whoever does the work: landscape, two columns, a job at a time, worst first. Pictures stay small,
+  colour marks severity and headings, everything named links to it, and a job with a row or two gets a slim band. What's
+  cut is counted, and the spreadsheet has it.
+- No PDF ends on a page of only small print; `export.lay_out` tightens or loosens the pages until it doesn't.
+
+Documents with one design (evidence, projects, renewals, checklists, consent packs) use `reports/_layout.html`.
+`reports/stationery.py` holds the letter, the notices and the company details, and the shared parts draw them, so a report
+template never does. The faces are for paper only: Newsreader for headlines, Plex Sans for text, Archivo for One number and
+Plex Serif where a heading must be sturdier. All are bundled like the portal's own.
+
 ### Colour themes
 
 Staff can pick a colour for their own screen on the My account page: Harbour (the default), Ink, bottle green, navy,
@@ -116,8 +135,8 @@ both modes.
 Two families, one for each kind of page, both bundled in `v2/officesentry/web/static/fonts/` with their
 licences (SIL Open Font License), so nothing is fetched from elsewhere:
 
-- **Source Sans 3** (`--font-ui` and `--font`) sets the staff portal and what a client reads: report pages
-  and PDFs (emails use the reader's system font). Adobe's own files, unchanged, bundled beside the portal.
+- **Source Sans 3** (`--font-ui` and `--font`) sets the staff portal and the report pages a client reads (PDFs have
+  their own, above; emails use the reader's system font). Adobe's own files, unchanged, bundled beside the portal.
   A client document keeps the MSP's branding, so a staff colour theme never reaches it.
 
 Modern and Compact share the family; Compact sets the same steps a little smaller. The website uses the

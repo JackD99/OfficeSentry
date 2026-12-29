@@ -89,7 +89,7 @@ def test_page_filters_and_actions(client, db, two_tenants):
     assert 'id="t-open-findings"' in page and 'id="t-accepted-risks"' in page
     assert 'id="check-guest_admins"' in page and 'data-group="check-guest_admins"' in page
     assert 'class="sheet-link"' in page and 'data-groups="tbl-open-findings"' in page  # each row opens its sheet
-    assert f'href="/tenants/{alpha}/findings.pdf"' in page and f'href="/tenants/{alpha}/findings.xlsx"' in page
+    assert f'action="/tenants/{alpha}/findings.pdf"' in page and f'href="/tenants/{alpha}/findings.xlsx"' in page
     assert f"/tenants/{alpha}/findings.csv?section=1" in page
     high = client.get(f"/tenants/{alpha}/findings?f=open-findings/flag:high").get_data(as_text=True)
     assert "Severity: High" in high

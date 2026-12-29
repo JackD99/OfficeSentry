@@ -7,7 +7,7 @@ import pytest
 
 from officesentry import findings, mfa_people, mfa_recount, store
 from officesentry.checks import evaluate
-from officesentry.reports import data_reports, monthly_review
+from officesentry.reports import data_reports, monthly_review, review_papers
 from officesentry.snapshot import TenantSnapshot
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
@@ -93,6 +93,8 @@ def test_every_place_counts_the_same_people(app, db, client_of):
     review = monthly_review.build(db, tenant)
     kpi = next(k for k in review.kpis if k.key == "mfa.registered_pct")
     assert kpi.value == 66.7 and kpi.note == ASIDE and kpi.history[-1][1] == 66.7
+    foot = next(f for _, label, f in review_papers.Month(review, None, "").kpis() if label == kpi.label)
+    assert foot.endswith("1 more account can't be counted")
 
     client = app.test_client()
     make_user(db, "admin", role="admin")

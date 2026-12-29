@@ -6,6 +6,8 @@
     It names nothing they don't need: no staff, no internals. -#}
 {% extends "reports/_layout.html" %}
 {% import "reports/_components.html" as ui with context %}
+{% set client_of = tenant %}
+{% set paperwork = true %}
 {% set compact_cover = true %}
 {% set document = true %}
 

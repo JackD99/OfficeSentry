@@ -341,8 +341,8 @@ EXAMPLES = {
         "The Monthly Security & Licensing Review for one client, as sent to them.",
     ),
     "monthly-review-summary.pdf": (
-        "/tenants/{t}/report.pdf?appendix=0",
-        "The monthly review's two summary pages on their own, without the appendix.",
+        "/tenants/{t}/report.pdf?as=summary",
+        "The same month as a Summary, for the client's owner.",
     ),
     "cyber-essentials-evidence.pdf": (
         "/tenants/{t}/evidence/cyber-essentials.pdf",
