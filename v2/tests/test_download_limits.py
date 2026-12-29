@@ -96,6 +96,7 @@ def test_which_changes_let_people_take_more():
 # -- Every way a file leaves ------------------------------------------------------------------------------------------
 
 
+@pytest.mark.timeout(300)  # some 340 addresses, twice: 47 s on a fast machine, and over the usual 120 on a slow one
 def test_every_file_is_counted_or_says_why_not(app, client, db, world):  # noqa: F811
     """Opens every address there is, twice: with room to spare, when each file sent must have been counted; and past
     the limit, when none may be sent. One left out is in ``UNCOUNTED``, with its reason."""
