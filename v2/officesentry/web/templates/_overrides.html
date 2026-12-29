@@ -2,12 +2,13 @@
     page, and a box to give another client its own. rows: [Differs]; about: what the setting is called in a sentence
     ("retention periods"); what: the setting the box opens (a key of client_settings, or of client_overrides.OWN_PAGES). -#}
 {% from "_macros.html" import page_link with context %}
+{% from "_fold.html" import fold_head %}
 {% macro differing(rows, about, what, id='clients-that-differ') -%}
 {% set clients = clients_to_pick(what) if can('clients.manage') else [] %}
 {% set groups = groups_to_pick(what) if can('settings.manage') else [] %}
 {% set any_group = rows|selectattr('group')|list %}
-<section class="card flush" id="{{ id }}">
-  <div class="card-head"><h2>{{ 'Groups and clients with their own' if any_group else 'Clients with their own' }} {{ about }}</h2>{% if rows %}<span class="pill accent">{{ rows|length }}</span>{% endif %}</div>
+<details class="card flush fold" id="{{ id }}">{{ fold_head(('Groups and clients with their own ' if any_group else 'Clients with their own ') ~ about,
+  rows[:2]|map(attribute='name')|join(', ') ~ (' and %d more'|format(rows|length - 2) if rows|length > 2 else '') if rows else 'None: every client follows this page') }}
   {% if rows %}
   <table class="stack-sm">
     <thead><tr><th>{{ 'Group or client' if any_group else 'Client' }}</th><th>Its own</th></tr></thead>
@@ -19,8 +20,6 @@
     </tbody>
   </table>
   <p class="footnote pad">{{ 'Changing the settings for all clients leaves these as they are. Open one to change its own, or put it back on the default.' if any_group else 'Changing the settings for all clients leaves these as they are. Open a client to change its own, or put it back on the default.' }}</p>
-  {% else %}
-  <p class="footnote pad">None: every client follows this page.</p>
   {% endif %}
   {% if clients or groups %}
   <form method="get" action="{{ url_for('client_overrides.pick') }}" class="one-client">
@@ -29,5 +28,5 @@
     <button>Open</button>
   </form>
   {% endif %}
-</section>
+</details>
 {%- endmacro %}

@@ -4,7 +4,7 @@
 {% block title %}{{ token.name if token else 'New team connection' }} · AI assistants{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('assistant_pages.settings') }}">&larr; AI assistants</a></div>
-<div class="page-head"><div><h2 class="page-title">{{ token.name if token else 'New team connection' }}</h2>
+<div class="page-head"><div><h1 class="page-title">{{ token.name if token else 'New team connection' }}</h1>
   <p class="sub">One connection that everybody's assistant shares. It reads only what you tick here, whoever is asking.</p></div></div>
 {{ scope('Everyone who can use this connection sees these reports and clients, whatever their own access in Office Sentry.', "It isn't tied to anybody's account, so tick only what all of them may see. The activity log shows the connection, not which person asked.", 'users') }}
 

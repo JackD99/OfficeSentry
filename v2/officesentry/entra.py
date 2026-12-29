@@ -445,8 +445,10 @@ SIGN_IN_PROBLEMS = {
     "authorization_declined": "Sign-in was cancelled on Microsoft's page. Start again when you're ready.",
     "expired_token": "The code expired before sign-in finished. Start again to get a new code.",
     "bad_verification_code": "Microsoft no longer recognises this code. Start again to get a new one.",
-    "53003": "Your Conditional Access policies block this kind of sign-in (device code). Ask whoever manages "
-    "Conditional Access to let this account use it for a few minutes, or create the app by hand.",
+    "53003": "A Conditional Access policy in your tenant blocked this sign-in. It may block signing in with a code, "
+    "or want something this sign-in didn't have, such as a managed device or a known location. The sign-in log in "
+    "Entra names the policy. Ask whoever manages it to let this account through for a few minutes, or create the "
+    "app by hand.",
     "50020": "That account isn't in the tenant you named. Sign in with an account of your own (the MSP's) "
     'tenant, or leave the tenant on "Any tenant" under More options.',
     "90002": "Microsoft doesn't know that tenant. Check the domain or Directory (tenant) ID under More options.",

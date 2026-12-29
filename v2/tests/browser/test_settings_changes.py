@@ -9,6 +9,11 @@ from .test_pages import _axe, _check_width
 LAYOUTS = ("Compact", "Modern")
 
 
+def _open_fold(page, field: str) -> None:
+    """Open the folded part a field is in, by its line, the way a person would."""
+    page.locator("details.fold", has=page.locator(field)).locator("> summary").click()
+
+
 @pytest.mark.parametrize("viewport", ["laptop", "phone"])
 def test_the_save_bar_only_shows_after_an_edit(site, contexts, viewport):
     server, _, _ = site
@@ -18,6 +23,8 @@ def test_the_save_bar_only_shows_after_an_edit(site, contexts, viewport):
     undo = page.get_by_role("button", name="Undo changes")
     assert not undo.is_visible() and not page.locator(".change-bar").count()
     box = page.locator("#keep_daily")
+    assert not box.is_visible()  # folded away until it's wanted
+    _open_fold(page, "#keep_daily")
     was = box.input_value()
     box.fill("90")
     assert page.locator(".change-count").inner_text() == "1 change not saved"
@@ -28,6 +35,7 @@ def test_the_save_bar_only_shows_after_an_edit(site, contexts, viewport):
         assert not _axe(page)
     assert not _check_width(page)
     # The last field isn't hidden under the bar when it's reached.
+    _open_fold(page, "#issued_days")
     page.locator("#issued_days").focus()
     field, bar = page.locator("#issued_days").bounding_box(), page.locator(".change-bar").bounding_box()
     assert field["y"] + field["height"] <= bar["y"]
@@ -41,6 +49,7 @@ def test_the_date_follows_the_number(site, contexts):
     server, _, _ = site
     page = contexts("demo", "laptop", "light").new_page()
     page.goto(server.url + "/admin/retention")
+    _open_fold(page, "#history_audit_years")
     line = page.locator("#history_audit_years-back")
     before = line.inner_text()
     page.locator("#history_audit_years").fill("2")
@@ -54,6 +63,8 @@ def test_a_refused_period_keeps_every_edit(site, contexts):
     server, _, _ = site
     page = contexts("demo", "laptop", "light").new_page()
     page.goto(server.url + "/admin/retention")
+    _open_fold(page, "#keep_daily")
+    _open_fold(page, "#history_audit_years")
     page.locator("#keep_daily").fill("45")
     page.locator("#history_audit_years").fill("0")
     page.evaluate("document.querySelector('form[data-changes]').noValidate = true")

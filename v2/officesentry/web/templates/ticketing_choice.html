@@ -1,0 +1,16 @@
+{#- Settings, Ticketing, when no system is connected yet or another is wanted (web/ticketing.py). -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% from "_scope.html" import scope_here with context %}
+{% block title %}Ticketing · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1 class="page-title">Ticketing</h1>
+  <div class="sub">Office Sentry can make a ticket for the alerts you choose, such as a new finding or a collection that fails. Choose the system you use.</div></div></div>
+{{ scope_here() }}
+<ul class="settings-rows">
+{% for desk, now in desks if can_open(desk.endpoint) %}
+  <li><a href="{{ url_for(desk.endpoint) }}"><span class="setting-name">{{ desk.title }}</span>
+    <span class="setting-now{% if now.needs %} needs-you{% endif %}">{{ now.text }}</span></a></li>
+{% endfor %}
+</ul>
+{% endblock %}

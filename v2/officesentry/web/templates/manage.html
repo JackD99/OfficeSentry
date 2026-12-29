@@ -66,7 +66,7 @@
       <div class="card-head"><h2>Groups</h2>{% if groups_admin %}<a class="small" href="{{ url_for('groups.index') }}">Manage groups</a>{% endif %}</div>
       {% if groups_admin and groups %}
       {% set mine = in_groups|map(attribute='id')|list %}
-      <form method="post" action="{{ url_for('tenant_admin.set_groups', tenant_id=tenant.id) }}">
+      <form method="post" action="{{ url_for('tenant_admin.set_groups', tenant_id=tenant.id) }}" data-changes>
         {{ csrf() }}
         <div class="check-grid">
         {% for gr in groups %}<label class="check"><input type="checkbox" name="groups" value="{{ gr.id }}"{% if gr.id in mine %} checked{% endif %}> {{ gr.name }}{% if gr.category %} <span class="faint small">{{ gr.category }}</span>{% endif %}</label>{% endfor %}
@@ -98,7 +98,7 @@
     <section class="card" id="details">
       <h2>{{ 'Name and connection' if admin else 'Details' }}</h2>
       {% if admin %}
-      <form method="post" action="{{ url_for('tenant_admin.edit', tenant_id=tenant.id) }}" class="manage-form">
+      <form method="post" action="{{ url_for('tenant_admin.edit', tenant_id=tenant.id) }}" class="manage-form" data-changes>
         {{ csrf() }}
         <label>Client name <input name="name" value="{{ tenant.name }}" maxlength="200" required></label>
         <label>Tenant ID or domain <input name="tenant_ref" value="{{ tenant.tenant_ref }}" class="mono" required autocomplete="off">
@@ -173,4 +173,4 @@
 </section>
 {% endif %}
 {% endblock %}
-{% block scripts %}{% if (check and check.pending) or (health.collecting and not health.onboarded) %}{{ progress_script() }}{% endif %}{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>{% if (check and check.pending) or (health.collecting and not health.onboarded) %}{{ progress_script() }}{% endif %}{% endblock %}

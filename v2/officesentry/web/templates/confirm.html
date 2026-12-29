@@ -20,6 +20,7 @@
 <form method="post" action="{{ url_for('sso.confirm', next=microsoft_back) }}" class="card narrow">{{ csrf() }}
   <p>You have no password here, so sign in to Microsoft again. Your download then starts. You won't be asked again on this browser for {{ minutes }} minutes.</p>
   <div class="form-actions"><button class="primary">{{ microsoft_logo() }} Confirm with Microsoft</button><a class="btn ghost" href="{{ back }}">Cancel</a></div>
+  <p class="footnote">Use Edge or Chrome if your organisation asks for a passkey.</p>
 </form>
 {% else %}
 {#- Microsoft opens in another tab, so what was typed stays here and nowhere else. sso_confirmed.html says when it's
@@ -27,7 +28,8 @@
 <div class="card narrow" data-confirm-here>
   <p>You have no password here, so sign in to Microsoft again. It opens in a new tab. Keep this one: it has what you entered.</p>
   <form method="post" action="{{ url_for('sso.confirm', next=url_for('sso.confirmed_page')) }}" target="_blank" data-no-busy>{{ csrf() }}
-    <div class="form-actions"><button class="primary">{{ microsoft_logo() }} Confirm with Microsoft</button></div></form>
+    <div class="form-actions"><button class="primary">{{ microsoft_logo() }} Confirm with Microsoft</button></div>
+    <p class="footnote">Use Edge or Chrome if your organisation asks for a passkey.</p></form>
   <form method="post">{{ csrf() }}<input type="hidden" name="confirm_microsoft" value="1">
     {% for name, value in fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">
     {% endfor %}

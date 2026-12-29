@@ -4,7 +4,7 @@
 {% block title %}Check these matches · Office Sentry{% endblock %}
 {% block content %}
 {% set company = tool.company if tool else 'company' %}
-<div class="page-head"><div><h2 class="page-title">Check {{ 'this match' if ask|length == 1 else 'these matches' }}</h2><div class="sub">A wrong one puts a client's details where another client's people can read them. Tick the ones that are right. The rest stay as they were.</div></div></div>
+<div class="page-head"><div><h1 class="page-title">Check {{ 'this match' if ask|length == 1 else 'these matches' }}</h1><div class="sub">A wrong one puts a client's details where another client's people can read them. Tick the ones that are right. The rest stay as they were.</div></div></div>
 <form method="post" action="{{ url_for('documentation.match') }}" class="card">
   {{ csrf() }}
   <table class="stack-sm">

@@ -1,12 +1,14 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf, ts %}
+{% from "_scope.html" import scope_here with context %}
 {% block title %}System status · Office Sentry{% endblock %}
 {% set TONE = {'ok': 'ok', 'warn': 'warn', 'fail': 'bad'} %}
 {% set WORD = {'ok': 'Working', 'warn': 'Needs attention', 'fail': 'Not working'} %}
 {% block content %}
-<div class="page-head"><div><h2 class="page-title">System status</h2>
+<div class="page-head"><div><h1 class="page-title">System status</h1>
   <div class="sub">Whether Office Sentry itself is working: the worker, collection, backups and disk. Checked {{ ts(health.checked_at.strftime('%Y-%m-%dT%H:%M:%SZ')) }}.</div></div>
   <span class="pill {{ TONE[health.status] }}">{{ WORD[health.status] }}</span></div>
+{{ scope_here(now=false) }}
 
 {% if health.attention %}
 <section class="system-attention" aria-labelledby="attention-title">

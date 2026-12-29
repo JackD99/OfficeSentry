@@ -3,7 +3,7 @@
 {% block title %}Import a price list · Office Sentry{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('reports.prices') }}">&larr; Licence prices</a></div>
-<div class="page-head"><div><h2 class="page-title">Import your reseller's price list</h2>
+<div class="page-head"><div><h1 class="page-title">Import your reseller's price list</h1>
   <div class="sub">{% if parsed and not parsed.error %}Check what it found, then save. No price changes until you do.{% else %}What you pay for each licence, from the price list your reseller exports. You'll see what it found before anything changes.{% endif %}</div></div></div>
 
 {% if parsed and not parsed.error %}

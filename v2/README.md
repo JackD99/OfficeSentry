@@ -2580,14 +2580,18 @@ ask for it to be changed there too.
 
 ## Managing clients
 
-- **Settings** in the menu opens one list of every settings page: what each answers and who a change there reaches
-  (only you, every client, your whole team or this server), with a box to find one by what it does. The areas are
-  *Clients* (Client settings, Onboarding, Client groups, Client portal, Auditor links, App connection, What's
-  collected), *Reports and email*
-  (Branding, Licence prices, Report defaults, Email delivery, Alerts, Autotask PSA, ConnectWise PSA, HaloPSA), *Team* (Users, Roles, API, AI
-  assistants, Microsoft sign-in, Activity log) and *System* (System status, Backups, Data retention, Something's
-  wrong, Updates, Support) and *You* (My account, Appearance, Home page). Each page says the same above its form, and a long one counts what you've changed and
-  offers *Save* and *Undo changes* until you do. These docs name the page, as in *Settings → Email delivery*.
+- **Settings** in the menu opens on what needs somebody, such as a certificate about to expire or a backup that didn't
+  run. Under that is every subject with how it's set now ("On, to Teams"). The box above finds a setting by what it does,
+  including things inside a page: *change logo*, *stop emails*, *keep history longer*. The areas are *Clients* (Clients and
+  onboarding, Client groups, Standards and checks, Client portal, Reading Microsoft 365), *Reports and email* (Branding
+  and reports, Prices and seats, Standard answers, Email delivery, Alerts, Ticketing, Hudu and IT Glue), *Team* (Users and
+  sign-in, API and AI assistants, Activity log), *System* (Setup guide, System status, Backups, Data retention, Updates
+  and support, Something's wrong) and *You* (My account, Appearance, Home page). A subject with several pages has them in
+  a row along the top: *Reading Microsoft 365* has App connection, Data collection, What's collected and Domain lookups.
+  *Ticketing* opens on the system you use. Each page says who a change there reaches and how it's set now, then the
+  choices, with what's rarely needed folded away. Once you've changed something, *Save* and *Undo changes* stay in view,
+  and the browser asks before you leave with changes not saved. These docs name the page, as in *Settings → Email
+  delivery*; the box finds it by that name too.
 - **Switch client**, beside a client's name (staff who see more than one client): opens the page you're on for another client you see, within the client group you picked, with a box to find one by name. From an account, mailbox, group or site it opens that client's list, and a report the other client doesn't have, or that you can't open there, opens its Reports tab.
 - **Recent clients**: *Switch client* lists the clients you opened last first, under *Recent*: the client
   you're on, then up to five more. They're kept in the browser for your account, so another computer starts

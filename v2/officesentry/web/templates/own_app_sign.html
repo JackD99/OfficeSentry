@@ -3,7 +3,7 @@
 {% block title %}Our app · {{ s.client }}{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('own_app.index') }}">&larr; Our app</a></div>
-<div class="page-head"><div><h2 class="page-title">{{ what }}</h2>
+<div class="page-head"><div><h1 class="page-title">{{ what }}</h1>
   <div class="sub">In {{ s.client }}, first seen {{ ts(s.first_seen) }}.</div></div>
   {% if s.gone_at %}<span class="pill ok">Gone</span>{% elif s.known_at %}<span class="pill ok">Explained</span>{% else %}<span class="sev sev-{{ severity }}">{{ severity|capitalize }}</span>{% endif %}</div>
 

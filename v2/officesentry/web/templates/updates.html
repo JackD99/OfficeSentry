@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf, ts %}
+{% from "_scope.html" import scope_here with context %}
 {% block title %}Updates · Office Sentry{% endblock %}
 {% set STEP = {'done': 'done', 'running': 'current', 'failed': 'failed', 'skipped': 'skipped'} %}
 {% set OUTCOME = {'done': ('ok', 'check', 'Updated'), 'rolled_back': ('warn', 'alert', 'Rolled back'),
@@ -12,9 +13,10 @@
 </ol>
 {%- endmacro %}
 {% block content %}
-<div class="page-head"><div><h2 class="page-title">Updates</h2>
+<div class="page-head"><div><h1 class="page-title">Updates</h1>
   <div class="sub">Office Sentry {{ version }} is running. New releases show here with what each one asks of you{% if docker %}, and the Update button installs them{% endif %}.</div></div>
   {% if plan.reason == 'current' %}{% if check.known %}<span class="pill ok">Up to date</span>{% elif check.error %}<span class="pill warn">Couldn't check</span>{% else %}<span class="pill">Not checked yet</span>{% endif %}{% elif target %}<span class="pill accent">{{ target.version }} available</span>{% endif %}</div>
+{{ scope_here(now=false) }}
 
 <dl class="versions">
   <div><dt>Installed</dt><dd>{{ version }}</dd></div>
@@ -142,7 +144,7 @@
   {% if long_term.past %}
   <p class="muted small m0">{{ version }} is past the long-term version, {{ long_term.name }}, and there's no going back to an older one. So every release shows here.</p>
   {% else %}
-  <form method="post" action="{{ url_for('updates.follow') }}">{{ csrf() }}
+  <form method="post" action="{{ url_for('updates.follow') }}" data-changes>{{ csrf() }}
     <fieldset class="choices"><legend class="sr-only">Which releases to follow</legend>
       <label class="choice"><input type="radio" name="follow" value="long_term"{% if follow == 'long_term' %} checked{% endif %}>
         <span><span class="choice-title">The long-term version</span><span class="hint">{% if long_term.on_it %}Stay on {{ long_term.name }}, with its fixes and security updates. The next major version is offered here when it's out, and you choose when to move.{% else %}Every release up to {{ long_term.name }}, then only {{ long_term.name }}'s fixes and security updates.{% endif %}</span></span></label>
@@ -190,7 +192,7 @@
 </div>
 </div>
 {% endblock %}
-{% block scripts %}
+{% block scripts %}<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>
 {% if busy %}
 <script nonce="{{ csp_nonce }}">
 /* Follow the update: redraw <main> in place when the updater moves on, and keep trying while the portal

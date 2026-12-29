@@ -4,7 +4,7 @@
 {% block title %}New recovery key · Office Sentry{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('backups.index') }}">Backups</a><span>/</span><span>New recovery key</span></div>
-<div class="page-head"><div><h2 class="page-title">Make a new recovery key</h2>
+<div class="page-head"><div><h1 class="page-title">Make a new recovery key</h1>
   <div class="sub">Copies open with it from a day after you save it.</div></div></div>
 {% if ask_first %}{{ microsoft_first("Your browser makes the new key on this page.", url_for('backups.index')) }}{% else %}
 <div class="grid-main">

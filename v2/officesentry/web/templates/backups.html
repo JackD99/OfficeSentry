@@ -20,7 +20,7 @@
   </table>
 {% endmacro %}
 {% block content %}
-<div class="page-head"><div><h2 class="page-title">Backups</h2>
+<div class="page-head"><div><h1 class="page-title">Backups</h1>
   <div class="sub">Copies of everything Office Sentry holds: your clients' data, reports, settings and history{% if storage %}, on this server and in {{ provider }}{% endif %}.</div></div>
   {% if not storage or waiting %}
   <form method="post" action="{{ url_for('backups.now') }}" class="form-actions">{{ csrf() }}<button class="primary"{% if waiting %} disabled{% endif %}>{{ 'Backing up…' if waiting else 'Back up now' }}</button></form>
@@ -130,11 +130,11 @@
 
 <div class="stack">
 <section class="card">
-  <h2>Schedule</h2>
+  <h2 id="schedule">Schedule</h2>
   <dl class="kv"><dt>When</dt><dd>{% if when %}{{ when[0]|upper }}{{ when[1:] }}{% else %}Off{% endif %}</dd><dt>Keep</dt><dd>The last {{ keep }} copies, and the last {{ keep_asked }} made by hand</dd></dl>
   {% if current_user.role == 'admin' and not public_demo %}
   <details class="backup-schedule"{% if not expr %} open{% endif %}><summary>Change</summary>
-  <form method="post" action="{{ url_for('backups.save') }}">{{ csrf() }}
+  <form method="post" action="{{ url_for('backups.save') }}" data-changes>{{ csrf() }}
     <label>How often<select name="times">{% for n, label in every.items() %}<option value="{{ n }}"{% if n == (times or 1) %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
     <label>Time<input type="time" name="first" value="{{ first }}" required><span class="hint">The first of the day, in {{ timezone }}. Pick a time after the night's collection.</span></label>
     <label>Copies to keep on this server<select name="keep">{% for n in keep_choices %}<option value="{{ n }}"{% if n == keep %} selected{% endif %}>{{ n }}</option>{% endfor %}</select>
@@ -215,4 +215,5 @@
 </div>
 {% if storage %}<script src="{{ url_for('static', filename='recovery.js') }}" nonce="{{ csp_nonce }}"></script>
 <script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>{% endif %}
+<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>
 {% endblock %}

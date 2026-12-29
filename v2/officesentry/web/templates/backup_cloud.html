@@ -4,7 +4,7 @@
 {% block title %}Cloud storage · Office Sentry{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('backups.index') }}">Backups</a><span>/</span><span>Cloud storage</span></div>
-<div class="page-head"><div><h2 class="page-title">{{ 'Change cloud storage' if stored else 'Connect cloud storage' }}</h2>
+<div class="page-head"><div><h1 class="page-title">{{ 'Change cloud storage' if stored else 'Connect cloud storage' }}</h1>
   <div class="sub">Everything is encrypted before it leaves this server. The storage provider can't read it.</div></div></div>
 {% if ask_first %}{{ microsoft_first("Next you enter the storage's key" ~ ("" if stored else ", and your browser makes a recovery key") ~ ".", url_for('backups.index')) }}{% else %}
 <div class="grid-main">

@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf, ts with context %}
 {% macro button(key, state, words, class) %}<form method="post" action="{{ url_for('key_checklist.mark') }}" class="inline">{{ csrf() }}<input type="hidden" name="step" value="{{ key }}"><input type="hidden" name="state" value="{{ state }}"><button class="{{ class }}">{{ words }}</button></form>{% endmacro %}
+{% from "_scope.html" import scope_here with context %}
 {% block title %}Replace every key · Something's wrong{% endblock %}
 {% block content %}
-<div class="crumbs"><a href="{{ url_for('trouble.index') }}">&larr; Something's wrong</a></div>
-<div class="page-head"><div><h2 class="page-title">Replace every key</h2>
+<div class="page-head"><div><h1 class="page-title">Replace every key</h1>
   <div class="sub">Every key and password Office Sentry holds or depends on, in the order to replace them. No key is shown here.</div></div></div>
+{{ scope_here(now=false) }}
 
 {% if checklist %}
 {% if checklist.reason == 'server' %}<div class="callout bad">{{ icon('alert') }}<span><strong>Do this on a new server.</strong> Whoever was on the old one can read every new key made there.</span></div>{% endif %}
