@@ -213,9 +213,14 @@ def test_every_report_named_on_a_page_opens_for_that_role(client, db, alpha, key
             opened += 1
         shut = [k for k in data_reports.REPORTS if client.get(f"/tenants/{alpha}/data/{k}").status_code == 403]
         block = html[html.index(LINES) :].partition("</div>")[0]
+        block = unescape(block)
+        said = re.search(
+            r"Not counted here, because you can't open (it|them): [^<]*|Reports you can't open [^<]*", block
+        )
+        named = block.replace(said.group(), "") if said else block  # the one line that says what's left out may name it
         for k in shut:
-            assert data_reports.REPORTS[k][0] not in block, k
-        assert ("Reports you can&#39;t open" in block or "Reports you can't open" in block) == bool(shut)
+            assert data_reports.REPORTS[k][0] not in named, k
+        assert bool(said) == bool(shut)
     assert opened > 3
 
 

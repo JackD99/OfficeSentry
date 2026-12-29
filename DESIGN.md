@@ -43,6 +43,12 @@ kept for what needs someone.
 - **A count is a filter.** A number above a list narrows the list to exactly those rows, or it isn't there. There is one
   row of filters, not tiles and then filters.
 - **One line per row** on a laptop, two on a phone: the name, a sentence or its figures, then the number.
+- **On a phone a row shows what's out of the ordinary.** `table.two-lines` leaves out cells marked `.usual` (a member, no
+  forwarding, nothing shared). A value that's marked, or that couldn't be read, always stays. The row's page has the rest.
+- **Danger goes first.** Nothing reassuring, optional or decorative sits above a danger, and setup that can wait is below
+  the problems or in Settings.
+- **What isn't rows goes under the list**: when the data is from, graphs, connection details. What stops the list being
+  whole stays above it, as one `.unchecked` line each.
 - **Actions sit in one place, in one order**: at the right of the page's title line, Email, Download, then the rest under a
   "…" button.
 - **On a client's pages** the name, grade and tabs are one line. On a phone the bar names the client and its grade, and
@@ -295,6 +301,15 @@ Rules:
 - **Tabs of a place** (`.places`: Today, My work, Old findings, What changed) are their pages' heading, with the open
   page's own controls at the end of the same line, or under it on a phone.
 - **A long sentence in a row** (`.more.long`) is two lines until somebody opens it, so rows stay level.
+- **Jobs** (`.jobs` of `.job`): a list where each row is something to do. The line is its severity, the problem in a
+  sentence, who has it and how many. Opened, it says what to do, where in Microsoft, then the people or devices, with a
+  link to the whole list. Used by a client's Findings, Checks and Recommended projects.
+- **An account that may be stolen** (`.callout.stolen`) is the one tinted notice that may hold steps, above everything
+  else on the person's page. It shows only when the signs say so (`reports/profile/stolen.py`).
+- **What happened at a client** (`_changes_bar.html`): What changed, Day by day and Sign-in and admin logs share one menu
+  of dates and one strip of choices, and a choice keeps the dates.
+- **A table's tools** (columns, graph, notes, copy, CSV) beside a strip of choices are icons up to 1500px wide, each
+  named in its tooltip and to a screen reader.
 - **Cards** (`.card`): a white box with a border and a 15px title. A card that holds a table is `.flush`:
   its title row, toolbar (search, filter, columns, copy, download) and table run edge to edge.
 - **Tables**: headings small, grey and sentence case on the card itself, with a

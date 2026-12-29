@@ -682,8 +682,8 @@ details.menu > summary.primary:hover { background: var(--accent-hover); }
 .yp-notes h2 { font-size: var(--fs-md); }
 @media (max-width: 640px) {
   .yp td.yp-what, .yp-total { text-align: left; }
-  .yp-edit > summary { padding: var(--space-2) 0; }
-  .yp-sees .check { min-height: 32px; }
+  .yp-edit > summary { padding: var(--space-3) 0; }
+  .yp-sees .check { min-height: 44px; }
 }
 
 /* Helpdesk: the field for whoever is calling, its matches under it (jump.js), and the people looked up last. */

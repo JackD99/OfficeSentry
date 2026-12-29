@@ -6,39 +6,47 @@
 {% block content %}
 {{ tenant_header(tenant, 'projects', title='Recommended projects', back=('Findings', url_for('reports.tenant_findings', tenant_id=tenant.id))) }}
 {% set open = recs|rejectattr('status', 'equalto', 'declined')|list %}
-<div class="toolbar">
-  <p class="muted small intro-line">{% if recs or quick %}<strong>{{ open|length|plural('project') }} worth proposing{% if quick %}, and {{ quick|length|plural('quick fix', 'quick fixes') }} to just do{% endif %}.</strong>
-    {% endif %}A project is half a day or more of work ({{ min_hours }} hours or more); anything smaller is a quick fix. Both update after each collection and drop off once fixed.</p>
+<div class="report-bar">
+  <p class="m0">{% if recs or quick %}<strong>{{ open|length|plural('project') }} worth proposing{% if quick %}, and {{ quick|length|plural('quick fix', 'quick fixes') }} to just do{% endif %}.</strong>{% endif %}</p>
   {% if open %}<div class="toolbar-actions">{{ downloads([('PDF', url_for('projects.pdf', tenant_id=tenant.id), 'A proposal for the client: every project not declined, without the team notes')]) }}</div>{% endif %}
 </div>
 
-{% for rec in recs %}{% set p = rec.project %}
-<section class="card project" id="project-{{ p.key }}">
-  <div class="card-head">
-    <div><h2>{{ p.title }}</h2>
-      <div class="meta"><span class="sevtext {{ rec.severity }}">{{ rec.severity|capitalize }}</span>{% if rec.size %} · {{ rec.size }}{% endif %} · <span title="A rough estimate from what needs fixing, including planning and handover">{{ rec.effort }}</span> · {{ status_pill(rec) }}</div></div>
+{% if recs %}
+<section class="card flush project-jobs">
+  <h2 class="sr-only">Projects <span>{{ recs|length }}</span></h2>
+  <div class="jobs">
+  {% for rec in recs %}{% set p = rec.project %}
+  <details class="job project" id="project-{{ p.key }}"{% if recs|length == 1 %} open{% endif %}>
+    <summary><span class="sevtext {{ rec.severity }}">{{ rec.severity|capitalize }}</span>
+      <span class="job-name">{{ p.title }}</span>
+      <span class="job-who">{% if rec.size %}{{ rec.size }} · {% endif %}<span title="A rough estimate from what needs fixing, including planning and handover">{{ rec.effort }}</span></span>
+      <span class="row-figure">{{ status_pill(rec) }}</span>{{ icon('chevron', 'chev') }}</summary>
+    <div class="job-body">
+      <p class="m0">{{ p.pitch }}</p>
+      <div class="project-cols">
+        <div><h3 class="col-title">What we found</h3>
+          <ul class="list compact">{% for r in rec.reasons %}
+            <li><span class="sevtext {{ r.severity }}">{{ r.severity|capitalize }}</span><span class="grow">{{ reason(tenant, r) }}</span></li>{% endfor %}
+          </ul></div>
+        <div><h3 class="col-title">What the project covers</h3>
+          <ul class="covers">{% for c in rec.covers %}<li>{{ c }}</li>{% endfor %}</ul></div>
+      </div>
+      {{ status_form(tenant, rec, statuses) }}
+      {% if rec.updated_by %}<p class="footnote">Last changed by {{ rec.updated_by }}, {{ rec.updated_at|ago }}.</p>{% endif %}
+    </div>
+  </details>
+  {% endfor %}
   </div>
-  <p>{{ p.pitch }}</p>
-  <div class="project-cols">
-    <div><h3 class="col-title">What we found</h3>
-      <ul class="list compact">{% for r in rec.reasons %}
-        <li><span class="sevtext {{ r.severity }}">{{ r.severity|capitalize }}</span><span class="grow">{{ reason(tenant, r) }}</span></li>{% endfor %}
-      </ul></div>
-    <div><h3 class="col-title">What the project covers</h3>
-      <ul class="covers">{% for c in rec.covers %}<li>{{ c }}</li>{% endfor %}</ul></div>
-  </div>
-  {{ status_form(tenant, rec, statuses) }}
-  {% if rec.updated_by %}<p class="footnote">Last changed by {{ rec.updated_by }}, {{ rec.updated_at|ago }}.</p>{% endif %}
 </section>
 {% else %}
 <div class="card empty">
   <h2>No projects to recommend</h2>
   <p>{% if not tenant_has_data %}No data has been collected yet.{% elif quick %}Nothing in this client's latest data adds up to a project; the quick fixes below cover what's left.{% else %}Nothing in this client's latest data calls for one.{% endif %} Findings accepted as a risk don't count.</p>
 </div>
-{% endfor %}
+{% endif %}
 
 {% if quick %}
-<section class="card flush" id="quick-fixes">
+<section class="card flush has-lead" id="quick-fixes">
   <div class="card-head toolbar"><div><h2>Quick fixes <span class="count-badge">{{ quick|length }}</span></h2>
     <p class="muted small">Smaller jobs to just do, worst first ({{ quick_hours|lower }} in all). Critical ones stay here even when a project covers the rest.</p></div></div>
   <div class="table-scroll">
@@ -58,4 +66,5 @@
   </div>
 </section>
 {% endif %}
+{% if recs or quick %}<p class="muted small">A project is half a day or more of work ({{ min_hours }} hours or more); anything smaller is a quick fix. Both update after each collection and drop off once fixed.</p>{% endif %}
 {% endblock %}

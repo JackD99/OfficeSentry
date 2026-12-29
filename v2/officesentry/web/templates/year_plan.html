@@ -58,46 +58,42 @@
 {% endmacro %}
 
 {% block content %}
-{{ tenant_header(tenant, 'year_plan', title='Year plan') }}
-<div class="toolbar">
-  <form method="get" action="{{ url_for('year_plan.client', tenant_id=tenant.id) }}" class="group-picker" data-autosubmit>
-    <label for="plan-from">{{ icon('calendar') }}<span>Starts</span></label><select id="plan-from" name="from">{% for q in starts %}<option value="{{ q.key }}"{% if q == plan.start %} selected{% endif %}>{{ q.first.strftime('%B %Y') }}</option>{% endfor %}</select>
-    <noscript><button class="btn sm">Show</button></noscript>
-  </form>
-  <div class="toolbar-actions">{% if copy and not plan.hidden_shown and can_open('year_plan.download', tenant_id=tenant.id) %}<a class="btn" href="{{ url_for('year_plan.download', tenant_id=tenant.id, **{'from': plan.start.key}) }}" title="Only the lines and prices ticked under Client sees">{{ icon('download') }} PDF for the client</a>{% endif %}</div>
+{{ tenant_header(tenant, 'year_plan') }}
+<div class="report-bar" id="plan">
+  <h2 class="section-title page-title">Year plan</h2>
+  <div class="toolbar-actions">
+    <form method="get" action="{{ url_for('year_plan.client', tenant_id=tenant.id) }}" class="group-picker" data-autosubmit>
+      <label for="plan-from">{{ icon('calendar') }}<span>Starts</span></label><select id="plan-from" name="from">{% for q in starts %}<option value="{{ q.key }}"{% if q == plan.start %} selected{% endif %}>{{ q.first.strftime('%B %Y') }}</option>{% endfor %}</select>
+      <noscript><button class="btn sm">Show</button></noscript>
+    </form>
+    {% if copy and not plan.hidden_shown and can_open('year_plan.download', tenant_id=tenant.id) %}<a class="btn" href="{{ url_for('year_plan.download', tenant_id=tenant.id, **{'from': plan.start.key}) }}" title="Only the lines and prices ticked under Client sees">{{ icon('download') }} <span class="word">PDF for the client</span></a>{% endif %}
+  </div>
 </div>
 
 {% set t = plan.total %}
-<div class="callout lead-answer {{ 'warn' if t.unpriced or plan.problems or closed else 'ok' if plan.entries else '' }}" role="status">{{ icon('price') }}
-  <div><strong>{{ lead }}</strong>{% if t.agreed is not none %} {{ t.agreed|money(plan.currency, 2) }} of it is agreed.{% endif %}
-    <div class="small">{% if copy %}The client's version has {{ copy.lines|length|plural('line') }}{% if copy.total is not none %} and shows {{ copy.total|money(plan.currency, 2) }}{% if copy.unpriced %}, with {{ copy.unpriced }} as “Price to follow”{% endif %}{% else %} and no prices{% endif %}.{% else %}The client sees nothing until you tick it.{% endif %} Only your team sees this page.</div></div>
-</div>
-{% for what, why in plan.problems %}<div class="callout warn">{{ icon('alert') }}<div><strong>{{ what }} {{ "isn't" if what == 'Laptop replacement plan' else "aren't" }} on this plan.</strong> {{ why }}</div></div>{% endfor %}
-{% if closed %}<div class="callout warn">{{ icon('alert') }}<div><strong>{{ closed|join(' and ') }}: not shown, because your role can't open {{ 'that report' if closed|length == 1 else 'those reports' }}.</strong> The totals leave {{ 'it' if closed|length == 1 else 'them' }} out.{% if plan.hidden_shown %} The client's version has {{ plan.hidden_shown|plural('line') }} from there, so somebody who can open it needs to download the PDF.{% endif %}</div></div>{% endif %}
-{% if copy and copy.lines|length > one_page %}<div class="callout">{{ icon('info') }}<div>The client's version has {{ copy.lines|length }} lines, so it may run on to a second page.</div></div>{% endif %}
-{% if plan.later_shown %}<div class="callout">{{ icon('info') }}<div>{{ plan.later_shown|plural('ticked line') }} {{ 'falls' if plan.later_shown == 1 else 'fall' }} after this plan, so the client's version leaves {{ 'it' if plan.later_shown == 1 else 'them' }} out.</div></div>{% endif %}
-
-<div class="tiles yp-tiles" id="plan">
-  {% for p in plan.parts %}<a class="tile link" href="#{{ p.quarter.key }}"><div class="label">{{ p.label }}</div><div class="value">{{ p.total.amount|money(plan.currency) if p.total.amount is not none else '–' }}</div>
-    <div class="foot">{% if not p.entries %}Nothing planned{% else %}{{ p.entries|length|plural('line') }}{% if p.total.unpriced %}, {{ p.total.unpriced }} not priced{% endif %}{% endif %}</div></a>{% endfor %}
-</div>
+<p class="list-head" role="status"><strong>{{ lead }}</strong>{% if t.agreed is not none %} {{ t.agreed|money(plan.currency, 2) }} of it is agreed.{% endif %}
+  {% if copy %}The client's version has {{ copy.lines|length|plural('line') }}{% if copy.total is not none %} and shows {{ copy.total|money(plan.currency, 2) }}{% if copy.unpriced %}, with {{ copy.unpriced }} as “Price to follow”{% endif %}{% else %} and no prices{% endif %}.{% else %}The client sees nothing until you tick it.{% endif %} Only your team sees this page.</p>
+{% for what, why in plan.problems %}<p class="unchecked">{{ icon('alert') }}<span><strong>{{ what }} {{ "isn't" if what == 'Laptop replacement plan' else "aren't" }} on this plan.</strong> {{ why }}</span></p>{% endfor %}
+{% if closed %}<p class="unchecked">{{ icon('alert') }}<span><strong>{{ closed|join(' and ') }}: not shown, because your role can't open {{ 'that report' if closed|length == 1 else 'those reports' }}.</strong> The totals leave {{ 'it' if closed|length == 1 else 'them' }} out.{% if plan.hidden_shown %} The client's version has {{ plan.hidden_shown|plural('line') }} from there, so somebody who can open it needs to download the PDF.{% endif %}</span></p>{% endif %}
+{% if copy and copy.lines|length > one_page %}<p class="unchecked">{{ icon('info') }}<span>The client's version has {{ copy.lines|length }} lines, so it may run on to a second page.</span></p>{% endif %}
+{% if plan.later_shown %}<p class="unchecked">{{ icon('info') }}<span>{{ plan.later_shown|plural('ticked line') }} {{ 'falls' if plan.later_shown == 1 else 'fall' }} after this plan, so the client's version leaves {{ 'it' if plan.later_shown == 1 else 'them' }} out.</span></p>{% endif %}
 {% if manage and plan.everything %}<form method="post" action="{{ url_for('year_plan.choose', tenant_id=tenant.id) }}" id="client-sees">{{ csrf() }}{{ start_field() }}</form>{% endif %}
 
 {% for p in plan.parts %}
-<section class="card flush" id="{{ p.quarter.key }}">
+<section class="card flush has-lead" id="{{ p.quarter.key }}">
   <div class="card-head toolbar"><h2>{{ p.label }}</h2><div class="yp-total">{{ total_words(p.total) }}</div></div>
   {% if p.entries %}{{ lines(p.entries, p.label) }}{% else %}<p class="yp-none">Nothing falls in this quarter.</p>{% endif %}
 </section>
 {% endfor %}
 {% if plan.waiting %}
-<section class="card flush" id="waiting">
+<section class="card flush has-lead" id="waiting">
   <div class="card-head"><h2>No quarter yet <span class="count-badge">{{ plan.waiting|length }}</span></h2>
     <p class="muted small">Not in the total. Press Change to put one in a quarter.</p></div>
   {{ lines(plan.waiting, 'No quarter yet') }}
 </section>
 {% endif %}
 {% if plan.later %}
-<details class="card flush yp-later" id="later"><summary><h2>After this plan <span class="count-badge">{{ plan.later|length }}</span></h2></summary>
+<details class="card flush has-lead yp-later" id="later"><summary><h2>After this plan <span class="count-badge">{{ plan.later|length }}</span></h2></summary>
   {{ lines(plan.later, 'After this plan', dated=true) }}
 </details>
 {% endif %}

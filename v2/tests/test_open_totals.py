@@ -97,7 +97,7 @@ def test_the_pages_say_the_same_number(client, db, two_tenants):
     assert f'>All {total}<span class="wide-words"> open findings</span></a>' in overview
     split = re.search(r'aria-label="(\d+) critical, (\d+) high, (\d+) medium, (\d+) low"', overview)
     assert sum(map(int, split.groups())) == total
-    listed = client.get(f"/tenants/{alpha}/findings").get_data(as_text=True)
+    listed = client.get(f"/tenants/{alpha}/findings?list=1").get_data(as_text=True)
     assert (
         f'Open <span class="n">{total}</span>' in listed
         and f'<span class="count-badge" title="Rows">{total}<' in listed

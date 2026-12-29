@@ -44,7 +44,7 @@
 </details>
 {% endif %}
 {% endmacro %}
-{#- The figures that don't count rows, on one line above them. Its small line opens as a graph. -#}
+{#- The figures that don't count rows, on one line under them. Its small line opens as a graph. -#}
 {% macro facts(part, graphs='') %}
 {% set mine = strip_of.facts|selectattr('part', 'equalto', part)|list %}
 {% if mine or graphs %}
@@ -208,8 +208,8 @@
     reports themselves say which parts a licence leaves out (their notices and notes). -#}
 {% set needs = licence_gap(tenant, report.key)[0] %}
 {% if needs and not (report.unavailable and needs|first in report.unavailable) %}
-<div class="callout licence-gap">{{ icon('info') }}<div><strong>{{ tenant.name|possessive }} licences don't include {{ needs|join(' or ') }}</strong>, which this report's data needs, so Office Sentry can't collect it.
-  {% if can(report_capability('licence-features'), tenant.id) %}<a href="{{ url_for('reports.data_report', tenant_id=tenant.id, key='licence-features') }}">What their licences cover</a>{% endif %}</div></div>
+<p class="unchecked licence-gap">{{ icon('info') }}<span><strong>{{ tenant.name|possessive }} licences don't include {{ needs|join(' or ') }}</strong>, which this report's data needs, so Office Sentry can't collect it.
+  {% if can(report_capability('licence-features'), tenant.id) %}<a href="{{ url_for('reports.data_report', tenant_id=tenant.id, key='licence-features') }}">What their licences cover</a>{% endif %}</span></p>
 {% endif %}
 {% if report.unavailable %}
 <div class="card empty"><h2>Not available</h2><p>{{ report.unavailable }}</p></div>
@@ -218,13 +218,14 @@
 {% if strip and not strip.rows %}
 <div class="card empty"><h2>Nothing here names {{ strip.who }}</h2><p>That's what this report held when it was last read, not an all-clear.</p></div>
 {% endif %}
-{{ facts('', offer(graph)|trim) }}
-{% if graph.opened %}{{ panel(graph.opened, graph.others) }}{% elif graph.days %}{{ day_panel(graph.days, graph.others) }}{% endif %}
 {% if price_note %}<p class="price-note muted small">{{ price_note }}{% if can('settings.manage') %} <a href="{{ url_for('reports.prices') }}">Licence prices</a>{% endif %}</p>{% endif %}
 {{ not_checked(report) }}
 {% if report.chart_first %}{{ over_time(report) }}{% endif %}
 {{ its_tables() }}
 {% if not report.chart_first %}{{ over_time(report) }}{% endif %}
+{#- What doesn't count rows, and how it has moved: under the list, so the list starts sooner. -#}
+{{ facts('', offer(graph)|trim) }}
+{% if graph.opened %}{{ panel(graph.opened, graph.others) }}{% elif graph.days %}{{ day_panel(graph.days, graph.others) }}{% endif %}
 {#- What each figure counts, and how it has changed: all of them, for whoever asks. -#}
 {% if report.tiles or report.highlights or report.joined|selectattr('tiles')|list or report.joined|selectattr('highlights')|list %}
 <details class="all-figures" id="all-figures" data-kept>
