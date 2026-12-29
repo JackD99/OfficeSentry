@@ -1,0 +1,52 @@
+{#- What a search of the reports finds (web/report_search.py): the reports first, then the detailed ones, then what else
+    in Office Sentry goes by that name. A page that searches as somebody types takes #report-results out of this one. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% from "_list_row.html" import row_head with context %}
+{% from "_specific.html" import finder, family_line, reports_head, report_rows with context %}
+{% block title %}{{ q }} · Reports · Office Sentry{% endblock %}
+{% set tid = tenant.id if tenant else none %}
+{% macro where(place=none, all=none, show=none) %}{{ url_for('reports.overview', q=q, tenant=tid, all=all, show=show, **({'in': place} if place else {})) }}{% endmacro %}
+{% block content %}
+{{ reports_head() }}
+{{ finder(tenant, tenants, compares, q, category, show, focus=true) }}
+<div id="report-results">
+{% if staff and (reports or lines or category or show) %}
+<nav class="subtabs lib-found" aria-label="Show">
+  <a href="{{ where() }}"{% if not category and not show %} class="active" aria-current="page"{% endif %}>Everything</a>
+  <a href="{{ where(show='clients') }}"{% if show %} class="active" aria-current="page"{% endif %}>For clients</a>
+  {% if within|length > 1 or category %}{% for c, n in within %}<a href="{{ where(c.key) }}"{% if c is sameas category %} class="active" aria-current="page"{% endif %}>{{ c.title }}<span class="n">{{ n }}</span></a>{% endfor %}{% endif %}
+</nav>
+{% endif %}
+{% if reports %}
+<section class="card flush lib-rows" aria-labelledby="found-reports">
+  {{ row_head('Reports', none, 'library', id='found-reports') }}
+  {{ report_rows(reports) }}
+  {% if more %}<details class="lib-more"><summary>{{ icon('chevron', 'chev') }}{{ more|length|plural('more report') }}</summary>{{ report_rows(more) }}</details>{% endif %}
+</section>
+{% endif %}
+{% if lines %}
+<h2 class="lib-near">In more detail</h2>
+<div class="card lib-lines"><ul>{% for line in lines %}{{ family_line(line, where=true) }}{% endfor %}</ul>
+{% if found > lines|length %}<p class="lib-rest"><a href="{{ where(category.key if category else none, 1) }}">Show {{ found - lines|length }} more</a></p>{% endif %}
+</div>
+{% endif %}
+{% if near %}
+<h2 class="lib-near">{{ 'Close to that' if lines or reports else 'Nothing has every word. These are the closest' }}</h2>
+<div class="card lib-lines"><ul>{% for line in near %}{{ family_line(line, where=true) }}{% endfor %}</ul></div>
+{% endif %}
+{% if elsewhere %}
+{% if not (reports or lines or near) %}<p class="muted">No report matches “{{ q }}”.</p>{% endif %}
+<section class="card flush lib-rows lib-elsewhere" aria-labelledby="found-elsewhere">
+  {{ row_head('Elsewhere in Office Sentry', none, 'search', id='found-elsewhere') }}
+  <ul class="row-list">{% for r in elsewhere %}<li class="list-row"><a class="row-name" href="{{ r.href }}">{{ r.title }}</a><span class="row-say">{{ r.where }}</span><span class="row-figure">{{ r.what }}</span></li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% if not (reports or lines or near or elsewhere) %}
+<div class="card empty"><h2>{{ 'No report for clients matches' if show else 'Nothing matches' }} “{{ q }}”</h2>
+  <p>{% if show %}<a href="{{ where() }}">Look in every report</a>, or try fewer words.{% else %}Try fewer words, or one like guest, licence, mailbox or sharing.{% endif %}{% if can('clients.compare') and staff %} For a person or a device, <a href="{{ url_for('search.index', q=q) }}">search all clients</a>.{% endif %}</p></div>
+{% endif %}
+<p class="sr-only" role="status">{{ (reports|length + more|length)|plural('report') }}{% if found %} and {{ found|plural('detailed list') }}{% endif %} found</p>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='find-reports.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}

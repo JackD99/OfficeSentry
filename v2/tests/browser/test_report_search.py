@@ -1,7 +1,7 @@
-"""Report search (reportSearch in static/tables.js): the short forms technicians type find the report they mean
-first, on the Reports page and in the picker above a report, and clearing the search puts every report back. A
-question finds its report too, or the closest ones. And the Reports page's groups, which fold on a phone
-(static/library.js), and the line that says what a report shows."""
+"""Searching for a report: the short forms technicians type find the report they mean first, on the Reports page
+(static/find-reports.js) and in the picker above a report (reportSearch in static/tables.js), and clearing the search
+puts every report back. And the Reports page's groups, which fold on a phone, and the line that says what a report
+shows."""
 
 from __future__ import annotations
 
@@ -29,6 +29,10 @@ VISIBLE = """els => els.filter(e => !e.hidden && e.offsetParent)
     .map(e => (e.querySelector('.title') || e.querySelector('a') || e).firstChild.textContent.trim())"""
 
 
+SEARCH = "[data-find-reports] input[type=search]"
+ANSWERS = ".reports-found .row-name"
+
+
 @pytest.fixture
 def page(browser, site):
     server, ids, passwords = site
@@ -54,10 +58,16 @@ def _check(page, box, items):
 def test_shorthand_finds_the_report_on_the_reports_page(page):
     url, _ = page.portal
     page.goto(f"{url}/reports")
-    box = page.locator('[data-report-search="library"]')
-    _check(page, box, "#library [data-name]")
+    box, every = page.locator(SEARCH), page.locator("#report-results")
+    for typed, key in (("CA sessions", "conditional-access"), ("  mFa ", "mfa"), ("exo quota", "mailbox-size")):
+        box.fill(typed)
+        expect(page.locator(ANSWERS).first).to_have_attribute("href", f"/across/{key}")
+        expect(every).to_be_hidden()
+    box.fill("")
+    expect(every).to_be_visible()
+    expect(page.locator(".reports-found")).to_be_hidden()
     box.fill("ca sessions")
-    box.press("Enter")
+    box.press("Enter")  # opens the best answer, once it's there
     page.wait_for_url("**/across/conditional-access")
 
 
@@ -84,39 +94,13 @@ def test_shorthand_finds_the_report_in_the_picker(page):
     page.wait_for_url(f"**/tenants/{tenant}/data/conditional-access")
 
 
-def test_a_sections_count_follows_the_search(page):
+def test_what_nothing_matches_says_so(page):
     url, _ = page.portal
     page.goto(f"{url}/reports")
-    section = page.locator(".lib-area", has=page.get_by_role("heading", name="Mailboxes"))
-    every = section.locator("h2 .n").text_content()
-    page.locator('[data-report-search="library"]').fill("mailbox size")
-    assert int(section.locator("h2 .n").text_content()) == section.locator("[data-name]:not([hidden])").count()
-    page.locator('[data-report-search="library"]').fill("")
-    expect(section.locator("h2 .n")).to_have_text(every)
-
-
-def test_a_question_finds_its_report_or_the_closest(page):
-    url, _ = page.portal
-    page.goto(f"{url}/reports")
-    box, near = page.locator('[data-report-search="library"]'), page.locator("[data-near]")
-    for asked, report in {
-        "who hasn't used their licence": "Licence waste",
-        "Who hasn\u2019t used their licence?": "Licence waste",
-        "how big are mailboxes": "Mailbox size",
-        "which computers need replacing": "Laptop replacement plan",
-    }.items():
-        box.fill(asked)
-        assert page.locator(".lib-area [data-name]").evaluate_all(VISIBLE)[0] == report, asked
-        expect(near).to_be_hidden()
-    # No report has every word: the ones with the most of them, and a line that says so.
-    box.fill("mailboxes forwarding purple")
-    expect(near).to_be_visible()
-    assert "Mail forwarding" in page.locator(".lib-area [data-name]").evaluate_all(VISIBLE)
-    box.fill("purple elephants")
-    expect(near).to_be_hidden()
-    expect(page.locator(".no-match")).to_be_visible()
-    box.fill("")
-    expect(page.locator(".no-match")).to_be_hidden()
+    page.locator(SEARCH).fill("zzqqxx")
+    expect(page.locator(".reports-found")).to_contain_text("Nothing matches")
+    page.locator(SEARCH).fill("")
+    expect(page.locator("#area-mailboxes")).to_be_visible()
 
 
 def test_the_line_under_the_list_says_what_a_report_shows(page):
@@ -141,8 +125,8 @@ def test_groups_fold_on_a_phone(page):
     heading.click()
     expect(heading).to_have_attribute("aria-expanded", "true")
     expect(group.locator("li").first).to_be_visible()
-    page.locator('[data-report-search="library"]').fill("mfa")  # a search opens what it finds
-    expect(page.locator("#area-sign-in li:not([hidden])").first).to_be_visible()
+    page.locator(SEARCH).fill("mfa")
+    expect(page.locator(ANSWERS).first).to_be_visible()
 
 
 def test_a_window_that_was_narrow_shows_the_same_headings(page):

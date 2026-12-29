@@ -221,7 +221,7 @@ def test_an_entry_listed_in_two_places_is_one_report(client, db, seeded):
     for topic in e.topics:
         shown = client.get(f"/library/{topic.category.key}?tenant={seeded[0]}")
         assert page in shown.text and f'id="{topic.key}"' in shown.text, topic.key
-    total = re.search(r"([\d,]+) detailed reports", client.get(f"/library?tenant={seeded[0]}").text)[1]
+    total = re.search(r"([\d,]+) detailed ones", client.get(f"/reports?tenant={seeded[0]}").text)[1]
     assert int(total.replace(",", "")) == len(_here(db, seeded[0]))
 
 
@@ -254,7 +254,7 @@ def test_every_job_is_a_short_list_of_reports_that_are_there(client, db, seeded)
     here = {e.key for e in _here(db, seeded[0])}
     for job in JOBS:
         assert set(job.entries) <= ENTRIES.keys(), sorted(set(job.entries) - ENTRIES.keys())
-        page = client.get(f"/library/for/{job.key}?tenant={seeded[0]}").text
+        page = client.get(f"/library/for/{job.key}?tenant={seeded[0]}", follow_redirects=True).text
         assert [k for k in re.findall(r"/library/([a-z0-9-]+)\"", page) if k in job.entries] == [
             k for k in job.entries if k in here
         ]
@@ -362,12 +362,12 @@ def test_a_search_names_the_report_to_send_a_client_first(client, db, seeded, as
     make_user(db, "limited", "analyst", tenants=[seeded[0]])
     login(client, "admin")
     path = f"/tenants/{seeded[0]}/data/{sent}"
-    page = client.get(f"/library?q={asked}&tenant={seeded[0]}").text
-    assert page.index("Ready to send to a client") < page.index(f'href="{path}"') < page.index("In more detail")
-    assert f'href="/across/{sent}"' in client.get(f"/library?q={asked}&tenant=").text
-    assert "Ready to send to a client" not in client.get(f"/library?q=zzqqxx&tenant={seeded[0]}").text
+    page = client.get(f"/reports?q={asked}&tenant={seeded[0]}").text
+    assert page.index('id="found-reports"') < page.index(f'href="{path}"') < page.index("In more detail")
+    assert f'href="/across/{sent}"' in client.get(f"/reports?q={asked}&tenant=").text
+    assert 'id="found-reports"' not in client.get(f"/reports?q=zzqqxx&tenant={seeded[0]}").text
     role_user(db, "narrow", {"reports.calls"}, [seeded[0]])  # opens none of them
-    assert f'href="{path}"' not in _as(client, "narrow").get(f"/library?q={asked}").text
+    assert f'href="{path}"' not in _as(client, "narrow").get(f"/reports?q={asked}").text
 
 
 def test_a_library_of_thousands_answers_quickly(own_entries):
@@ -387,8 +387,6 @@ def test_a_library_of_thousands_answers_quickly(own_entries):
 
 
 # -- Who opens what ------------------------------------------------------------------------------
-
-LISTS = ("/library", "/library?q=rows", "/library/test-place")
 
 
 def _files(tenant_id, key):
@@ -422,8 +420,10 @@ def test_no_client_login_opens_the_library(client, db, seeded, marked):
             assert resp.status_code in (403, 404) and SECRET not in resp.text, path
             if key not in ("accounts",) and not key.startswith("test-"):
                 break  # its page: the files have the same check, asked in full for the rest
-    for path in LISTS:
-        assert client.get(path).status_code in (403, 404), path
+    assert client.get("/library/test-place").status_code in (403, 404)
+    for path in ("/reports", "/reports?q=rows+marked", "/reports?by=question", "/reports?show=clients"):
+        page = client.get(path)  # theirs too, without a word of the detailed ones
+        assert page.status_code == 200 and "/library" not in page.text and "etailed" not in page.text, path
     portal = client_portal.for_tenant(db, seeded[0])
     assert not any(portal.shows_report(k) for k in registry.SOURCES)
 
@@ -442,7 +442,7 @@ def test_a_source_needs_every_permission_it_names(client, db, seeded, marked):
         assert client.get(f"/tenants/{alpha}/library/test-marked-all.csv").status_code == (200 if opens else 403)
         listed = client.get(f"/library/test-place?tenant={alpha}")
         assert ("Rows marked" in listed.text) == opens, name
-        assert ("Rows marked" in client.get(f"/library?q=rows+marked&tenant={alpha}").text) == opens, name
+        assert ("Rows marked" in client.get(f"/reports?q=rows+marked&tenant={alpha}").text) == opens, name
 
 
 def test_a_marked_report_is_only_on_screen_and_in_a_download(client, db, seeded, marked):
@@ -557,8 +557,8 @@ def test_a_client_never_gets_a_file_with_the_librarys_own_rows(client, db, seede
 def test_the_front_page_points_at_reports_with_the_most_to_deal_with(client, db, seeded):
     make_user(db, "admin")
     login(client, "admin")
-    page = client.get(f"/library?tenant={seeded[0]}").text
-    listed = re.search(r"Worth a look here</h2>(.*?)</section>", page, re.S)[1]
+    page = client.get(f"/reports?tenant={seeded[0]}").text
+    listed = re.search(r">Worth a look<(.*?)</div>", page, re.S)[1]
     keys = re.findall(r"/library/([\w-]+)\"", listed)
     kept = counts.for_client(
         db, store.get_tenant(db, seeded[0]), {e.report for e in ENTRIES.values()}, data_reports.everything
@@ -571,11 +571,11 @@ def test_the_library_remembers_whose_numbers_it_showed(client, db, seeded):
     make_user(db, "admin")
     login(client, "admin")
     chosen = f'<option value="{seeded[1]}" selected'
-    assert chosen not in client.get("/library").text
-    client.get(f"/library?tenant={seeded[1]}")
-    assert chosen in client.get("/library").text and chosen in client.get("/library/users").text
-    client.get("/library?tenant=")
-    assert chosen not in client.get("/library").text
+    assert chosen not in client.get("/reports").text
+    client.get(f"/reports?tenant={seeded[1]}")
+    assert chosen in client.get("/reports").text and chosen in client.get("/library/users").text
+    client.get("/reports?tenant=")
+    assert chosen not in client.get("/reports").text
 
 
 def test_a_source_with_no_marks_does_all_that_a_report_does(client, db, seeded, marked):
@@ -625,11 +625,11 @@ def test_pins_and_what_was_opened_last_are_at_the_top(client, db, seeded):
     login(client, "admin")
     client.get(f"/tenants/{seeded[0]}/library/guests-never-accepted")
     client.post("/library/accounts-blocked/pin", data={"on": "1"})
-    top = client.get(f"/library?tenant={seeded[0]}").text
-    pinned, recent = re.search(r"Pinned</h2>(.*?)Recent</h2>(.*?)</section>", top, re.S).groups()
+    top = client.get(f"/reports?tenant={seeded[0]}").text
+    pinned, recent = re.search(r">Your favourites<(.*?)</div>.*?>Recently viewed<(.*?)</div>", top, re.S).groups()
     assert "Accounts blocked from signing in" in pinned and "never accepted" in recent
     client.post("/library/accounts-blocked/pin", data={"on": "0"})
-    assert "Pinned</h2>" not in client.get("/library").text
+    assert "Your favourites" not in client.get("/reports").text
 
 
 @pytest.mark.parametrize("layout", ["compare", "previous"])
@@ -641,7 +641,7 @@ def test_the_report_menu_opens_a_library_report_viewed_last(client, db, seeded, 
     assert client.get(path).status_code == 200
     menu = client.get(f"/tenants/{seeded[0]}/data/guests").text
     assert f'href="{path}"' in menu and "/data/library:" not in menu
-    assert ">Library</span>" in menu.partition(f'href="{path}"')[2].partition("</a>")[0]  # not one to send a client
+    assert ">Detailed</span>" in menu.partition(f'href="{path}"')[2].partition("</a>")[0]  # not one to send a client
     picked = re.search(r'<option value="(library:[^"]+)"', menu).group(1)  # the list a phone has instead
     assert client.get(f"/tenants/{seeded[0]}/data?key={picked}").headers["Location"] == path
 
@@ -697,12 +697,12 @@ def test_a_pin_and_a_recent_one_from_before_still_work(client, db, seeded):
         (user, seeded[0]),
     )
     db.commit()
-    top = client.get(f"/library?tenant={seeded[0]}").text
-    pins, recent = re.search(r"Pinned</h2>(.*?)Recent</h2>(.*?)</section>", top, re.S).groups()
+    top = client.get(f"/reports?tenant={seeded[0]}").text
+    pins, recent = re.search(r">Your favourites<(.*?)</div>.*?>Recently viewed<(.*?)</div>", top, re.S).groups()
     assert "Large ZIP files" in pins and "library/files-largest?has=" in pins
     assert "Microsoft 365 groups" in recent and "library/groups?" in recent
     assert "library/groups?" in client.get(f"/tenants/{seeded[0]}/data/guests").text  # the report menu's too
-    assert ">Pinned" in re.sub(r"</svg>\s*", ">", client.get(f"/tenants/{seeded[0]}/library/files-largest").text)
+    assert ">Favourite" in re.sub(r"</svg>\s*", ">", client.get(f"/tenants/{seeded[0]}/library/files-largest").text)
     client.post("/library/files-largest/pin", data={"on": "0"})
     assert not db.execute("SELECT 1 FROM report_favourites").fetchone()
 

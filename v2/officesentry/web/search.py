@@ -378,9 +378,18 @@ def _shown(kind, allowed) -> bool:
 
 
 def client_words(tenant) -> list[str]:
-    """What people call a client: the words of its name, and its domain whole or up to the first dot."""
+    """What people call a client: the words of its name, what kind of business it is, and its domain whole or up to the
+    first dot."""
     ref = typed.fold(tenant["tenant_ref"] or "")
-    return list(dict.fromkeys([*typed.words_of(tenant["name"]), *(w for w in (ref, ref.partition(".")[0]) if w)]))
+    return list(
+        dict.fromkeys(
+            [
+                *typed.words_of(tenant["name"]),
+                *typed.trades(tenant["name"]),
+                *(w for w in (ref, ref.partition(".")[0]) if w),
+            ]
+        )
+    )
 
 
 def _names_client(token: str, words: list[str]) -> bool:
@@ -507,9 +516,16 @@ def look_in(look: Lookup, limit=PER_TENANT, total=TOTAL, budget: float | None = 
     have to be scanned once it's spent are left out."""
     if not look.tokens:
         return Found()
-    order = sorted(look.tenants, key=lambda t: (first is None or t["id"] != first["id"], not look.named(t["id"])))
-    scopes = {t["id"]: look.scope(t["id"]) for t in order}
+    scopes = {t["id"]: look.scope(t["id"]) for t in look.tenants}
     indexed = search_index.find(look.conn, _together(scopes[tid] for tid in look.current), look.ask)
+
+    def later(t) -> tuple:
+        """Where people were found comes before where only things were, so stopping early never leaves them out."""
+        people = [f" {value}" for kind, _, _, value in indexed.get(t["id"], ()) if kind == "person"]
+        by_name = any(f"{before}{look.ask.phrase}" in value for value in people for before in " .")
+        return first is None or t["id"] != first["id"], not look.named(t["id"]), not by_name, not people
+
+    order = sorted(look.tenants, key=later)
     deadline = None if budget is None else time.monotonic() + budget
     found, count = Found(), 0
     for i, tenant in enumerate(order):
@@ -574,9 +590,13 @@ def search(conn, tenants, q: str, allowed=None) -> tuple[list[Group], bool]:
 
 
 def matching_clients(tenants, q: str) -> list:
-    """The clients among ``tenants`` (the ones this person sees) whose name or domain holds every word of ``q``, names
-    starting with it first, then by name."""
+    """The clients among ``tenants`` (the ones this person sees) whose name, domain or kind of business holds every word
+    of ``q``, names starting with it first, then by name."""
     tokens, whole = typed.tokens_of(q), " ".join(typed.fold(q).split())
     named = [(t, typed.fold(t["name"]), typed.fold(t["tenant_ref"] or "")) for t in tenants]
-    found = [(t, name) for t, name, ref in named if tokens and all(w in name or w in ref for w in tokens)]
+    found = [
+        (t, name)
+        for t, name, ref in named
+        if tokens and all(w in name or w in ref or w in typed.trades(name) for w in tokens)
+    ]
     return [t for t, name in sorted(found, key=lambda f: (not f[1].startswith(whole), f[1]))]

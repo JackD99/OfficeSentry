@@ -19,7 +19,10 @@ from what those tests are run with and never typed again, so one can't be in it 
 
 import importlib
 import pkgutil
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+
+from officesentry.reports.specific import ENTRIES, RETIRED, Entry
 
 
 def day(ago: int) -> str:
@@ -28,7 +31,7 @@ def day(ago: int) -> str:
 
 
 def every() -> tuple[dict[str, tuple[list[dict], list[dict]]], set[str]]:
-    """(made-up rows by entry, the entries tested elsewhere) from every area."""
+    """(made-up rows by entry, the entries tested elsewhere) from every area, but for those folded into another."""
     out, tested = {}, set()
     for found in pkgutil.iter_modules(__path__):
         area = importlib.import_module(f"{__name__}.{found.name}")
@@ -36,4 +39,12 @@ def every() -> tuple[dict[str, tuple[list[dict], list[dict]]], set[str]]:
         assert not out.keys() & rows.keys(), f"{found.name} has rows for an entry another area has"
         out |= rows
         tested |= set(getattr(area, "TESTED", ()))
-    return out, tested
+    return {k: v for k, v in out.items() if k not in RETIRED}, tested - RETIRED.keys()
+
+
+def entry_of(key: str) -> Entry:
+    """The entry with this key or, for one that was folded into another, that one with the filter its address has now,
+    which still has to find the same rows."""
+    if (old := RETIRED.get(key)) is None:
+        return ENTRIES[key]
+    return replace(ENTRIES[old.into], query=old.query)

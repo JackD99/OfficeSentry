@@ -271,9 +271,12 @@ def test_the_counts_in_the_menu_are_the_rows_they_show(client, db, alpha):
     page = _page(client, alpha)
     body = page.split('id="client-reports"')[1]
     counts = dict(re.findall(r'data-show="([a-z-]*)"[^>]*>.*?<span class="n">(\d+)</span></a>', page))
-    groups = re.findall(r'data-group="([a-z-]+)"(?! data-search-only)(.*?)</section>', body, re.S)
+    groups = re.findall(r'data-group="([a-z-]+)"(?! data-picked)(.*?)</section>', body, re.S)
     for key, rows in groups:
+        if key == "plan":  # pages to plan with, not reports: named without a number, and in none of the others
+            assert key not in counts
+            continue
         assert int(counts[key]) == rows.count('<li class="list-row'), key
-    listed = "".join(rows for _key, rows in groups)
+    listed = "".join(rows for key, rows in groups if key != "plan")
     assert int(counts[""]) == listed.count('<li class="list-row')
     assert int(counts["needs"]) == listed.count('<li class="list-row needs"')

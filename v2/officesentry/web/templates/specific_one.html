@@ -1,7 +1,7 @@
-{#- A specific report that's only ever read for one client at a time (web/specific.py): which one. -#}
+{#- A detailed report that's only ever read for one client at a time (web/specific.py): which one. -#}
 {% extends "base.html" %}
 {% from "_specific.html" import crumbs, pin_button with context %}
-{% block title %}{{ entry.title }} · Report library · Office Sentry{% endblock %}
+{% block title %}{{ entry.title }} · Reports · Office Sentry{% endblock %}
 {% block content %}
 {{ crumbs(none, entry.topic) }}
 <div class="report-top">

@@ -34,8 +34,8 @@ def test_staff_get_the_shortcuts_list_and_each_menu_entry_has_its_own_letter(cli
         "/projects": "p",
         "/reporting": "m",
         "/reports": "r",
-        "/library": "l",
     }
+    assert re.search(r'<a href="/reports" data-go="r" data-go-also="l"', page)  # where the report library was
     letters += inside.values()
     assert len(letters) == len(set(letters))
     assert "data-keys-go" in page  # keys.js fills "Go to" from the menu and those

@@ -1,0 +1,41 @@
+{#- Every report the person opens (web/all_reports.py), by group, each group with the way to its detailed ones. With
+    ``show`` it's only those for clients, or what this release added. The search's answers take the list's place as
+    somebody types (static/find-reports.js). -#}
+{% extends "base.html" %}
+{% from "_report_list.html" import report_item, own_reports, about_line, set_aside with context %}
+{% from "_specific.html" import finder, reports_head, reports_tabs with context %}
+{% block title %}Reports · Office Sentry{% endblock %}
+{% set tid = tenant.id if tenant else none %}
+{% set group = group_scope.group if compares and group_scope else none %}
+{% block content %}
+{{ reports_head() }}
+{% if tenants %}
+{{ finder(tenant, tenants, compares, here=request.path, focus=true) }}
+<div id="report-results" class="library{{ ' one-by-one' if show }}">
+  {% if not show %}{{ own_reports(tenant, favourites, recent_reports(tenant.id, tenant.name) if tenant else recently_viewed(), custom, saved, staff, true, hrefs, worth) }}{% endif %}
+  {{ reports_tabs(show or 'all') }}
+  <div class="card lib-card report-all" id="all-reports">
+    {% if show == 'clients' %}<p class="lib-lead">These are for the person who runs the business: what they decide, pay for or put right. Send one by email, on a schedule or as a PDF.</p>
+    {% elif not show %}{{ about_line('all-reports') }}{% endif %}
+    {#- On a phone static/find-reports.js folds each group to its heading. -#}
+    <div class="report-columns">
+      {% for area in areas %}
+      <section class="report-group lib-area" id="area-{{ area.key }}">
+        <h2>{% if section_icon(area.key) %}{{ icon(section_icon(area.key)) }}{% endif %}{{ area.title }}<span class="n">{{ area.entries|length }}</span></h2>
+        <ul>{% for e in area.entries %}{{ report_item(e, e.href, tenant, e.across, group.name if group else '') }}{% endfor %}</ul>
+        {% if not show and behind.get(area.key) %}<p class="lib-deeper"><a href="{{ url_for('specific.category_page', key=area.key, tenant=tid) }}" aria-label="{{ '{:,}'.format(behind[area.key]) }} detailed reports about {{ area.title }}">{{ '{:,}'.format(behind[area.key]) }} detailed</a></p>{% endif %}
+      </section>
+      {% else %}<p class="muted">None of the reports you open {{ 'is' if show else 'are' }} here.</p>
+      {% endfor %}
+      {% if menu %}{{ set_aside(menu, tenant) }}{% endif %}
+    </div>
+  </div>
+  <p class="footnote">{% if tenant %}Reports open for <strong>{{ tenant.name }}</strong>.{% else %}Reports open across {{ 'the clients in ' ~ group.name if group else 'all your clients' }}, one row per client{% if custom %}; a custom report opens on your first client{% endif %}.{% endif %}
+    {%- for what, n in not_there %} {{ n|plural('more report') }} {{ 'comes' if n == 1 else 'come' }} with {{ what }}.{% endfor %}</p>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+<script src="{{ url_for('static', filename='find-reports.js') }}" nonce="{{ csp_nonce }}"></script>
+{% endblock %}

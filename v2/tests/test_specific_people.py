@@ -4,9 +4,9 @@ from datetime import UTC, datetime
 
 from officesentry import store
 from officesentry.reports import data_reports
-from officesentry.reports.specific import ENTRIES
 from officesentry.reports.specific.judge import judge
 from tests import exchangedata as xd
+from tests.library_rows import entry_of
 from tests.seed import seed_tenant
 from tests.test_collectors import USERS
 from tests.test_exchange_admins import collect
@@ -40,7 +40,7 @@ def test_somebody_with_rights_only_in_exchange_is_found(db, two_tenants):
     members = xd.ROLE_GROUP_MEMBERS | {"rg-disc": [xd._role_member("ux9", "Zoe", "zoe@x.com", "UserMailbox")]}
     collect(db, alpha, members=members, users=[*USERS, new])
     report = _build(db, alpha, "admin-people")
-    found = judge(report, ENTRIES["admin-people-hidden"])
+    found = judge(report, entry_of("admin-people-hidden"))
     listed = {str(found.section.rows[r][0]) for r in found.rows}
     assert "zoe@x.com" in listed and "ann@x.com" not in listed  # Ann is an admin in Entra ID too
 
@@ -51,7 +51,7 @@ def test_nobody_is_called_the_only_admins_when_a_group_could_not_be_read(db, two
     collect(db, alpha, groups=[xd.ROLE_GROUPS[2]], members={"rg-disc": refused})
     report = _build(db, alpha, "admin-people")
     assert any("somebody may be missing" in n and "Discovery Management" in n for n in report.notes)
-    found = judge(report, ENTRIES["admin-people-hidden"])
+    found = judge(report, entry_of("admin-people-hidden"))
     assert found.rows or not found.known  # "none" isn't an answer
 
 
@@ -64,7 +64,7 @@ def test_who_is_left_out_is_said_with_how_many(db, two_tenants):
     notes = " ".join(report.notes)
     assert "2 people with admin rights" in notes and "gone@x.com and stray@x.com" in notes
     assert "1 group or app with admin rights" in notes and "m1@x.com" in notes  # a mail group in one of them
-    assert judge(report, ENTRIES["admin-people-hidden"]).partly  # so "none" isn't an answer
+    assert judge(report, entry_of("admin-people-hidden")).partly  # so "none" isn't an answer
 
 
 def test_a_role_counts_each_holder_once_and_leaves_out_blocked_accounts(db, two_tenants):

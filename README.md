@@ -2,8 +2,8 @@
 
 **A free, open-source Microsoft 365 reporting tool for MSPs: branded security and licensing reports for every client,
 without gathering anything by hand.** Office Sentry reads each client's Microsoft 365 every night, keeps the history, and turns it into the reports an MSP
-actually sends: a monthly review, evidence for Cyber Essentials and insurance forms, 79 detail reports, a library of
-over a thousand specific ones, a page for every person, device, mailbox, group and site, a view across all clients, and what changed since last month. It never changes
+actually sends: a monthly review, evidence for Cyber Essentials and insurance forms, 88 reports in all, about 1,400
+detailed ones behind them, a page for every person, device, mailbox, group and site, a view across all clients, and what changed since last month. It never changes
 anything in a client's tenant.
 
 - **Free and open source** (AGPL-3.0), every feature included: no editions, no per-client pricing, no telemetry.
@@ -41,7 +41,7 @@ in plain English, with what changed and what to fix first. Review it and send it
 ### Instead of a paid tool?
 
 For reporting, it does the job paid tools are bought for: monthly client reviews, evidence for Cyber Essentials,
-ISO 27001, CIS and insurers, 79 detail reports and 85 checks across every client, with history. What it doesn't do,
+ISO 27001, CIS and insurers, 88 reports and 85 checks across every client, with history. What it doesn't do,
 plainly:
 
 - **It reports; it doesn't manage.** It never creates users, changes settings or fixes findings, so it sits beside
@@ -159,19 +159,19 @@ Every client is also checked for an audit log that's switched off.
 What can't wait, such as mail being forwarded outside or a mass delete, is looked for every 30 minutes, and you
 usually hear within about two hours in Teams, Slack, email or your PSA.
 
-### Over a thousand specific answers
+### Search it in your own words
 
-The **report library** is for the questions that don't need a whole report. Who can search everybody's mail? Which leavers
-still have a licence? Which admins could a fake sign-in page still catch? Search it in your own words, browse 15
-categories, or start from a job such as *Someone is leaving*, *Suspected break-in* or *A renewal is coming*. Every report
-shows its number for one client or all of them, and says so when it can't tell. It's for your team, so what clients see
-stays short. [How it works](v2/docs/report-library.md)
+Type what you want to know, on any page. Who can search everybody's mail? Which leavers
+still have a licence? Which admins could a fake sign-in page still catch? The main reports come first, then about 1,400
+detailed ones, each the answer to one question. *For clients* lists only those worth sending to one, and *What are you
+doing?* starts from a job such as *Someone is leaving* or *Suspected break-in*. Every detailed report shows its number for
+one client or all of them, and says so when it can't tell. They're for your team, so what clients see stays short. [How it works](v2/docs/report-library.md)
 
-![The report library: a search box, 15 categories with their topics, and a list of jobs](docs/screenshots/report-library.png)
+![The Reports page searched for laptops: the main reports first, then the detailed ones with their numbers](docs/screenshots/report-library.png)
 
-### Detail reports you can filter, save and export
+### Reports you can filter, save and export
 
-There are 79 detail reports. Filter, sort and hide columns in any table, and the PDF, XLSX and CSV downloads contain exactly
+Filter, sort and hide columns in any table, and the PDF, XLSX and CSV downloads contain exactly
 the rows you see. Every headline figure opens the rows behind it. Save a view to use it on any client, or make it the team's
 default.
 
@@ -382,7 +382,7 @@ The **Reports** page finds any report by name or by the question you have, such 
   </tr>
 </table>
 
-![The Reports page: every report in short groups, with a search](docs/screenshots/reports-library.png)
+![The Reports page: every report in short groups, with one search over all of them](docs/screenshots/reports-library.png)
 
 ### A page for every person, mailbox, group and site
 

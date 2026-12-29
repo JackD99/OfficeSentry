@@ -38,10 +38,6 @@ rules = topic("teams").family(
 )
 rules.add("teams-settings", "All", "Settings of every team", "Side by side, to spot the odd one out.", words="compare")
 rules.add(
-    "teams-archived", "Archived", "Archived teams", "Nobody can post or change files until one is restored.",
-    only={"archived": "Yes"}, words="read-only closed",
-)  # fmt: skip
-rules.add(
     "teams-guests-delete", "Guests delete channels", "Teams where guests can delete channels",
     "Turn this off: they hardly ever need it.", only={"guests-delete-channels": "Yes"}, words="external remove",
     also=("guest-access", "channels"),

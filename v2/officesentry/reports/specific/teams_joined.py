@@ -69,10 +69,6 @@ apps = topic("team-apps").family(
     "Apps by number of teams", "How far each app has spread.", "team-app-use", "how-many-teams-each-app-is-in"
 )
 apps.add("team-apps-spread", "All", "How many teams each app is in", "The most common first.", words="popular used")
-apps.add(
-    "team-apps-versions", "Mixed versions", "Apps with a different version in some teams",
-    "Update the teams that are behind.", least={"versions": 2}, sort="-versions", words="old outdated update",
-)  # fmt: skip
 
 numbers = topic("phone-numbers").family(
     "Numbers by place and person", "Where your numbers are, and who has several.", "phone-number-places",

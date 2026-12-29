@@ -61,11 +61,6 @@ changes.add(
     words="audit log endpoint manager history",
 )  # fmt: skip
 changes.add(
-    "intune-changes-compliance", "Compliance rules", "Who changed the compliance rules",
-    "With what each rule was and is. An easier rule lets more devices in.", only={"part-of-intune": words.COMPLIANCE},
-    words="policy weaker relaxed", also=("compliance",),
-)  # fmt: skip
-changes.add(
     "intune-changes-settings", "Device settings", "Who changed the settings devices get",
     "Which profile and which settings. Values are never kept.", only={"part-of-intune": words.SETTINGS},
     words="configuration profile settings catalog group policy", also=("policies",),
@@ -81,42 +76,14 @@ changes.add(
     words="assignment assigned groups scope",
 )  # fmt: skip
 changes.add(
-    "intune-changes-apps", "Apps", "Apps added, changed and deleted in Intune", "Who changed what gets installed.",
-    only={"part-of-intune": words.APPS}, words="software deployment win32 store", also=("software",),
-)  # fmt: skip
-changes.add(
     "intune-changes-scripts", "Scripts", "Scripts added, changed and deleted",
     "A script runs on every computer it's given to. Know who wrote each.", only={"part-of-intune": words.SCRIPTS},
     words="powershell shell remediation code",
 )  # fmt: skip
 changes.add(
-    "intune-changes-updates", "Windows updates", "Who changed when computers update",
-    "Rings, feature and driver updates.",
-    only={"part-of-intune": words.UPDATES}, words="update ring feature quality driver patch", also=("updates",),
-)  # fmt: skip
-changes.add(
-    "intune-changes-app-protection", "App protection", "Who changed how work data is protected on phones",
-    "What people can copy, save and open.", only={"part-of-intune": words.PROTECTION}, words="mam ios android byod",
-)  # fmt: skip
-changes.add(
-    "intune-changes-enrolment", "Enrolment", "Who changed how devices are added",
-    "Enrolment rules, Autopilot profiles and imported computers.", only={"part-of-intune": words.ENROLMENT},
-    words="enrollment autopilot restrictions hardware hash",
-)  # fmt: skip
-changes.add(
     "intune-changes-roles", "Intune roles", "Who changed an Intune role, or who has one",
     "These roles can wipe every device.", only={"part-of-intune": words.ROLES}, words="rbac permissions helpdesk admin",
     also=("changes-admin", "intune-admins"),
-)  # fmt: skip
-changes.add(
-    "intune-changes-links", "Apple and Android", "Who changed the links to Apple and Google",
-    "If one of these goes, phones stop being managed.", only={"part-of-intune": words.LINKS},
-    words="apns push certificate vpp dep token managed google play",
-)  # fmt: skip
-changes.add(
-    "intune-changes-approval", "Second admin", "Changes that needed a second admin",
-    "Who set it up, who asked and who said yes.", only={"part-of-intune": words.APPROVAL},
-    words="multi admin approval request approved",
 )  # fmt: skip
 
 # -- Accounts in other systems -------------------------------------------------------------------------------------

@@ -8,9 +8,9 @@ import pytest
 
 from officesentry import store
 from officesentry.reports import data_reports
-from officesentry.reports.specific import ENTRIES
 from officesentry.reports.specific.judge import judge
 from officesentry.snapshot import TenantSnapshot
+from tests.library_rows import entry_of
 from tests.seed import seed_tenant
 
 GB = 1024**3
@@ -144,7 +144,7 @@ def test_an_entry_finds_its_rows_and_no_others(db, two_tenants, key, data, expec
     for (collector, kind), rows in data.items():
         like = snap.objects(collector, kind)[0]
         snap._objects[(collector, kind)] = [like | row for row in rows]
-    entry = ENTRIES[key]
+    entry = entry_of(key)
     made = data_reports.build(db, tenant, entry.report, NOW, snap=snap, opens=data_reports.everything)
     found = judge(made, entry)
     assert not found.problem
