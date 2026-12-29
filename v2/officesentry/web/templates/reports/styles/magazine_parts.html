@@ -6,6 +6,9 @@
 {# What we suggest (papers.model.Ask), numbered in order. #}
 {% macro asks(list) -%}{% for a in list %}<div class="decision"><div class="num">{{ loop.index }}</div><div><h3>{{ a.title }}</h3>{% if a.why %}<p>{{ a.why }}</p>{% endif %}{% if a.you %}<p class="request"><b>From you:</b> {{ a.you }}</p>{% endif %}</div></div>{% endfor %}{%- endmacro %}
 
+{# What the MSP recommends besides (papers.model.Owner.then). #}
+{% macro then(more) -%}<div class="told then"><div><h2 class="lesser">{{ more[0] }}</h2><ul>{% for a in more[1] %}<li data-verbatim><b>{{ a.title }}</b>{% if a.why %}<br>{{ a.why }}{% endif %}{% if a.you %}<br><b>From you:</b> {{ a.you }}{% endif %}</li>{% endfor %}</ul></div></div>{%- endmacro %}
+
 {# A short list (papers.model.Table), as many rows as there's room for. #}
 {% macro table(t, room=6) -%}{% set rows = t.shown(room) %}<div class="list"><h2 class="lesser">{{ t.title }}</h2><table class="rows"><thead><tr>{% for c in t.columns %}<th{% if not loop.first and rows|map(attribute=loop.index0)|select('amounts')|list|length == rows|length %} class="n"{% endif %}>{{ c }}</th>{% endfor %}</tr></thead><tbody>
 {% for row in rows %}{% set href = links.for_owner(row[0], t.columns[0]) %}<tr>{% for v in row %}<td class="{{ 'first' if loop.first }}{{ 'n' if not loop.first and rows|map(attribute=loop.index0)|select('amounts')|list|length == rows|length }}">{% if loop.first and href %}<a href="{{ href }}">{{ v|pdf_cell }}</a>{% else %}{{ v|pdf_cell }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table>{% if t.said(room) %}<p class="cut">{{ t.said(room) }}</p>{% endif %}</div>{%- endmacro %}

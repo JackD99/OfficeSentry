@@ -96,8 +96,8 @@ def _emergency(row: dict) -> bool:
 
 
 def _place(codes) -> str:
-    """Countries by name, as people say them: "France, the United States" for "FR, US"."""
-    return ", ".join(named(c) or c for c in str(codes).split(", "))
+    """Countries by name, as a table has them: "France, United States" for "FR, US"."""
+    return ", ".join(named(c).removeprefix("the ") or c for c in str(codes).split(", "))
 
 
 def _borrows(row: dict) -> str:

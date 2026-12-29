@@ -25,7 +25,8 @@
 </section>
 {% if owner.asks or (owner.table and not here) %}<section class="page last">
 {% if owner.asks %}<h2>{{ owner.asking }}</h2>{% if owner.asking_for %}<p class="standfirst">{{ owner.asking_for }}</p>{% endif %}{{ parts.asks(owner.asks) }}{% endif %}
-{% if owner.table and not here %}{{ parts.table(owner.table, 8 if owner.asks|length > 2 and owner.long else 4 if owner.asks|length > 2 else 6) }}{% endif %}
+{% if owner.then %}{{ parts.then(owner.then) }}{% endif %}
+{% if owner.table and not here %}{{ parts.table(owner.table, 8 if owner.asks|length > 2 and (owner.long or owner.then) else 4 if owner.asks|length > 2 else 6) }}{% endif %}
 </section>{% endif %}
 {% endblock %}
 {% block sources %}<p>{% if report.footnote and not report.unavailable %}{{ report.footnote }} {% endif %}Read from Microsoft 365 with read-only access; nothing was changed. {{ ui.collected(report.sources) }}</p>{% endblock %}

@@ -2,13 +2,13 @@
 
 import json
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
 import pytest
 
 from officesentry import client_settings, delivery, month_end, standards, store
-from officesentry.reports import export, paper_names, review_papers, stationery
+from officesentry.reports import detailed, export, monthly_review, paper_names, review_papers, stationery, summary
 from officesentry.reports import pdf_choice as pc
 from officesentry.times import ISO
 
@@ -17,6 +17,8 @@ from .seed import seed_tenant
 from .test_email import _schedule
 
 LETTER = {"letter": True, "letter_on": "every", "letter_text": "Here it is.", "signer": "Morgan Hale"}
+
+ACTION = {"id": 1, "title": "Move the archive", "status": "planned", "status_label": "Planned"}
 
 
 @pytest.fixture
@@ -173,6 +175,7 @@ def test_a_report_about_several_clients_has_no_letter(staff, db, alpha):
         for url in ("/upcoming.pdf", "/across/licences.pdf"):
             page = staff.get(f"{url}?as={style}")
             assert page.status_code == 200 and 'class="letter' not in page.text, (url, style)
+            assert "for All clients" not in page.text and "Important information" not in page.text, (url, style)
 
 
 def test_us_letter_fits_the_magazine_to_its_page(staff, db, alpha):
@@ -255,7 +258,8 @@ def test_a_month_says_what_was_done_and_what_is_still_owed(staff, db, alpha):
 @pytest.mark.parametrize("part, title", [("month_chart", "Problems found and fixed"), ("secure_score", "Secure Score")])
 def test_a_months_charts_can_be_left_out(part, title):
     known = SimpleNamespace(found=3, fixed=1, month=datetime(2026, 11, 1))
-    report = SimpleNamespace(months=[known, known], months_columns=lambda height: "<svg/>", secure_score_chart="<svg/>")
+    score = [(date(2026, 11, 1), 34.0), (date(2026, 11, 2), 38.0)]
+    report = SimpleNamespace(months=[known, known], months_columns=lambda **_: "<svg/>", secure_score=score)
     month = SimpleNamespace(report=report, off=[], on=lambda p: p not in month.off)
     drawn = lambda: [t for t, *_ in review_papers.Month.charts.fget(month)]  # noqa: E731
     assert any(title in t for t in drawn())
@@ -269,3 +273,51 @@ def test_a_summary_has_peoples_names_and_no_admin_pages(staff, db, alpha):
     assert people
     assert not [a for a in people if a in page.lower()]
     assert not re.search(r'href="https://(?:entra|admin|intune|security)\.', page)
+
+
+@pytest.mark.parametrize("style", ["magazine", "board", "number", "detailed"])
+def test_a_month_puts_whats_serious_before_what_the_msp_typed(staff, db, alpha, style):
+    """The cover is about the worst thing open, so what we recommend can't open with cheaper storage. A list somebody
+    typed is never said to be in order of how serious it is."""
+    now = "2026-07-01T00:00:00Z"
+
+    def add(title, status, rule=None):
+        db.execute(
+            "INSERT INTO report_actions (tenant_id, title, status, rule_key, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (alpha, title, status, rule, now, now),
+        )
+        db.commit()
+
+    add("Move the archive to cheaper storage", "planned")
+    drawn = lambda: staff.get(f"/tenants/{alpha}/report.pdf?as={style}").text  # noqa: E731
+    page = drawn()
+    top = monthly_review.build(db, store.get_tenant(db, alpha)).failing[0]
+    assert top.severity in ("critical", "high")
+    first = summary.fix_first(monthly_review.build(db, store.get_tenant(db, alpha)), [ACTION]).lead[0]
+    assert page.index(first.title) < page.index("What else we recommend") < page.index("Move the archive")
+    assert "Nothing is waiting on a decision" not in page
+
+    add("Buy two laptops", "waiting")
+    page = drawn()
+    assert page.index(first.title) < page.index("What needs a decision") < page.index("Buy two laptops")
+    assert page.index("Buy two laptops") < page.index("Move the archive")
+
+
+def test_only_a_month_with_something_serious_is_put_in_order(db, alpha):
+    report = monthly_review.build(db, store.get_tenant(db, alpha))
+    assert summary.fix_first(report, []) is None
+    made = summary.fix_first(report, [ACTION])
+    assert all(d.severity in ("critical", "high") and not d.request for d in made.lead)
+    assert [d.title for d in made.rest] == ["Move the archive"]
+    report.results = [r for r in report.results if r.severity not in ("critical", "high")]
+    assert summary.fix_first(report, [ACTION]) is None
+    month = review_papers.owner(report, {"actions": [ACTION]}, "Us")
+    assert not any("most serious" in foot for _, foot in month.feet) and month.then is None
+
+
+def test_a_reviews_links_stay_on_one_line():
+    sheet = detailed.Detailed()
+    sheet.jobs = [detailed.Sheet(f"j{n}", "Fix", "Fix", "Fix these", [], 1, "red", True) for n in range(15)]
+    assert 8 > len(sheet.one_line("Monthly review, " + "A" * 60)) > len(sheet.one_line("A" * 110)) > 0
+    assert len(sheet.nav) > 8

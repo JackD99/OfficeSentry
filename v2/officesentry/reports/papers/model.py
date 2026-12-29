@@ -208,6 +208,7 @@ class Owner:
     feet: list[tuple[str, str]] = field(default_factory=list)  # the foot of the cover, when it isn't figures and asks
     # Short lists of what was done and what's still owed: a heading, up to four lines, and what else there is.
     lists: list[tuple[str, list[str], str]] = field(default_factory=list)
+    then: tuple[str, list[Ask]] | None = None  # what the MSP recommends besides ``asks``, under a heading of its own
     typed: int = 0  # how many of ``text``, from the first, the MSP typed: their figures stay as they were typed
 
     @property

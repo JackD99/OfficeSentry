@@ -164,6 +164,16 @@ class Detailed:
             out.append((s.key, s.short))
         return out
 
+    def one_line(self, words: str) -> list[tuple[str, str]]:
+        """``nav``, as much of it as fits in one line with ``words`` at the end of it."""
+        out, room = [], 158 - len(words)
+        for key, short in self.nav:
+            room -= len(short) + 4
+            if room < 0:
+                break
+            out.append((key, short))
+        return out
+
     @property
     def cards(self) -> list[Sheet]:
         """The jobs, as cards on the first page. One job isn't: its own heading is just below, in the same words."""

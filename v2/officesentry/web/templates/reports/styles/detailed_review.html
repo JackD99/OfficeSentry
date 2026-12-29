@@ -4,7 +4,7 @@
 {% import "reports/styles/detailed_parts.html" as parts with context %}
 {% import "reports/_components.html" as ui with context %}
 {% set client_of = report.tenant %}
-{% set nav = sheet.nav %}
+{% set nav = sheet.one_line(report.title ~ ', ' ~ report.tenant.name) %}
 {% block title %}{{ report.title }}{% endblock %}
 {% block client %}{{ report.tenant.name }}{% endblock %}
 {% block date_line %}{{ report.period_start|day }} to {{ report.generated_at|day }}{% endblock %}
@@ -16,6 +16,8 @@
 {% if sheet.answer %}<div class="two">{{ parts.answer(sheet.answer) }}{% if sheet.grid %}{{ parts.grid(sheet.grid) }}{% else %}{{ parts.kpis(month.kpis()) }}{% endif %}</div>{% endif %}
 {% if month.lead %}<h3 class="over">{{ month.asked.heading }}</h3>{% if month.asked.intro %}<p>{{ month.asked.intro }}</p>{% endif %}
 <div class="cards n{{ month.lead|length }}">{% for d in month.lead %}<div class="card t-{{ {'critical': 'critical', 'high': 'red', 'medium': 'amber'}.get(d.severity, 'blue') }}"><h3>{% if d.check and month.failed(d.check) %}<a href="#check-{{ d.check }}">{{ d.title }}</a>{% else %}{{ d.title }}{% endif %}</h3><p>{{ d.found }}</p>{% if d.request %}<p><b>From {{ report.tenant.name }}:</b> {{ d.request }}</p>{% endif %}</div>{% endfor %}</div>{% endif %}
+{% if month.ours %}<h3 class="over">{{ month.ours_heading }}</h3>
+<div class="cards n{{ month.ours|length }}">{% for d in month.ours %}<div class="card t-blue"><h3>{{ d.title }}</h3>{% if d.found %}<p>{{ d.found }}</p>{% endif %}{% if d.request %}<p><b>From {{ report.tenant.name }}:</b> {{ d.request }}</p>{% endif %}</div>{% endfor %}</div>{% endif %}
 {% for n in month.asked.notes if month.on('next') %}<p class="note">{{ n }}</p>{% endfor %}
 {% if sheet.grid or not sheet.answer %}<div class="after">{{ parts.kpis(month.kpis()) }}</div>{% endif %}
 </section>

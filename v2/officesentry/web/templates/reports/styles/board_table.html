@@ -11,7 +11,7 @@
 {% block body %}
 {% set n = namespace(part=0) %}
 <section class="top"><p class="kind">Board paper</p><h1>{{ report.title }}</h1>
-<table class="about"><tr><th>For</th><td>The directors of {{ report.tenant.name }}</td></tr><tr><th>From</th><td>{{ brand.display_name }}</td></tr><tr><th>Date</th><td>{{ self.date_line() }}</td></tr><tr><th>Needed</th><td>{% if owner.asks %}{{ in_words(owner.asks|length)|capitalize }} {{ 'decision' if owner.asks|length == 1 else 'decisions' }}, in part {{ (4 if owner.figures else 3) + owner.lists|length }}{% else %}Nothing: this is to note{% endif %}</td></tr></table></section>
+<table class="about"><tr><th>For</th><td>{% if internal %}Our own team{% else %}The directors of {{ report.tenant.name }}{% endif %}</td></tr><tr><th>From</th><td>{{ brand.display_name }}</td></tr><tr><th>Date</th><td>{{ self.date_line() }}</td></tr><tr><th>Needed</th><td>{% if owner.asks %}{{ in_words(owner.asks|length)|capitalize }} {{ 'decision' if owner.asks|length == 1 else 'decisions' }}, in part {{ (4 if owner.figures else 3) + owner.lists|length }}{% else %}Nothing: this is to note{% endif %}</td></tr></table></section>
 {% if report.following %}<p class="cut"><b>Only what's about {{ report.following }}.</b> {{ report.filtered|join(' ') }}</p>{% elif report.filtered %}<p class="cut"><b>Filtered view.</b> {{ report.filtered|join(' ') }} The headline figures cover everything.</p>{% endif %}
 {% block early %}{% endblock %}
 {% macro part(title) %}{% set n.part = n.part + 1 %}<h2><span>{{ n.part }}</span>{{ title }}</h2>{% endmacro %}
@@ -22,6 +22,7 @@
 {% if owner.asks %}<section>{{ part('Decisions') }}{% if owner.asking_for %}<p>{{ owner.asking_for }}</p>{% endif %}
 {% for a in owner.asks %}<div class="decide"><span>{{ n.part }}.{{ loop.index }}</span><div><h3>{{ a.title }}</h3>{% if a.why %}<p>{{ a.why }}</p>{% endif %}{% if a.you %}<p class="you">{{ a.you }}</p>{% endif %}</div><p class="ticks"><i></i>Agreed<br><i></i>Not agreed</p></div>{% endfor %}
 <div class="sign"><p>Signed</p><p>Name</p><p>Date</p></div></section>{% endif %}
+{% if owner.then %}<section class="kept">{{ part(owner.then[0]) }}{% for a in owner.then[1] %}<p class="para" data-verbatim><span>{{ n.part }}.{{ loop.index }}</span><b>{{ a.title }}</b>{% if a.why %}<br>{{ a.why }}{% endif %}{% if a.you %}<br>{{ a.you }}{% endif %}</p>{% endfor %}</section>{% endif %}
 {% if owner.table %}{% set rows = owner.table.shown(10) %}<section class="kept">{{ part(owner.table.title) }}<table class="list"><thead><tr>{% for c in owner.table.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead><tbody>{% for row in rows %}{% set href = links.for_owner(row[0], owner.table.columns[0]) %}<tr>{% for v in row %}<td>{% if loop.first and href %}<a href="{{ href }}">{{ v|pdf_cell }}</a>{% else %}{{ v|pdf_cell }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table>{% if owner.table.said(10) %}<p class="cut">{{ owner.table.said(10) }}</p>{% endif %}</section>{% endif %}
 {% block notes %}{% for n in [report.notice] + report.notes if n %}<p class="cut">{{ n|in_print }}</p>{% endfor %}{% endblock %}
 {% endblock %}

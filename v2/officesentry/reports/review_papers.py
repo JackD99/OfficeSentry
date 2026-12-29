@@ -14,6 +14,7 @@ from ..checks.base import SEVERITY_RANK
 from ..formatting import date_text, money
 from ..text import listed, plural, subject_label
 from . import review_words, stories, summary
+from .charts import line_chart
 from .detailed import Detailed, Grid, Group, Piece, Row, Shaded, Sheet, shade
 from .paper_links import Links
 from .papers.model import Answer, Ask, Bit, Owner, Table, counted, number
@@ -23,9 +24,10 @@ BANDS = (  # severity, heading, for the links at the top, colour, findings to pr
     ("critical", "Fix now", "Fix now", "critical", 40),
     ("high", "Fix next", "Fix next", "red", 12),
     ("medium", "Then these", "Then these", "amber", 5),
-    ("low", "When there's time", "When there's time", "blue", 4),
+    ("low", "When there's time", "Later", "blue", 4),
 )
 SERIOUS = ("critical", "high")
+CHART = (400, 118)  # as wide as half a page once printed, so its words are as large as the text
 AREAS = {  # grades.PARTS, for somebody who doesn't work in IT
     "admins": "who has administrator rights",
     "accounts": "how people sign in",
@@ -51,12 +53,16 @@ class Month:
     es: summary.ExecSummary = field(init=False)
     off: list = field(init=False)
     asked: summary.Decisions = field(init=False)
+    apart: bool = field(init=False)
 
     def __post_init__(self):
         me = self.me or {}
         self.es = summary.monthly(self.report)
         self.off = list(me.get("hidden") or [])
-        self.asked = summary.decisions(self.report, me.get("actions") or [], waiting=bool(me.get("waiting")))
+        actions = me.get("actions") or []
+        fixes = summary.fix_first(self.report, actions)
+        self.asked = fixes or summary.decisions(self.report, actions, waiting=bool(me.get("waiting")))
+        self.apart = bool(fixes)  # what the MSP recommends follows what's serious, under a heading of its own
         self.since = date_text(self.report.period_start) if self.report.period_start else ""
 
     def on(self, part: str) -> bool:
@@ -65,6 +71,22 @@ class Month:
     @property
     def lead(self) -> list:
         return self.asked.lead if self.on("next") else []
+
+    @property
+    def ours(self) -> list:
+        """What the MSP recommends besides, when ``lead`` is what's serious: as many as it opens with."""
+        return self.asked.rest[: summary.LEAD] if self.apart and self.on("next") else []
+
+    @property
+    def ours_heading(self) -> str:
+        return summary.ASKED if any(d.status == "waiting" for d in self.ours) else "What else we recommend"
+
+    @property
+    def deciding(self) -> int:
+        """How many of those are waiting on the client."""
+        if self.apart:
+            return sum(d.status == "waiting" for d in [*self.lead, *self.ours])
+        return len(self.lead) if self.asked.heading == summary.ASKED else 0
 
     def failed(self, key: str) -> bool:
         return any(r.key == key for r in self.report.failing)
@@ -97,16 +119,17 @@ class Month:
     def charts(self) -> list[tuple[str, tuple[str, str] | None, str, str]]:
         """(title, legend, drawing, what it counts), each small enough for two to fit side by side."""
         out, report = [], self.report
-        if self.on("month_chart") and (drawn := report.months_columns(height=120)):
+        if self.on("month_chart") and (drawn := report.months_columns(width=CHART[0], height=CHART[1])):
             known = [m for m in report.months if m.found is not None]
             said = (
                 f"{sum(m.found for m in known):,} found and {sum(m.fixed for m in known):,} fixed since "
                 f"{known[0].month:%B %Y}. Those that came back count as found."
             )
             out.append(("Problems found and fixed each month", ("Found", "Fixed"), drawn, said))
-        if self.on("secure_score") and report.secure_score_chart:
+        score = line_chart(report.secure_score, label="Secure Score over time", width=CHART[0], height=CHART[1])
+        if self.on("secure_score") and score:
             said = "Microsoft's own mark for how safely things are set up. Higher is better."
-            out.append(("Microsoft Secure Score", None, report.secure_score_chart, said))
+            out.append(("Microsoft Secure Score", None, score, said))
         return out
 
     @property
@@ -166,8 +189,12 @@ def owner(report, me: dict | None, msp: str) -> Owner:
     elif whole:
         feet.append((f"{len(report.passing)} checks passed", f"{len(failing)} to look at"))
     asked = month.asked.heading == summary.ASKED and not month.asked.from_msp
-    if asks:
-        feet.append((f"{number(len(asks))} to {'decide' if asked else 'do next'}", "In order, the most serious first"))
+    if month.apart and month.deciding:
+        feet.append((f"{number(month.deciding)} to decide", "What we need from you"))
+    elif asks:
+        in_order = all(d.severity for d in month.lead)  # what somebody typed is in the order they chose
+        foot = "In order, the most serious first" if in_order else "What we recommend"
+        feet.append((f"{number(len(asks))} to {'decide' if asked else 'do next'}", foot))
     many = number(len(asks))
     return Owner(
         story,
@@ -181,6 +208,7 @@ def owner(report, me: dict | None, msp: str) -> Owner:
         asking_for=month.asked.intro,
         feet=feet,
         lists=[x for x in (_did(month), _owed(month)) if x],
+        then=(month.ours_heading, [Ask(d.title, d.found, d.request) for d in month.ours]) if month.ours else None,
         typed=len(month.commentary),
     )
 
@@ -268,8 +296,7 @@ def _so_far(month: Month, serious: list) -> list[str]:
         )
     elif report.failing:
         out.append("Nothing serious is open. " + counted(len(report.failing), "smaller thing") + " could be tidied up.")
-    if month.lead and month.asked.heading == summary.ASKED:
-        n = len(month.lead)
+    if n := month.deciding:
         out.append(f"{number(n)} {'needs' if n == 1 else 'need'} a decision from you, on the next page.")
     waste = report.licences.monthly_waste if report.licences and month.on("licences") else None
     if waste:
@@ -469,14 +496,20 @@ def _first(month: Month) -> Sheet | None:
 
 def _planned(month: Month) -> Sheet | None:
     """The MSP's other recommendations, after those the review opens with."""
-    rest = month.asked.rest if month.on("next") else []
+    rest = month.asked.rest[len(month.ours) :] if month.on("next") else []
     if not rest:
         return None
     rows = []
     for d in rest:
         said = [d.found, d.status_label, f"Target: {d.target}" if d.target else ""]
         rows.append(Row("", [Piece(d.title)], [Piece(". ".join(x.rstrip(".") for x in said if x))]))
-    title = "What else we plan to do" if month.asked.heading == summary.FIRST_STEPS else "What else we recommend"
+    title = (
+        "What else we plan to do"
+        if month.asked.heading == summary.FIRST_STEPS
+        else "Also recommended"
+        if month.ours
+        else "What else we recommend"
+    )
     return _listed("next", title, "Next", "", [("", rows)])
 
 
@@ -492,7 +525,7 @@ def _changed(month: Month, links: Links) -> Sheet | None:
     room = shares([len(fixed), len(other)], 60)
     total = len(fixed) + sum(new.values()) + len(other)
     title = f"What changed since {month.since}"
-    made = Sheet("changed", "What changed", title, "What changed", [], total, "blue", False)
+    made = Sheet("changed", "What changed", title, "Changes", [], total, "blue", False)
     for name, found, n in (("Fixed", fixed, room[0]), ("Changed in Microsoft 365", other, room[1])):
         if found:
             rows = [Row("", [Piece(subject_label(a))], [Piece(b)] if b else []) for a, b in found[:n]]

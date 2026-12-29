@@ -193,6 +193,7 @@ class Report:
     stage: first_reports.Stage | None = None
     first_report: bool = False  # history starts inside this period, so there's nothing to compare with
     never_read: bool = False  # nothing has ever been collected for the client
+    secure_score: list = field(default_factory=list)  # (day, percent), what ``secure_score_chart`` is drawn from
     months: list[MonthCount] = field(default_factory=list)  # oldest first, ending with this month
     fixed: list[FixedGroup] = field(default_factory=list)  # most fixed first
     read_at: Callable[[str], str | None] | None = None  # a check's key -> when the data behind it was collected
@@ -217,8 +218,9 @@ class Report:
         """Found and fixed by month, once there are two months with data; "" before."""
         return self.months_columns()
 
-    def months_columns(self, height: int = 170) -> str:
-        """``months_chart`` drawn ``height`` high (the two-page summary draws it lower, to stay two pages)."""
+    def months_columns(self, height: int = 170, width: int = 640) -> str:
+        """``months_chart`` drawn ``height`` high (the two-page summary draws it lower, to stay two pages). A narrower
+        drawing has larger words once it fills its place."""
         known = [m for m in self.months if m.found is not None]
         if len(known) < 2:
             return ""
@@ -230,6 +232,7 @@ class Report:
             label=f"Findings found and fixed each month since {known[0].month:%B %Y}",
             series=("Found", "Fixed"),
             height=height,
+            width=width,
         )
 
     @property
@@ -515,6 +518,7 @@ def build(
         results=results,
         licences=licences,
         secure_score_chart=line_chart(points, label="Secure Score over time"),
+        secure_score=points,
         freshness=freshness,
         counts=counts,
         period_start=period_start,

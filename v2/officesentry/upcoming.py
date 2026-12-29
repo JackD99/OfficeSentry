@@ -1010,7 +1010,7 @@ def report(up: Upcoming, held: dict[str, str] | None = None, scope: str = "All c
         KEY,
         TITLE,
         DESCRIPTION,
-        {"id": 0, "name": scope, "tenant_ref": plural(up.tenants, "client")},
+        {"id": 0, "name": scope, "tenant_ref": plural(up.tenants, "client"), "clients": up.tenants},
         up.generated_at,
     )
     section = Section(
