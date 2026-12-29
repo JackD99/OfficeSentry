@@ -9,7 +9,14 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
-## [2.32.0] - Unreleased
+## [2.32.0] - 2026-12-30
+
+**A deep tidy-up before 3.0: less on every page, and the answer first.** Findings opens as jobs with what to do. Planning is four tabs,
+with one list of everything that gets sent. Settings shows how each thing is set, and there's one place to look for a report.
+
+**What a client sees is what you approved.** Their review, its files and their home page stay as they were when you approved them.
+
+**It's quicker with many clients, and carries on by itself** after a full disk, a busy database or a stop.
 
 ### Action required
 
@@ -17,7 +24,13 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 
 ### New Microsoft permissions
 
-None.
+None. Nobody has to approve anything again.
+
+### Database upgrade
+
+Yes, migrations 135, 136 and 139, applied on start as usual after a copy of the database is made. There is no 137 or 138. 2.31.0 refuses the
+upgraded database, so going back means restoring that copy. They add tables for the settings of client groups and their order, for what
+was stopped and by whom, for questions about reviews, and for each client's last approved review. No setting you have changes.
 
 ### Added
 
@@ -100,6 +113,10 @@ None.
 - **The guides are shorter and easier to find.** `v2/README.md` is now one page that lists every guide by what you want to do. What it used to hold is in the guide it belongs to.
 - **One guide per subject.** Fourteen guides are now part of six, named like the Settings pages: [Ticketing](v2/docs/ticketing.md), [Prices, seats, renewals and the year plan](v2/docs/seats-and-renewals.md), [Checks and our own standard](v2/docs/standards-and-checks.md), [Evidence](v2/docs/evidence.md), [Finding and reading reports](v2/docs/reports.md) and [Reading Microsoft 365](v2/docs/reading-microsoft-365.md). Old links to them still work.
 - **The install guide covers what was missing**: what *Confirm it's you* asks for, the three apps Office Sentry makes at Microsoft, and setting your company's name before you send the first review.
+- **Quicker with many clients.** With 250 clients and 83,000 accounts, *To propose* (*Costs by client* until now) opens in 2 seconds instead of 5.4, *What changed* in 1 instead of 3.3, and *Reviews* and *Old findings* in about half the time. While the night's reading runs, half the pages open in under 0.7 seconds instead of 1.2, and the slowest took 22 seconds instead of 83.
+- **A very large client's *Groups* report opens in a few seconds** instead of several minutes. Its nightly figures no longer keep every other client's waiting: clients of over 500 accounts are worked out last, and a page that covers every client leaves them to the worker.
+- **A client that hasn't been read for a day and a half says so in every list of clients**, with the day it was last read under its name. *Checks* names those clients at the end of the page.
+- **[What size server?](v2/docs/server-size.md)** has new measurements at 32 and 250 clients. It plans more disk than before: 30 GB for 32 clients and 180 GB for 250.
 
 ### Security
 
@@ -133,13 +150,13 @@ None.
 - A client's Recommended projects counts the projects still to propose, the same number as Planning.
 - In a review, the list under What changed tells something put right from a later one of the same name.
 - A long address under What was fixed in a custom report wraps on a phone instead of running off the page.
-- Demo data: last month's reviews show last month's figures.
-
-### Database upgrade
-
-- Migration 0135 adds a table for the settings of client groups, and their order. It runs by itself when the new version starts and changes no existing setting.
-- Migration 0136 adds what was stopped and by whom, and the questions about reviews. It changes no existing rows.
-- Migration 0139 adds a table for the last approved review of each client.
+- **A full disk no longer takes Office Sentry down with it.** With less than 200 MB left it stops reading clients, says so under *System status* and by email, keeps its pages open, and carries on by itself once there's room.
+- **Findings and alerts are no longer lost when the worker stops, or the database is busy, between reading a client and updating its findings.** The work is picked up again when it can be, and an alert email that couldn't go is tried again.
+- Background work that met a busy database is tried again, instead of failing with a technical message.
+- A client whose last reading failed no longer looks up to date in its header, or in the summary email, which now counts it with the clients whose data is old and never lists it under *Nothing new*.
+- A client's page opens while the database is busy, instead of asking you to try again.
+- *Clients* and *What changed* no longer fail for a client whose new kind of data is being read for the first time.
+- *People by department and more* no longer fails when Microsoft gives no sign-in dates.
 
 ## [2.31.0] - 2026-12-29
 
@@ -5324,6 +5341,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
+[2.32.0]: https://github.com/JackD99/OfficeSentry/compare/v2.31.0...v2.32.0
 [2.32.0]: https://github.com/JackD99/OfficeSentry/compare/v2.31.0...v2.32.0
 [2.31.0]: https://github.com/JackD99/OfficeSentry/compare/v2.30.0...v2.31.0
 [2.30.0]: https://github.com/JackD99/OfficeSentry/compare/v2.29.0...v2.30.0

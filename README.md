@@ -29,10 +29,8 @@ anything in a client's tenant.
 <sub>Every screenshot and example report here comes from fictional demo data: made-up companies, people and
 `.example` domains.</sub>
 
-<!-- since 2.32.0 -->
 The demo's first page offers tours that follow a real job: an engineer's Monday morning, getting ready for a client meeting, and a
 month end. The client meeting one ends with what a client's own people see.
-<!-- /since -->
 
 ## Why
 
@@ -195,17 +193,15 @@ people without MFA with their last sign-in.
 | **AI tools** | which AI tools people have connected or installed, what each can reach, who approved it |
 | **Alerts and awareness** | Microsoft Defender's incidents and alerts, service health, the message centre, Secure Score, phishing simulations and training |
 
-New in 2.31:
+New in 2.32:
 
-- **One product instead of add-ons.** Nothing waits to be switched on. More is kept for every client from the first night, and you
-  can switch it off for any of them. The audit log and Defender for Endpoint start once the client has approved them.
-- **What's collected**, one page that shows how each client stands.
-- **One sign-in sets up every Microsoft app**, and one link takes a client through everything they have to approve.
-- **One client can differ** in many more ways: its alerts, tickets, laptop price, phone numbers and the answers on its forms.
-- **Every PDF is new.** Each report comes as a Summary for the client's owner or a Detailed PDF for whoever does the work, with your
-  own cover letter and legal wording.
-- **One count of people without MFA** on every page, report and email.
-- **A shorter menu**, Today, Planning, Clients, Reports and More, and tables, date boxes and reports that fit a tablet.
+- **Findings opens as jobs**, worst first, with what to do, where in Microsoft to do it and who has it.
+- **A client sees the review you approved.** Their review, its files and their home page stay as they were until you approve the next.
+- **One short page to approve a review**, and one list of everything that gets sent, to clients and your team.
+- **One Reports page and one search**, which starts from what you're doing, such as *Someone is leaving*.
+- **Settings shows how everything is set**, finds a setting by what it does, and lets a group of clients share one.
+- **An account that may be stolen says so first**, with the signs and what to do in Microsoft.
+- **Quicker with many clients**, and it carries on by itself after a full disk or a stop.
 
 What came in each earlier release is in the [changelog](CHANGELOG.md).
 

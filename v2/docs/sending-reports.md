@@ -58,13 +58,11 @@ data.
 
 Clients never see the queue, the reviewers or staff-only notes. Every note says *Staff only* or *Visible to client* beside it.
 
-<!-- since 2.32.0 -->
 **A client sees the last review you approved.** When a plan waits for approval, the client's home page, their monthly
 review and its downloads stay on the last approved review until you approve the next one, whatever has been read since. A
 scheduled email that has the review in it waits as well, and *Delivery history* says so. Your team always sees the review
 as it is now, with a line saying what the client sees. More in
 [When a client sees a review](client-portal.md#when-a-client-sees-a-review).
-<!-- /since -->
 
 ## Other emails to a client
 

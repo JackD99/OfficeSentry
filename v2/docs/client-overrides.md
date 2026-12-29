@@ -8,7 +8,6 @@ A setting you haven't changed for a client keeps following the default, so a lat
 
 To go straight there, open the page for all clients, choose a client under **Make an exception for** and press **Open**.
 
-<!-- since 2.32.0 -->
 ## Settings for a group of clients
 
 When several clients need the same exception, set it once for their client group instead of on each client. Open **Settings → Client groups**, choose the group and press **Settings for this group**. The page works like a client's own: **Change for this group**, and **Use the default** to put it back.
@@ -38,7 +37,6 @@ A group can also leave its clients out of auditor links or domain lookups. To pu
 
 Adding a client to a group, taking one out, deleting a group and changing the order can all change what clients get. Office Sentry lists each setting that would change and for which clients, and any history that would be deleted, before it saves. A new client added straight into a group starts with that group's settings.
 
-<!-- /since -->
 ## What can differ
 
 | Setting | For all clients, on | Notes |
@@ -77,7 +75,7 @@ The data goes at the next daily clean-up, within a day. Changing the setting bac
 |---|---|
 | Open the page | *Manage clients* on that client |
 | Change a setting on it | *Manage clients* on that client, and *Settings* |
-| Open or change a group's settings, or the order of groups | An account that sees every client, with *Manage clients*. To change anything, *Settings* too, and for what counts as a seat, *Agree seats and record months* | <!-- since 2.32.0 -->
+| Open or change a group's settings, or the order of groups | An account that sees every client, with *Manage clients*. To change anything, *Settings* too, and for what counts as a seat, *Agree seats and record months* |
 | Change what its people can see | *Manage clients* and *Security findings and reviews* on that client |
 
 Every change is in the activity log, with the client, the setting and its new value. For the contact it says which lines were filled in, not whose details they are.

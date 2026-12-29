@@ -68,7 +68,7 @@ log, but only within those clients. Its holders don't see other clients' names, 
 client groups or a role held by someone who sees or does more. *Settings*, *System status* and *Install updates* cover
 every client, so they only work for someone who sees every client.
 
-Client groups, standards and the checks you make need *Manage clients* on every client, not only on some of them. <!-- since 2.32.0 -->
+Client groups, standards and the checks you make need *Manage clients* on every client, not only on some of them.
 
 **A report area taken away stays away.** Someone who can't open a report area on a client can't schedule it by email,
 download it from the report history or see it in a custom report. The home pages leave it out of their counts, and *What

@@ -594,6 +594,7 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # the newest one CHANGELOG.md gives a date ("New in 2.3"), so the next release's can be written on main before the
 # release is out. A preview build (SITE_PREVIEW) shows it as "Coming in 2.4". Drop the oldest once a newer one is out.
 WHATS_NEW = {
+    "2.32.0": "every page starts with the answer, and a client sees the review you approved.",
     "2.31.0": "every PDF is redesigned, and what used to be add-ons is part of the one product.",
 }
 

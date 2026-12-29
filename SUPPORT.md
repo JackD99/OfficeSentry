@@ -18,7 +18,7 @@ first answer can be the useful one.
 | Choose what your clients see when they sign in, and answer their replies | [Client portal](v2/docs/client-portal.md) |
 | Put a cover letter, legal wording or company details on reports | [Report covers and wording](v2/docs/report-covers.md) |
 | Give one client its own value for a setting that applies to all clients | [Defaults and overrides](v2/docs/client-overrides.md) |
-| Give a group of clients its own value for a setting | [Settings for a group of clients](v2/docs/client-overrides.md#settings-for-a-group-of-clients) | <!-- since 2.32.0 -->
+| Give a group of clients its own value for a setting | [Settings for a group of clients](v2/docs/client-overrides.md#settings-for-a-group-of-clients) |
 | Read reports from your own scripts and tools | [Read-only API](v2/docs/api.md) |
 | Add a client and get consent | [Onboarding a client](v2/docs/onboarding-a-client.md) |
 | See who deleted, downloaded or shared a client's files, or opened someone else's mailbox | [The audit log](v2/docs/audit-log-addon.md) |

@@ -33,8 +33,8 @@ part in the virtual environment.
 - [Consent was granted but Office Sentry didn't record it](#consent-was-granted-but-office-sentry-didnt-record-it)
 - [Mailboxes fail: Global Reader is missing](#mailboxes-fail-global-reader-is-missing)
 - [The background worker isn't running](#the-background-worker-isnt-running)
-- [The server's disk is full](#the-servers-disk-is-full) <!-- since 2.32 -->
-- [The server stopped in the middle of the night](#the-server-stopped-in-the-middle-of-the-night) <!-- since 2.32 -->
+- [The server's disk is full](#the-servers-disk-is-full)
+- [The server stopped in the middle of the night](#the-server-stopped-in-the-middle-of-the-night)
 - [An email says Not confirmed](#an-email-says-not-confirmed)
 - [Other sign-in errors (AADSTS codes)](#other-sign-in-errors-aadsts-codes)
 - [The Update button isn't offered, or an update didn't happen](#the-update-button-isnt-offered-or-an-update-didnt-happen)
@@ -126,12 +126,10 @@ words; these are the usual causes.
   under *Sign-in logs* and look at *Conditional Access* to see which policy it
   was. Ask whoever manages it to let your account through for a few minutes, or
   create the app by hand.
-<!-- since 2.32.0 -->
 - **Microsoft asks for a passkey and the browser can't give one.** Use Edge or
   Chrome if your organisation asks for a passkey. The same goes for *Confirm
   with Microsoft*. Copy the code or the address into one of them and carry on
   there.
-<!-- /since -->
 - **"Setup was interrupted while the app was being created"**: the portal
   restarted in the middle. Look in the Entra admin centre under *App
   registrations* for an "Office Sentry (read-only)" app that no connection on
@@ -247,7 +245,6 @@ so nothing new arrives until it's back.
 Run one worker only. Without Docker, run `python -m officesentry worker` as a
 service (DEPLOY.md shows how on Windows), so it starts again after a reboot.
 
-<!-- since 2.32 -->
 ## The server's disk is full
 
 With less than 200 MB left, Office Sentry stops reading your clients, so there's room to sign in, record what was sent
@@ -270,7 +267,6 @@ The one thing it leaves to you is an email that was being handed over at that mo
 [An email says Not confirmed](#an-email-says-not-confirmed).
 
 If a client still couldn't be read, lists show the day it was last read under its name, and its figures are from that day.
-<!-- /since -->
 
 ## An email says Not confirmed
 

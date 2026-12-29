@@ -7,16 +7,16 @@ Ideas and questions are welcome in
 
 What has already shipped is in the [changelog](CHANGELOG.md).
 
-## Now: 2.31
+## Now: 2.32
 
-2.31 is the current release. It turns the add-ons into one product and redesigns every PDF, with no new permissions:
+2.32 is the current release. It's the polish before 3.0, with no new permissions:
 
-- **Nothing waits to be switched on.** One page, *What's collected*, shows how each client stands and switches the extra detail off.
-- **The audit log and Defender for Endpoint** start by themselves once a client has approved them.
-- **One sign-in for every Microsoft app**, and one link for a client to approve them all.
-- **One client can differ** in many more settings, from its alerts and tickets to the answers on its forms.
-- **Every PDF is new**: a Summary for the client's owner, or a Detailed one for whoever does the work.
-- **A shorter menu**, and tables and reports that fit a tablet.
+- **Less on every page, and the answer first**, above all on a phone.
+- **What a client sees is what you approved**, until you approve the next review.
+- **One list of everything that gets sent**, one Reports page, and settings you can find by what they do.
+- **A group of clients can share its own settings.**
+- **Quicker with many clients**, and it carries on by itself after a full disk, a busy database or a stop.
+- **Shorter guides**, checked against the app.
 
 Earlier releases are in the [changelog](CHANGELOG.md).
 

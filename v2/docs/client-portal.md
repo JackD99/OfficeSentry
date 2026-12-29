@@ -94,7 +94,6 @@ Leaving a check out doesn't change *Questionnaire answers* in a custom report: t
 
 For an auditor or insurer who has no account, use an [auditor link](evidence.md#auditor-links) to one evidence pack instead.
 
-<!-- since 2.32.0 -->
 ## When a client sees a review
 
 It depends on the client's [report plan](sending-reports.md#send-it-every-month):
@@ -117,7 +116,6 @@ It depends on the client's [report plan](sending-reports.md#send-it-every-month)
   before you've looked, untick those pages.
 - **After updating to 2.32**, a client whose month you had already approved or sent sees what they saw before. The others
   see that their review is on its way until you approve one, and still have the reports you sent them.
-<!-- /since -->
 
 ## What they read about your team
 

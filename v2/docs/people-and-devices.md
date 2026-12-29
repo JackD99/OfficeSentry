@@ -24,13 +24,11 @@ active owns a group, or whether people outside can open something on a site. The
 | Group or team | Owners, members and nested groups, and what membership gives: policies, admin roles and licences |
 | Site | Storage, libraries and largest files, sharing settings, shared files and the team behind it |
 
-<!-- since 2.32.0 -->
 ## When an account may be stolen
 
 When the signs say so, the person's page opens by saying it, with the signs and what to do in Microsoft, in order. If your
 role can't open one of the reports the signs come from, the page says which. A client who can open the page is told to contact you
 instead, with the support contact on *Branding* or their own.
-<!-- /since -->
 
 ## Compare with someone else, or an earlier day
 

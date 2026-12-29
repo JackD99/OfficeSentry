@@ -29,14 +29,12 @@ A client's own **Reports** tab lists every report with what it says about that c
 reports whose figure is a problem. Reports with nothing to show for that client are in one closed line at the end, with why.
 One that couldn't be read keeps its place, marked *Not read*.
 
-<!-- since 2.32.0 -->
 ## Find a person
 
 The box at the top of every page finds people too. Type a first name, a surname or both, and people come before computers
 named after them. Short names work: "Liz" finds Elizabeth. Type a computer's whole name to open the computer.
 
 It finds clients by name, or by the kind of business where the name says it, such as "dentist" or "solicitors".
-<!-- /since -->
 
 ## Read one
 
@@ -76,7 +74,6 @@ the table: every column, what its result means and what else in the report is ab
   who signed in without MFA meanwhile. Names only show to people who can open *Activity history*.
 - **Whose network an address is on**, such as "Example Hosting, a hosting company". No address is sent anywhere to find that out, and
   it never says whether one is a VPN.
-<!-- since 2.32.0 -->
 - **The other rows about the same thing**, from each other table in the report, the worst first.
 - **Who or what it's about**: the top of that person's, device's, mailbox's, group's or site's own page.
 - **The sign-ins behind a figure**, on *Conditional Access in practice* and *Sign-in activity*: the newest five, for people who
@@ -84,7 +81,6 @@ the table: every column, what its result means and what else in the report is ab
 - **What a Conditional Access policy is set to**, and what to do before switching a report-only one on.
 - **Copy for a ticket** copies the whole row as text, with when the data was read and a link.
 - **The arrows at the top**, or `j` and `k`, go to the next and previous row without closing the details.
-<!-- /since -->
 
 The details have an address you can share with anyone who can open the report. It holds no name or email address.
 

@@ -55,7 +55,7 @@ its own compressed copy, the 7 nightly backups the [worker keeps](backups.md), t
 each.
 
 With less than 200 MB free, Office Sentry stops reading clients and tells you
-([The server's disk is full](troubleshooting.md#the-servers-disk-is-full)). <!-- since 2.32 -->
+([The server's disk is full](troubleshooting.md#the-servers-disk-is-full)).
 
 **The audit log** is what takes room. For the clients who approve it, a year of activity takes about 0.5 GB for every 1,000 accounts it covers, and its compressed
 copy takes about 0.3 GB. Allow 1 GB.

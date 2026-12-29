@@ -1,4 +1,3 @@
-<!-- since 2.32.0 -->
 # Why you can trust Office Sentry with your clients' data
 
 This page is for whoever has to decide whether Office Sentry is safe to run. It says what it promises, what could go
@@ -94,4 +93,3 @@ browser's own token and expects a refusal.
   to do.
 
 Found something that breaks a promise on this page? [Report it privately](../../SECURITY.md#reporting-a-vulnerability).
-<!-- /since -->

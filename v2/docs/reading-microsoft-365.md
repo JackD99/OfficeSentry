@@ -75,9 +75,7 @@ as it was and says so. A refresh is a full collection of that data, so it counts
 
 You need *Settings*, and for one client *Manage clients* too. The change counts from the next few minutes on.
 
-<!-- since 2.32.0 -->
 Several clients that need the same can get it from their client group instead: [Settings for a group of clients](client-overrides.md#settings-for-a-group-of-clients).
-<!-- /since -->
 
 ### What stays nightly
 
