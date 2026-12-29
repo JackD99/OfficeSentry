@@ -68,7 +68,6 @@
 {% set _ = menu_entry(MENU_MAIN, 'tenants.dashboard', 'Your company' if one_company() else 'Clients', 'tenants', go='c', under=('/', '/across', '/tenants', '/runs', '/schedules', '/alerts', '/search'), unless=('/across/old-findings', '/across/library')) %}
 {% for p in work_places().places if p.reports %}{% set _ = menu_place(p) %}{% endfor %}
 {% if menu_across and can('billing.view') and not one_company() %}{% set _ = menu_entry(MENU_MORE, 'seats.index', 'Seats to bill', 'price', go='b', under=('/seats',), about='People and computers, beside what was agreed') %}{% endif %}
-{% if can('bills.manage') and not one_company() %}{% set _ = menu_entry(MENU_MORE, 'bills.index', "Distributors' bills", 'doc', under=('/bills',), about='What you pay for, beside what clients have') %}{% endif %}
 {% if can('emails.view') %}{% set _ = menu_entry(MENU_MORE, 'email.overview', 'Email reports', 'send', go='e', under=('/emails',), about='Schedules, and what was sent') %}{% endif %}
 {% endif %}
 {% set menu_settings_on = MENU_SETTINGS and menu_on_path('settings.index', ('/admin',))|trim == 'on' %}

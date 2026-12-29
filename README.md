@@ -261,7 +261,6 @@ New in 2.18:
 - **My work.** Everything handed to you, at every client, on one page until it's done. Team leaders see the same list for each
   person, and can hand jobs on together when someone is off.
 - **Our standard.** Choose the checks you promise at each service level, and see which clients are below them.
-- **Distributors' bills.** Upload the bill, and see only where it differs from the licences each client really has.
 - **Nearly every report opens with its answer**: what matters now and what changed, in a sentence or two. "Dylan still has a
   licence, access to other people's mailboxes and a device." Every number and name opens the rows it's about.
 - **Graphs that say what moved a figure.** Select the small line beside a figure to see what joined the count and what left it,
@@ -545,10 +544,6 @@ estimate and where it stands, agreed work first, and a branded proposal PDF to s
 **Seats to bill** counts the people and computers at each client for MSPs that charge for them, beside the number agreed. It
 names everyone counted and everyone left out, with the reason, keeps each month as you billed it, and says when a number isn't
 known instead of showing a lower one. Only your team sees it.
-
-**Distributors' bills** compares the bill your distributor sends with the licences each client really has. Upload the CSV and
-see only the differences: licences you pay for that nobody has, ones that were never billed, and prices that aren't what you
-entered. It asks once what a name on the bill means and never guesses. Only the people you choose see it.
 
 **Renewals to prepare** gives each licence renewal in the next 90 days a page of its own: what's renewing, how many aren't
 used, who could move to a cheaper licence, how many to renew and what that costs at your prices. Change the number, say why,
@@ -838,7 +833,6 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 - [Renewals to prepare](v2/docs/renewals.md): how many licences to renew, what that costs, and a page for the client to approve
 - [Year plan](v2/docs/year-plan.md): what each client needs to spend, by quarter, and a page for their yearly review
 - [Client portal](v2/docs/client-portal.md): what clients see when they sign in
-- [Distributors' bills](v2/docs/distributor-bills.md): compare what you're billed with what each client has
 - [Report PDFs, covers and wording](v2/docs/report-covers.md): Summary and Detailed PDFs, the letter and legal wording
 - [Defaults and overrides](v2/docs/client-overrides.md): settings for one client
 - [How often clients are read](v2/docs/how-often-clients-are-read.md): what's read through the day, and how to change it

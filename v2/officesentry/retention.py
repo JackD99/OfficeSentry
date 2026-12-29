@@ -25,7 +25,7 @@ isn't set means today's behaviour, so nothing changes on upgrade:
 * lists nobody asks for by date (``SNAPSHOT_ONLY``): as long as their snapshots, and never in the daily history;
 * who was counted in a recorded month of Seats to bill (``seats.py``): 25 months,
   then its names go and its figures stay;
-* distributors' bills (``bills.py``): 25 months, counting this one. A file nobody finished adding goes after a day;
+* distributors' bills saved before 2.32 (``bills.py``): 25 months, counting this one;
 * issued reports (what clients were sent): forever, never less than
   ``ISSUED_FLOOR_DAYS``, and each tenant's latest file of each report is
   always kept, since month-end reporting compares against it;
@@ -168,7 +168,7 @@ LIMITS = {
     "state_months": (1, 1200),
     "call_months": phone_calls.PEOPLE_LIMITS,
     "seat_months": (2, 120),  # the month before is what "added since last month" compares with
-    "bill_months": (3, 120),  # the two before say which distributors' bills are still to come
+    "bill_months": (1, 120),
 }
 # Which settings may be "keep forever" (or, for sign-in detail, "as long as the snapshot").
 OPEN_ENDED = {
@@ -205,7 +205,7 @@ class Policy:
     state_months: int | None = 25  # daily history (state_history.py); None: kept forever
     call_months: int = phone_calls.PEOPLE_MONTHS  # calls per person, counting the month it is
     seat_months: int | None = 25  # names in recorded months of Seats to bill; None: kept forever
-    bill_months: int | None = 25  # distributors' bills, counting this month's; None: kept forever
+    bill_months: int | None = 25  # bills saved before 2.32, counting this month's; None: kept forever
 
 
 def defaults(cfg) -> Policy:
@@ -338,7 +338,7 @@ LABELS = {
     "state_months": "Daily history",
     "call_months": "Phone call totals per person",
     "seat_months": "Names in recorded months",
-    "bill_months": "Distributors' bills",
+    "bill_months": "Saved distributors' bills",
 }
 UNITS = {
     "keep_daily": "day",
@@ -822,7 +822,7 @@ EFFECTS = {
     "call_months": "Phone calls can't say who made calls, or on which number, before then. The client's own monthly "
     "totals stay.",
     "seat_months": "Seats to bill can't say who was counted in the months before then. What was billed stays.",
-    "bill_months": "Bills from before then can't be opened, and licences paid for ahead on one no longer count.",
+    "bill_months": "Bills from before then can't be downloaded.",
 }
 
 

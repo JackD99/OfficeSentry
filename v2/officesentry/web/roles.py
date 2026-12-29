@@ -31,7 +31,6 @@ MENU = (
     ("Projects", ("projects.view", "clients.compare")),
     ("Renewals to prepare", ("billing.view", "clients.compare", "reports.tenant")),
     ("Seats to bill", ("billing.view", "clients.compare")),
-    ("Distributors' bills", ("bills.manage",)),
     ("Client settings and connection health", ()),
     ("Onboarding", ("clients.manage",)),
     ("Client groups", ("clients.manage", EVERY)),

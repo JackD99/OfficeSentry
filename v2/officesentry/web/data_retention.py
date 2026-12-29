@@ -1,18 +1,21 @@
 """Admin page for how long personal data is kept (``retention.py`` does the work), and whether phone numbers show in
-full (``phone_numbers.show_full``)."""
+full (``phone_numbers.show_full``). An Administrator downloads the distributors' bills saved before 2.32 here too."""
 
 from __future__ import annotations
 
 from dataclasses import fields
+from datetime import UTC, datetime
 
-from flask import Blueprint, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import client_settings, formatting, phone_numbers, retention
+from .. import bills, client_settings, formatting, phone_numbers, retention
 from ..db import audit, transaction
+from ..reports import branding, saved_bills, tables, workbook
 from . import client_overrides, confirm_change
 from .access import needs
 from .confirm import confirm_first
 from .current import app_config
+from .printing import file_response
 
 bp = Blueprint("retention", __name__, url_prefix="/admin")
 
@@ -76,6 +79,7 @@ def _page(typed=None, errors: dict[str, str] | None = None, focus: str = ""):
         counts=retention.dry_run(g.db, retention.plan(g.db, cfg, policy), cfg.timezone),
         differing=client_overrides.differing(*client_settings.RETENTION_KEYS, client_settings.PHONE_KEY),
         limits=retention.LIMITS,
+        saved_bills=bills.any_saved(g.db),
         describe=retention.describe,
         audit_floor=retention.AUDIT_FLOOR_DAYS,
         issued_floor=retention.ISSUED_FLOOR_DAYS,
@@ -137,3 +141,21 @@ def save():
     saved = "Retention saved. The worker applies it in its next daily pass." if changed else ""
     flash(f"{saved}{shown}".strip() or "Nothing changed.", "success")
     return redirect(url_for("retention.settings"))
+
+
+@bp.get("/retention/distributors-bills.xlsx")
+@needs("settings.manage", kind="admin")
+def saved_bills_file():
+    """Every distributor's bill saved before 2.32. They have what the MSP pays, so only an Administrator gets them."""
+    if not bills.any_saved(g.db):
+        abort(404)
+    audit(g.db, g.user["username"], "report_downloaded", None, f"{saved_bills.KEY}.xlsx")
+    brand = branding.load(g.db)
+    cover = workbook.Cover(
+        saved_bills.TITLE,
+        generated_at=datetime.now(UTC),
+        prepared_by=brand.display_name,
+        accent=brand.accent,
+        intro="Every bill saved here, with what you pay. Keep it in your team.",
+    )
+    return file_response(tables.to_xlsx(saved_bills.tables(g.db), cover), tables.filename(saved_bills.KEY), "xlsx")

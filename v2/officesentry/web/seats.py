@@ -15,14 +15,15 @@ from datetime import UTC, datetime
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import client_settings, licences, seat_records, seats
+from .. import bills, client_settings, licences, seat_records, seats
 from ..db import audit, transaction
 from ..reports import branding, data_reports, precomputed, seat_tables, tables, views, workbook
 from ..seat_records import Figure, Names, Recorded, Row
 from ..text import one_line, plural
 from . import client_overrides
-from .access import can, needs, tenant_or_404
+from .access import can, can_open, needs, tenant_or_404
 from .groups import group_aware, scope, scoped_tenants
+from .home import home_url
 from .printing import file_response, pdf_response
 
 bp = Blueprint("seats", __name__)
@@ -594,3 +595,15 @@ def client_rules(tenant_id: int):
         names_max=seats.NAMES_MAX,
         **_WORDS,
     )
+
+
+@bp.get("/bills")
+@bp.get("/bills/<path:rest>")
+@needs(kind="staff")
+def bills_page(rest: str = ""):
+    """Where distributors' bills were until 2.32, for a bookmark."""
+    said = "The distributors' bills page has gone."
+    if bills.any_saved(g.db):
+        said += " An Administrator can download the bills saved here from Data retention."
+    flash(said, "info")
+    return redirect(url_for("seats.index") if can_open("seats.index") else home_url(g.user))
