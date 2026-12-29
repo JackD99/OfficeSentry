@@ -88,9 +88,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   views and PDF, XLSX and CSV downloads (filtered and sorted first, then up to
   10,000 rows a table; it says when it stops there). The worker keeps those rows ready,
   and the page says so when a client's are older. **Checks** (`/across/checks`)
-  is every check for every client in one grid, a square per check grouped by
-  area, with a page per area that names each check and XLSX and CSV downloads;
-  a failing or accepted square opens that client's findings.
+  lists the problems most clients have first, with the clients each one is at:
+  open one for what to do and a link to each client's findings. *Squares* shows
+  every check for every client in one grid instead, a square per check, and
+  *Category* names the checks of one area. A failing or accepted square opens
+  that client's findings, and there are XLSX and CSV downloads.
   **Over time** (`/across/over-time`) shows one measure for every client month
   by month over the last 12 months: open critical and high findings, Secure
   Score, users with MFA or unassigned paid licences. Each value is taken at the
@@ -189,14 +191,14 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   filters and search) on the clipboard with their headings, as a table to paste
   into a ticket, an email or Teams, or into a spreadsheet.
 - **Activity history** (`/tenants/<id>/activity`, a client's *Changes →
-  Activity history*, staff only): every sign-in and directory audit event
+  Sign-in and admin logs*, staff only): every sign-in and directory audit event
   Office Sentry has read, kept beyond the 30 days Microsoft keeps them
   (sign-ins 180 days, daily summaries 25 months, audit events 7 years by
   default): how far back each is detailed, the last 30 days, sign-ins per day,
   each month with a CSV of every sign-in, and admin changes worth a second
   look. Each person's page shows their sign-ins by month from it.
-  Opened from What changed, its figures at the top cover the dates you chose there.
-- **Timeline** (`/tenants/<id>/timeline`, a client's *Changes → Timeline*,
+  Its figures and its admin changes to review cover the dates chosen on *Changes*.
+- **Timeline** (`/tenants/<id>/timeline`, a client's *Changes → Day by day*,
   staff only): the client's year month by month, for a review meeting. Each
   month opens with a one-line summary (findings found and fixed, Secure Score
   and MFA then and now, admin changes, reports sent, failed nights) over its
@@ -434,8 +436,10 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   are divided by 12. You see every row, what it matched and what will change
   before anything is saved; rows that aren't licences Office Sentry reports on
   are left out.
-- **Findings** (`/tenants/<id>/findings`): every finding keeps first seen,
-  resolved and reopened dates. Anyone who can accept risks (Second line, Team
+- **Findings** (`/tenants/<id>/findings`): one line for each problem, worst
+  first, with how many it affects and who has it. Open one for what to do, where
+  in Microsoft to do it, and the people or devices. *Full list* shows every
+  finding as a table. Every finding keeps first seen, resolved and reopened dates. Anyone who can accept risks (Second line, Team
   leader and Administrator by default) can accept one with a reason and an
   optional review date after today, when it comes back for review; accepted
   risks leave the totals and get their own section.
@@ -813,6 +817,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   each reason, and a line for each person. Above 150 accounts the PDF lists
   the 100 to look at first and says how many it left out, and the XLSX has
   everybody. Both say only what whoever downloads them can open.
+  <!-- since 2.32.0 -->
+  When the signs say an account may be stolen, its page opens by saying so,
+  with the signs and what to do in Microsoft, in order. If your role can't open
+  one of the reports the signs come from, the page says which.
+  <!-- /since -->
   An account's *Timeline* is what happened to it in the last 90 days, oldest
   first: admin changes, failed, risky and unusual sign-ins, risk detections,
   dangerous links clicked, quarantined phishing, security alerts, phishing

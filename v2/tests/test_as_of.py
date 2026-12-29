@@ -214,7 +214,7 @@ def test_a_day_before_the_data_shows_the_first_day_and_says_so(admin, then_and_n
 def test_the_changes_page_compares_any_two_days(admin, then_and_now):
     url = f"/tenants/{then_and_now}/changes"
     since = admin.get(f"{url}?from={day(60)}").get_data(as_text=True)
-    assert "Chosen dates" in since and "gwen@now.example" in since and "bob@x.com" in since
+    assert "Everything kept</span>" in since and "gwen@now.example" in since and "bob@x.com" in since
     assert f'value="{day(60)}"' in since and f'value="{TODAY.isoformat()}"' in since
     assert f'<input type="hidden" name="from" value="{day(60)}">' in since and f"changes.xlsx?from={day(60)}" in since
 

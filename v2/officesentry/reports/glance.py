@@ -16,6 +16,7 @@ from ..happenings import Happening
 from ..text import day, listed, plural
 from .object_page import ObjectPage
 from .profile.base import NOT_KNOWN, UNSURE, Part, Profile
+from .profile.stolen import LEAD, Stolen
 from .profile.timeline import TIMELINE_DAYS
 
 LATELY = 3  # changes shown at the top; the rest are under History and Timeline
@@ -44,6 +45,7 @@ class Glance:
     uses_title: str = ""
     uses: list[Fact] = field(default_factory=list)
     lately: list[Happening] = field(default_factory=list)
+    stolen: Stolen | None = None  # why it may be in somebody else's hands, and what to do: instead of the facts
     lately_said: str = ""  # when there's nothing in it, or not everything could be looked at
 
 
@@ -174,6 +176,19 @@ def person(profile: Profile) -> Glance:
         _used(parts, "onedrive", "OneDrive", "Storage used"),
     )
     out.uses = [f for f in uses if f]
+    if profile.stolen:
+        # Nothing that reads as fine goes above a danger: the facts move beside the problems, whatever they say.
+        out.lead, out.tone, out.stolen = f"{LEAD} {profile.stolen.said}", "bad", profile.stolen
+        out.uses = [
+            Fact("Sign-in", allowed.capitalize(), "activity" if "activity" in parts else ""),
+            *out.facts,
+            *out.uses,
+        ]
+        out.facts = []
+    elif tone == "bad":
+        # What's fine goes beside the problems, not above them.
+        out.uses = [*(f for f in out.facts if f.tone == "ok"), *out.uses]
+        out.facts = [f for f in out.facts if f.tone != "ok"]
     timeline = parts.get("timeline")
     gaps = bool(profile.history_unavailable or profile.happened is None or timeline is None or timeline.partly)
     events = [*profile.history, *(profile.happened or [])]

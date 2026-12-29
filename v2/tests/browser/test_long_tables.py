@@ -23,7 +23,7 @@ def findings(browser, site, monkeypatch):
     context.grant_permissions(["clipboard-read", "clipboard-write"], origin=server.url)
     screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
     page = context.new_page()
-    page.goto(f"{server.url}/tenants/{ids[0]}/findings")
+    page.goto(f"{server.url}/tenants/{ids[0]}/findings?list=1")
     yield page
     context.close()
 
@@ -41,7 +41,7 @@ def test_show_them_all_draws_every_row_in_place(findings):
     assert _rows(findings).count() == LIMIT < total
     findings.locator("a.show-every").first.click()
     expect(_rows(findings)).to_have_count(total)
-    assert findings.url.endswith("?rows=tbl-open-findings%3Aall")
+    assert findings.url.endswith("?list=1&rows=tbl-open-findings%3Aall")
     findings.go_back()
     expect(_rows(findings)).to_have_count(LIMIT)
 

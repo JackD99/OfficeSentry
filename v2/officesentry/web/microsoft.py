@@ -12,7 +12,7 @@ from urllib.parse import unquote
 
 from flask import g
 
-from ..microsoft_links import POLICY_REPORTS, ROWS, Client, Link
+from ..microsoft_links import CHECKS, POLICY_REPORTS, ROWS, Client, Link
 from ..reports import rows
 from ..reports.object_page import ObjectPage
 from ..reports.profile.base import Profile
@@ -30,6 +30,23 @@ def links(tenant, about) -> list[Link]:
     except Exception:  # odd stored data mustn't take down a page for the sake of a link
         logging.getLogger(__name__).exception("No link to Microsoft")
         return []
+
+
+def for_checks(tenant, keys: list[str]) -> dict[str, list[Link]]:
+    """Where in Microsoft to put right what each of these checks found, by the check."""
+    if g.get("db") is None or not is_staff() or g.get("public_demo") or g.get("preview_tenant"):
+        return {}
+    client, found = Client(TenantSnapshot(g.db, tenant)), {}
+    for key in keys:
+        near = CHECKS.get(key)
+        try:
+            link = client.near(near.address) if near else None
+        except Exception:  # as for ``links``: odd stored data costs the link, not the page
+            logging.getLogger(__name__).exception("No link to Microsoft")
+            link = None
+        if link:
+            found[key] = [link]
+    return found
 
 
 def _links(tenant, about) -> list[Link | None]:

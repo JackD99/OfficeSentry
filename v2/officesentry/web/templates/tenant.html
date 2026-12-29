@@ -28,8 +28,6 @@
 
 {% if setup and not tenant.archived_at %}
 {{ checklist(setup, tenant, consent_link, redirect_uri, setup_can_check, tools=tools) }}
-{% elif tools|selectattr('item.left')|list and not tenant.archived_at %}
-{{ tools_card(tools|selectattr('item.left')|list, tenant, 'overview') }}
 {% endif %}
 
 {% if not collected and not (setup and not tenant.archived_at) %}
@@ -124,6 +122,10 @@
   {% endif %}
 </div>
 </div>
+{% endif %}
+{#- Our own set-up for this client, once Microsoft 365 is: never above what's wrong. -#}
+{% if not setup and tools|selectattr('item.left')|list and not tenant.archived_at %}
+{{ tools_card(tools|selectattr('item.left')|list, tenant, 'overview') }}
 {% endif %}
 {% endblock %}
 {% block scripts %}

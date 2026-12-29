@@ -146,6 +146,31 @@ def _worse(a: str, b: str) -> str:
     return min(a, b, key=lambda s: SEVERITY_RANK.get(s, len(SEVERITY_RANK)))
 
 
+# Within a severity, what puts the account or its mail in somebody else's hands comes first, then how it's signed in to,
+# then the rest: a browser to update waits.
+THEFT = (
+    Says("risk", ""),
+    Says("signins", "Entra ID rated the sign-in"),
+    Says("@risky-users", ""),
+    Says("@risk-detections", ""),
+    *(
+        Says(part, words)
+        for part in ("mailbox", "forwarding")
+        for words in ("Inbox rule", "forwards all", "forwarded to")
+    ),
+)
+SIGNING_IN = ("mfa", "roles", "routes", "signins", "activity", "policies")
+THEFT_CHECKS = {"risky_users", "risky_sign_ins", "external_forwarding", "suspicious_inbox_rules"}
+
+
+def _danger(line: Attention) -> tuple[int, int]:
+    checks = {f["rule_key"] for f in line.findings}
+    near = (
+        0 if checks & THEFT_CHECKS or any(s.matches(line, "") for s in THEFT) else 1 if line.part in SIGNING_IN else 2
+    )
+    return SEVERITY_RANK.get(line.severity, len(SEVERITY_RANK)), near
+
+
 def once(page) -> None:
     """Make ``page.attention`` (a ``Profile``'s or an ``ObjectPage``'s) the one list of what's wrong, the worst first,
     and its *Needs attention* figure the length of it. ``page.findings`` stays whole, for the copy that lists every row.
@@ -168,6 +193,6 @@ def once(page) -> None:
             page.accepted.append(f)
         else:
             own.append(Attention(f["severity"], _said(f, detail), todo=todo.get(f["rule_key"], ""), findings=(f,)))
-    page.attention = sorted([*lines, *own], key=lambda a: SEVERITY_RANK.get(a.severity, len(SEVERITY_RANK)))
+    page.attention = sorted([*lines, *own], key=_danger)
     if page.attention:
         page.tiles = [attention_tile(page.attention) if t.part == "attention" else t for t in page.tiles]

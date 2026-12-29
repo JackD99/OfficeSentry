@@ -13,7 +13,7 @@ from .. import events, retention
 from ..db import audit, connect
 from ..reports import activity_history, tables
 from ..reports.month_changes import PERIODS
-from . import as_of
+from . import as_of, changes_bar
 from .access import needs, tenant_or_404
 
 bp = Blueprint("history", __name__)
@@ -36,11 +36,16 @@ def activity(tenant_id: int):
         first = last - timedelta(days=days - 1) if days else span.since.date()  # whole days, as the page counts them
         chosen = {"between": (first, last), "words": span.words}
     page = activity_history.build(g.db, t["id"], policy, **chosen)
+    today = events.clock().date()
+    since, until = chosen["between"] if span else (today - timedelta(days=activity_history.RECENT_DAYS - 1), today)
+    said = span.words[:1].upper() + span.words[1:] if span else ""
+    dates = span.query if span else {"days": activity_history.RECENT_DAYS}
     return render_template(
         "activity_history.html",
         tenant=t,
         page=page,
         span=span,
+        bar=changes_bar.build(g.db, t["id"], changes_bar.LOGS, said, since, until, dates),
         describe=retention.describe,
         ranges=activity_history.ranges_text,
         reports_from=as_of.earliest(g.db, t["id"]),  # the first day a day's bar can open the report as it was

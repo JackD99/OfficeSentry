@@ -162,7 +162,8 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
 .one-table .table-panel.is-behind { display: none; }
 @media print { .one-table .table-panel.is-behind { display: block; } .strip { display: none; } .table-card.has-lead > .card-head h2.sr-only { position: static; width: auto; height: auto; clip-path: none; clip: auto; } }
 .table-card.has-lead > .card-head { padding: var(--space-3) var(--space-4); }
-.table-card.has-lead > .card-head > :first-child { flex: 0 1 auto; }
+/* The choices share the line with the table's tools while there's room for both, and have a line of their own beside a sheet. */
+.table-card.has-lead > .card-head > :first-child { flex: 1 1 360px; min-width: 0; }
 .strip.only { align-items: baseline; margin: 0; font-size: var(--fs-md); font-weight: 600; }
 .one-table:not(.shows-chart) .has-lead .chart-wrap:not(.asked), .one-table:not(.shows-notes) .has-lead tr.row-note:has(.note strong) { display: none; }
 .has-lead [data-shows][aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
@@ -181,6 +182,8 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
 }
 .table-card.has-lead > .card-head > .toolbar-actions { flex: 0 1 auto; margin-left: auto; }
 /* The strip has the room: Copy and CSV are their icons, named when pointed at and to a screen reader. */
+/* Beside a row of choices the table's tools are their pictures, with their names in the tooltip, where the line is short. */
+@media (max-width: 1500px) { .table-card.has-lead .toolbar-actions :is(.btn, summary) > .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
 .table-card.has-lead .toolbar-actions > .btn:is([data-copy-rows], [href*=".csv"]) { padding-inline: var(--space-2); }
 .table-card.has-lead .toolbar-actions > .btn:is([data-copy-rows], [href*=".csv"]) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .list-head { margin: 0 0 var(--space-3); color: var(--text-2); font-size: var(--fs-sm); }
@@ -214,7 +217,7 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
   .table-card.has-lead > .card-head { display: block; padding: var(--space-3) var(--space-4) var(--space-2); }
   .strip { flex-wrap: nowrap; margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); overflow-x: auto; scrollbar-width: none; }
   .strip > * { flex: none; }
-  .pick-one { min-height: 40px; }
+  .pick-one { min-height: 44px; }
   .table-card.has-lead > .card-head > .toolbar-actions { flex-wrap: nowrap; margin: var(--space-2) calc(-1 * var(--space-4)) 0; padding-inline: var(--space-4); overflow-x: auto; scrollbar-width: none; }
   .table-card.has-lead > .card-head > .toolbar-actions > * { flex: none; }
   .table-card.has-lead > .card-head > .toolbar-actions > .search.sm { width: 150px; }
@@ -230,6 +233,19 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
   .has-lead table.stack-sm td:has(> .pick) { position: absolute; top: 0; right: 0; padding: 0; }
   .one-table:not(.shows-notes) .has-lead table.stack-sm tbody tr:has(+ tr.row-note) { border-bottom: 1px solid var(--border); }
   .has-lead td > .pick { min-width: 44px; min-height: 44px; }
+  .table-card.has-lead > .card-head > .toolbar-actions :is(.search.sm, .btn, summary) { min-height: 44px; }
+  /* People, mailboxes, groups and sites: the name with its address, then only what's marked or not known (.usual is the
+     ordinary value, left for the row's own page), so a row is two lines. .says-it needs no column name beside it. */
+  .has-lead table.two-lines, .has-lead table.two-lines tbody { display: block; width: 100%; }
+  .has-lead table.two-lines tbody tr { min-height: 56px; }
+  .has-lead table.two-lines tbody tr > td.usual:not(:first-child) { display: none !important; }
+  .has-lead table.two-lines tbody tr > td.says-it:not(:first-child)::before { content: none !important; }
+  .has-lead table.two-lines tbody tr > td:first-child { display: flex; flex-wrap: nowrap; align-items: baseline; justify-content: flex-start; gap: var(--space-2); }
+  .has-lead table.two-lines tbody tr > td:first-child > * { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .has-lead table.two-lines tbody tr > td:first-child > .sub { flex: 1 1 0; }
+  .has-lead table.two-lines td:not(:first-child) .sub { display: inline; margin-left: var(--space-1); }
+  .two-lines .wide-words { display: none; }
+  .has-lead table.two-lines td:first-child wbr { display: none; } /* a place to break even where nothing wraps */
 }
 
 /* -- Clients (clients_list.html): one row each with every figure ---------------------------------------------------- */
@@ -498,8 +514,14 @@ main .tiles:not(.keep) .foot { grid-column: 1 / -1; }
 @media (min-width: 641px) { .queue-table .new-lines li { display: -webkit-box; overflow: hidden; text-overflow: ellipsis; -webkit-box-orient: vertical; -webkit-line-clamp: 1; } }
 
 /* Dates to compare: the usual ones and two of your own, on one line. */
-.period-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); margin: 0 0 var(--space-3); }
-.period-bar > * { margin: 0; }
+/* A client's Changes tab (_changes_bar.html): its dates are the button that starts the line. */
+.changes-bar { margin-bottom: var(--space-2); }
+.dates-menu > summary.btn { font-size: var(--fs-md); font-weight: 600; }
+.dates-menu > .menu-panel { left: 0; right: auto; width: 290px; }
+.dates-menu .date-pick { display: grid; grid-template-columns: 1fr 1fr; margin: var(--space-3) 0 0; padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.dates-menu .date-pick label { display: grid; gap: var(--space-1); }
+.dates-menu .date-pick input { width: 100%; }
+.dates-menu .date-pick button { grid-column: 1 / -1; }
 
 /* The client's home page (client_home.html): are we all right, what was done, what's needed from them. */
 .client-tenant .report-links + .card { margin-top: var(--space-4); }
@@ -527,8 +549,11 @@ main .tiles:not(.keep) .foot { grid-column: 1 / -1; }
   .places ~ .page-head > :is(.actions, .month-nav, .toolbar-actions) { width: 100%; margin: 0; }
   :is(.subtabs, .jump-counts, .tab-pages) { flex-wrap: nowrap; margin-inline: calc(-1 * var(--space-4)); padding: 2px var(--space-4); overflow-x: auto; scrollbar-width: none; }
   :is(.subtabs, .jump-counts, .tab-pages) > * { flex: none; }
-  .subtabs a, .jump-counts a { min-height: 40px; }
-  .tab-pages:not(.places) a { padding-block: var(--space-2-5); }
+  .subtabs a, .jump-counts a { min-height: 44px; }
+  .tab-pages:not(.places) a { display: inline-flex; align-items: center; min-height: 44px; }
+  /* A link on a line of its own takes a thumb's height without the line getting taller. */
+  :is(.crumbs, .story, .said-list, .row-head-end, .entry .line, .entry h3) > a, :is(.said-list, .kpi-line) li > a { position: relative; }
+  :is(.crumbs, .story, .said-list, .row-head-end, .entry .line, .entry h3) > a::before, :is(.said-list, .kpi-line) li > a::before { content: ""; position: absolute; inset: -12px 0; }
   :is(.across-bar, .card, .callout) :is(.subtabs, .jump-counts) { max-width: 100%; margin-inline: 0; padding-inline: 0; }
   .has-lead table.stack-sm td:not(:first-child) > .sub { display: inline; margin-left: var(--space-1); }
   /* A row that can be ticked: the box at its left, and the name after it leads. */

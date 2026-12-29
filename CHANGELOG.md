@@ -48,6 +48,7 @@ None.
 - **Who does it, what we need from you, and the cost** are beside every suggestion in the monthly review, the client's home page and the report email. No price is ever guessed: it reads *Ask us about the cost*.
 - **A review page that says which one the client sees**, at the top of your team's copy.
 - Clients who have nothing to open yet get a page that says so and who to ask, instead of an empty review.
+- **An account that may be stolen says so first.** When the signs point to it, a person's page opens with a warning, the signs, and what to do in Microsoft, in order. If your role can't open a report the signs come from, the page says which. Office Sentry still only reads: the steps are yours to take.
 
 ### Changed
 
@@ -87,6 +88,13 @@ None.
 - **Evidence packs for the client's country come first.** HIPAA and the Essential Eight are behind a link for a client in the UK, for example. If you've picked which packs a client sees, they see exactly those.
 - Plainer words where clients read them: MFA is explained the first time it's mentioned, and no advice tells a client to accept a risk.
 - A copy that leaves something out now says "This copy doesn't list everything we found. Ask us, and we'll go through the rest with you."
+- **Findings opens as jobs.** One line for each problem, worst first, with how many it affects and who has it. Open one for what to do, where in Microsoft to do it, and the people or devices. *Full list* is the table you had before, and saved views still open it.
+- **One page for what happened at a client.** What changed, the timeline (now *Day by day*) and the activity history (now *Sign-in and admin logs*) share one set of dates and one row of choices. Old links still work.
+- The admin changes to review on *Sign-in and admin logs* now cover the dates you chose, as the figures above them do. They always covered 90 days before, so the list can be shorter or longer than it was.
+- **Checks starts with the most common problems**, and which clients have each. The grid of squares is one click away.
+- **Reports, Data collection, Year plan and Recommended projects start with the list.** When the data was read, graphs and connection details are below it. Each project is one line until you open it.
+- On a phone, people, mailboxes, groups, sites and collection runs are mostly two lines each. Ordinary values are left for the page behind the row. Anything marked, or that couldn't be read, always shows.
+- Matching a client to your own tools ("Agreed seats: to do") moved below the client's problems.
 
 ### Security
 

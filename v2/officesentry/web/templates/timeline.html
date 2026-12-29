@@ -1,25 +1,16 @@
 {#- A client's timeline (reports/timeline.py): the year month by month, under the Changes tab, with the
     measures at each month's end beside it. Staff only; each person sees what they open on this client. -#}
 {% extends "base.html" %}
-{% from "_macros.html" import icon, tenant_header, downloads, page_link with context %}
+{% from "_macros.html" import icon, tenant_header, page_link with context %}
+{% from "_changes_bar.html" import changes_bar, changes_choices with context %}
 {% block title %}Timeline · {{ tenant.name }}{% endblock %}
 {% block content %}
 {{ tenant_header(tenant, 'timeline') }}
-{% if span and span.note %}<div class="callout">{{ icon('clock') }}<div>{{ span.note }}</div></div>{% endif %}
+{% if span and span.note %}<p class="unchecked">{{ icon('clock') }}<span>{{ span.note }}</span></p>{% endif %}
 
-<div class="toolbar report-title">
-  <div>
-    <h2 class="section-title">What happened at {{ tenant.name }}</h2>
-    <p class="muted small m0">{{ period }}, newest first.</p>
-  </div>
-  {% if not tl.empty %}
-  <div class="toolbar-actions">
-    {{ downloads([('PDF', url_for('timeline.pdf', tenant_id=tenant.id, **query), 'This timeline as a document, month by month'),
+{{ changes_bar(bar, [] if tl.empty else [('PDF', url_for('timeline.pdf', tenant_id=tenant.id, **query), 'This timeline as a document, month by month'),
                   ('XLSX', url_for('timeline.download', tenant_id=tenant.id, ext='xlsx', **query), 'Every entry, each month\'s summary and the measures by month'),
                   ('CSV', url_for('timeline.download', tenant_id=tenant.id, ext='csv', **query), 'Every entry in one table')]) }}
-  </div>
-  {% endif %}
-</div>
 
 {% if tl.empty %}
 <div class="card empty"><h2>Nothing recorded yet</h2>
@@ -27,20 +18,17 @@
   {% if can_open('tenants.collection', tenant_id=tenant.id) %}<a class="btn" href="{{ url_for('tenants.collection', tenant_id=tenant.id) }}">{{ icon('refresh') }} Data collection</a>{% endif %}</div>
 {% else %}
 
-<div class="toolbar story-filters">
-  <nav class="subtabs m0" aria-label="Show">
-    {% for label, href, count, active in show_links %}<a href="{{ href }}"{% if active %} class="active" aria-current="page"{% endif %}>{{ label }} <span class="count-badge">{{ count }}</span></a>{% endfor %}
-  </nav>
-  <nav class="subtabs m0" aria-label="Period">
-    {% for label, href, active in period_links %}<a href="{{ href }}"{% if active %} class="active" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
-  </nav>
-</div>
-
-{% if tl.left_out %}<div class="callout warn">{{ icon('alert') }}<div>Left out, since you can't open them for this client: {{ tl.left_out|join(', ') }}.</div></div>{% endif %}
+{% if tl.left_out %}<p class="unchecked">{{ icon('alert') }}<span>Left out, since you can't open them for this client: {{ tl.left_out|join(', ') }}.</span></p>{% endif %}
 
 <div class="grid-main">
-  <section class="card flush story">
-    <div class="card-head"><h2>Month by month</h2><span class="meta">Kept since {{ tl.kept_text }}</span></div>
+  <section class="card flush table-card has-lead story">
+    <div class="card-head toolbar">{{ changes_choices(bar) }}<h2 class="sr-only">Day by day</h2>
+      <div class="toolbar-actions">
+      {% set on = show_links|selectattr('on')|first %}
+      <details class="menu" id="kinds">
+        <summary class="btn sm{{ ' on' if show else ' ghost' }}">Show: <strong>{{ on.label|lower }}</strong> <span class="n">{{ '{:,}'.format(on.n) }}</span>{{ icon('chevron', 'chev') }}</summary>
+        <div class="menu-panel" role="group" aria-label="Kinds of entry"><div class="opts ask-opts">{% for c in show_links %}<a class="opt{{ ' on' if c.on }}" href="{{ c.href }}"{% if c.on %} aria-current="true"{% endif %}>{{ c.label }}<span class="n"> {{ '{:,}'.format(c.n) }}</span></a>{% endfor %}</div></div>
+      </details></div></div>
     {% if tl.months %}
     <ol class="months">
       {% for m in tl.months %}
@@ -91,6 +79,6 @@
   </section>
 </div>
 
-<p class="footnote">{{ tl.sources }}</p>
+<p class="footnote">Kept since {{ tl.kept_text }}. {{ tl.sources }}</p>
 {% endif %}
 {% endblock %}
