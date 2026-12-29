@@ -26,6 +26,7 @@ from tests.adminactivitydata import (
     prop,
     target,
 )
+from tests.library_rows import entry_of
 
 DAY, HOUR, MINUTE = 1.0, 1 / 24, 1 / 1440
 # test_activity_people.py has the ones about who makes the changes.
@@ -68,7 +69,7 @@ def log(db, two_tenants):
             )  # fmt: skip
 
         def found(self, key):
-            return judge(self.report(ENTRIES[key].report), ENTRIES[key])
+            return judge(self.report(entry_of(key).report), entry_of(key))
 
         def rows(self, key, column="Account"):
             found = self.found(key)
@@ -653,7 +654,7 @@ def test_every_question_finds_what_it_asks_for_and_not_everything(log, db):
         store.finish_run(db, run, "succeeded")
     reports, wrong = {}, []
     for key in CASES:
-        e = ENTRIES[key]
+        e = entry_of(key)
         found = judge(reports.setdefault(e.report, log.report(e.report)), e)
         rows = [str(found.section.rows[r]) for r in found.rows]
         everything = len(found.section.rows)

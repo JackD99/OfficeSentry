@@ -1,38 +1,48 @@
-# The report library
+# Finding a report
 
-**Reports** has the pages you'd send to a client. The **Report library** has the detail behind them: about 1,500
-specific reports, each the answer to one question. "Who can search everybody's mail?" "Which leavers still have a
-licence?" "Which apps stop working this month?"
+**Reports** in the menu has every report on one page, and one search finds any of them. There are two kinds:
 
-It's for your team. A client login can't open it, and *Reports* doesn't get longer because of it.
+- **Reports** are whole subjects: MFA coverage, licence waste, mailbox sizes. *For clients* lists the ones worth sending.
+- **Detailed reports** are behind them, about 1,400, each the answer to one question. "Who can search everybody's mail?"
+  "Which leavers still have a licence?" "Which apps stop working this month?"
+
+Detailed reports are for your team. A client login can't open them, and its own Reports page doesn't get longer because of
+them.
 
 ## Find one
 
-Open **Reports** in the menu and choose **Report library**, or press `g` then `l`.
+Open **Reports**, or press `g` then `r`. The box at the top of every page and the one on a client's Reports tab search the
+same way.
 
 - **Search** in your own words. It looks at names, descriptions and the words people use for the same thing, so "2fa" and
   "ownerless team" find what they should.
   You can ask a whole question, such as "who can read everyone's email", and a small spelling mistake doesn't matter.
-  **Ready to send to a client**, above the results, has the finished reports on that subject.
-- **Browse** by category, such as *Admin rights* or *Mailboxes*. Each line is one page. The buttons beside it are other
-  questions about the same data, each with its number.
-- **By job**, when you have a task and not a question: *Someone is leaving*, *Suspected break-in*, *A renewal is coming*,
-  *Taking on a client*. Each is a short list to go through in order.
-
-*Answering support calls* is the list for a helpdesk.
+  Reports come first, then **In more detail** has the detailed ones.
+- **Browse** by group, such as *Admins and roles* or *Email security and delivery*. Under each group, **detailed** opens the
+  detailed reports about it. Each line there is one page. The buttons beside it are other questions about the same data, each with its number.
+- **For clients** lists only the reports made for the person who runs the business.
+- **What are you doing?** is for when you have a task and not a question: *Someone is leaving*, *Suspected break-in*,
+  *A renewal is coming*. *Answering support calls* is the one for a helpdesk. Each starts with the reports to open first, then has the detailed ones to go through in order.
 
 Pick a client under **Show for** to see that client's numbers, or **All clients** to add them up. An orange number means
 some of its rows need somebody.
 
-**Pin** a report to keep it at the top of the library.
+Press **Favourite** on any report to keep it at the top of the page.
 
-Some reports were folded into a wider one that shows the same rows with a filter. Their old links, pins and schedules open
-that one with the filter on.
+Some detailed reports were folded into a wider one that shows the same rows with a filter. Their old links, favourites and
+schedules open that one with the filter on.
+
+## Find a person
+
+The box at the top of every page finds people too. Type a first name, a surname or both, and people come before computers
+named after them. Short names work: "Liz" finds Elizabeth. Type a computer's whole name to open the computer.
+
+It finds clients by name, or by the kind of business where the name says it, such as "dentist" or "solicitors".
 
 ## Read one
 
 The line under the title says what it comes to, how many need dealing with first, and whether that's more or fewer than a
-month ago. You can filter, sort, choose columns and open a row, as in any detail report.
+month ago. You can filter, sort, choose columns and open a row, as in any report.
 
 | It says | It means |
 |---|---|
@@ -47,14 +57,14 @@ It never says "none" when it can't tell.
 On a client's report: **Email this** sends it once, **Schedule** sends it regularly, and **Download** gives a PDF,
 spreadsheet or CSV with the same rows. **All clients** opens the same question for every client you look after.
 
-Some reports are about one person, or could embarrass somebody if they were sent by mistake. Those stay on screen, and the
-buttons that would send them aren't there.
+Some detailed reports are about one person, or could embarrass somebody if they were sent by mistake. Those stay on screen,
+and the buttons that would send them aren't there.
 
 They're marked **Team only**, in search results and on the report.
 
 ## Who sees what
 
-The library follows the access you've already given people. Somebody who can't open email reports doesn't see email
+The page follows the access you've already given people. Somebody who can't open email reports doesn't see email
 reports here, in a list, a count or a search, and nobody sees a client they haven't been given.
 
 ## The extra detail
@@ -84,8 +94,8 @@ Switch the extra detail off for a client and nothing more is kept. **Also delete
 
 ## Where the rows come from
 
-The library asks for no new permissions. Its reports use what Office Sentry collects each night, some of it read only for
-the library: see [what Office Sentry reads](what-office-sentry-reads.md). The numbers are counted after each collection, so a
+The detailed reports ask for no new permissions. They use what Office Sentry collects each night, some of it read only for
+them: see [what Office Sentry reads](what-office-sentry-reads.md). The numbers are counted after each collection, so a
 report that a new version adds may stay empty until the next one.
 
 Two of the reports made from [the extra detail](#the-extra-detail) are about devices:

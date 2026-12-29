@@ -81,15 +81,13 @@ def test_the_reports_page_lists_groups_questions_and_whats_new(client, db, two_t
     page = _html(client, "/reports")
     for title in ("Sign-in and MFA", "Email security and delivery", "Licences and usage"):
         assert re.search(rf'<h2><svg.*?</svg>{title}<span class="n">', page), title
-    assert re.search(r'id="area-questions" data-search-only hidden', page)
     asked = _html(client, f"/reports?by=question&tenant={alpha}")
-    assert 'id="area-questions">' in asked and re.search(r'id="area-sign-in" data-search-only hidden', asked)
-    assert f"/reports?tenant={alpha}&amp;use=offboarding" in asked
+    assert f'href="/reports/for/offboarding?tenant={alpha}"' in asked and 'id="area-sign-in"' not in asked
     use = next(u for u in library.USES if u.key == "offboarding")
-    one = _html(client, f"/reports?use=offboarding&tenant={alpha}")
-    assert f"<h2>{use.title}</h2>" in one
-    hrefs = re.findall(rf'<li data-name="[^"]*"[^>]*><a href="/tenants/{alpha}/data/([a-z0-9-]+)"', one)
-    assert hrefs[:3] == [key for key in use.reports if key in hrefs][:3]  # in the question's own order
+    one = _html(client, f"/reports/for/offboarding?tenant={alpha}")
+    assert f"<h1>{use.title}</h1>" in one
+    hrefs = re.findall(rf'class="row-name" href="/tenants/{alpha}/data/([a-z0-9-]+)"', one)
+    assert len(hrefs) > 3 and hrefs == [key for key in use.reports if key in hrefs]  # in the question's own order
 
 
 def test_the_reports_page_and_a_clients_tab_count_the_same(client, db, two_tenants):
@@ -97,10 +95,9 @@ def test_the_reports_page_and_a_clients_tab_count_the_same(client, db, two_tenan
     make_user(db, "admin")
     login(client, "admin")
     designs.create(db, "Board pack", "admin")
-    every = int(re.search(r"(\d+) reports,", _html(client, f"/reports?tenant={alpha}"))[1])
+    every = int(re.search(r'<div class="sub">(\d+) reports', _html(client, f"/reports?tenant={alpha}"))[1])
     page = _html(client, f"/tenants/{alpha}/data")
-    tabs, planning = 2, 4  # findings and changes; projects, renewals, the year plan and seats
-    assert int(re.search(r'>Everything<span class="n">(\d+)<', page)[1]) == every - tabs + planning
+    assert int(re.search(r'>All reports<span class="n">(\d+)<', page)[1]) == every
 
 
 def test_favourites_open_from_the_reports_page(client, db, two_tenants):

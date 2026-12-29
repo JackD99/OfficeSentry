@@ -141,7 +141,7 @@ and day rather than kept one by one.
 **With the extra detail**, which is on unless you switch it off for the client, about 230 more kinds are kept: changes to sites, lists and labels, mailboxes and distribution lists, email protection, connectors and admin roles in
 Exchange.
 
-- They're in the report library under Activity, for your team only. They aren't on Timelines, and send no alerts.
+- They're among the detailed reports, under Activity, for your team only. They aren't on Timelines, and send no alerts.
 - They start the first time it's read with the extra detail on. Nothing earlier is kept.
 - They say who changed what and when, and which settings. What a setting became is only kept where it can't be a password,
   a message or somebody's address, though people added to a list and senders you allow or block are named. An automatic

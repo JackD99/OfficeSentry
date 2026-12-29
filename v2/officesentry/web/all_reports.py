@@ -38,6 +38,7 @@ def _page(at: Whose, **more) -> dict:
     """What every one of these pages has: the client picker, the ways to list the reports, and how many there are."""
     there = report_search.opens(at.id)
     new = library.whats_new() if is_staff() else None
+    added = sum(e.key in new.reports for e in there) if new else 0
     return {
         "tenant": at.tenant,
         "tenants": at.tenants,
@@ -47,7 +48,7 @@ def _page(at: Whose, **more) -> dict:
         "detailed": len(report_search.detailed(at.id)),
         "for_clients": sum(e.key in library.FOR_CLIENTS for e in there),
         "doing": len(_doing(at)),
-        "new": (new, sum(e.key in new.reports for e in there)) if new else None,
+        "new": (new, added) if added else None,
         "q": "",
         **more,
     }

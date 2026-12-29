@@ -477,4 +477,5 @@ def test_the_old_name_is_still_found(admin, alpha):
     for words, key in (("mailbox size trend", "mailbox-trend"), ("risk detections", "risk-detections")):
         rows = json.loads(_html(admin, f"/jump?q={words}&tenant={alpha}"))["rows"]
         assert any(r["href"] == f"/across/{key}" for r in rows[:3]), rows
-    assert "risk detections" in _html(admin, "/reports").lower()
+    found = _html(admin, "/reports?q=risk+detections").partition('id="found-reports"')[2]
+    assert "/across/risky-users" in found or "/across/risk-detections" in found

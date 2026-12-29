@@ -11,8 +11,9 @@ import pytest
 from officesentry import data_protection as dp
 from officesentry import state_history, state_steps, store
 from officesentry.reports import data_reports, views
-from officesentry.reports.specific import ENTRIES
+from officesentry.reports.specific import ENTRIES, RETIRED
 from officesentry.reports.specific.judge import judge
+from tests.library_rows import entry_of
 
 OURS = [e for e in ENTRIES.values() if e.report.startswith("night-")]
 
@@ -50,7 +51,7 @@ def nights(db, two_tenants):
             return found
 
         def rows(self, key, tenant=None):
-            found = judge(self.report(ENTRIES[key].report, tenant), ENTRIES[key])
+            found = judge(self.report(entry_of(key).report, tenant), entry_of(key))
             return [] if found.problem else [found.section.rows[r] for r in found.rows]
 
     return Nights()
@@ -369,7 +370,7 @@ def _found(nights, asked):
     wrong = {}
     for key, (column, expected) in asked.items():
         named, *kind = key if isinstance(key, tuple) else (key,)
-        e = ENTRIES[named]
+        e = entry_of(named)
         section = judge(nights.report(e.report), e).section
         slugs, rows = views.column_slugs(section), nights.rows(named)
         if kind:
@@ -385,7 +386,7 @@ def test_every_question_finds_what_changed_and_nothing_else(nights):
         for collector, kinds in held.items():
             nights.read(collector, days_ago, **kinds)
     asked = {e.key for e in OURS if e.view.fewer_rows}
-    assert asked == FINDS.keys()
+    assert asked == FINDS.keys() - RETIRED.keys()
     assert _found(nights, FINDS | KINDS) == {}
     assert len(nights.rows("noticed-numbers")) == 2  # one went, and one is nobody's now
 

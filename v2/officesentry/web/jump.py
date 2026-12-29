@@ -54,7 +54,7 @@ from werkzeug.routing import RequestRedirect
 from .. import standards, typed
 from ..home import TODAY
 from ..reports import library
-from ..reports.registry import KEYWORDS
+from ..reports.registry import KEYWORDS, parts_of
 from ..reports.specific import find
 from ..typed import LINKING, fold, tokens_of, word_score, words_of
 from . import home, my_work, recent, report_search, search, settings_pages, specific
@@ -400,9 +400,6 @@ class Report:
         return Row("download", title, href, tenant["name"], detail, score, ORDER["download"])
 
 
-_NOTHING = Thing(())
-
-
 def reports() -> list[Report]:
     """Every report, with the words people type for it (its title and keywords; its description counts for less), to
     match a download or a misspelt name and to score what ``report_search`` finds. One shown on another report's page is
@@ -577,8 +574,8 @@ def _beside(thing: Thing, named: list, tokens: list[str]) -> list[tuple]:
 
 
 def _places(tenants: list, q: str, tokens: list[str], rows: list[Row], here=None) -> bool:
-    """Adds the clients, reports, pages and settings that match to ``rows``. True when a file was asked for and there is
-    one: the rows are then only those to download."""
+    """Adds the clients, reports, pages and settings that match to ``rows``. True when a file was asked for: the
+    rows are then only the ones to download, if there are any."""
     hidden: dict[int, frozenset[str]] = {}
 
     def hidden_on(tid: int) -> frozenset[str]:
@@ -588,7 +585,7 @@ def _places(tenants: list, q: str, tokens: list[str], rows: list[Row], here=None
 
     named = _named(tenants, tokens)
     downloads = _downloads(tokens, named, here, hidden_on)
-    if downloads:  # a file was asked for, and there's one: nothing else
+    if downloads is not None:  # a file was asked for: nothing else
         rows.extend(downloads)
         return True
     rows += [_client_row(t, score) for t, thing in named if (score := thing.score(tokens)) is not None]
@@ -623,21 +620,28 @@ def _things() -> dict[str, Thing]:
     return {r.entry.key: r.thing for r in reports()}
 
 
-def _scored(entries: list[library.Entry], tokens: list[str]) -> list[tuple[library.Entry, float]]:
+def _scored(entries: list[library.Entry], tokens: list[str], tenant_id: int | None) -> list[tuple[Report, float]]:
     """The reports a search found, best first, each with a score to stand among clients, pages and people by: what its
-    name and keywords are worth, never more than the one before it."""
-    things, out = _things(), []
-    own = [things[e.key].score(tokens) or 0 if e.key in things else 0 for e in entries]
-    last = max([FITS, *own[: find.MAIN_FIRST]])
-    for n, e in enumerate(entries):
-        last = last if n == 0 else min(last - 0.01, max(own[n], FITS - 0.01 * n))
-        out.append((e, last))
+    name and keywords are worth, never more than the one before it. One found by a report on its page goes by that one's
+    name, and opens at its place."""
+    things, hidden = {r.entry.key: r for r in reports()}, hidden_reports(tenant_id)
+
+    def named(e: library.Entry) -> tuple[Report, float]:
+        main = things.get(e.key) or Report(e, Thing(()), e.kind)
+        best, most = main, main.thing.score(tokens) or 0
+        for key in parts_of(e.key) if e.kind == "data" else ():
+            part = things.get(key)
+            if part and (score := part.thing.score(tokens) or 0) > most and part.opens(tenant_id, hidden):
+                best, most = part, score
+        return best, most
+
+    found = [named(e) for e in entries]
+    last = max([FITS, *(score for _, score in found[: find.MAIN_FIRST])])
+    out = []
+    for n, (report, own) in enumerate(found):
+        last = last if n == 0 else min(last - 0.01, max(own, FITS - 0.01 * n))
+        out.append((report, last))
     return out
-
-
-def _report_row(e: library.Entry, tenant, score: float, order: int) -> Row:
-    """The report at this client, or across every client (None)."""
-    return Report(e, _NOTHING, "report" if e.kind == "data" else e.kind).row(tenant, score, order)
 
 
 def _detailed_row(e, tenant, score: float) -> Row:
@@ -654,7 +658,8 @@ def _reports_at(tenant, q: str, tokens: list[str], rows: list[Row], extra: float
     if not found or (every and found.unknown):
         return False
     order = ORDER["pair"] if tenant is not None else ORDER["across"]
-    rows += [_report_row(e, tenant, score + extra, order) for e, score in _scored(found.reports, tokens)]
+    tid = tenant["id"] if tenant is not None else None
+    rows += [report.row(tenant, score + extra, order) for report, score in _scored(found.reports, tokens, tid)]
     best = [entries[0] for entries in found.exact[:DETAILED_SHOWN]]
     rows += [_detailed_row(e, tenant, DETAILED - 0.01 * n + extra) for n, e in enumerate(best)]
     return bool(found.reports or best)
@@ -761,7 +766,8 @@ def _downloads(tokens: list[str], named: list, here, hidden_on) -> list[Row] | N
         for t, score in at:
             if review is not None and score is not None:
                 add(review, t, score)
-    return rows
+    # "Who deleted the file" isn't asking for one.
+    return rows if rows or asked != ["file"] else None
 
 
 # What a search-index hit of each label is drawn as.

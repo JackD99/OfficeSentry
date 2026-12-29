@@ -46,23 +46,27 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   its evidence and back; on a phone the evidence opens under it.
 - **Reports** (`/reports`): every report on one page, in short groups with plain names (Sign-in and MFA, Mailboxes, Licences and
   usage...), opened for one client or across all of them. Point at a report, or
-  move to it with the keyboard, to see what it shows; *Show descriptions* says it beside every name. *By question* lists them by what
-  you want to know instead ("Has a leaver lost all access?"...). Your favourites,
-  reports you opened recently, custom reports and saved views come first, a line each; *Clear* empties the
-  recent ones. The search also finds clients and settings. It knows the short
+  move to it with the keyboard, to see what it shows; *Show descriptions* says it beside every name. *What are you doing?* (*By
+  question* for a client's people) starts from a job, or what somebody wants to know. *For clients* lists only the ones worth
+  sending a client. Your favourites, reports you opened recently, custom reports and saved views come first, a line each; *Clear*
+  empties the recent ones. The search also finds clients and settings. It knows the short
   forms people type, such as CA sessions, PIM or EXO, and takes a whole question:
   "who hasn't used their licence" finds *Licence waste*. When no report has every
   word, it shows the closest ones and says so.
-- **Report library** (`/library`, staff, `g l`): about 1,500 specific reports, each one question asked of rows
-  Office Sentry already has ([how it works](docs/report-library.md)). An entry is a named set of filters on a detail
-  report's table, or on a *source*: a table built only for the library (`reports/specific/*_tables.py`). It has the
+- **Detailed reports** (staff): about 1,400 of them behind the main reports, each one question asked of rows
+  Office Sentry already has ([how it works](docs/report-library.md)). An entry is a named set of filters on a main
+  report's table, or on a *source*: a table built only for them (`reports/specific/*_tables.py`). It has the
   permissions of what its rows come from, and a source can be kept to staff, to one client at a time or out of emails.
   Entries are in 15 categories, each with topics, and those that ask different things of one table share a page.
   Counts are made after each collection. "None" is only said when everything the entry reads was read.
   `reports/specific/entry.py` says how to write one, and `tests/test_library_rows.py` fails for one that has never
   found anything.
   `reports/specific/retired.py` lists the ones folded into another: add a report there when you take it out, so old links,
-  pins and schedules open the rows it had.
+  favourites and schedules open the rows it had. An entry that is only a filter on another one belongs there.
+  The addresses they had as the *Report library* (`/library`, and `g l`) still work.
+- **One search** (`web/report_search.py`): the Reports page, a client's Reports tab and the box at the top of every page
+  find the same reports in the same order, main ones first. The number of reports is `library.count()` everywhere, and
+  the number of detailed ones is `specific.count()`; they're never added together.
 - **Clients** (`/`): a row for every client you look after, with every figure of the
   monthly review in it, the ones that need somebody first. The counts above the
   list narrow it: critical or high findings, a Secure Score that fell, MFA under
@@ -275,7 +279,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   inside one (`g c` Clients, `g r` Reports, `g y` My work).
 - **A short menu** (staff): *Today*, *Planning*, *Clients* and *Reports*, then *More* and *Settings*.
   *Today* has Today, My work, Old findings and What changed. *Planning* has Coming up, Renewals to prepare,
-  Microsoft's changes, Costs by client, Projects and Reviews. *Reports* has Reports and the Report library. *More* has
+  Microsoft's changes, Costs by client, Projects and Reviews. *Reports* is one page. *More* has
   Seats to bill, Distributors' bills and Email reports (down the side in Compact, they're listed). The pages of a place are linked
   at the top of each, with how many are waiting: *My work 28*, *Renewals to prepare 5*. There's no number while the
   figures are being worked out. You only see the pages your role opens. First line's first place is *Helpdesk*. Every
@@ -1962,17 +1966,17 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   was last active in each service, Office apps by platform (Windows, Mac,
   mobile, web), Office installs per person, and email and Teams activity
   counts. From Microsoft's usage reports (`Reports.Read.All`).
-- *What people do, in the report library*: what each person uses Teams on,
+- *What people do, in the detailed reports*: what each person uses Teams on,
   how many files they open, sync and share in OneDrive and SharePoint, who
   uses Viva Engage, and how many people use each service each day. Meetings
   and hours in them are only added up by department, office, company or
   country, with groups of under five people put together with others. Also
   who sold each subscription and which services are switched off inside
   somebody's licence. No extra permission.
-- *Who Microsoft writes to, in the report library*: the technical, security
+- *Who Microsoft writes to, in the detailed reports*: the technical, security
   and privacy contacts Microsoft has for the client, which of them have left,
   and which were never filled in. No extra permission.
-- *What was behind the alerts, in the report library*: the files (by hash),
+- *What was behind the alerts, in the detailed reports*: the files (by hash),
   links (by domain), addresses and apps Microsoft Defender calls harmful, what
   it did about each, and which are behind several alerts. Only for staff. No
   extra permission.

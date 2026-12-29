@@ -41,6 +41,7 @@ ANYONE = {
     "sso.confirm",
     "sso.confirmed_page",
     "reports.overview",
+    "reports.doing",
     "tenants.dashboard",
     "tenants.tenant",
     "downloads.ask",  # confirming it's them, on the way to a file that checks for itself who may have it
