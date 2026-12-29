@@ -288,8 +288,8 @@ def review(db, tenant_id):
 
 
 def block(page: str) -> str:
-    start = page.index('<section id="standard">')
-    return page[start : page.index("</section>", start)]
+    start = page.index('<details class="part" id="standard"')
+    return page[start : page.index("</details>", start)]
 
 
 def test_the_review_says_nothing_until_somebody_chooses_it(client, db, reviewed):
