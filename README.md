@@ -2,8 +2,8 @@
 
 **A free, open-source Microsoft 365 reporting tool for MSPs: branded security and licensing reports for every client,
 without gathering anything by hand.** Office Sentry reads each client's Microsoft 365 every night, keeps the history, and turns it into the reports an MSP
-actually sends: a monthly review, evidence for Cyber Essentials and insurance forms, 79 detail reports, a library of
-over a thousand specific ones, a page for every person, device, mailbox, group and site, a view across all clients, and what changed since last month. It never changes
+actually sends: a monthly review, evidence for Cyber Essentials and insurance forms, 88 reports in all, about 1,400
+detailed ones behind them, a page for every person, device, mailbox, group and site, a view across all clients, and what changed since last month. It never changes
 anything in a client's tenant.
 
 - **Free and open source** (AGPL-3.0), every feature included: no editions, no per-client pricing, no telemetry.
@@ -41,7 +41,7 @@ in plain English, with what changed and what to fix first. Review it and send it
 ### Instead of a paid tool?
 
 For reporting, it does the job paid tools are bought for: monthly client reviews, evidence for Cyber Essentials,
-ISO 27001, CIS and insurers, 79 detail reports and 85 checks across every client, with history. What it doesn't do,
+ISO 27001, CIS and insurers, 88 reports and 85 checks across every client, with history. What it doesn't do,
 plainly:
 
 - **It reports; it doesn't manage.** It never creates users, changes settings or fixes findings, so it sits beside
@@ -159,19 +159,19 @@ Every client is also checked for an audit log that's switched off.
 What can't wait, such as mail being forwarded outside or a mass delete, is looked for every 30 minutes, and you
 usually hear within about two hours in Teams, Slack, email or your PSA.
 
-### Over a thousand specific answers
+### Search it in your own words
 
-The **report library** is for the questions that don't need a whole report. Who can search everybody's mail? Which leavers
-still have a licence? Which admins could a fake sign-in page still catch? Search it in your own words, browse 15
-categories, or start from a job such as *Someone is leaving*, *Suspected break-in* or *A renewal is coming*. Every report
-shows its number for one client or all of them, and says so when it can't tell. It's for your team, so what clients see
-stays short. [How it works](v2/docs/report-library.md)
+Type what you want to know, on any page. Who can search everybody's mail? Which leavers
+still have a licence? Which admins could a fake sign-in page still catch? The main reports come first, then about 1,400
+detailed ones, each the answer to one question. *For clients* lists only those worth sending to one, and *What are you
+doing?* starts from a job such as *Someone is leaving* or *Suspected break-in*. Every detailed report shows its number for
+one client or all of them, and says so when it can't tell. They're for your team, so what clients see stays short. [How it works](v2/docs/report-library.md)
 
-![The report library: a search box, 15 categories with their topics, and a list of jobs](docs/screenshots/report-library.png)
+![The Reports page searched for laptops: the main reports first, then the detailed ones with their numbers](docs/screenshots/report-library.png)
 
-### Detail reports you can filter, save and export
+### Reports you can filter, save and export
 
-There are 79 detail reports. Filter, sort and hide columns in any table, and the PDF, XLSX and CSV downloads contain exactly
+Filter, sort and hide columns in any table, and the PDF, XLSX and CSV downloads contain exactly
 the rows you see. Every headline figure opens the rows behind it. Save a view to use it on any client, or make it the team's
 default.
 
@@ -263,7 +263,6 @@ New in 2.18:
 - **My work.** Everything handed to you, at every client, on one page until it's done. Team leaders see the same list for each
   person, and can hand jobs on together when someone is off.
 - **Our standard.** Choose the checks you promise at each service level, and see which clients are below them.
-- **Distributors' bills.** Upload the bill, and see only where it differs from the licences each client really has.
 - **Nearly every report opens with its answer**: what matters now and what changed, in a sentence or two. "Dylan still has a
   licence, access to other people's mailboxes and a device." Every number and name opens the rows it's about.
 - **Graphs that say what moved a figure.** Select the small line beside a figure to see what joined the count and what left it,
@@ -382,7 +381,7 @@ The **Reports** page finds any report by name or by the question you have, such 
   </tr>
 </table>
 
-![The Reports page: every report in short groups, with a search](docs/screenshots/reports-library.png)
+![The Reports page: every report in short groups, with one search over all of them](docs/screenshots/reports-library.png)
 
 ### A page for every person, mailbox, group and site
 
@@ -548,10 +547,6 @@ estimate and where it stands, agreed work first, and a branded proposal PDF to s
 **Seats to bill** counts the people and computers at each client for MSPs that charge for them, beside the number agreed. It
 names everyone counted and everyone left out, with the reason, keeps each month as you billed it, and says when a number isn't
 known instead of showing a lower one. Only your team sees it.
-
-**Distributors' bills** compares the bill your distributor sends with the licences each client really has. Upload the CSV and
-see only the differences: licences you pay for that nobody has, ones that were never billed, and prices that aren't what you
-entered. It asks once what a name on the bill means and never guesses. Only the people you choose see it.
 
 **Renewals to prepare** gives each licence renewal in the next 90 days a page of its own: what's renewing, how many aren't
 used, who could move to a cheaper licence, how many to renew and what that costs at your prices. Change the number, say why,
@@ -841,7 +836,6 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 - [Renewals to prepare](v2/docs/renewals.md): how many licences to renew, what that costs, and a page for the client to approve
 - [Year plan](v2/docs/year-plan.md): what each client needs to spend, by quarter, and a page for their yearly review
 - [Client portal](v2/docs/client-portal.md): what clients see when they sign in
-- [Distributors' bills](v2/docs/distributor-bills.md): compare what you're billed with what each client has
 - [Report PDFs, covers and wording](v2/docs/report-covers.md): Summary and Detailed PDFs, the letter and legal wording
 - [Defaults and overrides](v2/docs/client-overrides.md): settings for one client
 - [How often clients are read](v2/docs/how-often-clients-are-read.md): what's read through the day, and how to change it

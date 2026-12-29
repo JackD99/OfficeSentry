@@ -5,7 +5,7 @@ admin centres, PowerShell scripts, management platforms that also report (such a
 reporting tools (such as AdminDroid and Office Sentry). Each is good at something different, and plenty of
 MSPs use two of them together. This page sets out which is good at what.
 
-Checked on 24 December 2026 from each product's own site and documentation, linked below. Where a vendor
+Checked on 29 December 2026 from each product's own site and documentation, linked below. Where a vendor
 doesn't say, this page says so. Products change, so check the details that matter to you with them.
 
 ## At a glance
@@ -83,8 +83,8 @@ Sources: [for MSPs](https://admindroid.com/microsoft-365-management-tool-for-msp
 
 Open source (AGPL-3.0), read-only and built for MSPs: two Docker containers on a server you run (Linux, or
 Windows without Docker), with one read-only app that each client's admin approves from a link, or your
-technician approves through GDAP. It has 79 detail reports and 85 checks, and every report has a view across
-all clients, worst first. History is kept (each day for 30 days and each month for a year by default, longer
+technician approves through GDAP. It has 88 reports, over a thousand detailed ones behind them and 85 checks,
+and every report has a view across all clients, worst first. History is kept (each day for 30 days and each month for a year by default, longer
 if you choose), so each report shows what changed since last month. Sign-ins and admin changes go back
 beyond Microsoft's 30 days. For clients it writes a branded monthly review, evidence for Cyber Essentials,
 ISO 27001, CIS and other schemes, and insurance questionnaires, as PDF and Excel, which you approve before
@@ -110,7 +110,7 @@ Being plain about it saves everyone time:
   only read.
 - It doesn't read on-premises Active Directory. File, sharing and mailbox activity comes from the unified
   [audit log](../../../v2/docs/audit-log-addon.md), for clients who approve it.
-- It has 79 detail reports with filters, saved views and exports, not thousands of report variants.
+- It has fewer reports than AdminDroid, and none on what people do in Power BI or Stream.
 - It reads each client once a night, or when you ask, and security data about every 15 minutes: admin changes, risky users
   and Defender alerts. That isn't real time. From the audit log, what can't wait there is looked for every 30
   minutes. It alerts by email, Teams, Slack, a

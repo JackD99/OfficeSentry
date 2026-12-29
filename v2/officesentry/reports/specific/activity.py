@@ -18,17 +18,8 @@ accounts.add(
     "Every account created, deleted, restored, blocked or unblocked, and who did it.", words="audit log user history",
 )  # fmt: skip
 accounts.add(
-    "changes-accounts-created", "Created", "Who created each account",
-    "Check there's a starter or a guest behind each.",
-    only={"change": "Created"}, words="new users added audit",
-)  # fmt: skip
-accounts.add(
     "changes-accounts-deleted", "Deleted", "Who deleted each account",
     "A deleted account can be brought back for 30 days.", only={"change": "Deleted"}, words="removed users audit",
-)  # fmt: skip
-accounts.add(
-    "changes-accounts-restored", "Restored", "Deleted accounts that were brought back",
-    "Check a leaver's account wasn't restored by mistake.", only={"change": "Restored"}, words="undelete recovered",
 )  # fmt: skip
 accounts.add(
     "changes-accounts-blocked", "Blocked", "When accounts were blocked, and by whom",
@@ -48,11 +39,6 @@ accounts.add(
     "changes-accounts-short", "Didn't last", "Accounts created and deleted within a week",
     "Often a mistake or a test. If nobody knows about it, look at who made it.", table="accounts-that-didn-t-last",
     words="temporary short lived suspicious",
-)  # fmt: skip
-accounts.add(
-    "changes-accounts-by-app", "By an app", "Accounts an app created, deleted or blocked",
-    "An app that can do this can lock everybody out. Know which ones do.", only={"done-by": "App"},
-    words="automation service principal hr provisioning",
 )  # fmt: skip
 accounts.add(
     "changes-accounts-sync-deleted", "Deleted by sync", "Accounts directory sync deleted",
@@ -76,20 +62,6 @@ details.add(
     words="user attributes properties edited audit",
 )  # fmt: skip
 details.add(
-    "changes-sign-in-names", "Sign-in names", "Sign-in names that changed",
-    "Why somebody's saved sign-in may have stopped working.", only={"change": "Sign-in name"},
-    words="upn renamed username",
-)  # fmt: skip
-details.add(
-    "changes-jobs", "Jobs", "People who moved job, office or manager",
-    "Check they still need the groups and files from the last one.", only={"change": "Job details"},
-    words="department title mover transfer",
-)  # fmt: skip
-details.add(
-    "changes-email-addresses", "Email addresses", "Email addresses added to or taken off accounts",
-    "Where mail for an old address goes now.", only={"change": "Email addresses"}, words="alias proxy smtp primary",
-)  # fmt: skip
-details.add(
     "changes-phones", "Phones and recovery", "Phone and recovery details that were changed",
     "Somebody who gets in often changes these first. The numbers aren't shown.",
     only={"change": "Phone or recovery details"}, words="mobile number alternate email takeover", also=("mfa",),
@@ -97,11 +69,6 @@ details.add(
 details.add(
     "changes-guest-to-member", "Guest to member", "Guests who were made full members",
     "A member can see much more of the directory than a guest.", only={"change": "Guest made a member"},
-    words="external user type converted", also=("guests",),
-)  # fmt: skip
-details.add(
-    "changes-member-to-guest", "Member to guest", "Members who were made guests",
-    "Often somebody who has left and still helps out.", only={"change": "Member made a guest"},
     words="external user type converted", also=("guests",),
 )  # fmt: skip
 
@@ -125,21 +92,6 @@ passwords.add(
 passwords.add(
     "changes-passwords-changed", "Changed", "People who changed their own password",
     "They knew the old one. Look for it after a reset.", only={"change": "Changed by the person"}, words="new password",
-)  # fmt: skip
-passwords.add(
-    "changes-passwords-unlocked", "Unlocked", "People who unlocked their own account",
-    "Often an old password saved on a phone.", only={"change": "Unlocked by the person"},
-    words="lockout locked out sspr",
-)  # fmt: skip
-passwords.add(
-    "changes-passwords-stopped", "Stopped from resetting", "People blocked from resetting their password",
-    "Too many tries. It may not have been them.", only={"change": "Blocked from resetting it"},
-    words="sspr lockout attempts",
-)  # fmt: skip
-passwords.add(
-    "changes-signed-out", "Signed out", "People signed out everywhere",
-    "Done after a stolen password or a lost phone. A password reset can do it by itself.",
-    only={"change": "Signed out everywhere"}, words="revoke sessions tokens compromised incident",
 )  # fmt: skip
 passwords.add(
     "changes-app-passwords", "App passwords", "App passwords created and deleted",
@@ -189,26 +141,6 @@ methods.add(
     "changes-methods-pass", "Temporary passes", "Temporary passes that were issued",
     "A pass signs in without any other method until it runs out.", only={"change": "Temporary pass issued"},
     words="tap temporary access pass",
-)  # fmt: skip
-methods.add(
-    "changes-methods-passwordless", "Passwordless added", "Passkeys and other passwordless sign-in set up",
-    "How passwordless sign-in is catching on.", only={"change": "Passwordless sign-in added"},
-    words="fido2 windows hello passkey phone sign-in",
-)  # fmt: skip
-methods.add(
-    "changes-methods-passwordless-gone", "Passwordless removed", "Passkeys and other passwordless sign-in removed",
-    "They may be back to a password.", only={"change": "Passwordless sign-in removed"},
-    words="fido2 windows hello passkey phone sign-in deleted",
-)  # fmt: skip
-methods.add(
-    "changes-per-user-mfa", "Per-user MFA", "Per-user MFA switched on or off",
-    "The older setting. Conditional Access does this better.", only={"change": "Per-user MFA changed"},
-    words="legacy enforced enabled disabled",
-)  # fmt: skip
-methods.add(
-    "changes-mfa-asked-again", "Asked again", "People made to prove MFA on every device again",
-    "Remembered devices were forgotten.", only={"change": "Asked for MFA on every device again"},
-    words="remembered devices reset",
 )  # fmt: skip
 methods.add(
     "changes-prompts-reported", "Prompts reported", "People who said a prompt wasn't theirs",
@@ -279,10 +211,6 @@ roles.add(
     "changes-roles-activated", "Activated", "Admin roles people switched on",
     "Who became an admin for a while, and when.",
     only={"change": "Activated"}, words="pim activation elevated just in time",
-)  # fmt: skip
-roles.add(
-    "changes-roles-approved", "Approved", "Role activations somebody approved", "Who said yes.",
-    only={"change": "Activation approved"}, words="pim approver request",
 )  # fmt: skip
 roles.add(
     "changes-roles-refused", "Not granted", "Role activations nobody granted",

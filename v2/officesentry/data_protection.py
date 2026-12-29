@@ -31,7 +31,6 @@ NOT_OFFERED = "not_offered"  # one part refused though the others were read: not
 # Places, in the order the reports list them.
 EMAIL, SHAREPOINT, ONEDRIVE, TEAMS, DEVICES, COPILOT = "email", "sharepoint", "onedrive", "teams", "devices", "copilot"
 GROUPS, CHANNELS, CHATS, FOLDERS = "groups", "channels", "chats", "folders"
-OTHER_PLACES = ("power_bi", "cloud_apps", "file_shares")
 PLACES = {
     EMAIL: "Email",
     SHAREPOINT: "SharePoint sites",

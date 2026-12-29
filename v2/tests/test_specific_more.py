@@ -10,13 +10,13 @@ import pytest
 
 from officesentry import store
 from officesentry.reports import data_reports
-from officesentry.reports.specific import ENTRIES
 from officesentry.reports.specific.device_setup_tables import _month
 from officesentry.reports.specific.intune_apps_tables import plain
 from officesentry.reports.specific.judge import judge, table_of
 from officesentry.reports.specific.sign_on_tables import AZURE, OWN_COMPUTER, PLAIN, WILDCARD, doubt
 from officesentry.snapshot import TenantSnapshot
 from tests.devicedata import days_ago
+from tests.library_rows import entry_of
 from tests.seed import seed_tenant
 from tests.specificdata import some, tell
 
@@ -220,7 +220,7 @@ def test_what_wasnt_answered_is_never_none(db, seeded, monkeypatch, kind, fields
 
     monkeypatch.setattr(TenantSnapshot, "objects", without)
     for key in keys:
-        found = judge(_build(db, seeded, ENTRIES[key].report), ENTRIES[key])
+        found = judge(_build(db, seeded, entry_of(key).report), entry_of(key))
         assert not found.known, key
 
 
@@ -236,7 +236,7 @@ def test_a_list_never_read_is_never_none(db, seeded, monkeypatch, kind, keys):
     real = TenantSnapshot.objects
     monkeypatch.setattr(TenantSnapshot, "objects", lambda s, c, k: None if k == kind else real(s, c, k))
     for key in keys:
-        assert judge(_build(db, seeded, ENTRIES[key].report), ENTRIES[key]).problem, key
+        assert judge(_build(db, seeded, entry_of(key).report), entry_of(key)).problem, key
 
 
 def test_a_part_of_intune_apps_that_failed_says_so(db, two_tenants):
@@ -244,8 +244,8 @@ def test_a_part_of_intune_apps_that_failed_says_so(db, two_tenants):
     seed_tenant(db, two_tenants[0], intune_apps_kw={"status": {"mobileApps": denied}})
     tenant = store.get_tenant(db, two_tenants[0])
     built = _build(db, tenant, "intune-app-details")
-    assert "couldn't be read" in judge(built, ENTRIES["intune-apps"]).problem
-    assert judge(built, ENTRIES["phone-apps-protected"]).rows  # the other parts were read
+    assert "couldn't be read" in judge(built, entry_of("intune-apps")).problem
+    assert judge(built, entry_of("phone-apps-protected")).rows  # the other parts were read
 
 
 # -- How each thing is told ------------------------------------------------------------------------
@@ -334,7 +334,7 @@ def test_risk_none_isnt_safe_and_no_answer_isnt_none(db, seeded, monkeypatch):
 
 def test_who_may_open_the_risk_of_each_device():
     for key in ("device-risk", "device-risk-high", "device-risk-exposed"):
-        entry = ENTRIES[key]
+        entry = entry_of(key)
         assert entry.staff_only and not entry.sent and not entry.source.dated
         assert set(entry.source.needs) == {"reports.devices", "reports.tenant"}
 

@@ -194,14 +194,6 @@ asked.add(
     words="entitlement management requests approvals denied removed expired",
 )
 asked.add(
-    "access-packages-by-admin",
-    "Given by an admin",
-    "Access an admin gave without a request",
-    "Nobody had to approve it, so ask why.",
-    only={"change": access.GIVEN_BY_ADMIN},
-    words="entitlement direct assignment bypass",
-)
-asked.add(
     "access-packages-stuck",
     "Never given",
     "Access that was approved but never given",

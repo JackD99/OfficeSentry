@@ -21,14 +21,6 @@ policies.add(
     also=("conditional-access",),
 )
 policies.add(
-    "changes-ca-added",
-    "Added",
-    "Conditional Access policies that were added",
-    "Check each was meant to be on.",
-    only={"change": "Policy added"},
-    words="new policy created",
-)
-policies.add(
     "changes-ca-off",
     "Switched off",
     "Conditional Access policies switched off",
@@ -128,14 +120,6 @@ rules.add(
     also=("passwords",),
 )
 rules.add(
-    "changes-settings-group-rules",
-    "Group rules",
-    "Rules for groups that changed",
-    "Who can make groups, how they are named and when they run out.",
-    only={"change": "Group rules"},
-    words="expiration naming policy creation",
-)
-rules.add(
     "changes-settings-app-rules",
     "App rules",
     "Rules for approving apps that changed",
@@ -143,14 +127,6 @@ rules.add(
     only={"change": "App approval rules"},
     words="consent policy permission grant",
     also=("app-consent",),
-)
-rules.add(
-    "changes-settings-device-rules",
-    "Device rules",
-    "Rules for joining devices that changed",
-    "Who may join a computer, and who becomes its admin.",
-    only={"change": "Device joining rules"},
-    words="entra join registration policy",
 )
 rules.add(
     "changes-settings-organisations",
@@ -168,15 +144,6 @@ rules.add(
     "And its limit on deleting many accounts at once.",
     only={"change": "Directory sync"},
     words="entra connect dirsync hybrid threshold",
-    also=("directory-sync",),
-)
-rules.add(
-    "changes-settings-local-sign-in",
-    "Local server",
-    "Changes to signing in through the local server",
-    "Where passwords are checked.",
-    only={"change": "Sign-in through the local server"},
-    words="pass-through authentication seamless sso staged rollout",
     also=("directory-sync",),
 )
 rules.add(
@@ -335,15 +302,6 @@ apps.add(
     also=("app-consent",),
 )
 apps.add(
-    "changes-apps-for-one",
-    "Approved for one",
-    "Apps people approved for themselves",
-    "Check nobody was tricked into it.",
-    only={"change": "Approved for one person"},
-    words="user consent phishing illicit",
-    also=("app-consent",),
-)
-apps.add(
     "changes-apps-own-access",
     "Access of its own",
     "Apps that were let in without a person",
@@ -368,15 +326,6 @@ apps.add(
     "Whoever holds one can sign in as the app.",
     only={"change": "Secret or certificate added"},
     words="credential key password backdoor",
-    also=("app-secrets",),
-)
-apps.add(
-    "changes-apps-secrets-gone",
-    "Secret removed",
-    "Secrets and certificates removed from apps",
-    "An app still using the old one stops.",
-    only={"change": "Secret or certificate removed"},
-    words="credential key rotated",
     also=("app-secrets",),
 )
 apps.add(
@@ -437,24 +386,6 @@ app_people.add(
     words="app role assignment",
     also=("app-people",),
 )
-app_people.add(
-    "changes-app-people-given",
-    "Given",
-    "People and groups who were given an app",
-    "Check a paid app went to the right people.",
-    only={"change": "Given"},
-    words="assigned access",
-    also=("app-people",),
-)
-app_people.add(
-    "changes-app-people-taken",
-    "Taken away",
-    "People and groups who had an app taken away",
-    "For showing access ended, and when.",
-    only={"change": "Taken away"},
-    words="unassigned removed access evidence",
-    also=("app-people",),
-)
 
 # -- Groups and guests --
 groups = topic("changes-groups").family(
@@ -469,15 +400,6 @@ groups.add(
     also=("groups",),
 )
 groups.add(
-    "changes-groups-created",
-    "Created",
-    "Who created each group",
-    "Teams make one too.",
-    only={"change": "Created"},
-    words="new team added",
-    also=("groups",),
-)
-groups.add(
     "changes-groups-deleted",
     "Deleted",
     "Who deleted each group",
@@ -485,14 +407,6 @@ groups.add(
     only={"change": ["Deleted", "Deleted for good"]},
     words="removed team",
     also=("groups",),
-)
-groups.add(
-    "changes-groups-restored",
-    "Restored",
-    "Deleted groups that were brought back",
-    "With what was in them.",
-    only={"change": "Restored"},
-    words="undelete recovered team",
 )
 groups.add(
     "changes-groups-public",
@@ -530,15 +444,6 @@ groups.add(
     also=("special-groups",),
 )
 groups.add(
-    "changes-groups-licences",
-    "Licences",
-    "Groups whose licences changed",
-    "Everybody in the group gained or lost them.",
-    only={"change": "Licences changed"},
-    words="group-based licensing",
-    also=("given-out",),
-)
-groups.add(
     "changes-groups-failed",
     "Failed",
     "Group changes that didn't work",
@@ -560,22 +465,6 @@ members.add(
     "And who put them in or took them out.",
     words="membership added removed audit",
     also=("group-members",),
-)
-members.add(
-    "changes-members-added",
-    "Joined",
-    "People who were put in a group",
-    "They can open what the group can from then on.",
-    only={"change": "Added"},
-    words="membership added",
-)
-members.add(
-    "changes-members-removed",
-    "Left",
-    "People who were taken out of a group",
-    "For showing access ended, and when.",
-    only={"change": "Removed"},
-    words="membership removed evidence",
 )
 members.add(
     "changes-members-guests",
@@ -605,15 +494,6 @@ members.add(
     also=("conditional-access",),
 )
 members.add(
-    "changes-members-licences",
-    "Gives licences",
-    "Changes to groups that give licences",
-    "Who gained or lost a licence by joining or leaving.",
-    only={"gives": "Licences"},
-    words="group-based licensing",
-    also=("given-out",),
-)
-members.add(
     "changes-members-failed",
     "Failed",
     "Group members that couldn't be changed",
@@ -640,14 +520,6 @@ guests.add(
     "Ask them whether the guest is still needed.",
     only={"change": ["Invited", "Invited again"]},
     words="external user invitation sent",
-)
-guests.add(
-    "changes-guests-accepted",
-    "Accepted",
-    "Guests who accepted, and when",
-    "They can sign in from then on.",
-    only={"change": "Accepted"},
-    words="redeemed invitation",
 )
 guests.add(
     "changes-guests-by-guests",

@@ -300,7 +300,14 @@ def check_changes(result) -> list[str]:
 
 
 def run_rule(s: Seeded, r: Rule):
-    return check_rule(r.check(TenantSnapshot(s.conn, s.tenant), s.now))
+    result = r.check(TenantSnapshot(s.conn, s.tenant), s.now)
+    if not callable(result[-1]):
+        return check_rule(result)
+    # The words for some of the findings (``RuleResult.say``) have to survive the same data.
+    *result, say = result
+    if result[2]:
+        result[1] = say(result[2][:1])
+    return check_rule(tuple(result))
 
 
 def run_report(s: Seeded, key: str):

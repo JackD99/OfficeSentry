@@ -194,7 +194,7 @@ def render() -> str:
         "PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md",
         "```",
         "",
-        f"{len(RULES)} checks, {len(core())} data sources (collectors) and {len(main_reports())} detail reports.",
+        f"{len(RULES)} checks and {len(core())} data sources (collectors), and the reports made from them.",
         "",
         "A check reads only the data its collectors stored. When that data is missing, or the tenant's licence "
         "can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.",

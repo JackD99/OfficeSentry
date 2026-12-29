@@ -92,7 +92,6 @@ TRACE_ADDRESSES = 20  # lists per query
 TRACE_QUERIES = 60  # per run; Microsoft accepts 100 every 5 minutes per tenant
 KEEP_DAYS = 90  # per-day counts kept, the longest window the report shows
 
-GROUP_TYPES = {"MailUniversalSecurityGroup", "MailUniversalDistributionGroup", "MailNonUniversalGroup"}
 EXTERNAL_TYPES = {"MailContact", "MailUser", "GuestMailUser"}
 NESTED_TYPES = {
     "MailUniversalDistributionGroup",

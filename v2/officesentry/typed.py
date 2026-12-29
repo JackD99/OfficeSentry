@@ -65,6 +65,78 @@ def word_score(token: str, word: str) -> int:
     return 0
 
 
+# -- What people are called, and clients by what they do ---------------------------------------------------
+
+# A short name, or how somebody says it on the phone, and the names it may be on the account.
+_SHORT = """
+abby abigail; al alan albert alexander; alex alexander alexandra; andy andrew; angie angela; ant anthony; barb barbara;
+becky rebecca; ben benjamin; bernie bernard bernadette; beth elizabeth bethan bethany; bill william; bob robert;
+cath catherine; charlie charles charlotte; chris christopher christine christina; cindy cynthia; dan daniel danielle;
+danny daniel; dave david; deb deborah debra; debbie deborah debra; dom dominic; don donald; ed edward edwin;
+eddie edward; ellie eleanor; fran frances francis francesca; fred frederick alfred; gabby gabriella gabrielle;
+geoff geoffrey; greg gregory; harry harold henry; izzy isabel isabella isobel; jack john; jackie jacqueline;
+jake jacob; jamie james; jeff jeffrey; jen jennifer; jenny jennifer; jess jessica; jim james; jimmy james;
+jo joanne joanna josephine; joe joseph; jon jonathan; josh joshua; kate katherine catherine kathryn; kath kathleen;
+katie katherine catherine kathryn; ken kenneth; kim kimberley; larry lawrence laurence; len leonard; les leslie;
+libby elizabeth; liz elizabeth; lizzie elizabeth; lou louise louis; luke lukas lucas luca; maddie madeleine madison;
+maggie margaret; mandy amanda; matt matthew; max maxwell maximilian maxine; meg megan margaret; mel melanie melissa;
+mick michael; mike michael; mo mohammed muhammad mohamed; nat natalie nathan natasha; nate nathan nathaniel;
+nick nicholas nicola; nicky nicola nicholas; olly oliver; pam pamela; pat patrick patricia; pete peter; phil philip
+phillip;
+ray raymond; rich richard; rick richard; rob robert; robbie robert; ron ronald; sam samuel samantha; sandy sandra
+alexander;
+sara sarah; seb sebastian; steph stephanie; steve stephen steven; stu stuart; sue susan suzanne; ted edward theodore;
+theo theodore; tim timothy; tina christina; toby tobias; tom thomas; tommy thomas; tony anthony antonio; val valerie;
+vicky victoria; viv vivian vivienne; will william; zach zachary; zak zachary
+"""
+FULL_NAMES: dict[str, tuple[str, ...]] = {
+    short: tuple(names) for short, *names in (line.split() for line in _SHORT.split(";"))
+}
+
+
+def called(token: str, name: str) -> bool:
+    """Whether a word typed is short for one that starts a word of the name: "liz" for Elizabeth Shaw."""
+    return any(f" {full}" in f" {name}" for full in FULL_NAMES.get(token, ()))
+
+
+# What people call a kind of business, and the words for it in a client's name. Only words that mean nothing else in a
+# search here: "insurance" is a form to fill in, and "security" is everything.
+_LEGAL = ("legal", "law", "solicitors", "solicitor", "lawyers", "conveyancing")
+_MEDICAL = ("medical", "surgery", "health", "healthcare", "clinic", "practice")
+_PHARMACY = ("pharmacy", "pharmacies", "chemist", "chemists")
+_PROPERTY = ("estates", "lettings", "property", "properties", "homes", "housing")
+_HAULAGE = ("logistics", "haulage", "transport", "freight")
+TRADES: dict[str, tuple[str, ...]] = {
+    "accountant": ("accountants", "accountancy", "accounting", "bookkeeping"),
+    "architect": ("architects", "architecture"),
+    "bookkeeper": ("accountants", "accountancy", "accounting", "bookkeeping"),
+    "brewer": ("brewery", "brewing"),
+    "builder": ("builders", "building", "construction"),
+    "chemist": _PHARMACY,
+    "dentist": ("dental", "dentists", "dentistry", "orthodontics"),
+    "doctor": _MEDICAL,
+    "florist": ("flowers", "florists"),
+    "garage": ("motors", "autos", "garages", "automotive"),
+    "haulier": _HAULAGE,
+    "hotel": ("hotels", "inns"),
+    "landlord": _PROPERTY,
+    "lawyer": _LEGAL,
+    "optician": ("opticians", "optical", "eyecare", "vision"),
+    "pharmacist": _PHARMACY,
+    "publisher": ("publishing", "publishers", "press"),
+    "recruiter": ("recruitment", "staffing"),
+    "school": ("schools", "academy", "academies", "college"),
+    "solicitor": _LEGAL,
+    "vet": ("veterinary", "vets"),
+}
+
+
+def trades(name: str) -> tuple[str, ...]:
+    """What somebody might call this client by what it does: "dentist" for Fabrikam Dental Group."""
+    words = set(words_of(name))
+    return tuple(t for t, said in TRADES.items() if words & {*said, t})
+
+
 # -- Phone numbers ----------------------------------------------------------------------------------------
 
 _PHONE = re.compile(r"^\+?[\d\s()-]+$")

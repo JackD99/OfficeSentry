@@ -11,12 +11,13 @@ from officesentry import store
 from officesentry.collectors.base import REGISTRY
 from officesentry.reports import data_reports, registry, views
 from officesentry.reports.identity_reports import Money
-from officesentry.reports.specific import ENTRIES, Family, licences_joined, usage_tables
+from officesentry.reports.specific import RETIRED, Family, licences_joined, usage_tables
 from officesentry.reports.specific.judge import as_report, judge, opening
 from tests import devicedata as dd
 from tests import graphdata as gd
 from tests import licencedata as ld
 from tests import usagedata as ud
+from tests.library_rows import entry_of
 from tests.seed import seed_tenant
 from tests.test_copilot import COPILOT_SKU
 from tests.test_licence_changes import _collect, _price
@@ -232,7 +233,7 @@ COLUMN = {"licences-odd-one-out": 2, "use-by-department-none": 3, "apps-by-depar
 
 def _lists(db, tenant_id, wanted):
     """Each entry that doesn't list what it should, with what it lists."""
-    found = {k: _found(db, tenant_id, [k], COLUMN.get(k, int(ENTRIES[k].report in SECOND)))[k] for k in wanted}
+    found = {k: _found(db, tenant_id, [k], COLUMN.get(k, int(entry_of(k).report in SECOND)))[k] for k in wanted}
     return _wrong({k: v if isinstance(v, str) else sorted(set(v)) for k, v in found.items()}, wanted)
 
 
@@ -273,7 +274,7 @@ def test_every_entry_is_seen_finding_something():
     """One nobody has seen work could say "none" for ever."""
     seen = {**FINDS, **HISTORY}
     assert all(seen.values())
-    assert {e.key for e in _mine()} == seen.keys()
+    assert {e.key for e in _mine()} == seen.keys() - RETIRED.keys()
 
 
 def test_each_entry_finds_what_it_is_named_for(db, everything):
@@ -445,7 +446,7 @@ def test_a_licence_given_days_ago_is_not_one_nobody_uses(db, two_tenants):
 def test_a_report_that_says_how_it_can_be_split_can_be(everything, db):
     """Its page offers each way the rows are split, under a heading each, and the dearest comes first in a cost."""
     for key in ("licences-by-department", "cost-by-department", "use-by-department"):
-        entry = ENTRIES[key]
+        entry = entry_of(key)
         shown = as_report(report := _made(db, everything, entry.report), entry, judge(report, entry))
         view = views.table_view(shown, 0, opening(entry), "/")
         assert view.ask and [g.label for g in view.groups][:2] == ["Department", "Office"], key

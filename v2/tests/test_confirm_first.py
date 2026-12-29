@@ -172,12 +172,6 @@ NOT_CONFIRMED = {
     "onboarding.partner_start": NOTHING_SAVED,
     "projects.set_status": STAFF_WORK,
     # What counts and what was agreed. A month already recorded keeps every version of itself.
-    "bills.columns": STAFF_WORK,
-    "bills.delete": STAFF_WORK,
-    "bills.elsewhere": STAFF_WORK,
-    "bills.keep": STAFF_WORK,
-    "bills.names": STAFF_WORK,
-    "bills.upload": STAFF_WORK,
     "renewals.clear": STAFF_WORK,
     "renewals.save": STAFF_WORK,
     "year_plan.add": STAFF_WORK,

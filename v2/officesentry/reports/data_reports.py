@@ -979,7 +979,7 @@ MAY_USE = "Who can use each app"
     group="devices",
     order=20,
     keywords="entra app registrations enterprise applications oauth consent secrets certificates expiry "
-    "saml sso single sign-on assigned users owners ownerless",
+    "saml sso single sign-on assigned users owners ownerless permissions approved granted read",
 )
 def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     risks = app_risks(snap)
@@ -2300,6 +2300,9 @@ NO_RECOVERY_KEY = "Encrypted, but no BitLocker recovery key saved in Entra ID"
 HYBRID_NO_RECOVERY_KEY = "Encrypted, no BitLocker recovery key in Entra ID (check on-premises Active Directory)"
 
 
+PERSONAL_BARE = "Personal computer, not encrypted"
+
+
 def _device_issues(
     d: dict,
     now: datetime,
@@ -2310,6 +2313,14 @@ def _device_issues(
     """A managed device's problems and the worst one's flag (``_device_problems``)."""
     found = _device_problems(d, now, keys, joins, read)
     return [text for text, _ in found], min((s for _, s in found), key=("high", "medium", "low").index, default=None)
+
+
+def _release(support) -> str:
+    return "Windows, version not known" if support.release == "Windows" else support.release
+
+
+def _owner(d: dict) -> str:
+    return (d.get("managedDeviceOwnerType") or "unknown").capitalize()
 
 
 def _device_problems(
@@ -2333,7 +2344,10 @@ def _device_problems(
     if d.get("complianceState") == "noncompliant":
         add("Not compliant", "medium")
     if devices.is_computer(d) and d.get("isEncrypted") is False:
-        add("Not encrypted", "high")
+        if devices.is_personal(d):  # its user's own: the check leaves it out too, and it's theirs to encrypt
+            add(PERSONAL_BARE, "low")
+        else:
+            add("Not encrypted", "high")
     join = (joins or {}).get((d.get("azureADDeviceId") or "").lower())
     if (
         keys is not None
@@ -2456,16 +2470,18 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
     for d in population:
         if devices.is_windows(d):
             support = devices.windows_support(devices.version(d), now.date())
-            key = (support.release, support.status)
+            key = (_release(support), support.status)
             advice[key] = _support_advice(support)
         else:
             key = (d.get("operatingSystem") or "Unknown", "")
         counts[key] = counts.get(key, 0) + 1
+    others = len(population) - len(managed)
     systems = Section(
         "Operating systems",
         ["Operating system", "Devices", "Security updates", "What it means"],
         intro=(
-            f"Devices enrolled in Intune, and others that signed in to Entra ID in the last {devices.STALE_DAYS} days."
+            f"{plural(len(managed), 'device')} enrolled in Intune, and {others or 'no'} "
+            f"{verb(others, 'other', 'others')} that signed in to Entra ID in the last {devices.STALE_DAYS} days."
             if managed
             else f"Devices that signed in to Entra ID in the last {devices.STALE_DAYS} days."
         ),
@@ -2531,7 +2547,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
                 [
                     device_link(snap, d),
                     d.get("userPrincipalName"),
-                    (d.get("managedDeviceOwnerType") or "").capitalize(),
+                    _owner(d),
                     devices.os_label(d),
                     COMPLIANCE.get(d.get("complianceState"), d.get("complianceState")),
                     d.get("isEncrypted") if devices.is_computer(d) else "",
@@ -2560,7 +2576,9 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
         }
         labels: dict[str, list[str]] = {}
         for d in managed:
-            release = devices.windows_support(devices.version(d), now.date()).release if devices.is_windows(d) else None
+            release = None
+            if devices.is_windows(d):
+                release = _release(devices.windows_support(devices.version(d), now.date()))
             labels.setdefault(release or d.get("operatingSystem") or "Unknown", []).append(devices.os_label(d))
         for name, n, *_ in systems.rows:
             if len(labels.get(name, ())) == n:  # not when some are only in Entra ID
@@ -2681,7 +2699,12 @@ def _device_tiles(
         ]
     computers = [d for d in managed if devices.is_computer(d)]
     noncompliant = sum(d.get("complianceState") == "noncompliant" for d in managed)
-    unencrypted = sum(d.get("isEncrypted") is False for d in computers)
+    company = [d for d in computers if not devices.is_personal(d)]  # as the check counts them
+    bare = [d for d in company if d.get("isEncrypted") is False]
+    unencrypted, personal = len(bare), len(computers) - len(company)
+    bare_rows = {"Encrypted": "No"}
+    if any(devices.is_personal(d) and d.get("isEncrypted") is False for d in computers):
+        bare_rows["Owner"] = sorted({_owner(d) for d in bare}) or ["Company"]
     read = snap.read_at("devices", now)
     silent = sum((devices.days_since(d.get("lastSyncDateTime"), read) or 0) > devices.NO_SYNC_DAYS for d in managed)
     compliant = sum(d.get("complianceState") == "compliant" for d in managed)
@@ -2704,10 +2727,10 @@ def _device_tiles(
         Tile(
             "Not encrypted",
             unencrypted,
-            f"Of {plural(len(computers), 'computer')}",
+            f"Of {plural(len(company), 'computer')}" + (f", leaving out {personal} personal" if personal else ""),
             "bad" if unencrypted else "ok",
-            Rows("Managed devices", {"Encrypted": "No"}),
-            metric_trend(snap, "devices.unencrypted_computers", now),
+            Rows("Managed devices", bare_rows),
+            metric_trend(snap, "devices.unencrypted_company_computers", now),
         ),
         ended,
         Tile(

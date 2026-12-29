@@ -102,4 +102,4 @@ def test_question_mark_lists_the_shortcuts_and_g_opens_the_menu(findings):
 
     findings.keyboard.press("g")
     findings.keyboard.press("r")
-    findings.wait_for_url("**/reports")
+    findings.wait_for_url("**/reports?tenant=*")  # the reports of the client whose page this is

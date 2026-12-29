@@ -10,10 +10,11 @@ import pytest
 from officesentry import roles, store
 from officesentry.app_access import HIGH_RISK_PERMISSIONS, SENSITIVE_DELEGATED, TAKEOVER
 from officesentry.reports import data_reports
-from officesentry.reports.specific import ENTRIES, apps_tables
+from officesentry.reports.specific import apps_tables
 from officesentry.reports.specific.judge import judge, table_of
 from tests.conftest import login, make_user
 from tests.devicedata import days_ago
+from tests.library_rows import entry_of
 from tests.seed import seed_tenant
 from tests.specificdata import some, tell
 
@@ -138,14 +139,14 @@ def test_no_sign_in_dates_is_not_the_same_as_never_used(db, seeded, monkeypatch)
     tell(monkeypatch, {"app_sign_in_status": {"status": {"available": False}}})
     built = data_reports.build(db, seeded, "app-details", datetime.now(UTC), opens=data_reports.everything)
     for key in ("apps-unused", "secrets-unused"):
-        assert not judge(built, ENTRIES[key]).known
-    assert judge(built, ENTRIES["apps-high-risk"]).known  # what doesn't ask for a date still answers
+        assert not judge(built, entry_of(key)).known
+    assert judge(built, entry_of("apps-high-risk")).known  # what doesn't ask for a date still answers
 
 
 def test_none_is_never_said_while_an_apps_permissions_are_unread(db, seeded, monkeypatch):
     tell(monkeypatch, {"service_principal": {"sp-zoom": {"permissionsUnread": True}}})
     built = data_reports.build(db, seeded, "app-details", datetime.now(UTC), opens=data_reports.everything)
-    found = judge(built, ENTRIES["apps-chats"])
+    found = judge(built, entry_of("apps-chats"))
     assert not found.rows and not found.known and "1 app may do by itself" in found.partly
 
 

@@ -11,13 +11,14 @@ from officesentry.collectors import usage as collector
 from officesentry.collectors.base import REGISTRY
 from officesentry.recording import Scrubber
 from officesentry.reports import registry
-from officesentry.reports.specific import ENTRIES, Family, detail_tables, licences_read
+from officesentry.reports.specific import Family, detail_tables, licences_read
 from officesentry.reports.specific.judge import judge
 from officesentry.snapshot import TenantSnapshot
 from tests import graphdata as gd
 from tests import licencedata as ld
 from tests import usagedata as ud
 from tests.conftest import login, make_user
+from tests.library_rows import entry_of
 from tests.seed import seed_tenant
 from tests.test_specific_licences import _found, _sku, _wrong
 from tests.test_specific_licences_joined import _made, _person, _rows
@@ -305,7 +306,7 @@ def test_a_way_of_splitting_that_gives_one_person_away_beside_another_is_left_ou
     monkeypatch.setattr(detail_tables, "_gives_away", lambda splits: len(splits) > 1)
     report = _made(db, everything, "meetings-by-department")
     assert {str(r[1]) for r in report.sections[0].rows} == {"Department"}
-    entry = ENTRIES["meetings-each-department"]
+    entry = entry_of("meetings-each-department")
     assert judge(report, entry).partly.startswith("Office can't be shown")  # what the page says above its rows
 
 

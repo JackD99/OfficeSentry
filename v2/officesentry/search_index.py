@@ -118,6 +118,7 @@ BY_KEY = {k.key: k for k in KINDS}
 ORDER = {k.key: i for i, k in enumerate(KINDS)}
 # What "Did you mean" suggests: things with a name of their own, not where mail goes or where someone signed in from.
 NEAR_KINDS = frozenset(k.key for k in KINDS if not (k.ip or k.phone or k.key in ("forwarding", "rule")))
+PEOPLE = ("person", "mailbox")  # found by a short name too: "liz" is Elizabeth
 COLLECTORS = tuple(dict.fromkeys(k.collector for k in KINDS))
 
 
@@ -235,7 +236,9 @@ def _holds(kind: Kind, value: str, token: str) -> bool:
     """What ``_condition`` asks of SQLite, for a tenant scanned in Python."""
     if kind.phone:
         return False
-    return looks_like_ip(token) and value.startswith(token) if kind.ip else token in value
+    if kind.ip:
+        return looks_like_ip(token) and value.startswith(token)
+    return token in value or (kind.key in PEOPLE and typed.called(token, value))
 
 
 def _condition(scope: Scope, token: str) -> tuple[str, list]:
@@ -244,6 +247,10 @@ def _condition(scope: Scope, token: str) -> tuple[str, list]:
     if named:
         parts.append(f"(kind IN ({','.join('?' * len(named))}) AND instr(value, ?) > 0)")
         args += [*named, token]
+    if (full := typed.FULL_NAMES.get(token)) and (people := [k for k in named if k in PEOPLE]):  # typed.called
+        starts = " OR ".join(["instr(' ' || value, ?) > 0"] * len(full))
+        parts.append(f"(kind IN ({','.join('?' * len(people))}) AND ({starts}))")
+        args += [*people, *(f" {name}" for name in full)]
     if ips:
         parts.append(f"(kind IN ({','.join('?' * len(ips))}) AND substr(value, 1, ?) = ?)")
         args += [*ips, len(token), token]
@@ -269,12 +276,14 @@ def _thing(kind: str, run_id: int, object_id: str, value: str) -> tuple:
 
 
 def _in_order(found: dict[tuple, list[tuple[int, str]]], phrase: str) -> list[Match]:
-    """One match per thing, in result order: phone numbers (which only match when one was typed), then by kind, those
+    """One match per thing, in result order: phone numbers (which only match when one was typed) and what
+    has that whole name, then by kind, those
     holding the words as typed first, then as stored. ``found`` is each thing's matching values with their place."""
     out = []
     for (kind, run_id, object_id, _), values in found.items():
         apart, place, value = min((phrase not in v, at, v) for at, v in values)
-        out.append((-1 if BY_KEY[kind].phone else ORDER[kind], apart, place, (kind, run_id, object_id, value)))
+        first = BY_KEY[kind].phone or value == phrase
+        out.append((-1 if first else ORDER[kind], apart, place, (kind, run_id, object_id, value)))
     return [m for *_, m in sorted(out)]
 
 

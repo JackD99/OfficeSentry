@@ -46,7 +46,7 @@
     <a class="brand" href="/">{{ logo() }}<span>Office Sentry</span></a>
     {%- macro links() %}
         {{ nav_link('/#features', 'Features') }}
-        {{ nav_link('/#examples', 'Examples', under='/docs/examples/') }}
+        {{ nav_link('/docs/examples/', 'Examples') }}
         {{ nav_link('/docs/', 'Docs', unless=('/docs/security/', '/docs/compare/', '/docs/examples/', '/docs/quick-start/')) }}
         {{ nav_link('/docs/compare/', 'Compare') }}
         {{ nav_link('/docs/security/', 'Security') }}

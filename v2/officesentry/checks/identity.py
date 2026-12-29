@@ -874,6 +874,22 @@ def unassigned_licences(snap: TenantSnapshot, now: datetime):
 # -- Conditional Access coverage ---------------------------------------------------
 
 
+def _admins_open(found: list[Finding], past: list[happened.Person]) -> str:
+    """The admins these findings are about, each counted once. Whoever got in with only a password comes first: an
+    admin no policy covers may be the emergency account, left out on purpose."""
+    open_ = len([f for f in found if not f.seen])
+    ids = {f.object_id for f in found if f.seen}
+    if not ids:
+        return f"{plural(open_, 'admin')} not covered by MFA"
+    # One finding about a policy stands for everybody who got past it.
+    got_in = [p for p in past if p.uid in ids] if not any(i.startswith("places:") for i in ids) else past
+    said = f"{plural(len(got_in) or len(ids), 'admin')} signed in with only a password despite an MFA policy"
+    if got_in:
+        said += f", last on {day(max(p.last for p in got_in))}"
+    others = verb(open_, "other admin isn't", "other admins aren't")
+    return f"{said}, and {open_} {others} covered by MFA" if open_ else said
+
+
 @rule(
     "admins_ca_mfa",
     "Every admin is covered by an MFA policy",
@@ -922,8 +938,11 @@ def admins_ca_mfa(snap: TenantSnapshot, now: datetime):
     record, did = happened.past_policies(snap, past_policy.MFA, covered), "signed in with only a password"
     slipped = _without_mfa(record.past, happened.covering(snap, coverage.requires_mfa_everywhere), "high")
     if findings:
-        more = record.but(did) if slipped else ""
-        return ("fail", f"{plural(len(findings), 'admin')} not covered by MFA{more}", findings + slipped)
+
+        def say(found: list[Finding]) -> str:
+            return _admins_open(found, record.past)
+
+        return ("fail", say(findings + slipped), findings + slipped, say)
     summary = _all_are(len(seen), "active admin") + " covered"
     if slipped:
         return ("fail", summary + record.but(did), slipped, PASSWORD_ADVICE)
