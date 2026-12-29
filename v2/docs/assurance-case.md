@@ -11,7 +11,7 @@ wrong, what stops it, and how each of those is checked. How every control works 
    Microsoft to start or stop that client's audit feed. That changes nothing in the tenant.
 2. **People only see the clients they've been given**, and only the reports their role may open.
 3. **Stored secrets and private keys can't be read back** through a page, a download, the API or a support package. A new
-   token or recovery code is shown once, to whoever made it.
+   token, auditor link or recovery code is shown once, to whoever made it.
 4. **The Update button only installs what this project published.** Installing by hand, you can
    [check it yourself](../../SECURITY.md#checking-a-release).
 5. **A break-in can be noticed, contained and recovered from.**
@@ -41,12 +41,13 @@ Whatever crosses one of these lines is checked on the side that has something to
 |---|---|
 | Browser to portal | HTTPS, a session the server holds, a token on every form, and the person's role and clients on every request |
 | API and AI assistants to portal | A personal token, checked against what its owner may see at that moment. Read-only, and off until switched on |
-| Approval and auditor links | Signed or secret, limited in time, and for one client only |
+| Approval links sent to a client | Signed, and for one client only. They don't run out, so a printed copy keeps working. They show nothing collected, and nothing counts as approved until the worker has signed in to that client |
+| Auditor links | A long secret, for one client's evidence and 30 days at most |
 | Portal to worker | The two share the database. With Docker or Kubernetes, only the worker has the keys that open client certificates and sign backups |
 | Worker to Microsoft | Read-only requests, signed in with a certificate. Everything that comes back is treated as untrusted text |
 | Worker to connected services | A fixed list of requests to an address that's checked each time |
 | Portal to updater | The updater is the only container that can reach Docker. It takes a request for a version, never a command or a file, and checks the release's signature itself |
-| Server to backup storage | Encrypted before it leaves, and signed by the worker |
+| Server to backup storage | Encrypted before it leaves. With Docker or Kubernetes the worker also signs each backup, so a restore can tell one that was swapped or changed |
 | Source code to release | Pinned dependencies, the full tests, a scan for known vulnerabilities, and a signature |
 
 ## Design principles it follows
@@ -57,8 +58,8 @@ Whatever crosses one of these lines is checked on the side that has something to
 - **Closed by default.** A page has to say what it needs, or the tests fail. A client a person wasn't given answers "not
   found". Riskier parts, such as the API, auditor links and the updater, are off until somebody turns them on.
 - **Every request is checked**, on the server, against what the person may see now and not when they signed in.
-- **Separate keys.** The keys for stored secrets, for client certificates and for cloud backups are kept in different places,
-  so no single one opens everything.
+- **Separate keys.** With Docker or Kubernetes, the key for stored secrets is kept apart from the worker's keys, which open client
+  certificates and cloud backups and sign every backup. Neither file opens everything.
 - **More than one thing to get past.** Two-step sign-in, asking again before a sensitive change, and alerts to every
   Administrator each work when another fails.
 - **Kept simple.** One database, one gate that loads every client, and fixed lists of what may be sent to Microsoft.
@@ -79,7 +80,7 @@ The headings follow the [OWASP Top 10](https://owasp.org/Top10/2021/) from 2021.
 | Outdated components | Locked versions with hashes, checked for known vulnerabilities on every pull request and every week | `pip-audit`, Dependabot, and a scan of each release's image |
 | Sign-in failures | Two-step sign-in, limits on wrong passwords, and sessions the server can end | `test_login_security.py`, `test_login_throttle.py`, `test_auth_attacks.py`, `test_client_sign_in_attacks.py` |
 | Tampered updates or data | Signed releases and signed backups, both checked before use | `test_updater.py`, `test_restore_attacks.py`, `test_cloud_attacks.py` |
-| Not noticing an attack | An activity log of every change and refusal, and alerts to every Administrator | `test_activity_log.py`, `test_security_alerts.py` |
+| Not noticing an attack | An activity log of every change and refusal, and alerts to every Administrator | `test_activity_log.py`, `test_portal_alerts.py` |
 | Requests sent where they shouldn't go | Webhooks and connected services use HTTPS only, internal addresses are refused unless the server's owner allows one by name, and the connection is made to exactly the address that was checked | `test_outbound.py`, `test_pdf_fetcher.py` |
 
 Forged forms (CSRF) aren't on that list any more, but they matter here: `test_auth_attacks.py` sends every form without the
