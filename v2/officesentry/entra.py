@@ -147,7 +147,6 @@ AUDIT_PERMISSIONS: dict[str, str] = {
     "ActivityFeed.Read": "The Microsoft 365 audit log: who deleted, downloaded or shared files, who opened "
     "someone else's mailbox and who created mail rules",
 }
-AUDIT_RESOURCE = Resource(MANAGEMENT_APP_ID, "Office 365 Management APIs", "", AUDIT_PERMISSIONS)
 
 # The Defender app (defender_app.py) is separate too, so not in RESOURCES either: only clients with Defender for
 # Endpoint are asked to approve it.

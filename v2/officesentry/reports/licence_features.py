@@ -39,7 +39,6 @@ ASKED_FIRST = (
     ),
 )
 COVERED = "Covered"
-NOT_COVERED = "Not covered"
 
 
 def _asked_and_missing(snap: TenantSnapshot) -> dict[str, tuple[str, str]]:

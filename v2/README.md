@@ -276,7 +276,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
 - **A short menu** (staff): *Today*, *Planning*, *Clients* and *Reports*, then *More* and *Settings*.
   *Today* has Today, My work, Old findings and What changed. *Planning* has Coming up, Renewals to prepare,
   Microsoft's changes, Costs by client, Projects and Reviews. *Reports* has Reports and the Report library. *More* has
-  Seats to bill, Distributors' bills and Email reports (down the side in Compact, they're listed). The pages of a place are linked
+  Seats to bill and Email reports (down the side in Compact, they're listed). The pages of a place are linked
   at the top of each, with how many are waiting: *My work 28*, *Renewals to prepare 5*. There's no number while the
   figures are being worked out. You only see the pages your role opens. First line's first place is *Helpdesk*. Every
   address is the one it had.
@@ -1123,14 +1123,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   Clients never see any of it. The file for one client (PDF, XLSX, CSV) has
   names and counts but not what you agreed, so you can send it to them. See
   [Seats to bill](docs/seats-to-bill.md).
-- **Distributors' bills** (`/bills`), for administrators until it's given to
-  another role: upload a distributor's bill as a CSV and see where it differs
-  from the licences each client has, in number or in price, with the bill's own
-  lines beside the client's figure. Names are matched once and never guessed,
-  part-month charges, credits and currencies are kept apart, and what can't be
-  known says so. Bills are kept for 25 months, and can be deleted
-  ([Distributors' bills](docs/distributor-bills.md)).
-
 - **Renewals to prepare** (`/renewals`, and on each client's reports), for the
   same people: a page for each renewal in the next 90 days, with the licences
   in it, how many aren't used, who could move to a cheaper one, who was given or
@@ -2383,7 +2375,6 @@ work without it.
 - [Client portal](docs/client-portal.md): which pages, reports and evidence schemes a client's people see, and how they reply to recommendations.
 - [Standard answers](docs/standard-answers.md): write what forms ask about your own service once, and choose the clients it's true for.
 - [Auditor links](docs/auditor-links.md): share one evidence pack with someone who has no account.
-- [Distributors' bills](docs/distributor-bills.md): comparing what your distributor charges with the licences each client has.
 - [Report PDFs, covers and wording](docs/report-covers.md): Summary and Detailed PDFs, the letter, legal wording and company details.
 - [Defaults and overrides](docs/client-overrides.md): giving one client its own value for a setting that applies to all clients.
 

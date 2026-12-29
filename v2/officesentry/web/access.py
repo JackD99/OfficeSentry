@@ -62,7 +62,6 @@ from ..reports.registry import DECLARED
 from . import bearer, public_demo, sessions
 
 ROLES = ("admin", "analyst", "client")  # what users.role may say (permissions.ROLE_COLUMN)
-STAFF_KINDS = (permissions.ADMIN, permissions.STAFF)
 
 
 def load_user() -> None:
@@ -334,10 +333,6 @@ def access_of(user, conn=None) -> roles.Access:
     if has_request_context() and user is g.get("user"):
         return current()
     return roles.access_for(conn if conn is not None else g.db, user)
-
-
-def sees_all_tenants(user, conn=None) -> bool:
-    return access_of(user, conn).sees_all
 
 
 # Tenant ids granted to user :uid. Staff also get every tenant in a group they were granted;

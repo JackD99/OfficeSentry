@@ -729,7 +729,3 @@ def stored(record: dict) -> dict:
     if rest:
         out[NOT_KEPT] = sorted(set(rest))
     return out
-
-
-def stored_json(record: dict) -> str:
-    return json.dumps(stored(record), separators=(",", ":"), sort_keys=True)

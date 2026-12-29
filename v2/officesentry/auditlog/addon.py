@@ -665,13 +665,6 @@ def check_running(conn, tenant, subscriptions: dict[str, str]) -> Outcome:
     return Outcome(False, "The feed is off at Microsoft.")
 
 
-def mark_off(conn, tenant_id: int, reason: str) -> None:
-    """The client's feed stopped without an admin switching it off: shown as Off with ``reason``; nothing is
-    sent to Microsoft."""
-    with transaction(conn, immediate=True):
-        _mark_off(conn, tenant_id, reason)
-
-
 def mark_removed(conn, tenant_id: int) -> None:
     """The client removed the audit log app, so it can't be signed in to: shown as Off (``REMOVED``), and its
     approval is gone too (``_forget_approval``)."""
