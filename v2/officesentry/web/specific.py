@@ -295,7 +295,8 @@ def index():
     """Where the report library was: the Reports page, with the same search."""
     if request.args.get("in") in {c.key for c in CATEGORIES} and not request.args.get("q"):
         return redirect(url_for("specific.category_page", key=request.args["in"], tenant=request.args.get("tenant")))
-    return redirect(url_for("reports.overview", **request.args.to_dict()))
+    kept = {k: v for k, v in request.args.items() if k in ("q", "in", "tenant", "all")}
+    return redirect(url_for("reports.overview", **kept))
 
 
 @bp.get("/library/for/<key>")

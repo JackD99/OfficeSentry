@@ -176,6 +176,7 @@ def test_the_old_addresses_open_what_they_did(admin, two_tenants):
         ("/library", "/reports"),
         (f"/library?tenant={alpha}", f"/reports?tenant={alpha}"),
         ("/library?q=laptops", "/reports?q=laptops"),
+        ("/library?q=laptops&_scheme=ftp&_external=1&_anchor=x&endpoint=x", "/reports?q=laptops"),
         (f"/library/for/leaver?tenant={alpha}", f"/reports/for/leaver?tenant={alpha}"),
         (f"/reports/for/leaver?tenant={alpha}", f"/reports/for/offboarding?tenant={alpha}"),
         (f"/reports?use=offboarding&tenant={alpha}", f"/reports/for/offboarding?tenant={alpha}"),
