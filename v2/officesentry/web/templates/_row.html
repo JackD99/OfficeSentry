@@ -37,11 +37,11 @@
 {%- endmacro %}
 
 {#- Who or what the row is about, as the top of its own page has it (web/row_extras.py). -#}
-{% macro _about(a) -%}
+{% macro _about(a, same) -%}
 {% from "_glance.html" import row_fact with context %}
-<section class="row-about"><h3>About {{ a.name|wrappable }}</h3>
+<section class="row-about"><h3>About {% if same and a.kind == 'mailbox' %}{{ a.name|possessive|wrappable }} mailbox{% else %}{{ a.name|wrappable }}{% endif %}</h3>
   <p class="m0">{{ a.glance.lead }}</p>
-  {% if a.problems %}<ul class="row-lines">{% for p in a.problems %}<li><span class="sevtext {{ p.severity }}">{{ p.severity|capitalize }}</span> {{ p.text|wrappable }}</li>{% endfor %}</ul>
+  {% if a.problems %}<ul class="row-lines">{% for p in a.problems %}<li><span class="sevtext {{ p.severity }}">{{ p.severity|capitalize }}</span> {{ p.text|wrappable }}{% if p.href and can_open(p.href) %} <a class="small" href="{{ p.href }}">{{ p.report }}</a>{% endif %}</li>{% endfor %}</ul>
   {% if a.more > 0 %}<p class="m0"><a href="{{ a.href }}#attention">{{ a.more }} more on {{ 'their' if a.kind == 'person' else 'its' }} page</a></p>{% endif %}{% endif %}
   <dl class="kv">{% for f in a.glance.facts + a.glance.uses if f.value or f.cells %}<dt>{{ f.label }}</dt><dd>{{ row_fact(f) }}</dd>{% endfor %}</dl>
 </section>
@@ -88,7 +88,7 @@
     <dl class="kv">{% for name, v in p.facts %}<dt>{{ name }}</dt><dd>{{ cell(v) }}</dd>{% endfor %}</dl>
   </section>
   {% endif %}
-  {% if row.more %}{% for a in row.more.about %}{{ _about(a) }}{% endfor %}{% endif %}
+  {% if row.more %}{% for a in row.more.about %}{{ _about(a, row.more.about|map(attribute='name')|unique|list|length < row.more.about|length) }}{% endfor %}{% endif %}
   {% if row.story %}{% from "_story.html" import story %}{{ story(row.story) }}{% endif %}
   {% if row.elsewhere %}{% from "_follow.html" import other_clients %}
   <section><h3>Your other clients</h3><p class="m0">{{ other_clients(row.elsewhere) }}</p></section>

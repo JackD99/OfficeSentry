@@ -2035,6 +2035,7 @@ a.stamp:hover, a.stamp:focus-visible { border-color: var(--border-strong); }
 .inspect-facts { display: grid; gap: var(--space-2); margin: var(--space-2) 0 0; }
 .inspect-facts div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
 .inspect-facts span { min-width: 0; }
+.inspect-facts div > span:first-child { flex: none; max-width: 50%; overflow-wrap: break-word; }  /* a long value wraps, not a word of its label */
 .inspect-facts strong { text-align: right; overflow-wrap: anywhere; }
 .inspect-facts .ok-word { color: var(--ok); font-weight: 600; }
 .inspect-slot > td { padding: 0; background: transparent; }

@@ -164,7 +164,7 @@ def _one(s: dict, numbers: dict[str, int], theirs: bool) -> One:
     country = countries.named(where["countryOrRegion"]) or as_text(where["countryOrRegion"])
     network = networks.owner(numbers.get(s["ipAddress"]))
     details = [
-        ", ".join(filter(None, (where["city"], country))),
+        f"{where['city']}, {country.removeprefix('the ')}" if where["city"] and country else where["city"] or country,
         s["deviceDetail"]["operatingSystem"],
         f"{s['ipAddress']}{f' ({network.words})' if network else ''}" if s["ipAddress"] else "",
     ]

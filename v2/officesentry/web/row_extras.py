@@ -76,14 +76,16 @@ def add(report: DataReport, row: rows.Details | None, day=None) -> None:
     past = bool(day and day.on)
     snap = TenantSnapshot(g.db, tenant, as_of=day.as_of if past else None)
     out = row.more = Extras()
+
+    def _ticket(out: Extras, snap: TenantSnapshot, row: rows.Details) -> None:
+        out.ticket = ticket_text.row(tenant, report, row, _link(row, day if past else None), out.sign_ins)
+
     # Their pages are as of today, so on a past day they'd say something the report then didn't.
-    for part in (_policy, _sign_ins, *([] if past else [_about])):
+    for part in (_policy, _sign_ins, *([] if past else [_about]), _ticket):
         try:
             part(out, snap, row)
         except Exception:  # one part's odd data doesn't take the details away
             log.exception("%s of a row of %s for tenant %s failed", part.__name__, row.report, tenant["id"])
-    sign_ins = out.sign_ins
-    out.ticket = ticket_text.row(tenant, report, row, _link(row, day if past else None), sign_ins)
 
 
 def _link(row: rows.Details, day) -> str:

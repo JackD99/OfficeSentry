@@ -173,7 +173,10 @@ def thing(conn, page: ObjectPage, link: str = "") -> str:
 def row(tenant, report, details, link: str, sign_ins=None) -> str:
     """One row of a report, opened (``rows.Details``): everything its table says, the newest sign-ins behind it
     (``row_sign_ins.SignIns``) and where to find it."""
-    lines = [f"{one_line(tenant['name'])}: {one_line(details.name)}", _fact("From", f"{report.title}, {details.table}")]
+    lines = [
+        f"{one_line(tenant['name'])}: {one_line(str(details.name))}",
+        _fact("From", f"{report.title}, {details.table}"),
+    ]
     if details.flag:
         lines.append(_fact("Severity", details.flag.capitalize()))
     for label, value in details.facts:
