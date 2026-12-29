@@ -11,6 +11,7 @@ from openpyxl import load_workbook
 from officesentry import deadlines, delivery, dnscheck, lifecycle, store, upcoming
 from officesentry.db import utcnow
 from officesentry.findings import said
+from officesentry.licences import lapsing_severity
 from officesentry.reports import data_reports, precomputed, views
 from officesentry.snapshot import TenantSnapshot
 from tests import azuredata as az
@@ -606,3 +607,13 @@ def test_apps_whose_certificates_were_not_read_are_not_an_all_clear(db, two_tena
     section = next(s for s in report.sections if s.title == "Single sign-on certificates")
     assert not section.rows and section.empty.startswith("Not read yet")
     assert "Sign-on certificates expiring" not in [t.label for t in report.tiles]
+
+
+@pytest.mark.parametrize("used, severity", [(0, "low"), (1, "high")])
+def test_a_suspended_subscription_is_as_serious_as_its_own_report_says(used, severity):
+    sku = {"consumedUnits": used, "prepaidUnits": {"enabled": 0, "warning": 0, "suspended": 1}}
+    assert lapsing_severity("Suspended", sku) == severity
+    tenant = {"id": 1, "name": "Acme"}
+    now = datetime(2026, 12, 29, 11, tzinfo=UTC)
+    [item] = upcoming._dmarc(tenant, now, [("x.com", "2026-12-23T20:00:00Z", True)])
+    assert "since 23 Dec 2026 (6 days)" in item.detail  # by the calendar, as the dates beside it are

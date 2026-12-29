@@ -523,7 +523,8 @@ def _tables(report: DataReport, paper: Paper, part: str, links: Links, start: in
         mine = [b for s, b in named if s is section]
         said = section.title in (*paper.beside, *paper.elsewhere)
         if not said and all(b.only for b in mine) and (rest := _neither(section, mine)):
-            made.beside.append((f"{section.title}, the rest", rest))
+            some = rest < len((section.uncut or section).rows)  # none of its rows is shown otherwise
+            made.beside.append((f"{section.title}, the rest" if some else section.title, rest))
     for section, block in named:
         if section.title in paper.beside or (section.folded and not block.do):
             said = (section.title, section.matched or len((section.uncut or section).rows))

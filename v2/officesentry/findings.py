@@ -463,11 +463,21 @@ def standing(snap: TenantSnapshot, now: datetime | None = None) -> list[RuleResu
             ),
         )
         r.unconfirmed = bool(waiting) and not found and all(f.object_id in late for f in waiting)
-        if waiting and r.status == "pass":
+        if not waiting:
+            continue
+        n = len(waiting)
+        again = f"{verb(n, 'it', 'they')} couldn't be checked again"
+        if r.status == "pass":
             r.status = "fail"
-            n = len(waiting)
-            again = f"{verb(n, 'it', 'they')} couldn't be checked again"
             r.summary = f"{plural(n, 'earlier finding')} still open, since {again}"
+        elif r.status == "fail" and found:  # its summary counts tonight's alone, and the list has both
+            shown = min(SEVERITY_RANK.get(f.severity, 9) for f in found.values())
+            if worse := sum(SEVERITY_RANK.get(f.severity, 9) < shown for f in waiting):
+                which = "more serious" if worse == n else f"{worse} more serious"
+                earlier = f"{plural(n, 'earlier finding')}, {which}, {verb(n, 'is', 'are')} still open, since {again}"
+                r.summary = f"{earlier}. {r.summary}"
+            else:
+                r.summary = f"{r.summary}, and {plural(n, 'earlier finding')} still open, since {again}"
     return results
 
 

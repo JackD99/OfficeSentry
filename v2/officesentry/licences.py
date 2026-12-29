@@ -589,6 +589,14 @@ def cut_off(sku: dict) -> int:
     return max(used - sum(v for v in (units.get("enabled"), units.get("warning")) if isinstance(v, int)), 0)
 
 
+def lapsing_severity(status: str, sku: dict) -> str:
+    """How serious a subscription in its grace period, suspended or locked out is, the same on every page: by whether
+    anybody loses something."""
+    if status == "Warning":
+        return "high"
+    return "high" if cut_off(sku) else "low"
+
+
 def is_free(sku: dict) -> bool:
     """A free, viral or trial allocation (Power Automate Free, say) rather than something paid for."""
     return (
