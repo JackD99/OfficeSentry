@@ -100,6 +100,7 @@ TENANT_ARGS = {
     "sign_id",
     "task_id",
     "own_finding_id",
+    "question_id",
 }
 # URL arguments that don't: names (report keys, table slugs, a month, a file extension, a static file),
 # a person's account or a mailbox inside a tenant (only ever with tenant_id), and objects that belong to Office
@@ -248,7 +249,9 @@ FORMS = {
     "projects.set_status": lambda ids: {"status": next(iter(projects.STATUSES)), "note": "Agreed by phone"},
     "reporting.add_action": lambda ids: {"title": "Turn on MFA for everyone", "detail": "By the end of the month"},
     "reporting.add_note": lambda ids: {"rule_key": "admin_mfa", "body": "Spoke to the client", "visibility": "staff"},
+    "reporting.answer": lambda ids: {"answer": "Yes, leave it out"},
     "reporting.approve": lambda ids: {"reason": ""},
+    "reporting.ask": lambda ids: {"of": "1", "question": "Is this safe to leave out?"},
     "reporting.assign": lambda ids: {"reviewer": "me"},
     "reporting.decide": lambda ids: {"do-admin_routes": "out", "reason-admin_routes": "Fixing it on Tuesday"},
     "reporting.emergency_account": lambda ids: {"op": "confirm", "account": "u4"},
@@ -306,6 +309,7 @@ BUTTONS = {
     "email.delete_contact",
     "email.delete_schedule",
     "email.retry",
+    "email.toggle_alert",
     "email.toggle_schedule",
     "onboarding.check",
     "reporting.arrived",
@@ -385,6 +389,11 @@ def _objects(db, tenant: int, word: str) -> dict:
         "INSERT INTO finding_notes (tenant_id, rule_key, body, visibility, created_at)"
         " VALUES (?, 'admin_mfa', ?, 'staff', ?)",
         (tenant, f"{word} note", now),
+    ).lastrowid
+    ids["question_id"] = db.execute(
+        "INSERT INTO review_questions (tenant_id, period, question, asked_by, created_at)"
+        " VALUES (?, '2026-08', ?, 'x', ?)",
+        (tenant, f"{word} question", now),
     ).lastrowid
     ids["link_id"] = db.execute(
         "INSERT INTO share_links (tenant_id, scheme, title, name, token_hash, page, created_by, created_at, expires_at)"

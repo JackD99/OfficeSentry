@@ -99,7 +99,7 @@ def open_to(user) -> list[str]:
 
 
 def home_key(user) -> str | None:
-    """This person's home page: Today or Costs by client as they chose, or the other when their choice is closed
+    """This person's home page: Today or To propose as they chose, or the other when their choice is closed
     to them. Helpdesk for someone with neither who may search their clients, and None for anyone else."""
     pages = open_to(user)
     if not pages:
@@ -211,10 +211,6 @@ def helpdesk():
         lookups=recent.lookups(tenants),
         keeps=recent.keeps(),
     )
-
-
-def _homes() -> dict:
-    return {k: v for k, v in home.HOMES.items() if k in open_to(g.user)}
 
 
 def _today(tenants, seen_at: datetime | None) -> home.Today:

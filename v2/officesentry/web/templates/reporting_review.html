@@ -119,7 +119,7 @@
     {{ decide_one(undecided[0]) }}
     {% endif %}
     {% for p in decided %}
-    <div class="decided"><strong>{{ p.result.summary|trim('.') }}</strong>: {% if p.included %}in this review{% else %}left out{% if p.months %} for {{ p.months + 1 }} months running{% endif %}. {{ p.row.reason }}{% endif %}{% if p.row %} <span class="muted small">· {{ p.row.decided_by }} {{ ts(p.row.decided_at) }}</span>{% endif %}
+    <div class="decided"><strong>{{ p.result.summary|trim('.') }}</strong>: {% if p.included %}put in this review, so they will see it{% else %}left out{% if p.months %} for {{ p.months + 1 }} months running{% endif %}. {{ p.row.reason }}{% endif %}{% if p.row %} <span class="muted small">· {{ p.row.decided_by }} {{ ts(p.row.decided_at) }}</span>{% endif %}
       {% if editable %}<details><summary class="small">Change</summary>{{ decide_one(p) }}</details>{% endif %}</div>
     {% endfor %}
     {% set others = left_out|length - problems|rejectattr('included')|rejectattr('held_back')|list|length %}

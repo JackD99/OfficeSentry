@@ -510,7 +510,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         client_data=lambda tenant: tenants.data_state(tenant) if g.get("db") is not None else None,
         period_name=issued.period_label,
         client_grade=lambda tenant_id: grades.stored_letter(g.db, tenant_id) if g.get("db") is not None else None,
-        # Which page is this person's home page (Today, Costs by client or Helpdesk), for the menu's cue.
+        # Which page is this person's home page (Today, To propose or Helpdesk), for the menu's cue.
         home_key=lambda: home.home_key(g.user) if g.get("user") else None,
         home_pages=lambda: home.open_to(g.user) if g.get("user") else [],
         # The menu's places with more than one page, as this person has them (places.py), for the menu and the links

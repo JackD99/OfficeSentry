@@ -790,7 +790,8 @@ def _save_schedule(tenant, existing=None, coming_up: bool = False, saved_views: 
         )
     s = g.db.execute("SELECT * FROM email_schedules WHERE id = ?", (schedule_id,)).fetchone()
     if left := [x for x in delivery.who_gets(g.db, s)[1] if not x.noted]:
-        flash(f"It won't go to {mail_access.words(left)}. Email reports has what you can do about it.", "warning")
+        words = mail_access.words(left)
+        flash(f"It won't go to {words}. To send, under Planning, has what you can do about it.", "warning")
     if hidden := delivery.not_shared(g.db, tenant, s):
         flash(
             f"Columns from {listed(hidden)} are left out of this email: it goes to {tenant['name']}'s own people, "

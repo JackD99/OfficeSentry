@@ -176,7 +176,7 @@ def test_a_plan_email_is_changed_on_its_plan(client, db, two_tenants):
     _ready(client, db, alpha)
     sid = db.execute("SELECT id FROM email_schedules WHERE tenant_id = ?", (alpha,)).fetchone()[0]
     page = client.get(f"/tenants/{alpha}/schedules").get_data(as_text=True)
-    assert f"/schedules/{sid}/edit" not in page and "Edit plan" in page
+    assert f"/schedules/{sid}/edit" not in page and "Change its report plan" in page
 
     for response in (client.get(f"/schedules/{sid}/edit"), client.post(f"/schedules/{sid}/delete")):
         assert response.status_code == 302

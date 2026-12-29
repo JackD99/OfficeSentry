@@ -45,7 +45,7 @@
 {% block content %}
 {#- A client's email is a page of its Emails tab; the team's digests are pages under Email reports. -#}
 {% if tenant %}{{ tenant_header(tenant, 'schedules', back=('Emails', url_for('email.tenant_emails', tenant_id=tenant.id))) }}
-{% else %}<div class="crumbs"><a href="{{ url_for('email.overview') }}">Email reports</a><span>/</span><span>{{ heading }}</span></div>{% endif %}
+{% else %}<div class="crumbs"><a href="{{ url_for('email.overview') }}">To send</a><span>/</span><span>{{ heading }}</span></div>{% endif %}
 {% set tag = 'h2' if tenant else 'h1' %}
 <div class="page-head">
   <div><{{ tag }}{% if tenant %} class="page-title"{% endif %}>{{ heading }}</{{ tag }}>

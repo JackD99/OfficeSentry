@@ -569,7 +569,7 @@ main .tiles:not(.keep) .foot { grid-column: 1 / -1; }
 .sending .is-off :is(.name a, .say) { color: var(--muted); }
 .sending .sub { display: block; }
 /* What a page needs now and then, folded to a line each under its list. */
-.fold-list { display: grid; margin-top: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.fold-list { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .fold-card + .fold-card { border-top: 1px solid var(--border); }
 .fold-card > summary { display: flex; align-items: center; gap: var(--space-2-5); min-height: 44px; padding: var(--space-1-5) var(--space-5); cursor: pointer; list-style: none; }
 .fold-card > summary::-webkit-details-marker { display: none; }
@@ -596,7 +596,7 @@ main .tiles:not(.keep) .foot { grid-column: 1 / -1; }
 
 /* -- One client's month to approve (reporting_review.html), and its evidence ----------------------------------------- */
 .review-short { align-items: start; }
-.review-short > div { display: grid; gap: var(--space-4); min-width: 0; }
+.review-short > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); min-width: 0; }
 .review-short .card { margin: 0; }
 .review-short .lead-line { margin-top: 0; font-weight: 600; }
 .said-list { margin: var(--space-2) 0; padding-left: 1.2rem; }
@@ -624,3 +624,4 @@ main .tiles:not(.keep) .foot { grid-column: 1 / -1; }
 .saved-notice.bad { border-color: var(--bad); }
 @media print { .saved-notice { display: none; } }
 @media (max-width: 640px) { body:has(.approve-bar) .saved-notice { bottom: calc(76px + env(safe-area-inset-bottom)); } }
+@media (min-width: 641px) { .queue-table td:is([data-label="Client"], [data-label="Goes to"]) { min-width: 8em; } .queue-table .whats-new { min-width: 12em; } .queue-table .flags .pill { white-space: normal; } }

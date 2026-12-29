@@ -270,7 +270,7 @@ def test_clients_page_with_data(client, db, two_tenants):
     resp = client.get("/clients")
     assert resp.status_code == 200
     page = resp.get_data(as_text=True)
-    assert "<h1>Costs by client</h1>" in page and "Alpha Ltd" in page and "Bravo Inc" in page
+    assert "<h1>To propose</h1>" in page and "Alpha Ltd" in page and "Bravo Inc" in page
     assert "renewal" in page and 'id="client-table"' in page
 
 
@@ -281,8 +281,7 @@ def test_clients_sentence():
     ]
     data = home.Clients(rows, "GBP", "2026-10", "October 2026", 2)
     assert data.sentence(lambda v: f"£{v:,.0f}") == (
-        "2 renewals in the next 30 days; 1 report to approve for October 2026; £1,240 a month of licence waste"
-        " across 1 client."
+        "2 projects to propose; 2 renewals in the next 30 days; £1,240 a month of licence waste at 1 client."
     )
     unpriced = home.Clients(
         [home.ClientRow({"name": "A"}, None, None, 0, None, False, 0, 0, None)], "GBP", "2026-10", "October 2026", 0
@@ -291,7 +290,7 @@ def test_clients_sentence():
         "No renewals in the next 30 days; licence waste isn't counted until licence prices are set."
     )
     rows[1].lapsings = 1
-    assert data.sentence(str).startswith("1 subscription has lapsed and needs a decision; 2 renewals in")
+    assert data.sentence(str).startswith("1 subscription has lapsed and needs a decision; 2 projects to")
 
 
 def _subscriptions(*rows):
@@ -323,17 +322,17 @@ def test_a_lapsing_subscription_is_not_a_renewal(client, db, two_tenants, rows, 
     assert (row.renewal.when if row.renewal else None) == following
     assert bool(row.lapsing) == bool(lapsing)
 
-    # Each tile opens Coming up on exactly the subscriptions it counts.
+    # Each figure in the footnote opens Coming up on exactly the subscriptions it counts.
     make_user(db, "admin")
     login(client, "admin")
     page = client.get("/clients").get_data(as_text=True)
-    assert ("Lapsed, needs a decision" in page) == bool(lapsing)
-    for link, count in ((r"Open in Coming up", lapsing), (r'\s*<div class="label">Renewals in 30 days', renewals)):
-        if not count:
-            continue
-        href = unescape(re.search(rf'href="(/upcoming[^"]*)">{link}', page)[1])
-        listed = client.get(href.split("#")[0]).get_data(as_text=True)
-        assert re.search(rf'title="Rows shown of all rows">{count} of \d+<', listed), link
+    assert ("lapsed" in page.split("<main")[1].lower()) == bool(lapsing)
+    for link, count in (("The lapsed subscriptions", lapsing), ("he renewals in the next 30 days", renewals)):
+        found = re.search(rf'href="(/upcoming[^"]*)">[^<]*{link}', page)
+        assert bool(found) == bool(count), link
+        if count:
+            listed = client.get(unescape(found[1]).split("#")[0]).get_data(as_text=True)
+            assert re.search(rf'title="Rows shown of all rows">{count} of \d+<', listed), link
 
 
 @pytest.mark.parametrize("path", ["/today", "/clients"])
@@ -371,19 +370,16 @@ def test_sidebar_home_link(client, db, two_tenants):
     make_user(db, "admin")
     login(client, "admin")
     page = client.get("/today").get_data(as_text=True)
-    # The person's own home page comes first, says so and takes "g h"; the other one is under More.
+    # The person's own home page comes first, says so and takes "g h"; the other one is in Planning.
 
-    def places(page: str) -> tuple[str, str]:
-        menu = page[page.index('<nav class="nav bar-nav"') : page.index("</nav>")]
-        first, more = menu.split('<details class="menu more-nav">')
-        return first, more.split("</details>")[0]
+    def places(page: str) -> str:
+        return page[page.index('<nav class="nav bar-nav"') : page.index("</nav>")].split('<a href="/admin/settings"')[0]
 
-    first, more = places(page)
+    first = places(page)
     assert re.findall(r'<a href="([^"]+)"', first) == ["/today", "/upcoming", "/", "/reports"]
     assert re.search(r'href="/today" data-go="h".*?<span>Today</span> <span class="home-mark">Home</span></a>', first)
-    assert "home-mark" not in more
     client.post("/account/home", data={"home": "clients"})
-    first, more = places(client.get("/today").get_data(as_text=True))
+    first = places(client.get("/today").get_data(as_text=True))
     assert re.findall(r'<a href="([^"]+)"', first) == [
         "/today",
         "/clients",  # Planning opens on the home page it has
@@ -393,7 +389,7 @@ def test_sidebar_home_link(client, db, two_tenants):
     assert 'href="/today" class="active"' in first
     # The home page is one of Planning's pages, so that's where the mark and the shortcut go.
     assert re.search(r'href="/clients" data-go="h".*?<span>Planning</span> <span class="home-mark">', first)
-    assert first.count("home-mark") == 1 and "home-mark" not in more
+    assert first.count("home-mark") == 1
     assert 'class="brand" href="/home"' in page
 
 

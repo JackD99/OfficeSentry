@@ -321,7 +321,7 @@ def delete(group_id: int):
     if usage["digests"]:
         one = usage["digests"] == 1
         note += f" {plural(usage['digests'], 'email')} that covered it {'is' if one else 'are'} paused: edit"
-        note += f" {'it' if one else 'them'} under Email reports to choose who {'it covers' if one else 'they cover'}."
+        note += f" {'it' if one else 'them'} under To send to choose who {'it covers' if one else 'they cover'}."
     if usage["analysts"]:
         note += f" {plural(usage['analysts'], 'analyst')} lost the clients it gave them."
     flash(f"Deleted “{group['name']}”. Its clients are still here.{note}", "success")

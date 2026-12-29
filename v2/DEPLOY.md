@@ -199,7 +199,7 @@ To watch the worker: `docker compose logs -f worker`
 ### Hear about problems without signing in
 
 **Your team is told by itself** when the worker stops, a backup fails, the disk is over 85% full or most clients fail to
-collect. It goes by email to the people under *Email reports → Your team* (once *Email delivery* is set up), and to your
+collect. It goes by email to the people under *Planning → To send → Your team* (once *Email delivery* is set up), and to your
 Teams, Slack or webhook alert (once *Alerts* is set up). Each problem is sent when it starts, again every day it lasts,
 and once when it's fixed. To turn these off: *Settings → Alerts*, "Problems with Office Sentry".
 
