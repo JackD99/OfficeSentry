@@ -75,6 +75,7 @@ layout (`v2/tests/test_one_style_file.py` checks).
 - **A rule that differs names its layout**, `[data-design="compact"]` or `[data-design="modern"]`, right beside the
   rule it changes. In `app.css` put it in `:where()`, so it is as easy to override as the rule itself.
 - **Most rules name no layout.** If a fix seems to need one, first ask whether both are wrong.
+- **Say why in a comment.** They never reach the browser (`web/style_files.py`), so they cost nobody a slower page.
 - The saved choice still says `previous` for Compact and `compare` for Modern, in accounts and browsers. Only
   `web/appearance.py` needs to know.
 
@@ -286,7 +287,7 @@ Rules:
   itself, with a short note under each, and no box: they are read, not worked in. Put the figure that answers the page's
   question first; it is not set larger. Figures are in the text colour; one that needs someone has a dot in its status
   colour before its label (`tone-bad`, `tone-warn`). Words in a figure's place ("Not enough history") are set as text
-  (`_figure.html`). Inside a card, a few figures (`.mini-stats`) are one row split by lines. Figures that count the rows of a list on the same page are its choices instead (below).
+  (`_figure.html`). Figures that count the rows of a list on the same page are its choices instead (below).
 - **Choices** (`.strip` of `.pick-one`): which rows a list shows, in the list's own head beside its search, filters and
   download. *All* is first, then one for each figure that counts some of the rows, with how many. The one that's on is
   marked, and each is a link, so it can be sent to somebody. `list_choices` and `figure_choices` in `_summary.html` draw

@@ -160,17 +160,8 @@
   .compare-table:not(.stack-sm) .pick { min-width: 40px; padding: 6px; }
 }
 
-/* -- Which report this is (_across.html): its name, then whose data and from when ------------------------- */
-.report-head { align-items: flex-start; margin-bottom: var(--space-3); }
-.report-head .actions { padding-top: var(--space-1); }
+/* -- The line above a comparison (_across.html) ------------------------------------------------------------- */
 @media (max-width: 790px) {
-  /* The scope and the tools share a line, so the report starts higher. */
-  .page-head.report-head .actions { flex-wrap: nowrap; width: 100%; padding-top: 0; }
-  .page-head.report-head .actions .group-picker { flex: 1; width: auto; min-width: 0; min-height: 44px; }
-  .report-head .group-picker label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .report-head .group-picker select { flex: 1; max-width: none; }
-  .report-head .client-tools { flex: none; }
-  .report-head .client-tools > summary { min-height: 44px; }
   /* The table's name and its downloads share one too; the report's own page has its description. */
   .compare-head.toolbar { align-items: center; gap: var(--space-2); }
   .compare-head.toolbar:not(:has(.search)) { flex-wrap: nowrap; }
