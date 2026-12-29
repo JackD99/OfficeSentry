@@ -161,3 +161,17 @@ def test_a_page_leaves_a_very_large_client_to_the_worker(client, db, two_tenants
     assert large in asked
     built = {r[0] for r in db.execute("SELECT tenant_id FROM rollup_cache UNION SELECT tenant_id FROM summary_cache")}
     assert small in built and large not in built
+
+
+def test_a_page_doesnt_ask_for_figures_while_the_client_is_being_read(db, two_tenants):
+    """Every data source that finishes puts them out of date, so pages had them worked out again and again through a
+    client's collection. The worker asks once the last one is done."""
+    alpha, beta = two_tenants
+    run = store.enqueue_run(db, alpha, "users", "schedule")
+    db.execute("UPDATE runs SET status = 'running' WHERE id = ?", (run,))
+    precomputed.queue_missing(db, [alpha, beta])
+    asked = "SELECT tenant_id FROM tasks WHERE kind = 'precompute' AND status = 'queued' ORDER BY id"
+    assert [r["tenant_id"] for r in db.execute(asked)] == [beta]
+    db.execute("UPDATE runs SET status = 'succeeded' WHERE id = ?", (run,))
+    precomputed.queue_missing(db, [alpha, beta])
+    assert [r["tenant_id"] for r in db.execute(asked)] == [beta, alpha]

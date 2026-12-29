@@ -602,10 +602,14 @@ def queue(conn, tenant_id: int, rebuild: bool = False) -> int:
 
 
 def queue_missing(conn, tenant_ids: list[int]) -> None:
-    """Ask the worker for the rows a page left out. A busy database only means the next page view asks."""
+    """Ask the worker for the rows a page left out, unless the client is being read just now: each data source that
+    finishes puts its rows out of date, and the worker works them out once the last one has. A busy database only
+    means the next page view asks."""
     try:
+        reading = {r["tenant_id"] for r in conn.execute("SELECT tenant_id FROM runs WHERE status = 'running'")}
         for tenant_id in tenant_ids:
-            queue(conn, tenant_id)
+            if tenant_id not in reading:
+                queue(conn, tenant_id)
     except sqlite3.OperationalError:
         log.warning("Couldn't queue the rows a page left out", exc_info=True)
 
