@@ -75,6 +75,7 @@ layout (`v2/tests/test_one_style_file.py` checks).
 - **A rule that differs names its layout**, `[data-design="compact"]` or `[data-design="modern"]`, right beside the
   rule it changes. In `app.css` put it in `:where()`, so it is as easy to override as the rule itself.
 - **Most rules name no layout.** If a fix seems to need one, first ask whether both are wrong.
+- **Say why in a comment.** They never reach the browser (`web/style_files.py`), so they cost nobody a slower page.
 - The saved choice still says `previous` for Compact and `compare` for Modern, in accounts and browsers. Only
   `web/appearance.py` needs to know.
 
