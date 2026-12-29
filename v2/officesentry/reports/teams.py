@@ -25,7 +25,7 @@ from ..values import as_text
 from .data_reports import NOT_CHECKED, DataReport, Rows, Section, Tile
 from .registry import report
 from .sharepoint import NOT_KNOWN
-from .site_page import matches_group
+from .site_page import is_group_site, url_key
 
 NOT_COLLECTED = "Teams haven't been collected yet. Refresh Teams on the client page."
 INACTIVE_DAYS = 90
@@ -66,12 +66,19 @@ def _status(snap: TenantSnapshot) -> dict:
 
 def _site_used(snap: TenantSnapshot) -> Callable[[dict], date | None]:
     """When a team's own site was last used: people can work in its files and never open Teams."""
-    sites = [s for s in usage_sites(snap) or [] if s.get("lastActivityDate")]
+    found: dict[str, tuple[int, str]] = {}  # by the owner's address and by the end of its own, the first one listed
+    for n, site in enumerate(usage_sites(snap) or []):
+        if not site.get("lastActivityDate") or not is_group_site(site):
+            continue
+        used = (n, site["lastActivityDate"])
+        found.setdefault(as_text(site.get("ownerPrincipalName")).lower(), used)
+        if (path := url_key(site.get("url")).rpartition("/sites/"))[1]:
+            found.setdefault(f"/{path[2]}", used)
 
     def last(team: dict) -> date | None:
-        mail = as_text(team.get("mail"))
-        found = next((s for s in sites if matches_group(s, mail)), None) if mail else None
-        return parse_day(found["lastActivityDate"]) if found else None
+        mail = as_text(team.get("mail")).lower()
+        mine = [found[k] for k in (mail, f"/{mail.split('@')[0]}") if k in found] if mail else []
+        return parse_day(min(mine)[1]) if mine else None
 
     return last
 

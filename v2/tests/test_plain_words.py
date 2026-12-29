@@ -11,6 +11,7 @@ from officesentry.reports.cells import in_print
 from officesentry.reports.paper_links import Links
 from officesentry.reports.papers.documents import _month_said
 from officesentry.reports.papers.model import Ask, Owner, Story, in_words
+from officesentry.reports.site_page import matches_group
 
 
 @pytest.mark.parametrize(
@@ -157,6 +158,27 @@ def test_one_job_has_no_card_saying_the_same_again():
     job = lambda n: detailed.Sheet(f"j{n}", "", "Put these right", "", [], 1, "red", True)  # noqa: E731
     assert detailed.Detailed(jobs=[job(1)]).cards == []
     assert len(detailed.Detailed(jobs=[job(1), job(2)]).cards) == 2
+
+
+def test_a_teams_site_is_found_as_its_page_finds_it(monkeypatch):
+    def site(n, day, **more):
+        base = {"template": "Group", "url": f"https://a.sharepoint.com/sites/{n}", "lastActivityDate": day}
+        return base | more
+
+    sites = [
+        site("sales", "2026-01-01", deleted=True),
+        site("old-name", "2026-01-02", ownerPrincipalName="Sales@a.example"),
+        site("Sales", "2026-01-03"),
+        site("hr", "2026-01-04", template="Communication site"),
+        site("ops", "2026-01-05"),
+        site("ops2", ""),
+    ]
+    monkeypatch.setattr(teams, "usage_sites", lambda snap: sites)
+    used = teams._site_used(None)
+    for mail in ("sales@a.example", "OPS@a.example", "hr@a.example", "ops2@a.example", "", None):
+        near = next((s for s in sites if s["lastActivityDate"] and matches_group(s, mail or "")), None)
+        assert used({"mail": mail}) == (date.fromisoformat(near["lastActivityDate"]) if near else None), mail
+    assert used({"mail": "sales@a.example"}) == date(2026, 1, 2)
 
 
 def test_a_team_isnt_unused_while_its_site_is_used_or_nobody_knows():
