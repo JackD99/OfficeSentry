@@ -52,6 +52,7 @@ None.
 - **The *Not encrypted* figure on *Devices* counts company computers only**, as the encryption check always has. Personal ones are in the table as *Personal computer, not encrypted*, at low importance. Its trend starts again from the first night after the update.
 - Pages have about a quarter less to download before they first draw: the style files a browser keeps went from 84 KB to 60 KB as they're sent.
 - In Compact on a phone, buttons are as tall as in Modern, so they're easier to press.
+- Updated Caddy, restic to 0.20.0 (the optional off-site backups) and cloudflared to 2026.12.2. An existing off-site backup carries on as it is.
 
 ### Security
 
