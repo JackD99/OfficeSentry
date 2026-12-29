@@ -59,6 +59,9 @@ def site(tmp_path_factory):
             mp.setattr(system_health, "schema_version", lambda conn: SCHEMA)
             mp.setattr(system_health, "latest_version", lambda: SCHEMA)
             cfg, ids, passwords, _ = screenshots.build_site(tmp_path_factory.mktemp("ui") / "data")
+            # Each install names a route to admin by a code of its own, so a wide one would fail Findings' screenshots.
+            with closing(connect(cfg.db_path)) as conn, conn:
+                conn.execute("UPDATE findings SET subject = 'Route V6YVZSJ3' WHERE subject GLOB 'Route ????????'")
             with screenshots.Server(cfg) as server:
                 server.beat()  # a fresh worker heartbeat, so no "worker stopped" banner
                 yield server, ids, passwords
