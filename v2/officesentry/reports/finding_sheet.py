@@ -54,7 +54,6 @@ REPEATED = frozenset({*SOURCES, "shared-files", "risky-users"})
 SUMMARY_PARTS = ("mfa", "roles", "licences", "devices")  # one line each, in this order
 TABLE_ROWS = 4  # how many rows of a table-only part go in its fact
 EVIDENCE_LIMIT = 12
-ELSEWHERE_LIMIT = 8
 TITLE_MAX = 140  # characters of what was found in a ticket's or an email's title
 
 
