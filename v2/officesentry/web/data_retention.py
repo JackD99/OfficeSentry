@@ -144,7 +144,7 @@ def save():
 
 
 @bp.get("/retention/distributors-bills.xlsx")
-@needs("settings.manage", kind="admin")
+@needs("settings.manage", "export", kind="admin")
 def saved_bills_file():
     """Every distributor's bill saved before 2.32. They have what the MSP pays, so only an Administrator gets them."""
     if not bills.any_saved(g.db):

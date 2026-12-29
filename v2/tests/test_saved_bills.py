@@ -87,6 +87,8 @@ def test_an_updated_install_keeps_its_bills_and_downloads_them(upgraded):
     ]
     logged = conn.execute("SELECT detail FROM audit_log WHERE action = 'report_downloaded'").fetchall()
     assert [r["detail"] for r in logged] == ["distributors-bills.xlsx"]
+    boss.post("/admin/trouble/lock")
+    assert boss.get(FILE).status_code == 503  # nothing leaves while somebody may have got in
 
 
 def test_only_an_administrator_downloads_them(upgraded):
