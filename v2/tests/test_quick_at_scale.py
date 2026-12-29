@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from officesentry import state_history, store
+from officesentry import state_history, store, tasks
 from officesentry.reports import data_reports, precomputed
 from officesentry.snapshot import TenantSnapshot
 from tests.test_state_history import _collect
@@ -66,3 +66,16 @@ def test_the_library_asks_the_same_of_every_report_as_one_at_a_time(db, two_tena
         together, alone = (precomputed.Rows(db, kind, tenants, now, facts=f) for f in (facts, None))
         for t in tenants:
             assert together.fingerprint(t) == alone.fingerprint(t), key
+
+
+def test_a_very_large_clients_figures_wait_for_everybody_elses(db, two_tenants):
+    large, small = two_tenants
+    _collect(db, large, {"user": [("u1", {"displayName": "Ann"})]})
+    db.execute("UPDATE runs SET object_count = 6000 WHERE tenant_id = ?", (large,))
+    precomputed.queue(db, large)
+    precomputed.queue(db, small)
+    order = []
+    while task := tasks.claim_next(db):
+        order.append(task["tenant_id"])
+        db.execute("UPDATE tasks SET status = 'succeeded' WHERE id = ?", (task["id"],))
+    assert order == [small, large]

@@ -980,6 +980,11 @@ def _accounts(conn, tenant_id: int) -> int:
     return row["object_count"] if row else 0
 
 
+def is_big(conn, tenant_id: int) -> bool:
+    """Whether working out this client's figures takes minutes rather than seconds."""
+    return _accounts(conn, tenant_id) > BIG
+
+
 def across(
     conn,
     tenants,
@@ -1009,7 +1014,7 @@ def across(
     out = []
     for t in tenants:
         try:
-            late = stop is not None and (monotonic() > stop or _accounts(conn, t["id"]) > BIG)
+            late = stop is not None and (monotonic() > stop or is_big(conn, t["id"]))
             summary = _summary(conn, t, days, now, stored, current if len(tenants) == 1 else None, late)
         except Exception as exc:
             logging.getLogger(__name__).exception("Change report failed for tenant %s", t["id"])

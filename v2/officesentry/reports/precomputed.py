@@ -108,6 +108,7 @@ log = logging.getLogger(__name__)
 
 KIND = "precompute"  # the task kind
 PRIORITY = tasks.PRIORITY_BACKGROUND - 1  # after approvals and emails, which people wait for
+PRIORITY_BIG = PRIORITY - 1  # one takes minutes, and every other client's figures would wait for it
 ISO = "%Y-%m-%dT%H:%M:%SZ"
 PENDING = "Still being worked out"  # why a client has no figures on a page that ran out of time
 
@@ -559,7 +560,9 @@ def queue(conn, tenant_id: int, rebuild: bool = False) -> int:
     this one is). A rebuild asked for while the tenant's refresh is already running is queued behind it under
     its own key, since the running one read its payload when it started and would finish without rebuilding. Every
     one that's running is told as well (``_refresh_task``): it may end last, and would store rows built from what it
-    read before, such as data deleted since."""
+    read before, such as data deleted since. A very large client goes after the others."""
+    from . import month_changes  # it imports this module
+
     key = f"{KIND}:{tenant_id}"
     if rebuild:
         conn.execute(
@@ -573,7 +576,7 @@ def queue(conn, tenant_id: int, rebuild: bool = False) -> int:
         KIND,
         key=key,
         tenant_id=tenant_id,
-        priority=PRIORITY,
+        priority=PRIORITY_BIG if month_changes.is_big(conn, tenant_id) else PRIORITY,
         payload={"rebuild": True} if rebuild else None,
     )
     if rebuild:
