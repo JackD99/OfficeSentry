@@ -48,7 +48,7 @@ None.
 - **Who does it, what we need from you, and the cost** are beside every suggestion in the monthly review, the client's home page and the report email. No price is ever guessed: it reads *Ask us about the cost*.
 - **A review page that says which one the client sees**, at the top of your team's copy.
 - Clients who have nothing to open yet get a page that says so and who to ask, instead of an empty review.
-- **An account that may be stolen says so first.** When the signs point to it, a person's page opens with a warning, the signs, and what to do in Microsoft, in order. If your role can't open a report the signs come from, the page says which. Office Sentry still only reads: the steps are yours to take.
+- **An account that may be stolen says so first.** When the signs point to it, a person's page opens with a warning, the signs, and what to do in Microsoft, in order. If your role can't open a report the signs come from, the page says which. Office Sentry still only reads: the steps are yours to take. A client who can open the page is told to get in touch with you instead, with your support contact or their own.
 
 ### Changed
 

@@ -636,6 +636,7 @@ main .tiles:not(.keep) .foot { grid-column: 1 / -1; }
   .brief tr.status-row > th { display: block; padding: var(--space-2) var(--space-4); border: 0; }
   .brief tr > .fig { grid-area: 1 / 2; text-align: right; }
   .brief tr > .say { grid-area: 2 / 1 / auto / -1; overflow: hidden; font-size: var(--fs-sm); text-overflow: ellipsis; white-space: nowrap; }
+  .brief tr > .say:has(a) { overflow: visible; white-space: normal; } /* a link is never cut short */
 }
 .sending td { vertical-align: middle; }
 .sending td.act { padding-block: var(--space-0-5); white-space: nowrap; }

@@ -136,8 +136,8 @@ input::-webkit-date-and-time-value { text-align: left; }
 .table-scroll[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .more-fields { display: none; }
 @media (max-width: 640px) {
-  table.brief :is(tr:not(.all-fields) > td.extra, td.blank) { display: none !important; }
-  table.brief .more-fields { display: flex; justify-content: flex-start; width: 100%; min-height: 44px; padding-inline: 0; color: var(--accent); }
+  table.few-fields :is(tr:not(.all-fields) > td.extra, td.blank) { display: none !important; }
+  table.few-fields .more-fields { display: flex; justify-content: flex-start; width: 100%; min-height: 44px; padding-inline: 0; color: var(--accent); }
 }
 
 /* -- AI assistants (assistants.html, assistant_connect.html) ------------------------------------------------ */
