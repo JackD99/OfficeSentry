@@ -398,6 +398,8 @@ and locked ones can't be deleted early. If someone may have read the bucket as w
 
 ## How security is checked
 
+What Office Sentry promises, who might attack it and what stops them is in the [assurance case](v2/docs/assurance-case.md). <!-- since 2.32.0 -->
+
 Every change goes through the same checks, whoever wrote it, and isn't merged until they pass
 ([CONTRIBUTING.md](CONTRIBUTING.md#how-changes-are-checked)). The ones that guard security (the tests are
 in `v2/tests/`):
@@ -457,9 +459,16 @@ It passes only for an image this repository's workflow built; anything else, or 
 Releases up to 2.2.0 signed each platform's build but not the multi-platform image the version tags point at,
 so for those, check the digest the release notes list instead (`oci://ghcr.io/jackd99/officesentry@sha256:…`).
 
-The files attached to a release (`install.sh`, `docker-compose.yml`, `Caddyfile`, `env.example` and `jobs.sh`) aren't
-signed. `install.sh` downloads the others over HTTPS from its own release and doesn't check the image's signature, so a
-first install trusts GitHub. To check the image first, run the command above, then install. The Update button checks the
+From 2.32.0, the files attached to a release (`install.sh`, `docker-compose.yml`, `Caddyfile`, `env.example` and
+`jobs.sh`) are signed the same way. To check one you've downloaded:
+
+```bash
+gh attestation verify install.sh --repo JackD99/OfficeSentry
+```
+
+That says this repository's workflow made the file, not which release it's from. `install.sh` names its release near the
+top, on the line that starts with `RELEASE=`. It downloads the other files over HTTPS from that release and checks neither
+their signatures nor the image's, so a first install that skips these commands trusts GitHub. The Update button checks the
 signature every time.
 
 What goes into the image is pinned too: Python packages from hash-pinned lock files that CI audits for known

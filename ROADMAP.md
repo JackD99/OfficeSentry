@@ -1,7 +1,7 @@
 # Roadmap
 
 Office Sentry is a read-only Microsoft 365 reporting tool for MSPs. This page says what's
-planned, roughly in order. It has no dates, and it changes as I learn what other MSPs need.
+planned for at least the next year, roughly in order. It has no dates, and it changes as I learn what other MSPs need.
 Ideas and questions are welcome in
 [Discussions](https://github.com/JackD99/OfficeSentry/discussions).
 

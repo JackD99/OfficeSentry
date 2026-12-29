@@ -49,6 +49,15 @@ or put `COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml` in `.env`.
 The local image is called `officesentry:local`, so it is never mistaken for
 a release.
 
+The Python package comes out the same, byte for byte, each time it's built from
+the same commit with the same tools (`pip install build`, then from `v2/`):
+
+```bash
+SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) python -m build --wheel
+```
+
+The Docker image doesn't: its layers hold the time they were made.
+
 ### Dependencies
 
 `pyproject.toml` lists what Office Sentry needs. What it actually installs
@@ -63,6 +72,11 @@ tests', the website's and CI's own locks. The tools CI installs for itself
 (`.github/requirements-ci.txt`) are locked the same way, from
 `.github/requirements-ci.in`: from `.github/`, `pip-compile --generate-hashes
 --strip-extras --output-file requirements-ci.txt requirements-ci.in`.
+
+Add a dependency only when Python itself, or one that's already here, can't do
+the job well. It has to be maintained, come from PyPI and have a licence that
+fits the AGPL-3.0. The lock files record every package, version and hash, and
+the image's SBOM lists what a release really holds.
 
 Dependabot refreshes both every Monday. To change a dependency yourself, edit
 `pyproject.toml`, then from `v2/` with Python 3.12 (the image's):
@@ -98,6 +112,11 @@ ruff format .       # CI fails on unformatted code (ruff format --check)
 ruff check .
 pytest -n auto      # plain `pytest` runs one test at a time, easier for debugging
 ```
+
+Python follows [PEP 8](https://peps.python.org/pep-0008/), as Ruff's formatter and
+the rules chosen in `v2/pyproject.toml` apply it (mistakes, import order, likely
+bugs, security and outdated syntax). JavaScript has no linter: match the file
+you're in.
 
 A change to a shell script (`v2/deploy/`, `.github/scripts/`) is also checked
 with [ShellCheck](https://www.shellcheck.net) at its strictest level:
@@ -254,7 +273,8 @@ The same gates apply to every change, whoever wrote it:
   page at four widths to catch layouts that break.
 
 The project's direction, scope and releases are decided by its maintainer,
-[@JackD99](https://github.com/JackD99).
+[@JackD99](https://github.com/JackD99). [GOVERNANCE.md](GOVERNANCE.md) says how,
+and who can reach what.
 
 ## Issues, labels and conduct
 
@@ -312,7 +332,7 @@ does the work. To make a release:
    signs their provenance, publishes `ghcr.io/jackd99/officesentry:2.1.0` (and `2.1`,
    `2` and `latest`) and signs that published image's provenance too (what
    `gh attestation verify` checks; SECURITY.md, "Checking a release"),
-   creates the `v2.1.0` tag and the GitHub release with
+   signs the install files the same way, creates the `v2.1.0` tag and the GitHub release with
    the notes and install files, and removes images older than the last three
    releases. Nothing is published until the checks and the scan have passed.
    A run takes about 5 Actions minutes, which are free for a public repository.

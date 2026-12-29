@@ -17,7 +17,7 @@ name: Release
 #      one multi-platform image when there is an arm64 build, whose provenance is signed too, since that is the
 #      digest the tags name and servers pull;
 #   5. the GitHub release is created, with the tag (when it doesn't exist yet), the changelog section and the
-#      files needed to install it (a candidate is a pre-release), and old images are removed from GHCR
+#      files needed to install it, signed like the image (a candidate is a pre-release), and old images are removed from GHCR
 #      (scripts/prune_images.py says which stay).
 # The arm64 image and the signed attestations need a public repository (free Arm runners, and attestations
 # work there); both check github.event.repository.private, so a private fork skips them by itself.
@@ -374,6 +374,9 @@ jobs:
     permissions:
       contents: write
       packages: write
+      # Signed install files (attest-build-provenance).
+      id-token: write
+      attestations: write
     env:
       TAG: ${{ needs.check.outputs.tag }}
       VERSION: ${{ needs.image.outputs.version }}
@@ -395,6 +398,7 @@ jobs:
             if [ "$SIGNED" = true ]; then
               echo "To check it was built by this repository's release workflow from the \`$TAG\` tag:"
               echo "\`gh attestation verify oci://$IMAGE:$VERSION --repo $GITHUB_REPOSITORY\`"
+              echo "The files below are signed too: \`gh attestation verify install.sh --repo $GITHUB_REPOSITORY\`"
               echo "([SECURITY.md, \"Checking a release\"](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/SECURITY.md#checking-a-release))."
             fi
             echo
@@ -420,6 +424,13 @@ jobs:
           # The one-command install, which installs this release and no other.
           sed "s/^RELEASE=latest .*/RELEASE=$TAG/" v2/deploy/install.sh > "$RUNNER_TEMP/files/install.sh"
           grep -qx "RELEASE=$TAG" "$RUNNER_TEMP/files/install.sh"
+      # SECURITY.md, "Checking a release". The glob takes every file that was written above, and the release
+      # attaches no others (tests/test_release.py).
+      - name: Sign the install files
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/files/*
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
