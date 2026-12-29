@@ -144,6 +144,8 @@ def person(conn, profile: Profile, link: str = "", leaver: bool = True) -> str:
     now = profile.generated_at
     lines = [_title(profile.tenant["name"], profile.name, profile.attention, _open(profile, now))]
     lines.append(_fact("Account", profile.upn or profile.name))
+    if profile.stolen:
+        lines += profile.stolen.lines()
     last = last_sign_in(profile.user)
     for tile in profile.tiles:
         if tile.part == "attention":

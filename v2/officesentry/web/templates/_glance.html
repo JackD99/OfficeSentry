@@ -12,8 +12,10 @@
 
 {#- The answer in a sentence, and the facts behind it. Each opens its part of the page. -#}
 {% macro answer(g, read) -%}
-<div class="callout lead-answer {{ g.tone }}" id="answer">{{ icon(ICON.get(g.tone, 'person')) }}
+<div class="callout {{ 'stolen' if g.stolen else 'lead-answer' }} {{ g.tone }}" id="answer">{{ icon(ICON.get(g.tone, 'person')) }}
   <div><strong>{{ g.lead }}</strong>
+    {% if g.stolen %}<ol class="stolen-steps">{% for s in g.stolen.steps %}<li>{{ s.text }}{% if s.part %} <a href="#part-{{ s.part }}">Show me</a>{% endif %}</li>{% endfor %}</ol>
+    {{ caller() if caller }}{% endif %}
     <ul class="answer-facts">
       {% for f in g.facts %}<li>{{ _dot(f.tone) }}{% if f.part %}<a href="#part-{{ f.part }}">{{ f.label }}</a>{% else %}{{ f.label }}{% endif %}: {{ f.value }}</li>{% endfor %}
       {% if read %}<li>Read {{ ts(read) }}</li>{% endif %}
@@ -68,7 +70,8 @@
   </details>
   {% endif %}
   {% if page.findings is none %}<p class="footnote">You can't open findings for this client, so they aren't shown here.</p>{% endif %}
-  {% if summary %}<details class="checked-reports"><summary>{{ summary }}</summary>{{ in_reports(page.followed, page.name) }}</details>{% endif %}
+  {% if summary %}<details class="checked-reports"><summary>{{ summary }}</summary>{{ in_reports(page.followed, page.name, page.left_out) }}</details>
+  {% elif page.left_out %}<p class="footnote">{{ page.left_out }}</p>{% endif %}
   {{ caller() if caller }}
 </section>
 {%- endmacro %}

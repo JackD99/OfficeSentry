@@ -773,6 +773,11 @@ svg.in-place .unread { fill: var(--border); }
 /* -- A person's page and a device's: the answer first, and the rest folded to a line each. -------------------- */
 .person-head h1 { font-size: var(--fs-xl); line-height: 1.3; word-break: break-word; }
 .lead-answer { margin-bottom: var(--space-4); }
+/* An account that may be stolen: why, then what to do in Microsoft, above everything else on the page. */
+.callout.stolen { margin-bottom: var(--space-4); }
+.callout.stolen strong { font-size: var(--fs-md); font-weight: 600; }
+.stolen-steps { margin: var(--space-2) 0; padding-left: var(--space-5); }
+.stolen-steps li { padding: 1px 0; }
 .answer-facts { list-style: none; margin: var(--space-1) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-0-5) var(--space-5); font-size: var(--fs-sm); }
 .answer-facts .dot, .at-hand dd > .dot { margin-right: var(--space-1-5); vertical-align: 1px; }
 .grid-main.glance { align-items: start; }
