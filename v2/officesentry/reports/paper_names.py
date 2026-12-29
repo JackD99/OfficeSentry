@@ -8,11 +8,12 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import replace
 
+from ..outsiders import from_outside
 from ..snapshot import TenantSnapshot
 from .cells import in_print
 from .papers.model import Owner, in_words
 
-ADDRESS = re.compile(r"[\w.+'’-]+(?:#EXT#)?@[\w-]+(?:\.[\w-]+)+", re.I)
+ADDRESS = re.compile(r"(?<![\w.+'’-])[\w.+'’-]+(?:#EXT#)?@[\w-]+(?:\.[\w-]+)+", re.I)
 OPENS_WITH = re.compile(r"\d{1,3}(?=[ -][a-z])")
 
 
@@ -23,7 +24,8 @@ def of(conn, tenant) -> Callable[[], dict[str, str]]:
 
 def _people(snap: TenantSnapshot) -> dict[str, str]:
     """Names by lower-cased address. A shared mailbox is known by its address, and two people with one name can only
-    be told apart by theirs."""
+    be told apart by theirs. So is somebody from outside: whoever invited them chose the name, and the address says
+    where they're from."""
     boxes = snap.objects("mailboxes", "mailbox") or []
     shared = {b.get("_id") for b in boxes if b.get("RecipientTypeDetails") not in (None, "UserMailbox")}
     shared |= {str(b.get("PrimarySmtpAddress")).lower() for b in boxes if b.get("_id") in shared}
@@ -32,6 +34,8 @@ def _people(snap: TenantSnapshot) -> dict[str, str]:
     held = Counter(u["displayName"].strip().lower() for u in users)
     out: dict[str, str] = {}
     for u in users:
+        if from_outside(u):
+            continue
         for key in ("userPrincipalName", "mail"):
             address = u.get(key)
             if isinstance(address, str) and address and address.lower() not in shared:

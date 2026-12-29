@@ -269,11 +269,13 @@ PLAIN = tuple(
 )
 # Says that something else on the list matters, not what it is.
 HOLLOW = re.compile(r"People to look at first|look at first$|couldn't be checked, so nothing", re.I)
+RULE = re.compile(r'^(Inbox rule )?".*"(?=:| forwards )', re.I)  # a rule's name: whoever made it chose the words
 DEVICE = re.compile(r"\b([A-Z][A-Z0-9]+(?:-[A-Z0-9]+)+)\b")
 
 
 def plain(what: str, area: str = "") -> Plain | None:
     """The owner's words for one thing, or None when there are none yet."""
+    what = RULE.sub(r"\1", what)
     line = f"{area}: {what}"
     # What was found says more than the check's own name, which can be about somebody else's problem as well.
     found = next((p for p in PLAIN if re.search(p.found, what)), None)
@@ -296,7 +298,7 @@ def asks(todo: list[dict]) -> tuple[list[Ask], list[str]]:
     out, short = [], []
     for x in todo:
         what, area = str(x["What"]), str(x["Area"])
-        if HOLLOW.search(area) or HOLLOW.search(what):
+        if HOLLOW.search(area) or HOLLOW.search(RULE.sub("", what)):
             continue
         if p := plain(what, area):
             made, said = Ask(p.title, p.why, p.you), p.short or p.why

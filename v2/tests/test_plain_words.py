@@ -1,5 +1,6 @@
 """What a PDF says in the owner's words: names for addresses, words for numbers, and what we'd do about each thing."""
 
+import time
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
@@ -19,10 +20,18 @@ from officesentry.reports.papers.model import Ask, Owner, Story, in_words
         ("ann@fabrikam.example", "ann@fabrikam.example"),
         ("1,484.8 GB of 1,024 GB", "1.45 TB of 1.00 TB"),
         ("999.9 GB", "999.9 GB"),
+        ("Notes_#EXT# and x#EXT#@a.example", "Notes_#EXT# and x#EXT#@a.example"),
     ],
 )
 def test_addresses_and_sizes_are_printed_as_people_know_them(said, printed):
     assert in_print(said) == printed
+
+
+def test_a_long_made_up_name_doesnt_hold_a_pdf_up():
+    began = time.monotonic()
+    for text in ("a_" * 20_000 + "#EXT#", "a.b_" * 10_000 + "# @"):
+        assert in_print(text) == text and paper_names.ADDRESS.sub("", text) == text
+    assert time.monotonic() - began < 5
 
 
 def test_numbers_that_start_a_story_are_words():
@@ -47,6 +56,16 @@ def test_a_summary_says_names_and_leaves_what_was_typed():
     assert said.lists == [("Done", ["Moved Ann Kowalski"], "")]
 
 
+def test_a_guest_keeps_their_address():
+    """Whoever invited them chose the name, so "Finance team" could be anybody's mailbox."""
+    guest = {"_id": "g", "displayName": "Finance team", "userType": "Guest", "mail": "x@else.example"}
+    guest["userPrincipalName"] = "x_else.example#EXT#@a.example"
+    snap = SimpleNamespace(objects=lambda collector, kind: [guest] if kind == "user" else [])
+    names = paper_names._people(snap)
+    said = paper_names.say(Owner(Story("", "Goes to x@else.example"), "", [guest["userPrincipalName"]]), names)
+    assert said.story.deck == "Goes to x@else.example" and said.text == ["x@else.example"]
+
+
 def test_two_people_with_one_name_and_shared_mailboxes_keep_their_addresses():
     def user(n, name):
         return {"_id": f"u{n}", "displayName": name, "userPrincipalName": f"p{n}@a.example"}
@@ -68,6 +87,9 @@ def test_two_people_with_one_name_and_shared_mailboxes_keep_their_addresses():
             "Stop the mail being sent",
         ),
         ('Inbox rule ".": Moves to RSS Feeds mail mentioning invoice.', "Forwarding", "Remove a rule that hides mail"),
+        ('Inbox rule "known weakness": Moves to RSS Feeds.', "Inbox rules", "Remove a rule that hides mail"),
+        ('Inbox rule "People to look at first": Moves to RSS Feeds.', "Forwarding", "Remove a rule that hides mail"),
+        ('"No sign-in for": Moves to RSS Feeds', "Inbox rules hide mail", "Remove a rule that hides mail"),
         ('Inbox rule "Copy to home": Forwards to a@home.example.', "Forwarding", "Remove a rule that sends mail"),
         (
             "DESK-SMITH03 has 4 known weaknesses. Update 7-Zip.",

@@ -76,15 +76,21 @@ def display(value) -> str:
     return text
 
 
-GUEST = re.compile(r"([\w.+'’-]+)_([\w-]+(?:\.[\w-]+)+)#EXT#@[\w-]+(?:\.[\w-]+)+", re.I)
+GUEST = re.compile(r"(?<![\w.+'’-])([\w.+'’-]+)#EXT#@[\w-]+(?:\.[\w-]+)+", re.I)
+DOMAIN = re.compile(r"[\w-]+(?:\.[\w-]+)+")
 SIZE = re.compile(r"\b(\d{4,}|\d{1,3}(?:,\d{3})+)(\.\d+)? GB\b")
+
+
+def _own_address(found: re.Match) -> str:
+    name, _, domain = found[1].rpartition("_")
+    return f"{name}@{domain}" if name and DOMAIN.fullmatch(domain) else found[0]
 
 
 def in_print(text: str) -> str:
     """Words as a PDF says them: a guest by their own address ("ann@theirs.com" for ann_theirs.com#EXT#@ours.com),
     and a thousand GB or more in TB."""
     if "#" in text:
-        text = GUEST.sub(r"\1@\2", text)
+        text = GUEST.sub(_own_address, text)
     if " GB" in text:
         text = SIZE.sub(lambda m: f"{float(m[1].replace(',', '') + (m[2] or '')) / 1024:.2f} TB", text)
     return text
