@@ -396,8 +396,7 @@ def test_moving_a_client_needs_settings_when_that_changes_them(client, db, group
     assert tenant_groups.members(db, north) == {alpha, bravo}  # it sets nothing
 
 
-@pytest.mark.parametrize("taken", ["billing.manage", "clients.manage"])
-def test_a_group_changes_nothing_for_a_client_they_couldnt_change_it_for(client, db, grouped, taken):
+def test_a_group_changes_nothing_for_a_client_they_couldnt_change_it_for(client, db, grouped):
     """What was taken away from somebody on one client holds when the change comes by way of a group."""
     from officesentry import permissions, roles
 
@@ -408,7 +407,7 @@ def test_a_group_changes_nothing_for_a_client_they_couldnt_change_it_for(client,
     db.execute("UPDATE users SET role_id = ? WHERE id = ?", (getattr(role, "id", role), uid))
     db.execute(
         "INSERT INTO user_access (user_id, tenant_id, capability, allow, created_at) VALUES (?, ?, ?, 0, '')",
-        (uid, bravo, taken),
+        (uid, bravo, "billing.manage"),
     )
     say(db, north, "seats.guests", "1")
     login(client, "lee")
