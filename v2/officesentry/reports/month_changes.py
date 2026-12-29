@@ -27,7 +27,7 @@ import zlib
 from base64 import b64decode, b64encode
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from time import monotonic
 
@@ -994,7 +994,7 @@ def across(
 
     Without ``now`` (the pages, which show the present), each tenant's change count and areas come
     from its stored row (``precomputed``) while that's current, and are built and stored when it
-    isn't (always, with ``rebuild``). New and fixed findings and the key figures are read live.
+    isn't (always, with ``rebuild``), with the key figures. New and fixed findings are read live.
     ``opens(tenant id)`` says what the person opens on each client (``narrowed``); stored rows hold every
     area's counts, never one person's.
 
@@ -1065,6 +1065,7 @@ def _summary(
                 "has_baseline": summary.has_baseline,
                 "key": _pack(said_once.pack(summary.key)),
                 "review": summary.review,
+                "figures": [asdict(f) for f in summary.figures.values()],
             },
         )
         return summary
@@ -1076,7 +1077,9 @@ def _summary(
         len(new),
         sum(1 for r in new if r["severity"] in ("critical", "high")),
         len(resolved_since(conn, tenant["id"], since_iso)),
-        {f.key: f for f in _figures(conn, tenant["id"], since_iso, apps=False)},
+        {f["key"]: Figure(**f) for f in data["figures"]}
+        if "figures" in data
+        else {f.key: f for f in _figures(conn, tenant["id"], since_iso, apps=False)},
         data["has_baseline"],
         data["areas"],
         area_reports=data.get("area_reports", []),

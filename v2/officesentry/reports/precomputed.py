@@ -158,6 +158,7 @@ def _last_found(conn, tenant_id: int) -> str | None:
 
 
 # Kinds whose rows depend on the tenant's open findings and accepted risks.
+AI_TOOLS = "rollup:ai-tools"
 FINDINGS_KINDS = ("checks", "evidence", "review", "projects", "grade", "lines")
 
 
@@ -337,6 +338,17 @@ class Rows:
         return self.facts[key]
 
     def fingerprint(self, tenant, since: datetime | None = None) -> str:
+        if self.facts is None or since is not None or not self.kind.startswith(SPECIFIC):
+            return self._fingerprint(tenant, since)
+        # What a detail report's counts are made from is the same for nearly all of them, and the library asks about
+        # hundreds of reports at every client: each answer is worked out once.
+        kinds = (self.like in DAY_KINDS, self.like in CONFIRMED_KINDS, self.like == AI_TOOLS)
+        key = ("counts", tenant["id"], *kinds)
+        if key not in self.facts:
+            self.facts[key] = self._fingerprint(tenant)
+        return self.facts[key]
+
+    def _fingerprint(self, tenant, since: datetime | None = None) -> str:
         parts = [*self.shared, tenant["capabilities"], tenant["cloud"], self._fact(tenant, _last_run)]
         parts.append(licences.own_margin(tenant))
         parts.append(self._fact(tenant, _own_settings))
@@ -366,7 +378,7 @@ class Rows:
             parts.append(_emergency_accounts(self.conn, tenant["id"]))
         if self.kind == "lines":
             parts.append(_set_aside_findings(self.conn, tenant["id"], self.now))
-        if self.like in ("rollup:ai-tools", "lines"):
+        if self.like in (AI_TOOLS, "lines"):
             parts.append(_allowed_ai_tools(self.conn, tenant["id"]))
         if self.kind.startswith(SEATS):
             parts.append(_seat_inputs(self.conn, tenant["id"], self.kind.removeprefix(SEATS)))

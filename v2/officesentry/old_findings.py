@@ -26,6 +26,7 @@ import json
 from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from functools import cached_property
 
 from . import findings, jobs, projects, roles, standards, store
 from .checks import RULES, SEVERITY_RANK
@@ -82,11 +83,11 @@ class AtClient:
     found: list[Old]
     beyond: str = ""  # the client's standard, when it leaves the check out
 
-    @property
+    @cached_property
     def severity(self) -> str:
         return _worst(self.found)
 
-    @property
+    @cached_property
     def oldest(self) -> str:
         return min(o.row["first_seen"] for o in self.found)
 
@@ -110,15 +111,15 @@ class Group:
     def category(self) -> str:
         return _RULES[self.key].category if self.key in _RULES else ""
 
-    @property
+    @cached_property
     def found(self) -> list[Old]:
         return [o for c in self.clients for o in c.found]
 
-    @property
+    @cached_property
     def severity(self) -> str:
         return _worst(self.found)
 
-    @property
+    @cached_property
     def oldest(self) -> str:
         return min(c.oldest for c in self.clients)
 
@@ -234,7 +235,7 @@ def collect(conn, tenants, now: datetime | None = None, rule_key: str = "") -> B
     names = {r["id"]: r["username"] for r in conn.execute("SELECT id, username FROM users")}
     holds = _holds(conn)
     found = []
-    for r in map(dict, rows):
+    for r in rows:
         old = Old(r, clients[r["tenant_id"]], NEEDS)
         rec = places.get((r["tenant_id"], r["rule_key"]))
         old.project = rec.project.key if rec else ""

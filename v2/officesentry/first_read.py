@@ -3,6 +3,7 @@ digest, Today and the month-end list all ask here, so "new" means the same on ea
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta
 
 from .text import plural
@@ -15,12 +16,11 @@ LASTS = timedelta(days=1)
 
 def ends(conn, tenant_ids) -> dict[int, str]:
     """When each client's first read ended (ISO, UTC). A client nothing was ever read for isn't in it."""
-    ids = list(tenant_ids)
-    marks = ",".join("?" * len(ids))
-    rows = conn.execute(
-        "SELECT tenant_id, MIN(finished_at) AS first FROM runs"
-        f" WHERE tenant_id IN ({marks}) AND status IN ('succeeded', 'partial') GROUP BY tenant_id",
-        ids,
+    rows = conn.execute(  # the first that finished, rather than the lowest of them all: a client has thousands
+        "SELECT value AS tenant_id, (SELECT finished_at FROM runs WHERE tenant_id = value"
+        " AND status IN ('succeeded', 'partial') AND finished_at IS NOT NULL ORDER BY finished_at LIMIT 1) AS first"
+        " FROM json_each(?)",
+        (json.dumps(list(tenant_ids)),),
     )
     return {
         r["tenant_id"]: (datetime.fromisoformat(r["first"].replace("Z", "+00:00")) + LASTS).strftime(ISO)

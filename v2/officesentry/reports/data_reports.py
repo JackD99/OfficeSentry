@@ -370,13 +370,16 @@ def device_link(snap: TenantSnapshot, device: dict, name: str = "") -> str:
     return PageLink(text, href) if href else text or name
 
 
-def link_pages(sections: list[Section], indexes: list[tuple[dict[str, str], Callable | None]]) -> None:
+def link_pages(
+    sections: list[Section], indexes: list[tuple[dict[str, str], Callable | None]], merged: dict | None = None
+) -> None:
     """Turn every plain-text cell that is exactly a name in an index into a link to that page, and every
     ``Link`` to an address in one (a site) into a link to its page. People and files are left alone, and a
-    name is only linked where its index says it may be."""
+    name is only linked where its index says it may be. ``merged`` keeps what the kinds of page a column may link to
+    add up to, for the client's next report."""
     if not indexes:
         return
-    merged: dict[tuple[int, ...], dict[str, str]] = {}  # the names of the kinds of page a column may link to
+    merged = {} if merged is None else merged  # by the numbers of those kinds of page
     for section in sections:
         lookups: list[dict[str, str]] = []
         for column in section.columns if section.rows else ():
@@ -384,16 +387,28 @@ def link_pages(sections: list[Section], indexes: list[tuple[dict[str, str], Call
             if allowed not in merged:
                 merged[allowed] = {k: v for n in reversed(allowed) for k, v in indexes[n][0].items()}
             lookups.append(merged[allowed])
-        for row in section.rows:
-            for i, v in enumerate(row):
-                if i >= len(lookups):
+        for i, lookup in enumerate(lookups):
+            found, others = _named_in(section.rows, i, lookup)
+            for row in section.rows if found or others else ():
+                if i >= len(row):
                     continue
-                if type(v) is str and (href := lookups[i].get(v.lower())):
-                    row[i] = PageLink(v, href)
-                elif type(v) is Link and not v.page_href and (href := lookups[i].get(v.href.lower().rstrip("/"))):
+                v = row[i]
+                if type(v) is str:
+                    if href := found.get(v):
+                        row[i] = PageLink(v, href)
+                elif type(v) is Link and not v.page_href and (href := lookup.get(v.href.lower().rstrip("/"))):
                     row[i] = replace(v, page_href=href)
                 elif isinstance(v, Many):
-                    v.hrefs |= {p: h for p in v.parts if p not in v.hrefs and (h := lookups[i].get(p.lower()))}
+                    v.hrefs |= {p: h for p in v.parts if p not in v.hrefs and (h := lookup.get(p.lower()))}
+
+
+def _named_in(rows: list[list], column: int, index: dict[str, str]) -> tuple[dict[str, str], bool]:
+    """(what the index has for a column's plain-text cells, whether any other cell can hold links). Most columns name
+    nothing and repeat a few words, so asking once for each different cell saves going through every row."""
+    cells = [row[column] for row in rows if column < len(row)]
+    words = {v for v in cells if type(v) is str}
+    others = any(t is Link or issubclass(t, Many) for t in set(map(type, cells)))
+    return {v: found for v in words if (found := index.get(v.lower()))}, others
 
 
 def people_index(snap: TenantSnapshot) -> dict[str, str]:
@@ -415,13 +430,18 @@ def link_people(sections: list[Section], tenant_id: int, index: dict[str, str]) 
         return
     links: dict[str, UserLink] = {}  # one for each spelling, however many rows name the account
     for section in sections:
-        for row in section.rows:
-            for i, v in enumerate(row):
+        for i in range(max(map(len, section.rows), default=0)):
+            found, others = _named_in(section.rows, i, index)
+            for v, uid in found.items():
+                if v not in links:
+                    links[v] = UserLink(v, user_path(tenant_id, uid))
+            for row in section.rows if found or others else ():
+                if i >= len(row):
+                    continue
+                v = row[i]
                 if type(v) is str:
-                    if link := links.get(v):
-                        row[i] = link
-                    elif uid := index.get(v.lower()):
-                        row[i] = links[v] = UserLink(v, user_path(tenant_id, uid))
+                    if v in found:
+                        row[i] = links[v]
                 elif isinstance(v, Many):
                     v.hrefs |= {p: user_path(tenant_id, uid) for p in v.parts if (uid := index.get(p.lower()))}
 
@@ -429,7 +449,7 @@ def link_people(sections: list[Section], tenant_id: int, index: dict[str, str]) 
 def link(snap: TenantSnapshot, sections: list[Section]) -> None:
     """Make every name in these tables that has a page in Office Sentry open it."""
     link_people(sections, snap.tenant["id"], people_index(snap))
-    link_pages(sections, page_index(snap))
+    link_pages(sections, page_index(snap), snap.memo.setdefault(("merged_index", snap.as_of), {}))
 
 
 class Many(str):

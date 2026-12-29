@@ -65,6 +65,7 @@ class _Stored:
         self.settings = kept_rows.shared(conn)
         self.facts: dict = {}
         self.choices: dict[int, list] = {}
+        self.stamps: dict[tuple[int, str], str] = {}
 
     def rows(self, report_key: str) -> Rows:
         return Rows(self.conn, SPECIFIC + report_key, self.tenants, self.now, facts=self.facts)
@@ -72,7 +73,9 @@ class _Stored:
     def stamp(self, rows: Rows, tenant) -> str:
         if (tid := tenant["id"]) not in self.choices:
             self.choices[tid] = kept_rows.choices(self.conn, tenant)
-        return json.dumps([rows.fingerprint(tenant), self.settings, self.choices[tid]])
+        if (key := (tid, rows.fingerprint(tenant))) not in self.stamps:
+            self.stamps[key] = json.dumps([key[1], self.settings, self.choices[tid]])
+        return self.stamps[key]
 
 
 def refresh(conn, tenant, report_key: str, report: Callable[[], DataReport], rebuild: bool = False) -> None:
@@ -144,7 +147,12 @@ def across(conn, tenants, report_keys: Iterable[str], opens_on: Callable[[int], 
             continue
         for kept in found.values():
             for entry, value in kept.items():
-                c, total = _unpacked(value), out.setdefault(entry, Across())
+                total = out.setdefault(entry, Across())
+                if type(value) is int:  # nearly all of them, and there are thousands for each client
+                    total.n += value
+                    total.clients += value > 0
+                    continue
+                c = _unpacked(value)
                 total.n += c.n if c.known else 0
                 total.urgent += c.urgent if c.known else 0
                 total.clients += c.known and c.n > 0
