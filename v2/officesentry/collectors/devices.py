@@ -19,6 +19,7 @@ from ..devices import (
     STALE_DAYS,
     days_since,
     is_computer,
+    is_personal,
     is_windows,
     not_enrolled,
     version,
@@ -153,6 +154,10 @@ class Devices(Collector):
         ctx.metric("devices.compliant", sum(d.get("complianceState") == "compliant" for d in managed))
         ctx.metric("devices.noncompliant", sum(d.get("complianceState") == "noncompliant" for d in managed))
         ctx.metric("devices.unencrypted_computers", sum(d.get("isEncrypted") is False for d in computers))
+        ctx.metric(
+            "devices.unencrypted_company_computers",
+            sum(d.get("isEncrypted") is False and not is_personal(d) for d in computers),
+        )
         ctx.metric(
             "devices.not_synced", sum((days_since(d.get("lastSyncDateTime"), now) or 0) > NO_SYNC_DAYS for d in managed)
         )

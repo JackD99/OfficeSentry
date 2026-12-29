@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from officesentry.coverage import CARE
 from officesentry.reports import cover_pictures
 from officesentry.reports.data_reports import DataReport, Section, Tile
 from officesentry.reports.papers import PAPERS
@@ -324,3 +325,61 @@ def test_all_users_only_mentions_loose_ends_there_are(blocked, paid, lost, headl
     ]
     said = says(made("all-users", tiles))
     assert said.startswith(headline) and ("licence" in said.split("What we", 1)[0].split("we'd", 1)[0]) == bool(paid)
+
+
+# -- MFA coverage --------------------------------------------------------------------------------------------------
+
+EMERGENCY = "What it means. " + CARE["emergency"]["mfa"]
+
+
+def mfa(safe=2, **gaps):
+    """``gaps``: what each account's gap is, or (gap, what it means), by the account's name."""
+    columns = ["Account", "Admin roles", "Gap", "MFA set up", "Required by", "Excluded from", "What it means"]
+    rows = []
+    for who, said in gaps.items():
+        gap, means = said if isinstance(said, tuple) else (said, "What it means.")
+        rows.append([who, "", gap, "", "", "", means])
+    return made(
+        "mfa",
+        [("Fully protected", f"{safe} of {safe + len(gaps)}", "")],
+        {"Accounts with a gap": (columns, rows, ["medium"] * len(rows))},
+    )
+
+
+def _jobs(report) -> dict[str, list[str]]:
+    rows = Read(report).rows("Accounts with a gap")
+    blocks = [b for b in PAPERS["mfa"].blocks if b.table == "Accounts with a gap"]
+    return {b.short: found for b in blocks if (found := [r["Account"] for r in rows if b.only(r)])}
+
+
+WAITS, WRONG = "Required, not set up", "Set up, but not the kind required"
+
+
+def test_somebody_with_the_wrong_kind_of_mfa_isnt_said_to_have_none():
+    words = says(mfa(a=WAITS, b=WAITS, c="No MFA", d=WRONG))
+    assert words.startswith("3 without a second step.") and "Three of your 6 people don't have" in words
+    owner = PAPERS["mfa"].owner(Read(mfa(a=WAITS, b=WAITS, c="No MFA", d=WRONG)))
+    assert ("4", "still to do", "") in owner.figures and len(owner.table.rows) == 4
+    assert any("passkey, a security key or Windows Hello" in a.why for a in owner.asks)
+    assert "Everybody has a second step" in says(mfa(d=WRONG))
+    [weak] = [b for b in PAPERS["mfa"].blocks if b.short == "Wrong method"]
+    assert "a passkey, a security key or Windows Hello" in weak.how and "or the Authenticator app" not in weak.how
+
+
+def test_one_protected_person_has_and_two_have():
+    assert "One of your 2 people has a second step when they sign in, and is always" in says(mfa(1, a=WAITS))
+    assert "Two of your 3 people have a second step when they sign in, and are always" in says(mfa(2, a=WAITS))
+
+
+def test_a_service_account_isnt_told_to_set_mfa_up():
+    report = mfa(svc=(WAITS, "What it means. " + CARE["service"]["mfa"]))
+    words = says(report)
+    assert "on their own phone" not in words and "a program uses" in words
+    assert _jobs(report) == {"Service accounts": ["svc"]}
+    both = mfa(svc=(WAITS, "What it means. " + CARE["service"]["mfa"]), ann=WAITS, key=("No MFA", EMERGENCY))
+    assert _jobs(both) == {"No MFA": ["key"], "Service accounts": ["svc"], "Not set up": ["ann"]}
+    assert "One person has been told to set it up" in says(both)
+
+
+def test_a_gap_it_doesnt_know_is_left_to_the_report():
+    assert says(mfa(a=WAITS, b="Unknown")) == ""

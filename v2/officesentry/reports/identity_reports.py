@@ -481,6 +481,8 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         title, meaning = GAP_TEXT[kind]
         if kind == "not_required" and registered is None:
             title, meaning = "Not required", "Isn't asked for MFA, so a stolen password may be enough."
+        if kind != "unknown":  # what suits a person could stop a service account, or lock an emergency one out
+            meaning = meaning.rstrip(".") + (coverage.care(u, "mfa") or ".")
         set_up = "Unknown" if registered is None else registered
         gap_rows.append(
             (

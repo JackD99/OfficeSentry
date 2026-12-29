@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 
+from ...coverage import CARE
 from ...outsiders import address
 from ...text import plural
 from .. import cover_pictures as pictures
@@ -50,8 +51,17 @@ OPEN = ("No MFA", "Set up, not required", "Not required")
 WAITING, WEAK = "Required, not set up", "Set up, but not the kind required"
 
 
+# Accounts nobody sits at: asking for MFA would only stop what uses them.
+NOBODYS = tuple(CARE[kind]["mfa"] for kind in ("service", "sync"))
+KEPT_SAFE = CARE["emergency"]["mfa"]
+
+
+def _nobodys(row: dict) -> bool:
+    return any(said in str(row.get("What it means")) for said in NOBODYS)
+
+
 def _gap(*gaps: str):
-    return lambda row: str(row.get("Gap")) in gaps
+    return lambda row: str(row.get("Gap")) in gaps and not _nobodys(row)
 
 
 def _of(r: Read, *gaps: str) -> list[dict]:
@@ -83,24 +93,30 @@ def _mfa_owner(r: Read) -> Owner | None:
     ):
         return None
     everyone = int(said.partition(" of ")[2].replace(",", ""))
-    bare, waiting = _of(r, *OPEN), _of(r, WAITING)
-    left = everyone - safe
-    admins = [x for x in (*bare, *waiting) if not blank(x["Admin roles"])]
-    lead = (
-        f"{number(safe)} of your {everyone:,} people have a second step when they sign in, and are always asked for it."
+    bare, waiting, weak = _of(r, *OPEN), _of(r, WAITING), _of(r, WEAK)
+    left = len(bare) + len(waiting)  # those with the wrong kind do have a second step
+    todo = left + len(weak)
+    if safe + todo != everyone:  # a gap this doesn't know
+        return None
+    machines = [x for x in (*bare, *waiting) if _nobodys(x)]
+    open_, asked = [x for x in bare if not _nobodys(x)], [x for x in waiting if not _nobodys(x)]
+    admins = [x for x in (*bare, *waiting, *weak) if not blank(x["Admin roles"])]
+    does = (
+        "has a second step when they sign in, and is" if safe == 1 else "have a second step when they sign in, and are"
     )
+    lead = f"{number(safe)} of your {plural(everyone, 'person', 'people')} {does} always asked for it."
     text = [
         "A stolen password is how most break-ins to email and files start. A second step, such as a tap in an app on "
         "somebody's phone, stops nearly all of them, because the password alone no longer gets in."
     ]
-    if not left:
+    if not todo:
         story = Story(
             "Everybody is protected", lead, lambda ink: pictures.doors(ink, 0), "A password isn't enough here"
         )
         text.append("Nobody is left without one, so there's nothing for you to do. We'll tell you if that changes.")
         return Owner(story, "", text, [(said, "people protected", "")])
-    if waiting:
-        n = len(waiting)
+    if asked:
+        n = len(asked)
         text.append(
             f"{number(n)} {'person has' if n == 1 else 'people have'} been told to set it up and "
             f"{'hasn' if n == 1 else 'haven'}'t yet. Until they do, whoever has their password could set it up in "
@@ -116,48 +132,95 @@ def _mfa_owner(r: Read) -> Owner | None:
                 else ""
             )
         )
+    if machines:
+        n = len(machines)
+        text.append(
+            f"{number(n)} {'looks like an account' if n == 1 else 'look like accounts'} a program uses, not a "
+            "person. Nobody is there to answer a second step."
+        )
+    if weak:
+        n = len(weak)
+        text.append(
+            f"{number(n)} {'person has' if n == 1 else 'people have'} a second step, but not the kind "
+            "they're asked for, so they could be locked out."
+        )
+    text = [*text[:3], " ".join(text[3:])] if len(text) > 4 else text
     asks = []
-    if bare:
+    if open_:
         asks.append(
             Ask(
-                "Close the accounts a password opens" if len(bare) > 1 else "Close the account a password opens",
+                "Close the accounts a password opens" if len(open_) > 1 else "Close the account a password opens",
                 "We'd switch the second step on for "
-                + ("each of them" if len(bare) > 1 else "it")
+                + ("each of them" if len(open_) > 1 else "it")
                 + ". An account kept for emergencies gets a security key in your safe, not somebody's phone.",
                 "Tell us if anything, such as a scanner or an old system, still signs in with one of these.",
             )
         )
-    if waiting:
+    if asked:
+        kept = any(KEPT_SAFE in str(x["What it means"]) for x in asked) and not open_
         asks.append(
             Ask(
                 "Have everybody set it up this week",
-                "It takes about two minutes, on their own phone or with a small key we can supply.",
+                "It takes about two minutes, on their own phone or with a small key we can supply."
+                + (" An account kept for emergencies gets a security key in your safe." if kept else ""),
                 "Send the message from you. People do it when their own manager asks.",
+            )
+        )
+    if weak:
+        asks.append(
+            Ask(
+                "Give the right kind to whoever has the wrong one",
+                "It has to be a passkey, a security key or Windows Hello. A code or a tap in an app isn't enough.",
+                "Tell us when they can spare ten minutes with us.",
+            )
+        )
+    if machines:
+        asks.append(
+            Ask(
+                "Move programs off accounts with a password",
+                "We'd find out what uses each one and give it a safer way in, so that nothing stops working.",
+                "Tell us if you know what any of them is for.",
             )
         )
     rows = [
         (
             str(x["Account"]),
             "Administrator" if not blank(x["Admin roles"]) else "",
-            "Password alone" if x in bare else "Hasn't set it up",
+            "Password alone" if x in bare else "Needs another kind" if x in weak else "Hasn't set it up",
         )
-        for x in (*bare, *waiting)
+        for x in (*bare, *waiting, *weak)
     ]
     if not admins:
         rows = [(a, c) for a, _, c in rows]
     columns = ("Account", "", "What's missing") if admins else ("Account", "What's missing")
-    return Owner(
-        Story(
+    if left:
+        doesnt = (
+            "doesn't have a second step at sign-in, or isn't"
+            if left == 1
+            else ("don't have a second step at sign-in, or aren't")
+        )
+        story = Story(
             f"{left:,} without a second step",
-            f"{number(left)} of your {everyone:,} people don't have a second step at sign-in, or aren't asked for it.",
+            f"{number(left)} of your {plural(everyone, 'person', 'people')} {doesnt} asked for it.",
             pictures.keys,
             "Who a password alone would let in",
-        ),
+        )
+    else:
+        n = len(weak)
+        story = Story(
+            f"{n:,} could be locked out",
+            f"Everybody has a second step, but {within(number(n))} of your {plural(everyone, 'person', 'people')} "
+            f"{'needs' if n == 1 else 'need'} a different kind.",
+            pictures.keys,
+            "Who could be locked out",
+        )
+    return Owner(
+        story,
         lead,
         text,
-        [(said, "people protected", ""), (str(left), "still to do", "")],
+        [(said, "people protected", ""), (f"{todo:,}", "still to do", "")],
         [],
-        asks,
+        asks[:3],
         Table("Who's left", columns, rows, "{shown} of {all}, administrators first. We can send you them all."),
     )
 
@@ -1347,6 +1410,20 @@ PAPERS = {
             ),
             Block(
                 "Accounts with a gap",
+                "Move programs off accounts with a password",
+                "These look like accounts a program uses, by their names, and nobody is there to answer an MFA prompt. "
+                "Find out what uses each one and move it to an app of its own. The account directory sync uses stays: "
+                "limit where it can sign in from.",
+                short="Service accounts",
+                colour="slate",
+                noun="account",
+                only=_nobodys,
+                name="Account",
+                under=("{Admin roles}", "{Gap}", "asked by {Required by}"),
+                ungrouped=True,
+            ),
+            Block(
+                "Accounts with a gap",
                 "Get people to set MFA up",
                 "They're asked at their next sign-in. Until they've done it, whoever has the password can set it up "
                 "in their place. If somebody can't be reached, reset their password.",
@@ -1362,7 +1439,7 @@ PAPERS = {
                 "Accounts with a gap",
                 "Move people to the method their policy asks for",
                 "They have MFA, but not the kind they're asked for, so they could be locked out. Help them register "
-                "a passkey or the Authenticator app.",
+                "a passkey, a security key or Windows Hello. The Authenticator app's codes and prompts don't count.",
                 short="Wrong method",
                 colour="blue",
                 noun="person",

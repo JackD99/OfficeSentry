@@ -451,7 +451,7 @@ def build(
             active.append(f)
         if r.status == "fail" and not active:
             r.status = "accepted"
-        r.findings = active
+        r.summary, r.findings = r.summary_of(active), active
 
     skus = snap.objects("tenant_profile", "subscribed_sku") or []
     users = snap.objects("users", "user")
