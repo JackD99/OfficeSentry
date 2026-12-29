@@ -122,7 +122,7 @@ def _routes() -> tuple[list, dict[str, list[str]], list[str]]:
 
     from officesentry import change_plan, deadlines
     from officesentry.config import load_config
-    from officesentry.reports import data_reports, registry, rollups, schemes, specific
+    from officesentry.reports import data_reports, library, registry, rollups, schemes, specific
     from officesentry.web import create_app
 
     logging.getLogger("officesentry").setLevel(logging.ERROR)  # "No admin account yet"
@@ -138,6 +138,7 @@ def _routes() -> tuple[list, dict[str, list[str]], list[str]]:
     # across every client one from each category.
     keys["specific.category_page"] = [c.key for c in specific.CATEGORIES]
     keys["specific.job_page"] = [j.key for j in specific.JOBS]
+    keys["reports.doing"] = [u.key for u in library.USES]
     entries = list(specific.ENTRIES.values())
     keys["specific.report"] = sorted({e.report: e.key for e in reversed(entries)}.values())
     keys["specific.everywhere"] = sorted({e.category.key: e.key for e in reversed(entries) if e.across}.values())
