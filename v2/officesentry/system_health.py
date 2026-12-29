@@ -40,6 +40,7 @@ from . import (
     backups,
     cert_lifecycle,
     cloud_backups,
+    gate,
     lifecycle,
     portal_alerts,
     schedule,
@@ -647,10 +648,16 @@ DISK_FIX = (
 )
 
 
+NO_ROOM = "Nothing more is read from your clients until there's room, then it carries on by itself."
+
+
 def check_disk(conn, cfg, now) -> Check:
     used, free, total = disk_usage(cfg.data_dir)
     data = {"used_percent": used, "free_bytes": free, "total_bytes": total}
     summary = f"{used:.0f}% used, {size_text(free)} free"
+    data["reading_paused"] = gate.room(conn) is None
+    if data["reading_paused"]:
+        return Check("disk", "Disk space", FAIL, f"{summary}. {NO_ROOM}", DISK_FIX, data)
     if used >= DISK_FAIL:
         return Check(
             "disk", "Disk space", FAIL, summary + ". Collections and backups fail when it fills.", DISK_FIX, data

@@ -11,7 +11,8 @@ for these problems found by ``system_health``:
 * **backup**: a backup job's last attempt failed, or one is overdue (26 hours for the
   nightly copies, 8 days for the weekly restore check), once backups are set up at all;
 * **disk**: the data folder's disk is over 85% full (cleared under 80%, so it doesn't
-  flap around the line);
+  flap around the line), or so full that reading has paused (``gate.room``). It goes even when
+  the disk can't take a record of it;
 * **collection**: most tenants failed the last scheduled collection, or nothing has
   been collected for longer than the schedule allows while the worker runs;
 * **shared**: a source stopped the same way at most clients (``shared_faults.py``), so it's
@@ -36,13 +37,14 @@ from __future__ import annotations
 import json
 import logging
 import os
+import sqlite3
 import threading
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from . import alerts, mailer, system_health
-from .db import audit, connect, transaction
+from .db import audit, connect, is_full, transaction
 from .devices import parse_ts
 from .schedule import periodic
 from .text import duration
@@ -116,12 +118,17 @@ def detect(key: str, health: system_health.Health, state: dict | None, now: date
         )
     if key == "disk":
         used = check.data.get("used_percent") or 0
-        if used < system_health.DISK_WARN and not (state and used >= DISK_CLEAR):
+        paused = check.data.get("reading_paused")
+        if used < system_health.DISK_WARN and not paused and not (state and used >= DISK_CLEAR):
             return None
+        title = f"Office Sentry's disk is {used:.0f}% full"
+        text = f"{check.summary}. When it fills, collections, backups and database upgrades fail."
+        if paused:
+            title, text = "Office Sentry has stopped reading clients because its disk is full", check.summary
         return Problem(
             key,
-            f"Office Sentry's disk is {used:.0f}% full",
-            f"{check.summary}. When it fills, collections, backups and database upgrades fail.",
+            title,
+            text,
             system_health.DISK_FIX,
             data=check.data,
         )
@@ -207,6 +214,9 @@ def _decide(conn, key: str, health, now: datetime) -> tuple[str, Problem | None,
     stamp = now.strftime(ISO)
     with transaction(conn, immediate=True):
         state = _load(conn, key)
+        if state is None and key in _unsaved:
+            told = _unsaved[key].strftime(ISO)
+            state = {"since": told, "sent_at": told, "title": LABELS[key]}
         problem = detect(key, health, state, now)
         if problem is None:
             if state is None:
@@ -248,7 +258,11 @@ def update(app, conn, vault, cfg, keys, now: datetime | None = None) -> list[tup
     for key in keys:
         try:
             decided = _decide(conn, key, health, now)
-        except Exception:
+        except Exception as exc:
+            if key == "disk" and is_full(exc):
+                if _tell_unsaved(app, conn, vault, cfg, health, now):
+                    done.append((key, "start"))
+                continue
             log.exception("Checking for a %s system alert failed", key)
             continue
         if decided:
@@ -259,7 +273,24 @@ def update(app, conn, vault, cfg, keys, now: datetime | None = None) -> list[tup
             elif key == "shared" and action != "resolved":
                 _went_nowhere(conn, key, told is None)
             done.append((key, action))
+        _unsaved.pop(key, None)  # it's in the database now, or over
     return done
+
+
+# When an alert about the disk went that couldn't be kept in the database, because the disk was full. Remembered by
+# this process, so it goes once a day like any other, and kept once there's room (``_decide``).
+_unsaved: dict[str, datetime] = {}
+
+
+def _tell_unsaved(app, conn, vault, cfg, health, now: datetime) -> bool:
+    problem = detect("disk", health, None, now)
+    last = _unsaved.get("disk")
+    if problem is None or (last and now - last < REMIND):
+        return False
+    _unsaved["disk"] = now
+    if _send(app, conn, vault, cfg, "disk", "start", problem, None, now) is False:
+        _unsaved["disk"] = now - REMIND + RETRY
+    return True
 
 
 def _went_nowhere(conn, key: str, nowhere: bool) -> None:
@@ -378,17 +409,22 @@ def _email(app, conn, vault, cfg, key: str, action: str, problem: Problem | None
         used, error = mailer.send(conn, vault, email), None
     except mailer.MailError as exc:
         used, error = None, str(exc)
-    delivery.record(
-        conn,
-        kind="alert",
-        email=email,
-        subject=subject,
-        error=error,
-        transport=used,
-        trigger="schedule",
-        user=None,
-        left=left,
-    )
+    try:
+        delivery.record(
+            conn,
+            kind="alert",
+            email=email,
+            subject=subject,
+            error=error,
+            transport=used,
+            trigger="schedule",
+            user=None,
+            left=left,
+        )
+    except sqlite3.OperationalError as exc:
+        if not is_full(exc):
+            raise
+        log.warning("The disk is too full to keep a record of the alert about it")
     return f"email failed: {error}"[:200] if error else "email sent"
 
 
@@ -440,7 +476,11 @@ def _through(app, conn, vault, cfg, key: str, action: str, problem, message: ale
         if tried and not took:
             outcome.append(f"trying again in {duration(RETRY.total_seconds())}")
         what = LABELS.get(key) or problem.title
-        audit(conn, None, "system_alert", detail=f"{what}, {action}: {'; '.join(outcome)}"[:500])
+        try:
+            audit(conn, None, "system_alert", detail=f"{what}, {action}: {'; '.join(outcome)}"[:500])
+        except sqlite3.OperationalError as exc:
+            if not is_full(exc):
+                raise
         return took if tried else None
     except Exception:
         log.exception("Sending a %s system alert failed", key)

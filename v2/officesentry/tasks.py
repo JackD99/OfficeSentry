@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from . import formatting, gate, store
-from .db import transaction, utcnow
+from .db import is_full, is_locked, transaction, utcnow, while_locked
 
 log = logging.getLogger(__name__)
 
@@ -227,12 +227,26 @@ def run(app, conn, vault, cfg, task) -> str:
         finish(conn, task["id"], "failed", error=str(exc))
         return "failed"
     except Exception as exc:  # a report bug mustn't take the task thread down
-        log.exception("Task %s (%s) failed", task["id"], task["kind"])
         _rollback(conn)
-        finish(conn, task["id"], "failed", error=f"Something went wrong: {type(exc).__name__}")
+        if (is_locked(exc) or is_full(exc)) and task["attempts"] < MAX_ATTEMPTS:
+            log.warning("Task %s (%s) goes back in the queue: %s", task["id"], task["kind"], exc)
+            while_locked(conn, lambda: _put_back(conn, task["id"]))
+            return "queued"
+        log.exception("Task %s (%s) failed", task["id"], task["kind"])
+        why = FULL if is_full(exc) else BUSY if is_locked(exc) else f"Something went wrong: {type(exc).__name__}"
+        while_locked(conn, lambda: finish(conn, task["id"], "failed", error=why))
         return "failed"
-    finish(conn, task["id"], "succeeded", result=result)
+    while_locked(conn, lambda: finish(conn, task["id"], "succeeded", result=result))
     return "succeeded"
+
+
+FULL = "The server's disk is full. Free some space on the server, then try again."
+BUSY = "Office Sentry's database was busy for too long. Try again."
+
+
+def _put_back(conn, task_id: int) -> None:
+    """Queue a task again as if its worker had stopped: its handler knows what it has done already."""
+    conn.execute("UPDATE tasks SET status = 'queued', lease_until = NULL, progress = NULL WHERE id = ?", (task_id,))
 
 
 def drain(app, conn, vault, cfg, limit: int | None = None) -> int:

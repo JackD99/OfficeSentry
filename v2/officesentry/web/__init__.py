@@ -44,7 +44,7 @@ from .. import sso as staff_sign_in
 from ..auditlog import addon as addon_switch
 from ..config import Config, cant_start, load_config, setup_token
 from ..crypto import Vault
-from ..db import audit_counted, connect, is_locked, migrate
+from ..db import audit_counted, connect, is_full, is_locked, migrate
 from ..reports import evidence_base, export
 from ..updates import available as release_available
 from . import (
@@ -591,6 +591,13 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     def _busy(exc):
         # A write that waited WEB_BUSY_TIMEOUT_MS for the lock and still found it held (a restore, a backup,
         # an erase's VACUUM): a page that says so and asks for another go, not a 500. Other errors stay errors.
+        if is_full(exc):
+            return _error(
+                503,
+                "The server's disk is full.",
+                "Nothing can be saved until somebody frees some space on the server. "
+                "What was collected before is safe.",
+            )
         if not is_locked(exc):
             raise exc
         log.warning("The database was locked for %s %s; asked the person to try again", request.method, request.path)
