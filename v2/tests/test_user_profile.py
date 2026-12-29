@@ -71,7 +71,7 @@ def test_a_successful_sign_in_microsoft_never_sent_isnt_called_none(db, two_tena
     when = "2026-10-01T08:00:00Z"
 
     def said(activity):
-        seed_tenant(db, alpha, users=[{**ANN, "signInActivity": activity}])
+        seed_tenant(db, alpha, users=[{**ANN, "signInActivity": activity}], signins=[])
         parts = {p.key: p for p in user_profile.build(db, _tenant(db, alpha), "u1").parts}
         return dict(parts["activity"].facts)["Last successful sign-in"]
 

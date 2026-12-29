@@ -75,6 +75,7 @@ KEY = {"methodsRegistered": ["fido2"], "isMfaRegistered": True, "isMfaCapable": 
 PHONE = {"methodsRegistered": ["mobilePhone"], "isMfaRegistered": True, "isMfaCapable": True}
 NO_MFA = {"methodsRegistered": [], "isMfaRegistered": False, "isMfaCapable": False}
 USERS_, ROLES = ("users", "user"), ("admin_roles", "role_assignment")
+LOG = ("sign_ins", "sign_in_account")
 REGISTERED, PLACES = ("mfa_registration", "mfa_registration"), ("sign_ins", "sign_in_location")
 
 
@@ -306,7 +307,8 @@ def test_a_policy_on_trial(db, client_as):
 def test_accounts_nobody_uses(db, client_as):
     recent = {"lastSignInDateTime": ago(3)}
     tenant = client_as(
-        {USERS_: each(u1={"lastSignInDateTime": ago(200)}, u3=recent, u4=recent, u6=recent)}, {USERS_: each(u3=recent)}
+        {USERS_: each(u1={"lastSignInDateTime": ago(200)}, u3=recent, u4=recent, u6=recent), LOG: nothing},
+        {USERS_: each(u3=recent), LOG: nothing},
     )
     text = said(db, tenant, "inactive")[1]
     assert text.startswith("Ann holds an admin role and hasn't signed in for 90 days or more.")

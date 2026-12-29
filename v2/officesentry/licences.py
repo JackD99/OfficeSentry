@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 from . import cloud_pcs, list_prices
 from .devices import parse_ts
+from .snapshot import LOGGED
 from .text import plural
 
 # Friendly names for common SKUs. Windows 365 ones are named by size (``sku_name``); anything else shows its part
@@ -277,7 +278,8 @@ def price_fingerprint(conn) -> list:
 
 
 def last_sign_in(user: dict) -> datetime | None:
-    """When the account last signed in successfully, as far as Microsoft says.
+    """When the account last signed in successfully: the newer of what the directory says and the newest success in
+    the sign-in log, which ``TenantSnapshot`` puts beside it (``LOGGED``).
 
     Microsoft's last interactive and non-interactive sign-in times move on failed attempts too, so a password
     spray on a leaver's account would make it look in use. When Microsoft sent the last successful sign-in
@@ -285,6 +287,11 @@ def last_sign_in(user: dict) -> datetime | None:
     an attempt from before then is taken as the last sign-in, as it always was. Snapshots from before Office
     Sentry kept the successful time use the newest of the three.
     """
+    dates = [dt for dt in (_directory_sign_in(user), parse_ts(user.get(LOGGED))) if dt]
+    return max(dates) if dates else None
+
+
+def _directory_sign_in(user: dict) -> datetime | None:
     if user.get("successfulSignInKnown"):
         successful = parse_ts(user.get("lastSuccessfulSignInDateTime"))
         if successful:
