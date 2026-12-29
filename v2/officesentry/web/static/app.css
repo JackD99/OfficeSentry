@@ -1,5 +1,9 @@
 /* Office Sentry portal styles. Colours, type sizes, spacing, radii and shadows come from tokens.css (loaded
-   first, and shared with the client reports); /styleguide shows the tokens and every component in both themes. */
+   first, and shared with the client reports); /styleguide shows the tokens and every component in both themes.
+
+   One file for both layouts, Compact and Modern. A size that differs is a token with a value for each ("The two
+   layouts" in tokens.css). A rule that differs says which layout it's for, [data-design="compact"] or "modern", beside
+   the rule it changes; :where() keeps it as easy to override as that rule. Never copy a file for a layout. */
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -13,8 +17,8 @@ a:hover { text-decoration: underline; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-xs); }
 /* One family throughout; titles are the same sans at 600, sized by what they head. */
 h1, h2 { font-weight: 600; }
-h1 { font-size: var(--fs-2xl); line-height: 1.2; margin: 0; letter-spacing: -.025em; }
-h2 { font-size: 1.25rem; line-height: 1.3; margin: 0 0 var(--space-2-5); }
+h1 { font-size: var(--fs-2xl); line-height: var(--h1-line); margin: 0; letter-spacing: var(--h1-tracking); }
+h2 { font-size: var(--fs-h2); line-height: var(--h2-line); margin: 0 0 var(--space-2-5); }
 h3 { font-size: var(--fs-base); margin: 0; }
 p { margin: 0 0 var(--space-3); }
 code, .mono { font-family: var(--mono); font-size: .85em; }
@@ -26,6 +30,10 @@ td.num { white-space: nowrap; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* -- App shell (the menu itself is in menu.css) ------------------------------ */
+/* Compact's menu, folded to its icons, leaves the report menu more room. */
+@media (min-width: 961px) {
+  .menu-folded .menu-panel.report-panel { width: min(1280px, calc(100vw - var(--sidebar-w-folded) - var(--space-16))); }
+}
 /* Wide enough for a report's table on a big screen; text and forms keep their own narrower widths. */
 main { max-width: 1600px; margin: 0 auto; padding: 20px var(--page-x) 48px; }
 
@@ -49,7 +57,7 @@ main { max-width: 1600px; margin: 0 auto; padding: 20px var(--page-x) 48px; }
 .subtabs a.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 
 /* -- Surfaces -------------------------------------------------------------- */
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: var(--space-4) var(--space-5); margin-bottom: var(--space-6); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: var(--space-4) var(--space-5); margin-bottom: var(--card-gap); }
 .card.flush { padding: 0; overflow: hidden; }
 .card.flush > .card-head { padding: var(--space-3) var(--space-5) 0; }
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-2-5); flex-wrap: wrap; }
@@ -84,7 +92,7 @@ main { max-width: 1600px; margin: 0 auto; padding: 20px var(--page-x) 48px; }
 
 /* -- Tables ---------------------------------------------------------------- */
 table { width: 100%; border-collapse: collapse; font-size: var(--fs-table); }
-th, td { text-align: left; padding: 9px var(--space-3); border-bottom: 1px solid var(--border); vertical-align: top; }
+th, td { text-align: left; padding: var(--cell-y) var(--space-3); border-bottom: 1px solid var(--border); vertical-align: top; }
 th { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); background: var(--surface); white-space: nowrap; }
 /* Column headings: small, plain and grey on a light band, with a firmer line under them. */
 thead th { border-bottom-color: var(--border-strong); line-height: 1.35; vertical-align: bottom; }
@@ -162,7 +170,7 @@ a.grade:hover, a.grade:focus-visible { filter: brightness(.96); }
 .new-tag { font-size: var(--fs-2xs); font-weight: 600; line-height: 18px; color: var(--accent); background: var(--accent-soft); border-radius: var(--radius-xs); padding: 0 5px; margin-left: var(--space-1); }
 
 /* -- Buttons ------------------------------------------------------------- */
-button, .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1-5); min-height: 38px; padding: 5px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font: inherit; font-weight: 600; line-height: 1.4; cursor: pointer; white-space: nowrap; text-decoration: none; }
+button, .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1-5); min-height: var(--btn-h); padding: 5px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font: inherit; font-weight: var(--btn-weight); line-height: 1.4; cursor: pointer; white-space: nowrap; text-decoration: none; }
 button:hover, .btn:hover { background: var(--surface-2); text-decoration: none; border-color: var(--decor); }
 .btn svg, button svg { width: 15px; height: 15px; }
 .btn.primary, button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
@@ -365,10 +373,13 @@ button[aria-busy="true"]::before { content: ""; flex: none; width: 13px; height:
 
 /* -- Responsive -------------------------------------------------------------- */
 @media (max-width: 1279px) {
+  :where([data-design="modern"]) :is(.grid-2, .grid-3) { grid-template-columns: 1fr; }
+}
+@media (max-width: 960px) {
   .grid-2, .grid-3 { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
-  h1 { font-size: var(--fs-xl); }
+  h1 { font-size: var(--fs-h1-phone); }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tile .value { font-size: var(--fs-xl); }
   .tile .value.small-value { font-size: var(--fs-md); line-height: 1.75; }
@@ -1095,6 +1106,8 @@ th .from { display: block; text-transform: none; letter-spacing: 0; }
   .table-scroll.snug td.wrap:first-child, .table-scroll.snug .flagcol + td.wrap { min-width: 10em; }
   .table-scroll.snug td.tenant-col { min-width: 9em; }
   .table-scroll.snug :is(td, th):not(:first-child):not(:last-child) { padding-left: var(--space-2); padding-right: var(--space-2); }
+  /* Compact's comparison has the most columns, each a short figure, so it closes up a little more before it scrolls. */
+  :where([data-design="compact"]) .table-scroll.snug[class*="fit-"] :is(td, th):not(:first-child):not(:last-child) { padding-left: 5px; padding-right: 5px; }
   /* In a narrow card (beside an open panel, on a tablet) the text columns close up once more, so the table fits rather
      than scrolls. Dates, states and figures stay on one line. */
   .table-scroll.tight td.w-m { min-width: 6em; }
@@ -1919,6 +1932,13 @@ a.sheet-link[aria-current] { color: var(--text); }
   .sheet-close .lg { display: none; }
   .sheet-close .sm { display: inline-flex; align-items: center; gap: var(--space-1-5); }
 }
+/* Compact's side menu takes its share of a tablet or a small laptop, so there the sheet goes over the table sooner. */
+@media (min-width: 961px) and (max-width: 1100px) {
+  :where([data-design="compact"]) .findings-layout.with-sheet { grid-template-columns: minmax(0, 1fr); }
+  :where([data-design="compact"]) .findings-layout > .sheet { order: -1; position: static; max-height: none; overflow: visible; }
+  :where([data-design="compact"]) .sheet-close .lg { display: none; }
+  :where([data-design="compact"]) .sheet-close .sm { display: inline-flex; align-items: center; gap: var(--space-1-5); }
+}
 @media (max-width: 640px) {
   .sheet-head, .sheet section { padding: var(--space-3-5) var(--space-4); }
   .sheet .kv { grid-template-columns: 1fr; gap: var(--space-0-5); }
@@ -2048,8 +2068,10 @@ a.stamp:hover, a.stamp:focus-visible { border-color: var(--border-strong); }
 .client-tools { position: relative; }
 .client-tools > summary { list-style: none; }
 .client-tools > summary::-webkit-details-marker { display: none; }
-.client-tools .menu-panel { position: absolute; right: 0; top: calc(100% + 4px); min-width: 220px; padding: var(--space-2); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-menu); z-index: 20; }
+/* On a phone it opens from the foot of the window, as other menus do. */
+@media (min-width: 641px) { .client-tools .menu-panel { position: absolute; right: 0; top: calc(100% + 4px); min-width: 220px; padding: var(--space-2); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-menu); z-index: 20; } }
 .client-tools .menu-panel a { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2); color: var(--text); }
+@media (max-width: 640px) { .client-tools .menu-panel a { min-height: 44px; } }
 html.js-compare [data-compare]:not(.is-beside) .compare-layout { grid-template-columns: minmax(0, 1fr); }
 html.js-compare [data-compare]:not(.is-beside) .inspect-side { display: none; }
 html.js-compare [data-compare]:not(.is-beside) .inspect-inline.is-open { display: block; }
@@ -2060,7 +2082,12 @@ html.js-compare [data-compare].is-with-row .inspect-slot .inspect-inline.is-open
   .compare-layout { grid-template-columns: minmax(0, 1fr); }
   .inspect-side { display: none; }
   .inspect-inline.is-open { display: block; }
-  .compare-table .pick, .inspect-actions .btn, .btn, button { min-height: 44px; }
+  .compare-table .pick, .inspect-actions .btn, :where([data-design="modern"]) .btn, :where([data-design="modern"]) button { min-height: 44px; }
+  :where([data-design="modern"]) .downloads :is(a, .downloads-label) { display: inline-flex; align-items: center; min-height: 42px; }
+}
+/* What's pressed is large enough for a thumb: in Modern up to a small laptop (above), in Compact on a phone. */
+@media (max-width: 640px) {
+  .btn, button { min-height: 44px; }
   .downloads :is(a, .downloads-label) { display: inline-flex; align-items: center; min-height: 42px; }
 }
 @media (max-width: 640px) {
@@ -2106,6 +2133,7 @@ html.js-compare [data-compare].is-with-row .inspect-slot .inspect-inline.is-open
 }
 .grid-main.backups-grid { grid-template-columns: minmax(0, 1fr) minmax(280px, 21rem); }
 @media (max-width: 1300px) { .grid-main.backups-grid { grid-template-columns: 1fr; } } /* the copies need the width */
+@media (max-width: 1500px) { :where([data-design="compact"]) .grid-main.backups-grid { grid-template-columns: 1fr; } } /* sooner beside the menu */
 .backup-schedule { margin-top: var(--space-3); }
 .more-copies > summary { padding: var(--space-3) var(--space-5); }
 .recovery-key { text-align: left; letter-spacing: 0; white-space: pre-wrap; }

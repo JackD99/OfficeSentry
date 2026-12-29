@@ -52,6 +52,32 @@ kept for what needs someone.
 - **Both layouts show the same things in the same places.** They differ in where the menu is, the size of the text and
   the height of a row. Never build a page twice.
 
+## Where a rule goes
+
+Compact and Modern load the same style files, in this order (`base.html`). There is never a second copy of a file for a
+layout (`v2/tests/test_one_style_file.py` checks).
+
+| File (`v2/officesentry/web/static/`) | What belongs in it |
+|---|---|
+| `tokens.css` | every colour, size and space, and the sizes the two layouts set differently |
+| `themes.css` | the colour themes: the Accent and Sidebar tokens only |
+| `app.css` | the basics (text, tables, forms, buttons, cards) and the parts most pages use |
+| `shared.css` | parts added since, for staff and for the clients' own pages: report lists, rows to pick from, helpdesk |
+| `menu.css` | the menu |
+| `pages.css` | how a page is put together: a client's header, the bar above a list, a report's title line |
+| `layouts.css` | staff only: the Clients comparison, the Appearance choices, tables that become cards |
+| `graphs.css`, `settings.css`, `designer.css`, `setup-guide.css` | those pages |
+| `report.css` | client reports, on the page and as PDFs, which load none of the others but `tokens.css` |
+
+- **Look for the rule first.** Change the one that's there rather than add another further down that beats it.
+- **A size that differs between the layouts is a token.** Modern's value goes under "The two layouts" in `tokens.css`,
+  Compact's in the block below it, and one rule uses it. `/styleguide` lists them side by side.
+- **A rule that differs names its layout**, `[data-design="compact"]` or `[data-design="modern"]`, right beside the
+  rule it changes. In `app.css` put it in `:where()`, so it is as easy to override as the rule itself.
+- **Most rules name no layout.** If a fix seems to need one, first ask whether both are wrong.
+- The saved choice still says `previous` for Compact and `compare` for Modern, in accounts and browsers. Only
+  `web/appearance.py` needs to know.
+
 ## Colour
 
 All colours are tokens; `app.css` and `report.css` define none of their own (`v2/tests/test_styleguide.py`
@@ -149,9 +175,11 @@ same family; its build copies the font files from the same folder.
 | `--fs-sm` | 14px | secondary text, column headings, form labels, figure labels |
 | `--fs-table` | 15px | table cells (Compact: 14px) |
 | `--fs-base` | 16px | body text, form fields, buttons |
+| `--fs-h2` | 20px | a section's title |
 | `--fs-md` | 18px | lead answers and small headings |
 | `--fs-lg` | 18px | a page's own title under tabs; client reports keep this size |
-| `--fs-xl` | 24px | page titles and headline figures on phones |
+| `--fs-xl` | 24px | headline figures on phones |
+| `--fs-h1-phone` | 24px | page titles on phones, in both layouts |
 | `--fs-2xl` | 28px | page titles |
 | `--fs-figure` | 28px | headline figures |
 | `--fs-3xl` | 32px | client reports' cover figures only |

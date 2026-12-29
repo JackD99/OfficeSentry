@@ -15,7 +15,7 @@
 </div>
 
 <nav class="subtabs sg-toc" aria-label="On this page">
-  <a href="#colours">Colours</a><a href="#type">Type</a><a href="#spacing">Spacing and shape</a><a href="#buttons">Buttons</a>
+  <a href="#colours">Colours</a><a href="#type">Type</a><a href="#spacing">Spacing and shape</a><a href="#layouts">Layouts</a><a href="#buttons">Buttons</a>
   <a href="#labels">Labels</a><a href="#figures">Figures</a><a href="#messages">Messages</a><a href="#forms">Forms</a>
   <a href="#tables">Tables</a><a href="#navigation">Navigation</a><a href="#icons">Icons</a>
 </nav>
@@ -67,13 +67,19 @@
         <div class="sg-shape" data-token="{{ t.name }}"><code>--{{ t.name }}</code></div>
         {% endfor %}{% endfor %}
       </div>
-      {% for g in groups if g.title == 'Layout' %}
-      <ul class="list sg-space">
-        {% for t in g.tokens %}<li><code class="sg-name">--{{ t.name }}</code><span class="faint small">{{ t.light }}{% if t.note %}: {{ t.note }}{% endif %}</span></li>{% endfor %}
-      </ul>
-      {% endfor %}
     </div>
   </div>
+</section>
+
+{# -- The two layouts ------------------------------------------------------------------------------- #}
+<section class="card" id="layouts">
+  <div class="card-head"><h2>The two layouts</h2><span class="meta">one set of style files for both</span></div>
+  <p class="intro">A size that differs is one token with a value for each layout. A rule that differs sits beside the rule it changes and names its layout, <code>[data-design="compact"]</code> or <code>[data-design="modern"]</code>. DESIGN.md says which file a rule goes in.</p>
+  <table class="stack-sm">
+    <thead><tr><th>Token</th><th>Modern</th><th>Compact</th></tr></thead>
+    <tbody>{% for name, modern, compact in layouts %}<tr><td><code class="sg-name">--{{ name }}</code></td><td data-label="Modern">{{ modern }}</td><td data-label="Compact">{{ compact }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
 </section>
 
 {# -- Buttons --------------------------------------------------------------------------------------- #}

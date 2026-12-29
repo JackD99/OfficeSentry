@@ -184,7 +184,7 @@ def test_a_copys_restore_button_fits_in_compact(open_as, browser):
             page.goto(where.url, wait_until="load")
             page.evaluate("document.fonts.ready")
             page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
-            assert page.locator("html").get_attribute("data-design") == "previous"
+            assert page.locator("html").get_attribute("data-design") == "compact"
             assert page.get_by_role("link", name="Restore the copy from").count() >= 4
             if problems := page.evaluate(AUDIT, {"desktop": width != PHONE[0]}):
                 found[str(width)] = problems
