@@ -297,8 +297,8 @@ SECTIONS = [
             Doc(
                 "v2/docs/report-library.md",
                 "report-library",
-                search_title="Over a thousand specific Microsoft 365 reports",
-                blurb="Find the one answer you need: by search, by category or by the job in front of you.",
+                search_title="Find a Microsoft 365 report by asking a question",
+                blurb="One search finds any report. Or browse by group, or start from the job in front of you.",
             ),
             Doc(
                 "v2/docs/auditor-links.md",

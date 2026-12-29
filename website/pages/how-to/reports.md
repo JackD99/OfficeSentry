@@ -70,7 +70,7 @@ and keeps the history. It doesn't trace single messages, and who deleted or down
 approve reading [the audit log](../../../v2/docs/audit-log-addon.md). It has 88 reports. Each opens for one client or for all of them side by side, shows what changed
 since last month, and exports to PDF and Excel. It only reads, so it can't change a tenant.
 
-![The report library: every report, grouped by what it's about](../../../docs/screenshots/reports-library.png)
+![The Reports page: every report, grouped by what it's about](../../../docs/screenshots/reports-library.png)
 
 [Try the live demo](https://demo.officesentry.co.uk) · [The full list of reports](../../../v2/docs/checks.md#detail-reports) ·
 [Example reports](../../../examples/README.md) · [Install Office Sentry](../../../README.md#quick-start)

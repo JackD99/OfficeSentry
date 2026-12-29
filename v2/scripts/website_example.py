@@ -84,16 +84,16 @@ def build(db, tenant_id: int, now=None) -> dict:
             # The MFA report's critical rows: the finding's own page has a number that changes with the data.
             "demo": f"/tenants/{tenant_id}/data/mfa?f=accounts-with-a-gap%2Fflag%3Acritical#t-accounts-with-a-gap",
         },
-        "reports": report_counts(),
+        "detailed_reports": detailed_reports(),
     }
 
 
-def report_counts() -> dict:
-    """How many reports are in the menus, and how many detailed ones are behind them. The detailed ones are rounded
-    down to a hundred, for "over 1,500", so adding one doesn't change the website."""
-    from officesentry.reports import library, specific
+def detailed_reports() -> int:
+    """How many detailed reports there are, to the nearest hundred, for "about 1,400". The demo's own Reports page
+    counts only those with something to read there, a few fewer, so an exact number would disagree with it."""
+    from officesentry.reports import specific
 
-    return {"menus": library.count(), "detailed": (len(specific.ENTRIES) - 1) // 100 * 100}
+    return round(len(specific.ENTRIES), -2)
 
 
 def _kpis(review, *keys: str) -> list:

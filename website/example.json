@@ -49,8 +49,5 @@
     "unknown": [],
     "demo": "/tenants/2/data/mfa?f=accounts-with-a-gap%2Fflag%3Acritical#t-accounts-with-a-gap"
   },
-  "reports": {
-    "menus": 88,
-    "detailed": 1500
-  }
+  "detailed_reports": 1400
 }

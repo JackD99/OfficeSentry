@@ -299,11 +299,10 @@ SHOTS = [
     Shot("client-view", "/", height=420, user=CLIENT),
     Shot("phone-review", "/tenants/{t}/report", width=390, height=844, phone=True),
     Shot("phone-overview", "/tenants/{t}", width=390, height=844, phone=True),
-    # The website's front page: every client on one row, and a question asked of the report library
+    # The website's front page: every client on one row, and what a search of the reports finds
     Shot("clients", "/", height=1000),
     Shot("phone-clients", "/", width=390, height=844, phone=True),
-    Shot("library-search", "/library?q=laptops", height=1000),
-    Shot("phone-library-search", "/library?q=laptops", width=390, height=844, phone=True),
+    Shot("phone-report-library", "/reports?q=laptops", width=390, height=844, phone=True),
     Shot("dark-sharepoint-storage", "/tenants/{t}/data/sharepoint-storage", height=900, dark=True),
 ]
 
@@ -335,8 +334,7 @@ PUBLIC = {
     "report-library",
     "clients",
     "phone-clients",
-    "library-search",
-    "phone-library-search",
+    "phone-report-library",
     *PDF_SHOTS,
 }
 SAVER = (
