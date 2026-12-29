@@ -2724,22 +2724,31 @@ def superseded(conn, delivery) -> bool:
     )
 
 
+STOPPED = "Somebody stopped this email, so nothing was sent. Start it again first."
+
+
 def retry_delivery(app, conn, vault, delivery, user: str) -> str | None:
-    """Send a failed email again: the schedule's current content, or the same alert."""
+    """Send a failed email again: the schedule's current content, or the same alert. Never one somebody stopped."""
+    from .new_lists import NothingSent  # imports this module
+
     if delivery["schedule_id"]:
         schedule = conn.execute("SELECT * FROM email_schedules WHERE id = ?", (delivery["schedule_id"],)).fetchone()
         if schedule is None:
             return "That schedule has been removed"
         if _field(schedule, "on_approval", 0):
             return "This report goes out when its month-end review is approved; send it from Reviews"
+        if not schedule["enabled"]:
+            return NothingSent(STOPPED)
         if refused := retry_refused(conn, schedule, delivery, _cfg(app).timezone):
             return refused
         if being_sent(conn, schedule, _cfg(app).timezone):
             return BEING_SENT
         return send_schedule(app, conn, vault, schedule, trigger="retry", user=user)
     if delivery["alert_id"] and delivery["payload"]:
-        conn.execute("UPDATE email_deliveries SET retry_at = NULL WHERE id = ?", (delivery["id"],))
         alert, tenant, copies, left = _alert_resend(conn, delivery)
+        if alert is not None and tenant is not None and not alert["enabled"]:
+            return NothingSent(STOPPED)
+        conn.execute("UPDATE email_deliveries SET retry_at = NULL WHERE id = ?", (delivery["id"],))
         if alert is None or tenant is None:
             return "That alert has been removed"
         if not copies:
