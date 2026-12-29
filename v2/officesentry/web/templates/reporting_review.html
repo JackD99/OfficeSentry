@@ -96,6 +96,8 @@
   <section class="card" id="reads">
     {% set look = url_for('reporting.preview', period=period, tenant_id=tenant.id, report=contents[0].key) %}
     <div class="card-head"><h2>What {{ tenant.name }} will read</h2><a class="btn sm" href="{{ look }}" target="_blank" rel="noopener">{{ icon('eye') }} Read it as they will</a></div>
+    {#- What approving changes for them. A later month they have already isn't what this one replaces. -#}
+    {% if sees.waits and editable and (sees.nothing or sees.period < period) %}<p class="small muted" id="until-approved">Until this is approved, {% if sees.nothing %}{{ tenant.name }} is told that their review is on its way.{% else %}{{ tenant.name }} still sees {{ period_label(sees.period) }}'s review{% if sees.approved_at %}, approved on {{ sees.approved_at[:10]|day }}{% endif %}.{% endif %}</p>{% endif %}
     {% if review and review.commentary %}<blockquote class="commentary-said">{{ review.commentary|truncate(400) }}</blockquote>{% endif %}
     {% if asks %}
     <p class="small muted">It asks them to decide about:</p>
