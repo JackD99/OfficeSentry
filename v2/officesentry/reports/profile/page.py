@@ -16,6 +16,7 @@ from ..identity_reports import P1
 from .base import ATTENTION_CLOSED, PARTS, SEVERITY_RANK, Person, Profile, _day, _when, build_part
 from .history import history
 from .licences import _skus
+from .stolen import look
 
 
 def find_user(snap: TenantSnapshot, user_id: str) -> dict | None:
@@ -116,9 +117,13 @@ def build(
     profile = Profile(dict(tenant), user_id, user, now, user.get("displayName") or p.label, p.upn)
     _account_attention(p)
     profile.parts = [x for x in (build_part(p, entry) for entry in PARTS) if x is not None]
-    profile.closed, profile.cut = p.closed if opens else [], bool(without)
     profile.failed, profile.happened, profile.read_at = p.failed, p.happened, snap.read_at("users", now)
     profile.account = _account_facts(p)
+    try:
+        profile.stolen = look(p, {x.key: x for x in profile.parts})
+    except Exception:  # odd data: what the parts flag from the same rows is still under Needs attention
+        logging.getLogger(__name__).exception("Whether an account may be stolen couldn't be worked out")
+    profile.closed, profile.cut = p.closed if opens else [], bool(without)
     profile.attention = sorted(p.attention, key=lambda a: SEVERITY_RANK.get(a.severity, 4))
     profile.findings = _findings(snap, p, without) if findings else None
     try:

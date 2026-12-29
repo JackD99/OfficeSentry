@@ -154,6 +154,7 @@ class Profile:
     sources: list[tuple[str, str | None]] = field(default_factory=list)
     closed: list[str] = field(default_factory=list)  # reports left out because the reader can't open them, by title
     name_closed: bool = True  # False for a client's own people, who aren't told which reports there are
+    stolen: object = None  # what says it may be in somebody else's hands (``stolen.Stolen``)
     followed: object = None  # which reports name them (``about.Followed``), for the team
 
     @property
@@ -194,6 +195,8 @@ class Profile:
             todo.add([a.text, a.area(titles, "Account")], a.severity)
         if self.followed:
             todo.intro = " ".join(self.followed.lines)
+        if self.stolen:
+            todo.intro = " ".join([*self.stolen.lines(), todo.intro]).strip()
         account = Section("Account", ["Detail", "Value"])
         for label, value in self.account:
             account.add([label, value])

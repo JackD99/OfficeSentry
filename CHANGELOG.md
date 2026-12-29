@@ -48,6 +48,7 @@ None.
 - **Who does it, what we need from you, and the cost** are beside every suggestion in the monthly review, the client's home page and the report email. No price is ever guessed: it reads *Ask us about the cost*.
 - **A review page that says which one the client sees**, at the top of your team's copy.
 - Clients who have nothing to open yet get a page that says so and who to ask, instead of an empty review.
+- **An account that may be stolen says so first.** When the signs point to it, a person's page opens with a warning, the signs, and what to do in Microsoft, in order. If your role can't open a report the signs come from, the page says which. Office Sentry still only reads: the steps are yours to take. A client who can open the page is told to get in touch with you instead, with your support contact or their own.
 
 ### Changed
 
@@ -70,7 +71,7 @@ None.
 - Updated Caddy, restic to 0.20.0 (the optional off-site backups) and cloudflared to 2026.12.2. An existing off-site backup carries on as it is.
 - **Planning is four tabs:** *Coming up*, *To propose*, *To send* and *Seats to bill*. *Coming up* shows everything, only renewals, or only Microsoft's changes. *To propose* shows what to raise with each client, or every project. Old links, shortcuts and chosen home pages still work, and search finds each page by the name it used to have.
 - **The *More* menu is gone.** What was in it is under Planning, and Settings stays in the menu.
-- **A review is approved from one short page:** what's changed, what the client will read, what they won't see, and who gets it. *Evidence and wording* is a press away.
+- **A review is approved from one short page:** what's changed, what the client will read, what they won't see, and who gets it. *Evidence and wording* is a press away. It also says what the client sees until it's approved.
 - **Leaving a serious problem out of a review takes a reason each month, one problem at a time.** Last month's reason is no longer filled in. The review shows it, with how many months running the problem has been left out.
 - **Changes save as you choose them**, with *Undo*: a project's status, who a job is handed to, and a review's reviewer.
 - *Old findings* counts the decisions to make, one for each check, instead of every finding.
@@ -87,6 +88,13 @@ None.
 - **Evidence packs for the client's country come first.** HIPAA and the Essential Eight are behind a link for a client in the UK, for example. If you've picked which packs a client sees, they see exactly those.
 - Plainer words where clients read them: MFA is explained the first time it's mentioned, and no advice tells a client to accept a risk.
 - A copy that leaves something out now says "This copy doesn't list everything we found. Ask us, and we'll go through the rest with you."
+- **Findings opens as jobs.** One line for each problem, worst first, with how many it affects and who has it. Open one for what to do, where in Microsoft to do it, and the people or devices. *Full list* is the table you had before, and saved views still open it.
+- **One page for what happened at a client.** What changed, the timeline (now *Day by day*) and the activity history (now *Sign-in and admin logs*) share one set of dates and one row of choices. Old links still work.
+- The admin changes to review on *Sign-in and admin logs* now cover the dates you chose, as the figures above them do. They always covered 90 days before, so the list can be shorter or longer than it was.
+- **Checks starts with the most common problems**, and which clients have each. The grid of squares is one click away.
+- **Reports, Data collection, Year plan and Recommended projects start with the list.** When the data was read, graphs and connection details are below it. Each project is one line until you open it.
+- On a phone, people, mailboxes, groups, sites and collection runs are mostly two lines each. Ordinary values are left for the page behind the row. Anything marked, or that couldn't be read, always shows.
+- Matching a client to your own tools ("Agreed seats: to do") moved below the client's problems.
 
 ### Security
 

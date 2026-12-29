@@ -20,7 +20,7 @@ def findings(browser, site):
     context.grant_permissions(["clipboard-read", "clipboard-write"], origin=server.url)
     screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
     page = context.new_page()
-    page.goto(f"{server.url}/tenants/{ids[0]}/findings")
+    page.goto(f"{server.url}/tenants/{ids[0]}/findings?list=1")
     yield page
     context.close()
 

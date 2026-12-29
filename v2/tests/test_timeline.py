@@ -388,13 +388,13 @@ def test_the_page_sits_on_the_changes_tab_with_its_downloads(client, db, alpha):
     make_user(db, "admin")
     login(client, "admin")
     page = client.get(f"/tenants/{alpha}/timeline").get_data(as_text=True)
-    assert f'<a href="/tenants/{alpha}/timeline" class="active" aria-current="page">Timeline</a>' in page
-    assert "What happened at Alpha Ltd" in page and "First look: " in page and "Add member to role" in page
+    assert f'href="/tenants/{alpha}/timeline" aria-current="page"' in page
+    assert "First look: " in page and "Add member to role" in page
     assert (
         f'href="/tenants/{alpha}/timeline?show=admin"' in page
         and f'href="/tenants/{alpha}/timeline?months=all"' in page
     )
-    assert "Month by month" in page and 'class="spark trend"' in page and "worth a look" in page
+    assert "Day by day" in page and 'class="spark trend"' in page and "worth a look" in page
     assert f"/tenants/{alpha}/timeline.pdf" in page and f"/tenants/{alpha}/timeline.xlsx" in page
 
     filtered = client.get(f"/tenants/{alpha}/timeline?show=admin&months=24").get_data(as_text=True)
@@ -435,7 +435,7 @@ def test_a_new_client_starts_with_being_added(client, db, two_tenants):
     login(client, "admin")
     page = client.get(f"/tenants/{bravo}/timeline").get_data(as_text=True)
     assert "Added to Office Sentry" in page and "Access granted" in page and "First look" not in page
-    assert page.count("Not enough history yet") == 4 and 'Everything <span class="count-badge">2</span>' in page
+    assert page.count("Not enough history yet") == 4 and 'Everything<span class="n"> 2</span>' in page
 
 
 def test_each_person_sees_only_the_areas_they_open(client, db, alpha):

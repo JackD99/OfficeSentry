@@ -134,7 +134,8 @@ def test_hand_on_one_renewal_and_every_page_names_the_same_person(client, db, tw
     places = {
         "Coming up": about("/upcoming", f">{title}</a></td>", "</tr>"),
         "Today": about("/today", title, "</li>"),
-        "Findings": about(f"/tenants/{alpha}/findings", f'data-finding="{found["id"]}"', "</tr>"),
+        "Findings": about(f"/tenants/{alpha}/findings", f'id="check-{found["rule_key"]}"', "</summary>"),
+        "The full list": about(f"/tenants/{alpha}/findings?list=1", f'data-finding="{found["id"]}"', "</tr>"),
         "The finding": about(f"/tenants/{alpha}/findings/{found['id']}", "<h3>History</h3>", "</dl>"),
         "To propose": about("/clients", 'id="client-table">', "</table>"),
         "Renewals to prepare": about("/renewals", 'id="renewals-table">', "</table>"),

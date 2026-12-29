@@ -1,0 +1,31 @@
+{#- What a client's Changes tab has over every part of it (web/changes_bar.py): the dates, which open to other periods or
+    any two days, what can be downloaded, and one row of choices. -#}
+{% from "_macros.html" import icon, downloads with context %}
+{% macro changes_bar(bar, files=[]) -%}
+<div class="report-bar changes-bar">
+  <details class="menu dates-menu" id="dates">
+    <summary class="btn" title="Show other dates">{{ icon('calendar') }} <span>{{ bar.said }}</span>{{ icon('chevron', 'chev') }}</summary>
+    <div class="menu-panel">
+      <div class="opts ask-opts" role="group" aria-label="Dates">{% for p in bar.periods %}<a class="opt{{ ' on' if p.on }}" href="{{ p.href }}"{% if p.on %} aria-current="true"{% endif %}>{{ p.label }}</a>{% endfor %}</div>
+      <form class="date-pick" method="get" action="{{ bar.action }}">
+        {% for k, v in bar.kept %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+        <label>From <input type="date" name="from" value="{{ bar.since.isoformat() }}"{% if bar.earliest %} min="{{ bar.earliest.isoformat() }}"{% endif %} max="{{ bar.today.isoformat() }}" required></label>
+        <label>To <input type="date" name="to" value="{{ bar.until.isoformat() }}"{% if bar.earliest %} min="{{ bar.earliest.isoformat() }}"{% endif %} max="{{ bar.today.isoformat() }}"></label>
+        <button class="sm">Show these dates</button>
+      </form>
+    </div>
+  </details>
+  <div class="toolbar-actions">{{ caller() if caller }}{% if files %}{{ downloads(files) }}{% endif %}</div>
+</div>
+{%- endmacro %}
+{#- here: the parts on this page as (id, name, how many); on: the id of the one this row stands over. -#}
+{% macro changes_choices(bar, here=[], on='') -%}
+{% if here|length + bar.beside|length > 1 %}
+<nav class="strip" aria-label="What to show">
+  {% for id, name, n in here %}<a class="pick-one{{ ' none' if n == 0 }}" href="#{{ id }}"{% if id == on %} aria-current="true"{% endif %}>{{ name }}{% if n is not none %} <span class="n">{{ '{:,}'.format(n) }}</span>{% endif %}</a>
+  {% endfor %}
+  {% for c in bar.beside %}<a class="pick-one" href="{{ c.href }}"{% if c.on %} aria-current="page"{% endif %}{% if c.about %} title="{{ c.about }}"{% endif %}>{{ c.label }}</a>
+  {% endfor %}
+</nav>
+{% endif %}
+{%- endmacro %}

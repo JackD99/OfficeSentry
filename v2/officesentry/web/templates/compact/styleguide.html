@@ -219,6 +219,16 @@
       </tbody>
     </table>
   </div>
+  <div class="card flush">
+    <div class="card-head"><h2>Jobs</h2><span class="meta"><code>.jobs</code> of <code>.job</code>: a list where each row is something to do</span></div>
+    <div class="jobs">
+      <details class="job" open><summary><span class="sevtext critical">Critical</span><span class="job-name">3 admins without MFA</span><span class="job-who">{{ icon('person') }}<span class="sr-only">Handed to </span>Sam</span><span class="row-figure"><strong>3</strong></span>{{ icon('chevron', 'chev') }}</summary>
+        <div class="job-body"><div class="job-do"><h3>What to do</h3><p class="m0">Have each admin set up a passkey or the Microsoft Authenticator app.</p></div>
+          <ul class="job-rows"><li><span class="job-thing">Alex Example</span><span class="job-say">Global Administrator</span></li></ul></div></details>
+      <details class="job"><summary><span class="sevtext medium">Medium</span><span class="job-name">2 external forwards</span><span class="job-who"></span><span class="row-figure"><strong>2</strong></span>{{ icon('chevron', 'chev') }}</summary>
+        <div class="job-body"><p class="m0">Ask each person whether they set it up.</p></div></details>
+    </div>
+  </div>
   {% for tv in tables %}{{ report_table(tv, '#tables') }}{% endfor %}
 </section>
 

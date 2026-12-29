@@ -8,8 +8,9 @@ from html import unescape
 
 import pytest
 
-from officesentry import delivery, formatting, month_end, projects, review_questions, setup_guide, store
+from officesentry import delivery, formatting, issued, month_end, projects, review_questions, setup_guide, store
 from officesentry.db import transaction
+from officesentry.reports import kept_review
 from officesentry.web import saving
 from officesentry.web.home import refused
 from tests import test_old_findings as old
@@ -299,3 +300,28 @@ def test_a_change_that_isnt_saved_is_explained_in_a_companys_words(app):
     with app.test_request_context(headers=JSON), formatting.using(formatting.Display(company=True)):
         told, status = saving.answer(refused(None), None, ok=False)
     assert (told.get_json()["error"], status) == ("Pick someone who can open this.", 400)
+
+
+# -- What the client sees until it's approved --------------------------------------------------------------------
+
+
+def test_the_short_page_says_what_the_client_sees_until_its_approved(client, db, planned):
+    def line(period: str) -> str:
+        page = re.search(r'id="until-approved">(.*?)</p>', text(client.get(f"/reporting/{period}/{planned}")), re.S)
+        return " ".join(unescape(page[1]).split()) if page else ""
+
+    assert line(PERIOD) == "Until this is approved, Alpha Ltd is told that their review is on its way."
+    before = month_end.shift_period(PERIOD, -1)
+    kept_review.keep(db, planned, before, f"{before}-04T09:00:00Z", b"")
+    said = line(PERIOD)
+    assert said.startswith("Until this is approved, Alpha Ltd still sees ") and ", approved on 4 " in said
+    assert f"{issued.period_label(before)}'s review" in said
+    # Not on the month they have already, or on one before it: approving that changes nothing they see.
+    assert line(before) == line(month_end.shift_period(before, -1)) == ""
+    # Nor once this one is approved, or where reviews don't wait for it.
+    month_end.update_review(db, planned, PERIOD, "boss", state="approved")
+    assert line(PERIOD) == ""
+    month_end.update_review(db, planned, PERIOD, "boss", state="draft")
+    assert line(PERIOD)
+    db.execute("UPDATE report_plans SET mode = 'auto'")
+    assert line(PERIOD) == ""

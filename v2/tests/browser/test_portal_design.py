@@ -268,13 +268,15 @@ def test_a_phone_card_folds_its_later_fields(browser, site):
         assert "More details" not in str(page.evaluate("id => window.officeSentryRows(id)", table))
 
 
-def test_a_reports_first_figure_is_on_a_phones_first_screen(browser, site):
+def test_a_report_answers_and_starts_its_list_on_a_phones_first_screen(browser, site):
     server, ids, passwords = site
     with browser.new_context(viewport={"width": 390, "height": 844}) as context:
         screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
         page = context.new_page()
         page.goto(f"{server.url}/tenants/{ids[0]}/data/secure-score")
-        assert page.locator(".facts a, .facts b, .facts strong").first.bounding_box()["y"] < 600
+        answer = page.locator(".report-says")
+        assert "%" in answer.inner_text() and answer.bounding_box()["y"] < 300
+        assert page.locator(".has-lead tbody td").first.bounding_box()["y"] < 700
         more = page.locator(".more-actions summary")
         more.click()
         expect(page.locator(".more-actions").get_by_role("link", name="Compare all clients")).to_be_visible()

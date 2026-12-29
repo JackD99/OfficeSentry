@@ -43,6 +43,7 @@ from ..reports import (
     designs,
     evidence_answers,
     export,
+    findings_jobs,
     findings_report,
     library,
     registry,
@@ -61,6 +62,7 @@ from . import (
     client_reports,
     client_review,
     expected_changes,
+    finding_jobs,
     follow,
     graphs,
     lending,
@@ -969,15 +971,24 @@ def _findings_page(t, resolved: bool, open_finding=None, group=None):
     handed = not resolved and _mine_view()
     if handed:
         findings_report.handed_to_you(report, mine)
+    # Open findings are drawn as jobs until somebody asks for the full list, or for what only the table does.
+    alone = not resolved and open_finding is None and group is None
+    listed = request.args.get("list") == "1"
+    as_jobs = alone and not listed and on_view is None and findings_jobs.shows(view)
     # The table's links carry the view on the page they're on: the tab, or the sheet page, so the sheet stays
-    # open while someone filters or sorts beside it. Handed to me rides along beside the view.
-    path = saved_views.within(request.path + ("?mine=1" if handed else ""), on_view)
+    # open while someone filters or sorts beside it. Handed to me and the full list ride along beside the view.
+    beside = "&".join(q for q in ("mine=1" if handed else "", "list=1" if listed and not resolved else "") if q)
+    path = saved_views.within(request.path + (f"?{beside}" if beside else ""), on_view)
     extra = {"first_review_day": finding_pages.first_review_day()}
     if open_finding is not None:
         extra.update(finding_pages.sheet_for(t, open_finding))
     shown = views.table_views(report, view, path)
     # A row is a finding, so it opens the finding, on every screen; the person or thing it's about is a link in it.
-    query = "&".join(q for q in ("mine=1" if handed else "", view.query()) if q)
+    query = "&".join(q for q in (beside, view.query()) if q)
+    if as_jobs and shown[0].total:
+        extra.update(finding_jobs.page(t, shown[0], view, current, report.generated_at, handed))
+    if alone and shown[0].total:
+        extra["other_way"] = finding_jobs.other_way(view, handed, as_jobs)
     for tv in shown:
         tv.opener = ByKey(
             tv,

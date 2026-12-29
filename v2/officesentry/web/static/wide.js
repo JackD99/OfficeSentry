@@ -82,7 +82,7 @@
   }
 
   function fold(table) {
-    table.classList.add('brief');
+    table.classList.add('few-fields');
     Array.prototype.forEach.call(table.tBodies, function (body) {
       Array.prototype.forEach.call(body.rows, function (row) {
         var cells = fields(row);
@@ -104,7 +104,7 @@
 
   function check() {
     document.querySelectorAll('.table-card .table-scroll, .table-scroll[class*="fit-"]:not(.compare-main)').forEach(sideways);
-    if (phone.matches) document.querySelectorAll('.table-card table.stack-sm:not(.brief)').forEach(fold);
+    if (phone.matches) document.querySelectorAll('.table-card table.stack-sm:not(.few-fields)').forEach(fold);
   }
 
   document.addEventListener('click', function (e) {

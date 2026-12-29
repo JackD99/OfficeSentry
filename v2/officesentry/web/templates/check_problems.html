@@ -1,0 +1,66 @@
+{#- What's wrong at the most clients first (rollups.CheckMatrix.problems), each opening to who has it and what to do. The
+    squares, every check at every client, are the other view (check_matrix.html). -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, downloads with context %}
+{% from "_across.html" import across_head, still_working with context %}
+{% block title %}Checks · Clients · Office Sentry{% endblock %}
+{% block content %}
+{{ across_head('checks', main, 'Checks', count=matrix.rows|length, order='The most common problem first') }}
+{{ still_working(matrix.pending) }}
+{% if not matrix.rows %}
+<div class="card empty">
+  <h2>No clients to show</h2>
+  <p>{% if can('clients.manage') %}Add a client to see it here.{% else %}You haven't been given access to any clients yet. Ask an admin to grant access.{% endif %}</p>
+</div>
+{% else %}
+{% set slug = (categories|selectattr(0, 'equalto', chosen)|map(attribute=1)|first) if chosen else none %}
+<section class="card flush table-card has-lead" id="problems">
+  <div class="card-head toolbar">
+    <nav class="strip" aria-label="What to show">
+      <a class="pick-one" href="{{ url_for('across.checks', category=slug, view='problems' if slug else none) }}"{% if not severe and not only %} aria-current="true"{% endif %}>All <span class="n">{{ counts.all }}</span></a>
+      <a class="pick-one{{ ' bad' if counts.severe else ' none' }}" href="{{ url_for('across.checks', severity='severe', category=slug, view='problems' if slug else none) }}"{% if severe %} aria-current="true"{% endif %}>Critical or high <span class="n">{{ counts.severe }}</span></a>
+    </nav>
+    <h2 class="sr-only">Problems <span class="count-badge">{{ problems|length }}</span></h2>
+    <div class="toolbar-actions">
+      {% set on = chosen %}
+      <details class="menu" id="check-category">
+        <summary class="btn sm{{ ' on' if on else ' ghost' }}">Category: {{ on|lower if on else 'all' }}{{ icon('chevron', 'chev') }}</summary>
+        <div class="menu-panel" role="group" aria-label="Category"><div class="opts ask-opts">
+          <a class="opt{{ ' on' if not on }}" href="{{ url_for('across.checks', severity='severe' if severe else none) }}"{% if not on %} aria-current="true"{% endif %}>All</a>
+          {% for name, key, n in categories %}<a class="opt{{ ' on' if name == on }}" href="{{ url_for('across.checks', category=key, view='problems', severity='severe' if severe else none) }}"{% if name == on %} aria-current="true"{% endif %}>{{ name }}<span class="n"> {{ n }}</span></a>{% endfor %}
+        </div></div>
+      </details>
+      <a class="btn sm ghost" href="{{ url_for('across.checks', view='squares', category=slug) }}" title="Every check at every client, as squares">{{ icon('columns') }} Squares</a>
+      {% set tip = (chosen ~ ' checks for every client') if chosen else 'Every check for every client' %}
+      {{ downloads([('XLSX', url_for('across.checks_download', ext='xlsx', category=slug), tip), ('CSV', url_for('across.checks_download', ext='csv', category=slug), tip)]) }}
+    </div>
+  </div>
+  <div class="jobs across-jobs">
+  {% for p in problems %}
+  <details class="job" id="check-{{ p.key }}"{% if only %} open{% endif %}>
+    <summary><span class="sevtext {{ p.severity }}">{{ p.severity|capitalize }}</span>
+      <span class="job-name">{{ p.title }}</span>
+      <span class="job-who">{{ p.clients[:2]|map(attribute=0)|map(attribute='name')|join(', ') }}{% if p.clients|length > 2 %} and {{ p.clients|length - 2 }} more{% endif %}</span>
+      <span class="row-figure"><strong>{{ p.clients|length }}</strong> <span class="wide-words">of {{ asked|length }}</span><span class="sr-only"> clients</span></span>{{ icon('chevron', 'chev') }}</summary>
+    <div class="job-body">
+      <ul class="job-rows">
+        {% for t, cell in (p.clients[:most] if most else p.clients) %}
+        <li><a class="job-thing" href="{{ url_for('reports.tenant_findings', tenant_id=t.id) }}#check-{{ p.key }}">{{ t.name }}</a>
+          <span class="job-say">{{ cell.summary }}</span>
+          {% if cell.severity %}<span class="sevtext {{ cell.severity }}">{{ cell.severity|capitalize }}</span>{% endif %}</li>
+        {% endfor %}
+      </ul>
+      {% if most and p.clients|length > most %}<p class="job-rest small"><a href="{{ url_for('across.checks', check=p.key) }}">All {{ p.clients|length }} clients</a></p>{% endif %}
+      {% set steps = advice.get(p.key) %}
+      {% if steps %}<div class="job-do"><h3>What to do</h3>{% if steps|length > 1 %}<ol>{% for s in steps %}<li>{{ s }}</li>{% endfor %}</ol>{% else %}<p class="m0">{{ steps[0] }}</p>{% endif %}</div>{% endif %}
+    </div>
+  </details>
+  {% else %}<p class="no-rows">{% if only %}No client has this problem now. <a href="{{ url_for('across.checks') }}">Show every problem</a>{% elif asked %}No check fails at any client.{% else %}No client has been checked yet.{% endif %}</p>
+  {% endfor %}
+  </div>
+</section>
+{% set waiting = matrix.rows|selectattr('note')|rejectattr('pending')|list %}
+{% if waiting %}<p class="unchecked">{{ icon('alert') }}<span><strong>Not counted:</strong> {% for r in waiting[:5] %}{{ r.tenant.name }} ({{ r.note[:1]|lower }}{{ (r.note[1:])|trim('.') }}){{ ', ' if not loop.last }}{% endfor %}{% if waiting|length > 5 %} and {{ waiting|length - 5 }} more{% endif %}.</span></p>{% endif %}
+<p class="footnote">From each client's latest collection, with the same checks as the monthly review. Accepted risks aren't counted, and a check that couldn't run at a client isn't counted there: the squares show both.</p>
+{% endif %}
+{% endblock %}

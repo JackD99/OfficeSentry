@@ -13,7 +13,7 @@ from flask import Blueprint, Response, g, render_template, request, url_for
 from ..db import audit
 from ..reports import branding, documents, tables, timeline, workbook
 from ..reports.month_changes import PERIODS
-from . import as_of
+from . import as_of, changes_bar
 from .access import can, needs, opens_on, tenant_or_404
 from .printing import pdf_response
 
@@ -108,16 +108,22 @@ def _page(t) -> dict:
         "said": said,
         "groups": timeline.GROUPS,
         "show_links": [
-            ("Everything", _url(t["id"], months, "", dates), tl.total, not show),
+            changes_bar.Choice("Everything", _url(t["id"], months, "", dates), not show, tl.total),
             *(
-                (label, _url(t["id"], months, key, dates), tl.counts[key], show == key)
+                changes_bar.Choice(label, _url(t["id"], months, key, dates), show == key, tl.counts[key])
                 for key, label in timeline.GROUPS
             ),
         ],
-        "period_links": [
-            *([(period, _url(t["id"], months, show, dates), True)] if span else []),
-            *((PERIOD_LABELS[n], _url(t["id"], n, show), n == months and not span) for n in timeline.PERIODS),
-        ],
+        "bar": changes_bar.build(
+            g.db,
+            t["id"],
+            changes_bar.TIMELINE,
+            period,
+            began or tl.since,
+            ended,
+            changes_bar.timeline_dates(months, span),
+            **({"show": show} if show else {}),
+        ),
         # Each month's heading opens What changed between its first and last day (or today).
         "changed": {
             m.key: url_for(

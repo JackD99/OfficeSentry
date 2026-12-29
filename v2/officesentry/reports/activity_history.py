@@ -195,19 +195,14 @@ def build(
         for m in sorted(raw_months - known, reverse=True)
     ]
 
-    # Admin changes worth a second look.
+    # Admin changes worth a second look, on the same days as the figures.
     review: list[adminactivity.Action] = []
-    review_recent = 0
-    listed_from = now - timedelta(days=REVIEW_DAYS)
-    read_from = min(listed_from, datetime.combine(recent_first, time(0, 0), UTC))
+    first, last = recent_first.isoformat(), recent_last.isoformat()
+    read_from = datetime.combine(recent_first, time(0, 0), UTC)
     history = adminactivity.from_history(conn, tenant_id, read_from, now, adminactivity.REVIEWED)
     expected = expected_changes.words(conn, tenant_id)
     for a in adminactivity.actions(history[0]) if history else []:
-        if not a.review or expected.on(a):
-            continue
-        if recent_first.isoformat() <= (a.time or "")[:10] <= recent_last.isoformat():
-            review_recent += 1
-        if (a.time or "") >= listed_from.strftime("%Y-%m-%dT%H:%M:%S"):
+        if a.review and not expected.on(a) and first <= (a.time or "")[:10] <= last:
             review.append(a)
 
     total = sum(t.sign_ins for t in recent)
@@ -246,8 +241,8 @@ def build(
         tiles.append(
             {
                 "label": f"Changes to review in {span}",
-                "value": f"{review_recent:,}",
-                "tone": "warn" if review_recent else None,
+                "value": f"{len(review):,}",
+                "tone": "warn" if review else None,
                 "foot": over,
             }
         )
