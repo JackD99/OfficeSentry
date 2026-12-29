@@ -200,7 +200,7 @@ def test_no_advice_a_client_reads_tells_them_to_accept_a_risk():
     said = [
         n.value
         for path in Path(checks.__file__).parent.glob("*.py")
-        for n in ast.walk(ast.parse(path.read_text()))
+        for n in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
         if isinstance(n, ast.Constant) and isinstance(n.value, str)
     ]
     said += [words for check in review_words.CHECKS.values() for words in check]

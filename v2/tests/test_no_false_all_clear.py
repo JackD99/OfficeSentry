@@ -292,11 +292,12 @@ def test_what_a_reviewer_leaves_out_is_asked_about_too(client, db, seeded, perio
     assert OTHER in {r.key for r in _review(db, seeded).failing}
 
 
-def test_last_months_answer_is_filled_in_but_has_to_be_saved(client, db, seeded, period):
+def test_last_months_reason_is_shown_and_has_to_be_given_again(client, db, seeded, period):
     _ready(client, db, seeded)
     _keep_out(db, seeded, month_end.shift_period(period, -1))
     page = client.get(f"/reporting/{period}/{seeded}").text
-    assert f'value="{REASON}"' in page and "Check it's still right" in unescape(page)
+    assert REASON in unescape(page) and "Left out last time too" in page
+    assert f'value="{REASON}"' not in page  # a reason nobody looked at again isn't one
     assert month_end.undecided(db, seeded, period)
 
 

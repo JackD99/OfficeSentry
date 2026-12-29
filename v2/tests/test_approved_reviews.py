@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import re
+from html import unescape
 
 import pytest
 from openpyxl import load_workbook
@@ -337,7 +338,7 @@ def test_a_serious_problem_left_out_is_said_to_the_team_and_not_the_client(clien
     assert left.severity in ("critical", "high")
     month_end.leave_out(db, alpha, this_month(), f"check:{left.key}", "admin")
     page = _text(client.get(f"/reporting/{this_month()}/{alpha}"))
-    assert "Decide what Alpha Ltd is told" in page
+    assert "Put it in, or leave it out and say why" in page and left.summary.strip(".") in unescape(page)
     client.post(f"/reporting/{this_month()}/{alpha}/approve", data={})
     work(client)
     assert month_end.state_of(db, alpha, this_month()) == "draft"
