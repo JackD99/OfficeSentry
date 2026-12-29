@@ -450,6 +450,26 @@ def waiting() -> tuple[int, str]:
     return n, f"{plural(n, 'review')} still {verb(n, 'needs', 'need')} a look"
 
 
+def first_waiting() -> dict | None:
+    """This month's reviews somebody could approve now: how many, and the first to open, one of the person's own before
+    anybody else's. For whoever approves them; None when none waits."""
+    left = [
+        r for r in _this_month() if _needs_review(r) and not r.approving and can("month_end.approve", r.tenant["id"])
+    ]
+    if not left:
+        return None
+    first = min(left, key=lambda r: (not _in_list(r, "mine"), r.tenant["name"].lower()))
+    period = _period_now()
+    show = "mine" if _in_list(first, "mine") else None
+    return {
+        "n": len(left),
+        "month": month_end.issued.period_label(period),
+        "name": first.tenant["name"],
+        "first": url_for("reporting.review", period=period, tenant_id=first.tenant["id"], show=show),
+        "all": url_for("reporting.queue", period=period),
+    }
+
+
 def handed_to_me() -> dict | None:
     """This month's reviews the person signed in was given, for My work: how many, how many still need a look, and the
     page that lists them. None when they all are done."""

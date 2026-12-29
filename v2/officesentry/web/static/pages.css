@@ -524,3 +524,21 @@ main .tiles:not(.keep) .foot { grid-column: 1 / -1; }
   .card.flush table.stack-sm tr.status-row { padding: 0; }
   .card.flush table.stack-sm tr.status-row th { padding-inline: var(--space-4); }
 }
+
+/* -- Planning's lists: one line a row on a laptop, two on a phone (the name and its figure, then the sentence) ---------- */
+.tab-choices { clear: both; margin-bottom: var(--space-3); }
+.brief .say { color: var(--text-2); }
+.brief .say::first-letter { text-transform: uppercase; }
+.brief .say .sep { color: var(--muted); }
+.reviews-waiting { align-items: center; }
+@media (max-width: 640px) {
+  .brief, .brief tbody { display: block; width: 100%; }
+  .brief thead, .brief tr[hidden], .brief .wide { display: none; }
+  .brief tr:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px var(--space-3); min-height: 56px; padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border); }
+  .brief tr > td { display: block; padding: 0; border: 0; text-align: left; }
+  .brief tr > td:first-child { padding: 0; }
+  .places ~ .page-head > .actions { flex-wrap: nowrap; }
+  .places ~ .page-head > .actions .group-picker { flex: 1 1 auto; min-width: 0; }
+  .brief tr > .fig { grid-area: 1 / 2; text-align: right; }
+  .brief tr > .say { grid-area: 2 / 1 / auto / -1; overflow: hidden; font-size: var(--fs-sm); text-overflow: ellipsis; white-space: nowrap; }
+}

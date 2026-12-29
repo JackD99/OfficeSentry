@@ -4,13 +4,14 @@
 {% from "_groups.html" import group_picker with context %}
 {% from "_across.html" import still_working with context %}
 {% from "_projects.html" import status_form, why with context %}
+{% from "_places.html" import tab_choices with context %}
 {% block title %}Projects · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Projects</h1>
   <div class="sub">Work each client needs, half a day or more each, from the latest collection. Smaller jobs are quick fixes on each client's page.</div></div>
   <div class="actions">{{ group_picker() }}{% if can_open('prospects.index') %}<a class="btn" href="{{ url_for('prospects.index') }}" title="A company that isn't a client yet: its Microsoft 365 and email set-up from public information, with a PDF for the sales meeting">{{ icon('search') }} Check a prospect</a>{% endif %}</div>
 </div>
-
+{{ tab_choices() }}
 {% if not data.rows %}
 <div class="card empty">
   <h2>{{ 'No clients yet' if can('clients.manage') else 'No clients to show' }}</h2>

@@ -319,8 +319,8 @@ def today():
         made_at=now.strftime(findings.ISO),
         due_title=home.due_title,
         due_href=_due_soon(data) if data.due else "",
-        homes=_homes(),
         mine=home.home_of(g.user),
+        reviews=None if demo else reviews_waiting(),
         get_started=(steps := get_started()),
         get_started_alone=bool(steps) and first_run.alone(g.db),
         ledger_groups=_ledger_groups,
@@ -582,6 +582,23 @@ def seen_all():
     return _marked(marked)
 
 
+# To propose, narrowed to one kind of thing to raise: its name, and whether a client has it.
+RAISE = {
+    "": ("All clients", lambda r: True),
+    "lapsed": ("Lapsed", lambda r: r.lapsings),
+    "projects": ("Projects", lambda r: r.to_propose),
+    "renewals": ("Renewing", lambda r: r.renewals),
+    "waste": ("Unused licences", lambda r: r.waste),
+}
+
+
+def reviews_waiting() -> dict | None:
+    """This month's reviews still to approve, for the line that opens the first (``reporting.first_waiting``)."""
+    from .reporting import first_waiting  # it reads this module
+
+    return first_waiting()
+
+
 @bp.get("/clients")
 @needs("clients.compare", "reports.tenant", kind="staff")
 @group_aware
@@ -609,15 +626,20 @@ def clients():
             filters["Client"] = sorted({i.tenant["name"] for i in items})
         return views.rows_link(coming, Rows(upcoming.TABLE, filters), url_for("upcoming.index"))
 
+    show = request.args.get("show", "")
+    show = show if show in RAISE else ""
     return render_template(
         "home_clients.html",
+        rows=[r for r in data.rows if RAISE[show][1](r)],
+        pending=[] if show else data.pending,
+        show=show,
+        shows=[(key, label, sum(1 for r in data.rows if has(r))) for key, (label, has) in RAISE.items()],
+        reviews=reviews_waiting(),
         renewals_href=due(lapsing=False),
         lapsing_href=due(lapsing=True),
         data=data,
-        homes=_homes(),
         mine=home.home_of(g.user),
         sentence=data.sentence(lambda v: money(v, currency, 2)),
-        states=month_end.STATES,
         plans={r.tenant["id"] for r in data.rows if can_open("year_plan.client", tenant_id=r.tenant["id"])},
         get_started=(steps := get_started()),
         get_started_alone=bool(steps) and first_run.alone(g.db),

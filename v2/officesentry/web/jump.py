@@ -48,7 +48,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.routing import RequestRedirect
 
 from .. import standards, typed
-from ..home import TODAY
+from ..home import CLIENTS, HOMES, TODAY
 from ..reports import library
 from ..reports.registry import KEYWORDS
 from ..typed import LINKING, fold, tokens_of, word_score, words_of
@@ -253,8 +253,8 @@ PAGES: tuple[Page, ...] = (
     Page("home.helpdesk", "Helpdesk", "home look up someone caller calling first line"),
     Page(
         "home.clients",
-        "Costs by client",
-        "renewals and costs accounts home account managers licence waste money approvals month-end",
+        HOMES[CLIENTS][0],
+        "costs by client renewals and costs accounts home account managers licence waste money raise with",
     ),
     Page(
         "my_work.index", "My work", "handed to me tasks jobs to do list assigned", shown=lambda: my_work.open_to(g.user)
@@ -281,9 +281,9 @@ PAGES: tuple[Page, ...] = (
     Page("across.baseline_page", "Microsoft's security baseline", "baseline security mode recommended every client"),
     Page("across.backups_page", "Backup products", "which clients have a backup connected none missing every client"),
     Page("upcoming.index", "Coming up", "renewals expiring due dates calendar secrets certificates"),
-    Page("email.overview", "Email reports", "schedules digests plans delivery sent"),
+    Page("email.overview", "To send", "email reports emails stop schedules digests plans delivery sent"),
     Page("reporting.index", "Reviews", "month-end monthly queue approve commentary report plans"),
-    Page("projects.index", "Projects", "recommended proposals quick fixes"),
+    Page("projects.index", "Projects", "recommended proposals to propose by project quick fixes"),
     Page(
         "renewals.index",
         "Renewals to prepare",

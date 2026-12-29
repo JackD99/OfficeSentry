@@ -58,8 +58,9 @@ HOMES = {
         "that failed, anything due this week and what was fixed.",
     ),
     CLIENTS: (
-        "Costs by client",
-        "Licence waste, renewals in the next 30 days, reports waiting for approval and projects to propose.",
+        "To propose",
+        "What to raise with each client: unused licences, renewals, projects and the year plan, and the "
+        "reviews waiting for approval.",
     ),
 }
 DEFAULT = TODAY
@@ -1086,6 +1087,15 @@ class ClientRow:
     renewal_holder: tuple[str, str] = ("", "")
     lapsing_holder: tuple[str, str] = ("", "")
 
+    @property
+    def to_propose(self) -> int:
+        return self.projects - self.proposed
+
+    @property
+    def anything(self) -> bool:
+        """Whether there's something to raise with the client now."""
+        return bool(self.lapsings or self.renewals or self.projects or self.waste)
+
 
 @dataclass
 class Clients:
@@ -1121,39 +1131,31 @@ class Clients:
         return sorted(rows, key=lambda r: (r.lapsing.due or date.max, r.tenant["name"].lower()))
 
     @property
-    def to_approve(self) -> int:
-        return sum(1 for r in self.rows if r.report_state in ("draft", "in_review"))
-
-    @property
     def to_propose(self) -> int:
-        return sum(r.projects - r.proposed for r in self.rows)
+        return sum(r.to_propose for r in self.rows)
 
     def sentence(self, money) -> str:
         """The page's opening line. ``money(value)`` formats an amount in the installation's currency."""
         if not self.rows:
             return "No active clients yet."
         parts = []
-        # What someone is about to lose comes first, then what has a date, then what waits for them, then money.
+        # What someone is about to lose comes first, then the work, then what has a date, then money.
         if self.lapsing:
             parts.append(
                 f"{plural(self.lapsing, 'subscription')} {verb(self.lapsing, 'has', 'have')} lapsed and"
                 f" {verb(self.lapsing, 'needs', 'need')} a decision"
             )
+        if self.to_propose:
+            parts.append(f"{plural(self.to_propose, 'project')} to propose")
         parts.append(
             f"{plural(self.renewals, 'renewal')} in the next {RENEWAL_WITHIN} days"
             if self.renewals
             else f"no renewals in the next {RENEWAL_WITHIN} days"
         )
-        if self.on_plan:
-            parts.append(
-                f"{plural(self.to_approve, 'report')} to approve for {self.period_label}"
-                if self.to_approve
-                else f"every {self.period_label} report approved or sent"
-            )
         if self.waste is None:
             parts.append("licence waste isn't counted until licence prices are set")
         elif self.waste:
-            parts.append(f"{money(self.waste)} a month of licence waste across {plural(self.wasting, 'client')}")
+            parts.append(f"{money(self.waste)} a month of licence waste at {plural(self.wasting, 'client')}")
         else:
             parts.append("no licence waste")
         text = "; ".join(parts) + "."
@@ -1240,8 +1242,8 @@ def clients(
                 holder(lapsed),
             )
         )
-    # A client with something lapsing first, then the most licence waste.
-    rows.sort(key=lambda r: (not r.lapsings, -(r.waste or 0), -r.renewals, r.tenant["name"].lower()))
+    # A client with something lapsing first, then the most licence waste, and those with nothing to raise last.
+    rows.sort(key=lambda r: (not r.lapsings, not r.anything, -(r.waste or 0), -r.renewals, r.tenant["name"].lower()))
     late.sort(key=lambda t: t["name"].lower())
     due = [i for items in (*renewals.values(), *lapsing.values()) for i in items]
     return Clients(rows, currency, period, period_label, len(queued), late, due)

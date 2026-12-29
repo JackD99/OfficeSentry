@@ -4,6 +4,7 @@
 {% from "_macros.html" import icon with context %}
 {% from "_groups.html" import group_picker, in_group with context %}
 {% from "_renewals.html" import missing %}
+{% from "_places.html" import tab_choices with context %}
 {% block title %}Renewals to prepare · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -11,7 +12,7 @@
     <div class="sub">What renews in the next {{ horizon }} days, how many licences to renew, and what that costs. Only your team sees this.</div></div>
   <div class="actions">{{ group_picker() }}</div>
 </div>
-
+{{ tab_choices() }}
 {% if not tenants %}
 <div class="card empty"><h2>{{ 'No clients yet' if can('clients.manage') else 'No clients to show' }}</h2>
   <p>{% if can('clients.manage') %}Add a client, and its renewals show here after its first collection.{% else %}There's no active client here that you've been given access to.{% endif %}</p></div>

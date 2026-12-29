@@ -44,19 +44,8 @@
     others.addEventListener('toggle', function () { name.setAttribute('aria-expanded', String(others.open)); });
   }
 
-  /* More opens under its own word, moved left where the window ends first. */
-  var more = document.querySelector('.topbar .more-nav');
-  if (more) {
-    more.addEventListener('toggle', function () {
-      var panel = more.querySelector('.menu-panel');
-      panel.style.left = '';
-      var over = more.open ? panel.getBoundingClientRect().right - root.clientWidth + 12 : 0;
-      if (over > 0) panel.style.left = -over + 'px';
-    });
-  }
-
-  /* More and your account close when the keyboard moves on from them. */
-  document.querySelectorAll('.more-nav, .account-menu').forEach(function (menu) {
+  /* Your account closes when the keyboard moves on from it. */
+  document.querySelectorAll('.account-menu').forEach(function (menu) {
     menu.addEventListener('focusout', function (e) {
       if (menu.open && e.relatedTarget && !menu.contains(e.relatedTarget)) menu.open = false;
     });
@@ -66,7 +55,7 @@
    * place, and focus inside a menu that's gone moves to the page. Back to a page the browser kept finds it closed. */
   function shut() {
     var held = document.activeElement && document.activeElement.closest('.topbar, .sidebar');
-    document.querySelectorAll('.mobile-bar[open], .more-nav[open], .account-menu[open]').forEach(function (d) { d.open = false; });
+    document.querySelectorAll('.mobile-bar[open], .account-menu[open]').forEach(function (d) { d.open = false; });
     if (held && !document.activeElement.getClientRects().length) {
       var main = document.getElementById('main');
       if (main) main.focus({ preventScroll: true });
