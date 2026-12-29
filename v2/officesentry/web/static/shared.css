@@ -309,7 +309,7 @@ table:has(.line-actions) .row-action { width: 1%; min-width: 0; padding-left: 0;
 .report-columns { columns: 5 200px; column-gap: var(--space-6); }
 .report-columns .report-group { break-inside: avoid; padding-bottom: var(--space-5); }
 .report-columns :is(h2, h3) { display: flex; align-items: baseline; gap: var(--space-2); margin: 0 0 var(--space-1); font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
-.report-columns h2 .n { color: var(--faint); font-size: var(--fs-xs); font-weight: 400; font-variant-numeric: tabular-nums; }
+.report-columns h2 .n { color: var(--faint); font-size: var(--fs-xs); font-weight: 400; line-height: 1; font-variant-numeric: tabular-nums; }
 .report-columns ul { list-style: none; margin: 0; padding: 0; }
 .report-columns li > a:first-child { display: block; padding: 3px 0; color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; line-height: 1.4; }
 .report-columns li > a:first-child:hover { color: var(--accent); }
