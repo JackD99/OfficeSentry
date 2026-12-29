@@ -296,7 +296,7 @@ SHOTS = [
     Shot("client-tenants", "/admin/tenants", height=700),
     Shot("manage-tenant", "/tenants/{t}/manage", height=1000),
     Shot("onboarding", "/tenants/{o}", height=900),
-    Shot("client-view", "/", height=420, user=CLIENT),
+    Shot("client-view", "/", height=720, user=CLIENT),
     Shot("phone-review", "/tenants/{t}/report", width=390, height=844, phone=True),
     Shot("phone-overview", "/tenants/{t}", width=390, height=844, phone=True),
     # The website's front page: every client on one row, and what a search of the reports finds
