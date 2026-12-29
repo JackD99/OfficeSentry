@@ -66,6 +66,7 @@ NOT_PAGES = {
     "across.index": "redirects to the Clients page, or the report its key names",
     "reporting.index": "redirects to this month's queue",
     "trouble.client": "redirects to the settings of the client picked",
+    "client_overrides.pick": "redirects to the setting of the client picked",
     "reports.add_column": "opened from a table's Columns menu, by the name of a table the client's report has",
     "across.rows": "opened through across.rows_index, which shows a report's first table",
 }

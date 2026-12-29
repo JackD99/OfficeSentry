@@ -196,7 +196,9 @@ def test_a_table_is_measured_after_the_last_script(site, contexts):
     try:
         page.goto(f"{server.url}/tenants/{ids[0]}/data/mfa")
         page.wait_for_load_state("networkidle")
-        state = "[document.querySelector('#t-accounts-with-a-gap .table-scroll').className, document.body.scrollHeight]"
+        # Without the sentence above it: that can take a line less when "Refresh now" comes in beside it.
+        height = "document.body.scrollHeight - document.querySelector('.report-says').offsetHeight"
+        state = f"[document.querySelector('#t-accounts-with-a-gap .table-scroll').className, {height}]"
         opened = page.evaluate(state)
         page.evaluate("window.dispatchEvent(new Event('resize'))")  # measures every table again
         assert opened == page.evaluate(state)
