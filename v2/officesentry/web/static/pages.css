@@ -217,17 +217,19 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
   .table-card.has-lead > .card-head { display: block; padding: var(--space-3) var(--space-4) var(--space-2); }
   .strip { flex-wrap: nowrap; margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); overflow-x: auto; scrollbar-width: none; }
   .strip > * { flex: none; }
+  .strip.only { padding-inline: 0; }
   .pick-one { min-height: 44px; }
   .table-card.has-lead > .card-head > .toolbar-actions { flex-wrap: nowrap; margin: var(--space-2) calc(-1 * var(--space-4)) 0; padding-inline: var(--space-4); overflow-x: auto; scrollbar-width: none; }
   .table-card.has-lead > .card-head > .toolbar-actions > * { flex: none; }
   .table-card.has-lead > .card-head > .toolbar-actions > .search.sm { width: 150px; }
   .report-bar > .toolbar-actions .word, .report-bar .downloads-menu > summary .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .report-bar .downloads-menu > summary .chev { display: none; }
-  /* A row is its name, then the rest of it as running words, each with its column's name: two or three lines. */
-  .has-lead table.stack-sm tbody tr:not(.row-note):not(.group-head):not(.inspect-slot):not(.status-row) { position: relative; padding: var(--space-2) var(--space-10) var(--space-2) var(--space-4); }
-  .has-lead table.stack-sm tbody tr:not(.row-note) > td:not(:first-child):not(.row-action):not(:has(> .pick)):not([colspan]) { display: inline; padding: 0; margin-right: var(--space-2-5); border: 0; color: var(--text-2); font-size: var(--fs-sm); text-align: left; white-space: normal; }
-  .has-lead table.stack-sm tbody tr:not(.row-note) > td:not(:first-child):not(.row-action):not(:has(> .pick)):not([colspan])::before { display: inline; margin-right: var(--space-1); padding: 0; color: var(--muted); font-size: inherit; font-weight: 400; white-space: nowrap; }
-  .has-lead table.stack-sm tbody tr:not(.row-note) > td:not(:first-child):not(.row-action):not(:has(> .pick)):not([colspan])::after { content: "\200B"; } /* somewhere to break the line between one field and the next */
+  /* A row is its name, then the rest of it as running words, each with its column's name: two or three lines.
+     Not the checks matrix: its squares keep a line for each category. */
+  .has-lead table.stack-sm:where(:not(.check-matrix)) tbody tr:not(.row-note):not(.group-head):not(.inspect-slot):not(.status-row) { position: relative; padding: var(--space-2) var(--space-10) var(--space-2) var(--space-4); }
+  .has-lead table.stack-sm:where(:not(.check-matrix)) tbody tr:not(.row-note) > td:not(:first-child):not(.row-action):not(:has(> .pick)):not([colspan]) { display: inline; padding: 0; margin-right: var(--space-2-5); border: 0; color: var(--text-2); font-size: var(--fs-sm); text-align: left; white-space: normal; }
+  .has-lead table.stack-sm:where(:not(.check-matrix)) tbody tr:not(.row-note) > td:not(:first-child):not(.row-action):not(:has(> .pick)):not([colspan])::before { display: inline; margin-right: var(--space-1); padding: 0; color: var(--muted); font-size: inherit; font-weight: 400; white-space: nowrap; }
+  .has-lead table.stack-sm:where(:not(.check-matrix)) tbody tr:not(.row-note) > td:not(:first-child):not(.row-action):not(:has(> .pick)):not([colspan])::after { content: "\200B"; } /* somewhere to break the line between one field and the next */
   .has-lead table.stack-sm tbody tr > td:first-child { padding-inline: 0; }
   .has-lead table.stack-sm tbody tr > td:empty { display: none !important; }
   .has-lead table.stack-sm td:has(> .pick) { position: absolute; top: 0; right: 0; padding: 0; }
