@@ -66,12 +66,12 @@ passed. Send it as a web page, a spreadsheet, a Detailed PDF, or a short Summary
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/review.png" alt="Monthly review in the browser"></td>
-    <td width="25%"><img src="docs/screenshots/pdf-review.png" alt="Monthly review PDF cover"></td>
+    <td width="25%"><img src="docs/screenshots/pdf-review.png" alt="Cover of the monthly review's Summary PDF"></td>
     <td width="25%"><img src="docs/screenshots/phone-review.png" alt="Monthly review on a phone"></td>
   </tr>
   <tr>
     <td>The review in the portal</td>
-    <td>The PDF, with your branding (<a href="examples/monthly-security-licensing-review.pdf">open it</a>)</td>
+    <td>The Summary PDF, with your branding (<a href="examples/monthly-review-summary.pdf">open it</a>, or the <a href="examples/monthly-security-licensing-review.pdf">Detailed one</a>)</td>
     <td>On a phone</td>
   </tr>
 </table>

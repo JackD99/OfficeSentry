@@ -304,7 +304,7 @@ SHOTS = [
 
 # PDFs whose first page becomes a picture: name -> path.
 PDF_SHOTS = {
-    "pdf-review": "/tenants/{t}/report.pdf",
+    "pdf-review": "/tenants/{t}/report.pdf?as=summary",  # its cover: the Detailed one opens with a letter
     "pdf-evidence": "/tenants/{t}/evidence/cyber-essentials.pdf",
     "pdf-sharepoint-storage": "/tenants/{t}/data/sharepoint-storage.pdf",
 }
