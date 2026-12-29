@@ -5,7 +5,7 @@
 <div class="crumbs"><a href="{{ url_for('groups.index') }}">&larr; Client groups</a></div>
 <div class="page-head"><div><h2 class="page-title">{{ group.name }}</h2>
   <div class="sub">{{ chosen|length|plural('client') }}{% if group.category %} · {{ group.category }}{% endif %}</div></div>
-  <div class="actions"><a class="btn" href="{{ url_for('tenants.dashboard', group=group.id) }}">{{ icon('eye') }} Show this group on the dashboard</a></div></div>
+  <div class="actions"><a class="btn" href="{{ url_for('group_settings.page', group_id=group.id) }}">{{ icon('settings') }} Settings for this group</a><a class="btn" href="{{ url_for('tenants.dashboard', group=group.id) }}">{{ icon('eye') }} Show this group on the dashboard</a></div></div>
 
 {% if analysts %}
 <div class="callout">{{ icon('users') }}<span class="grow"><strong>{{ analysts|length|plural('analyst') }} can see every client in this group:</strong> {{ analysts|join(', ') }}.
@@ -13,7 +13,7 @@
 {% endif %}
 
 {% if decides %}
-<p class="scope">{{ icon('tenants') }}<span><strong>Being in this group decides more than a filter.</strong> {{ decides|join('; ') }}. You're shown what changes for clients' people before it's saved.</span></p>
+<p class="scope">{{ icon('tenants') }}<span><strong>Being in this group decides more than a filter.</strong> {{ decides|join('. ') }}. You're shown what changes for its clients before it's saved.</span></p>
 {% endif %}
 <form method="post" class="grid-main" data-changes>
   {{ csrf() }}
@@ -54,6 +54,7 @@
 <section class="card narrow-lg danger-zone">
   <h2>Delete group</h2>
   <p class="muted small">The clients stay; only the group goes.
+    {% if has_settings %}They stop getting its settings. You're shown what changes before it goes.{% endif %}
     {% if usage.digests %}{{ usage.digests|plural('email') }} covering this group will be paused until you choose who {{ 'it covers' if usage.digests == 1 else 'they cover' }}.{% endif %}
     {% if usage.analysts %}{{ usage.analysts|plural('analyst') }} granted this group will stop seeing its clients, unless granted them another way.{% endif %}</p>
   <form method="post" action="{{ url_for('groups.delete', group_id=group.id) }}" data-confirm="Delete the group {{ group.name }}? Its clients are kept.">

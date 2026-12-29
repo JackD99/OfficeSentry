@@ -89,6 +89,7 @@ from . import (
     gate,
     grade,
     group_pages,
+    group_settings,
     groups,
     history,
     home,
@@ -784,6 +785,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(client_access.bp)
     app.register_blueprint(client_portal.bp)
     app.register_blueprint(client_overrides.bp)
+    app.register_blueprint(group_settings.bp)
     app.register_blueprint(domain_lookups.bp)
     app.register_blueprint(client_tools.bp)
     app.register_blueprint(setup_guide.bp)

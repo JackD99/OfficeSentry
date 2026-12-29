@@ -51,13 +51,13 @@ for tool, revoke in (
 
 
 def load(conn, tenant_id: int | None = None) -> dict:
-    """The settings (with one client's own parts over them), and which key is saved for them ("key"): another word each
-    time one is saved, "" without one."""
+    """The settings (with one client's own parts, or its groups', over them), and which key is saved for them
+    ("key"): another word each time one is saved, "" without one."""
     keys = tuple(DEFAULTS)
     rows = conn.execute(f"SELECT key, value FROM settings WHERE key IN ({','.join('?' * len(keys))})", keys)
     s = {**DEFAULTS, **{r["key"]: r["value"] for r in rows}}
     if tenant_id is not None:
-        s |= client_settings.own(conn, tenant_id, (client_settings.PARTS_KEY,))
+        s |= client_settings.given(conn, tenant_id, (client_settings.PARTS_KEY,))
     sql = "SELECT change FROM service_keys WHERE service = ? AND name = ? AND address = ?"
     row = conn.execute(sql, (s["documentation.tool"], API_KEY, address(s))).fetchone()
     return s | {"key": row["change"] if row else ""}

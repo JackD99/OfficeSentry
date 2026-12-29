@@ -200,8 +200,8 @@ def setting(conn) -> str:
 
 
 def choice(conn, tenant_id: int) -> str:
-    """The choice in force for one client: its own, or the one for all clients."""
-    return client_settings.own(conn, tenant_id, (SETTING,)).get(SETTING) or setting(conn)
+    """The choice in force for one client: its own, its groups', or the one for all clients."""
+    return client_settings.given(conn, tenant_id, (SETTING,)).get(SETTING) or setting(conn)
 
 
 def save_setting(conn, value: str) -> None:
@@ -283,7 +283,7 @@ def _due(conn, now: datetime) -> list[tuple[int, bool]]:
         "SELECT d.tenant_id, d.collector = :followed AS log, MIN(CASE WHEN d.collector = :followed"
         " THEN strftime('%Y-%m-%dT%H:%M:%SZ', d.next_read_at, :behind) ELSE d.next_read_at END)"
         " FROM day_reads d JOIN tenants t ON t.id = d.tenant_id"
-        " LEFT JOIN client_settings own ON own.tenant_id = t.id AND own.key = :key"
+        f" LEFT JOIN ({client_settings.given_sql()}) own ON own.tenant_id = t.id AND own.key = :key"
         " WHERE d.next_read_at <= :now AND t.enabled = 1 AND t.archived_at IS NULL AND t.connection_id IS NOT NULL"
         " AND t.consented_at IS NOT NULL AND IFNULL(own.value, :standing) <> :night"
         " AND NOT EXISTS (SELECT 1 FROM runs INDEXED BY idx_runs_status WHERE status IN ('queued', 'running')"
@@ -723,7 +723,8 @@ def status(conn, now: datetime | None = None) -> Status:
         " AS failing, MIN(CASE WHEN d.failures = 0 AND d.collector <> :followed THEN d.next_read_at END) AS due,"
         " MIN(CASE WHEN d.failures = 0 AND d.collector = :followed THEN d.next_read_at END) AS log_due,"
         " TOTAL(d.collector = :followed) AS logs, TOTAL(d.every IS NOT NULL) AS slowed, TOTAL(d.requests) AS requests"
-        " FROM day_reads d JOIN tenants t ON t.id = d.tenant_id LEFT JOIN client_settings own"
+        " FROM day_reads d JOIN tenants t ON t.id = d.tenant_id"
+        f" LEFT JOIN ({client_settings.given_sql()}) own"
         " ON own.tenant_id = t.id AND own.key = :key WHERE t.enabled = 1 AND t.archived_at IS NULL"
         " AND IFNULL(own.value, :standing) <> :night",
         {"followed": FOLLOWED, "key": SETTING, "standing": setting(conn), "night": NIGHT},

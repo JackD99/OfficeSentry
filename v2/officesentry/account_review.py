@@ -73,6 +73,9 @@ SETTINGS = {
     "hudu_settings_saved": ("Hudu", "documentation.settings"),
     "itglue_settings_saved": ("IT Glue", "documentation.settings"),
     "documentation_parts_updated": ("Hudu and IT Glue", "documentation.settings"),
+    "group_setting_changed": ("A client group's settings", "groups.index"),
+    "group_setting_cleared": ("A client group's settings", "groups.index"),
+    "group_settings_order_changed": ("Which client group comes first", "groups.index"),
     "documentation_leftover_dismissed": ("Hudu and IT Glue", "documentation.settings"),
 }
 _PEOPLE = {

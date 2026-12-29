@@ -1,6 +1,7 @@
 """A client's *Defaults and overrides* page (its Settings tab): every setting for all clients that one client may
 differ in, the value in force and where it comes from, with one form to give it its own value and one button to go
-back to the default.
+back to the default. ``web/group_settings.py`` is the same page for a client group: the rows and the reading of its
+form are here, for either (``Who``: a client's ID or ``client_settings.InGroup``).
 
 ``client_settings.py`` says which settings those are and stores them; the modules that own them work out the value
 in force. The client portal's choices, the licence margin and whether AI assistants may read the client were per
@@ -29,10 +30,12 @@ from .. import (
     retention,
     seats,
     share_links,
+    tenant_groups,
     ticketing,
 )
 from ..api import assistants, tokens
 from ..auditlog import addon
+from ..client_settings import InGroup, Inherits, Who
 from ..db import audit, transaction
 from ..desks import DESKS
 from ..documentation import content
@@ -41,19 +44,20 @@ from ..mailer import valid_email
 from ..reports import branding, evidence_answers, standard_answers, stationery
 from ..text import one_line, plural
 from . import confirm_change
-from .access import can, can_open, needs, opens_on, tenant_or_404, visible_tenants
+from .access import can, can_open, manages_groups, needs, opens_on, tenant_or_404, visible_tenants
 from .confirm import confirm_first
 from .current import app_config
 from .one_company import one_company
 
 bp = Blueprint("client_overrides", __name__)
 
-MARGIN = "price_margin"  # tenants.price_margin, not a client_settings key
+MARGIN = client_settings.MARGIN_KEY  # tenants.price_margin for a client, not a client_settings key
 SUPPORT_LIMITS = {"name": 80, "email": 254, "phone": 40}  # as the Branding page's
 SUPPORT_LABELS = {"name": "name", "email": "email", "phone": "phone"}
 
 SAVED = "Saved for {name} only."
 BACK = "{name} follows the setting for all clients again."
+BACK_TO_GROUP = "{name} follows {group} again."
 TAKES_EFFECT = "It takes effect at the next daily clean-up."
 
 
@@ -80,6 +84,9 @@ class Row:
     forever: str = ""  # number: the words of its "keep forever" tick, when it may be
     link: tuple[str, str] | None = None  # (label, href): set on a page of its own instead
     each: bool = False  # every client has its own value, so there's no default to follow
+    source: str = ""  # the client group (or groups) the value in force comes from
+    below: str = ""  # with a value of its own: the group it would follow without it
+    note: str = ""  # what another group says that isn't in force, or which of a group's clients don't follow it
 
 
 @dataclass
@@ -115,11 +122,11 @@ def margin_words(value: float) -> str:
 def _words(key: str) -> Callable[[str], str]:
     """How a stored value of one of the text settings reads."""
     if key == client_settings.LOOKUP_KEY:
-        return lambda value: LEFT_OUT if value == domain_lookups.OUT else LOOKED_UP
+        return lambda value: LEFT_OUT if value == client_settings.OUT else LOOKED_UP
     if key == client_settings.DAYTIME_KEY:
         return lambda value: daytime.CHOICES.get(value, daytime.CHOICES[daytime.STANDARD])
     if key == client_settings.SHARE_KEY:
-        return lambda value: LEFT_OUT
+        return lambda value: LEFT_OUT if value == client_settings.OUT else ALLOWED
     if key == laptops.PRICE_KEY:
         return price_words
     if key.endswith(".min_severity"):
@@ -216,7 +223,7 @@ HELP = {
 SUPPORT_TITLE = "Who its people contact"
 STATIONERY_TITLE = "Letter, logo and wording"
 DAYTIME_TITLE = "How often it's read"
-LOOKUP_TITLE, LOOKED_UP, LEFT_OUT = "Its domain names", "Looked up", "Left out"
+LOOKUP_TITLE, LOOKED_UP, LEFT_OUT, ALLOWED = "Its domain names", "Looked up", "Left out", "Allowed"
 MARGIN_TITLE = "Licence margin"
 
 
@@ -281,7 +288,8 @@ def _short(group: Group, key: str) -> str:
     return next(f.label for f in group.desk.fields if f.setting == name)
 
 
-def _group_row(group: Group, default: dict, now: dict, changed) -> Row:
+def _group_row(group: Group, default: dict, now: dict, changed, below: dict, whose: str) -> Row:
+    """``below`` is what a field left alone comes to, and ``whose`` that is."""
     own = [k for k in group.keys if k in changed]
     found = group.desk.choices(default)
     optional = {f"{group.desk.key}.{f.setting}" for f in group.desk.fields if not f.required}
@@ -291,7 +299,7 @@ def _group_row(group: Group, default: dict, now: dict, changed) -> Row:
 
     fields_ = []
     for key in group.keys:
-        options = [(SAME, f"Same as all clients ({_ticket_choice_words(key, default[key])})")]
+        options = [(SAME, f"Same as {whose} ({_ticket_choice_words(key, below[key])})")]
         if key in optional:
             options.append((PSA_DECIDES, f"{group.desk.name} decides"))
         options += [(str(v), label) for v, label, _ in found.get(group.desk.client_choices[key], [])]
@@ -301,7 +309,8 @@ def _group_row(group: Group, default: dict, now: dict, changed) -> Row:
     return Row(group.key, group.title, said(now), said(default), bool(own), by, at, kind="fields", value=fields_)
 
 
-def _save_group(tenant, group: Group, clear: bool):
+def group_values(group: Group, clear: bool) -> dict[str, str | None]:
+    """The ticket fields in the form as they're stored. None follows the setting underneath."""
     default = group.desk.settings(g.db)
     found = group.desk.choices(default)
     optional = {f"{group.desk.key}.{f.setting}" for f in group.desk.fields if not f.required}
@@ -316,17 +325,22 @@ def _save_group(tenant, group: Group, clear: bool):
             values[key] = value
         else:
             abort(400)
+    return values
+
+
+def _save_group(tenant, group: Group, clear: bool):
+    values = group_values(group, clear)
     with transaction(g.db):
         for key, value in values.items():
-            _store(tenant["id"], key, value)
+            store(tenant["id"], key, value)
     return _done(tenant, group.key, all(v is None for v in values.values()))
 
 
 # -- The page -------------------------------------------------------------------------------------------
 
 
-def _offered(tenant_id: int) -> frozenset[str]:
-    """The settings worth showing: one for something switched off is left out, unless the client has its own value
+def _offered(who: Who) -> frozenset[str]:
+    """The settings worth showing: one for something switched off is left out, unless it has its own value
     (which would otherwise apply, unseen, the day it's switched on)."""
     off = set()
     if not addon.enabled(g.db):
@@ -340,12 +354,12 @@ def _offered(tenant_id: int) -> frozenset[str]:
         off.add(client_settings.SHARE_KEY)
     if not documentation.saved(documentation.load(g.db)):
         off.add(client_settings.PARTS_KEY)
-    return client_settings.KEYS - (off - client_settings.own(g.db, tenant_id, client_settings.KEYS).keys())
+    return client_settings.KEYS - (off - client_settings.own(g.db, who, client_settings.KEYS).keys())
 
 
-def _retention_rows(tenant_id: int, offered, changed) -> list[Row]:
+def _retention_rows(who: Who, offered, changed) -> list[Row]:
     default = retention.load(g.db, app_config())
-    now = retention.load(g.db, app_config(), tenant_id)
+    now = retention.load(g.db, app_config(), who)
     shipped = retention.defaults(app_config())
     rows = []
     for key in client_settings.RETENTION_KEYS:
@@ -366,7 +380,7 @@ def _retention_rows(tenant_id: int, offered, changed) -> list[Row]:
                 key in changed,
                 by,
                 at,
-                help=_pack_note(tenant_id, at) if name == "history_activity_months" else "",
+                help=_pack_note(who, at) if name == "history_activity_months" else "",
                 kind="number",
                 value=value,
                 suggest=next((v for v in (value, all_clients, getattr(shipped, name)) if v is not None), 365),
@@ -378,9 +392,11 @@ def _retention_rows(tenant_id: int, offered, changed) -> list[Row]:
     return rows
 
 
-def _pack_note(tenant_id: int, changed_at: str) -> str:
+def _pack_note(who: Who, changed_at: str) -> str:
     """The add-on's consent pack tells the client how long its events are kept, so a later change needs saying."""
-    row = g.db.execute("SELECT sent_at FROM audit_feeds WHERE tenant_id = ?", (tenant_id,)).fetchone()
+    if isinstance(who, InGroup):
+        return "A client that was sent the audit log pack before this changes was told another period."
+    row = g.db.execute("SELECT sent_at FROM audit_feeds WHERE tenant_id = ?", (who,)).fetchone()
     if not changed_at or row is None or not row["sent_at"] or changed_at <= row["sent_at"]:
         return ""
     return (
@@ -427,34 +443,41 @@ def _kind(key: str) -> str:
     return "ticks" if key in TICKS else "choice"
 
 
-def _ticket_rows(desk, tenant_id: int, offered, changed) -> list[Row]:
-    default, now = desk.settings(g.db), desk.settings(g.db, tenant_id)
+def _ticket_rows(desk, who: Who, offered, changed) -> list[Row]:
+    default, now = desk.settings(g.db), desk.settings(g.db, who)
+    below, whose = default, "all clients"
+    if not isinstance(who, InGroup) and client_settings.given(g.db, Inherits(who), desk.client_keys):
+        below, whose = desk.settings(g.db, Inherits(who)), "its groups and all clients"
     names = ("min_severity", "events", "due_hours", "text")
     rows = _text_rows([f"{desk.key}.{n}" for n in names], default, now, offered, changed)
-    groups = [_group_row(x, default, now, changed) for x in GROUPS.values() if x.desk is desk and set(x.keys) & offered]
+    groups = [
+        _group_row(x, default, now, changed, below, whose)
+        for x in GROUPS.values()
+        if x.desk is desk and set(x.keys) & offered
+    ]
     return [*rows[:2], *groups, *rows[2:]]
 
 
-def _report_rows(tenant_id: int, changed) -> list[Row]:
+def _report_values(who: Who | None) -> dict:
+    price = laptops.price(g.db, who)
+    return {
+        laptops.PRICE_KEY: f"{price:.2f}" if price else "",
+        laptops.YEARS_KEY: str(laptops.replace_years(g.db, who)),
+        phone_numbers.FULL_KEY: "1" if phone_numbers.show_full(g.db, who) else "0",
+    }
+
+
+def _report_rows(who: Who, changed) -> list[Row]:
     """What its reports are worked out with."""
-
-    def values(tid: int | None) -> dict:
-        price = laptops.price(g.db, tid)
-        return {
-            laptops.PRICE_KEY: f"{price:.2f}" if price else "",
-            laptops.YEARS_KEY: str(laptops.replace_years(g.db, tid)),
-            phone_numbers.FULL_KEY: "1" if phone_numbers.show_full(g.db, tid) else "0",
-        }
-
     keys = client_settings.REPORT_KEYS
-    return _text_rows(keys, values(None), values(tenant_id), keys, changed)
+    return _text_rows(keys, _report_values(None), _report_values(who), keys, changed)
 
 
-def _parts_row(tenant_id: int, changed) -> Row:
+def _parts_row(who: Who, changed) -> Row:
     key = client_settings.PARTS_KEY
-    default, now = documentation.load(g.db), documentation.load(g.db, tenant_id)
+    default, now = documentation.load(g.db), documentation.load(g.db, who)
     (row,) = _text_rows((key,), default, now, (key,), changed)
-    row.help = f"In {documentation.label(default)}, if this client is switched on there."
+    row.help = f"In {documentation.label(default)}, for a client that's switched on there."
     return row
 
 
@@ -476,24 +499,33 @@ def _answers_row(tenant_id: int) -> Row:
     )
 
 
-def _share_row(tenant_id: int, changed) -> Row:
+def _leave_out_kind(who: Who, key: str) -> str:
+    """What the row's button does: leave it out or, where its groups do that, put this one client back in."""
+    if isinstance(who, InGroup):
+        return "leave_out"
+    return (
+        "put_in" if client_settings.given(g.db, Inherits(who), (key,)).get(key) == client_settings.OUT else "leave_out"
+    )
+
+
+def _share_row(who: Who, changed) -> Row:
     key = client_settings.SHARE_KEY
     by, at = changed.get(key, ("", ""))
     return Row(
         key,
         TEXT_TITLES[key],
-        LEFT_OUT if share_links.left_out(g.db, tenant_id) else "Allowed",
-        "Allowed" if share_links.enabled(g.db) else "Off for every client",
+        LEFT_OUT if share_links.left_out(g.db, who) else ALLOWED,
+        ALLOWED if share_links.enabled(g.db) else "Off for every client",
         key in changed,
         by,
         at,
-        help="Left out, nobody can make a link to this client's evidence, and those already made stop working.",
-        kind="leave_out",
+        help="Left out, nobody can make a link to a client's evidence, and those already made stop working.",
+        kind=_leave_out_kind(who, key),
     )
 
 
-def _support_row(tenant_id: int, changed) -> Row:
-    default, now = branding.load(g.db), branding.load(g.db, tenant_id)
+def _support_row(who: Who, changed) -> Row:
+    default, now = branding.load(g.db), branding.load(g.db, who)
     by, at = changed.get(client_settings.SUPPORT_KEY, ("", ""))
     return Row(
         client_settings.SUPPORT_KEY,
@@ -541,8 +573,8 @@ def _assistants_row(tenant_id: int) -> Row | None:
     )
 
 
-def _lookup_row(tenant_id: int, changed) -> Row:
-    out = domain_lookups.left_out(g.db, tenant_id)
+def _lookup_row(who: Who, changed) -> Row:
+    out = domain_lookups.left_out(g.db, who)
     by, at = changed.get(client_settings.LOOKUP_KEY, ("", ""))
     return Row(
         client_settings.LOOKUP_KEY,
@@ -552,13 +584,13 @@ def _lookup_row(tenant_id: int, changed) -> Row:
         client_settings.LOOKUP_KEY in changed,
         by,
         at,
-        help="Left out, no registry is asked about this client's names, and nobody is told when they run out.",
-        kind="leave_out",
+        help="Left out, no registry is asked about a client's names, and nobody is told when they run out.",
+        kind=_leave_out_kind(who, client_settings.LOOKUP_KEY),
     )
 
 
-def _daytime_row(tenant_id: int, changed) -> Row:
-    now, default = daytime.choice(g.db, tenant_id), daytime.setting(g.db)
+def _daytime_row(who: Who, changed) -> Row:
+    now, default = daytime.choice(g.db, who), daytime.setting(g.db)
     by, at = changed.get(client_settings.DAYTIME_KEY, ("", ""))
     return Row(
         client_settings.DAYTIME_KEY,
@@ -575,32 +607,44 @@ def _daytime_row(tenant_id: int, changed) -> Row:
     )
 
 
-def _margin_row(tenant) -> Row:
-    own, default = licences.own_margin(tenant), licences.msp_margin(g.db)
+def _margin_row(tenant, group: InGroup | None = None) -> Row:
+    default = licences.msp_margin(g.db)
+    if group:
+        own = now = licences.groups_margin(g.db, group)
+        by, at = client_settings.changed(g.db, group).get(MARGIN, ("", ""))
+    else:
+        own, now, by, at = licences.own_margin(tenant), licences.chosen_margin(g.db, tenant), "", ""
+    now = default if now is None else now
     return Row(
         MARGIN,
         MARGIN_TITLE,
-        margin_words(default if own is None else own),
+        margin_words(now),
         margin_words(default),
         own is not None,
+        by,
+        at,
         help="Added to every licence price, for a client on a discount or another reseller. Negative for a discount.",
         kind="margin",
-        value=f"{default if own is None else own:g}",
+        value=f"{now:g}",
     )
+
+
+SEATS_ROW = client_settings.SEAT_KEYS[0]  # the row for all the rules
 
 
 def _seats_row(tenant_id: int, changed) -> Row:
     """What counts as a seat: a row for all its rules, which are set on a page of their own."""
     own = [k for k in client_settings.SEAT_KEYS if k in changed]
+    chosen = own or list(client_settings.given(g.db, tenant_id, client_settings.SEAT_KEYS))
     here, all_clients = seats.rules(g.db, tenant_id), seats.rules(g.db)
 
     def said(r: seats.Rules) -> str:
-        names = [k.removeprefix(seats.PREFIX) for k in own]
+        names = [k.removeprefix(seats.PREFIX) for k in client_settings.SEAT_KEYS if k in chosen]
         return "; ".join(f"{seats.LABELS[n]}: {seats.words(n, getattr(r, n))}" for n in names) or "The same rules"
 
     by, at = max((changed[k] for k in own), key=lambda c: c[1], default=("", ""))
     return Row(
-        client_settings.SEAT_KEYS[0],
+        SEATS_ROW,
         "What counts as a seat",
         said(here),
         said(all_clients),
@@ -627,6 +671,14 @@ def _stationery_row(tenant_id: int, changed) -> Row:
     )
 
 
+def _alert_rows(who: Who, offered, changed) -> list[Row]:
+    default, now = alerts.settings(g.db), alerts.settings(g.db, who)
+    return [
+        *_text_rows(client_settings.ALERT_KEYS, default, now, offered, changed),
+        *(row for desk in DESKS for row in _ticket_rows(desk, who, offered, changed)),
+    ]
+
+
 def _areas(tenant) -> list[Area]:
     tid = tenant["id"]
     changed = client_settings.changed(g.db, tid)
@@ -645,12 +697,7 @@ def _areas(tenant) -> list[Area]:
         Area(
             "Alerts",
             "Which alerts about this client are sent. Where they go is the same for all clients.",
-            [
-                *_text_rows(
-                    client_settings.ALERT_KEYS, alerts.settings(g.db), alerts.settings(g.db, tid), offered, changed
-                ),
-                *(row for desk in DESKS for row in _ticket_rows(desk, tid, offered, changed)),
-            ],
+            _alert_rows(tid, offered, changed),
         ),
     ]
     forms = []
@@ -677,7 +724,121 @@ def _areas(tenant) -> list[Area]:
         out.append(Area("Domain lookups", about, [_lookup_row(tid, changed)]))
     if can("settings.manage"):  # what the MSP adds to prices is only on Licence prices, which needs this too
         out.append(Area("Licence prices", "What this client pays for its licences.", [_margin_row(tenant)]))
+    _say_which_group(tid, [r for a in out for r in a.rows])
     return out
+
+
+def keys_of(row_key: str) -> tuple[str, ...]:
+    """The settings one row of the page shows."""
+    if group := _group(row_key):
+        return group.keys
+    return client_settings.SEAT_KEYS if row_key == SEATS_ROW else (row_key,)
+
+
+def _say_which_group(tenant_id: int, rows: list[Row]) -> None:
+    """Which of the client's groups a value comes from, and what a group it doesn't come from says."""
+    said = client_settings.from_groups(g.db, tenant_id, client_settings.GROUP_KEYS)
+    for row in rows:
+        here = {k: said[k] for k in keys_of(row.key) if k in said}
+        winners = " and ".join(dict.fromkeys(found[0].name for found in here.values()))
+        if row.own:
+            row.below = winners
+            continue
+        row.source = winners
+        lost = [
+            f"{other.name} says {raw_words(k, other.value)}, but {found[0].name} comes first."
+            for k, found in here.items()
+            for other in found[1:]
+            if other.value != found[0].value
+        ]
+        row.note = " ".join(lost[:2])
+
+
+def group_areas(group) -> list[Area]:
+    """The same settings for a client group, but for what's one client's (its letter and logo, its answers)."""
+    who = InGroup(group["id"])
+    changed, offered = client_settings.changed(g.db, who), _offered(who)
+    evidence = [_share_row(who, changed)] if client_settings.SHARE_KEY in offered else []
+    record = [_parts_row(who, changed)] if client_settings.PARTS_KEY in offered else []
+    lookups = [_lookup_row(who, changed)] if client_settings.LOOKUP_KEY in offered else []
+    out = [
+        Area("Forms and evidence", "What auditors can be given about these clients.", evidence),
+        Area("Client portal", "What the clients' own people see when they sign in.", [_support_row(who, changed)]),
+        Area("Data collection", "Whether security data is read through the day too.", [_daytime_row(who, changed)]),
+        Area(
+            "Data retention",
+            "How long these clients' history is kept. A shorter period deletes what's older at the next daily "
+            "clean-up; Office Sentry shows you what would go before it saves.",
+            _retention_rows(who, offered, changed),
+        ),
+        Area(
+            "Alerts",
+            "Which alerts about these clients are sent. Where they go is the same for all clients.",
+            _alert_rows(who, offered, changed),
+        ),
+        Area("Reports", "What these clients' reports are worked out with.", _report_rows(who, changed)),
+        Area("Documentation", "What's kept about these clients in your documentation tool.", record),
+        Area("Seats to bill", "Who and what counts when you charge for people or computers.", _rule_rows(who, changed)),
+        Area("Domain lookups", "Whether registries are asked when domain names run out.", lookups),
+        Area("Licence prices", "What these clients pay for their licences.", [_margin_row(None, who)]),
+    ]
+    _say_who_differs(who, [r for a in out for r in a.rows if r.own])
+    return out
+
+
+def _rule_rows(who: InGroup, changed) -> list[Row]:
+    """What counts as a seat, a row for each rule."""
+    here, all_clients = seats.rules(g.db, who), seats.rules(g.db)
+    rows = []
+    for name in seats.NAMES:
+        key = seats.PREFIX + name
+        now, default = getattr(here, name), getattr(all_clients, name)
+        by, at = changed.get(key, ("", ""))
+        rows.append(
+            Row(
+                key,
+                seats.LABELS[name],
+                seats.words(name, now),
+                seats.words(name, default),
+                key in changed,
+                by,
+                at,
+                kind="names" if name == "names" else "choice",
+                value=seats.stored(name, now),
+                options=dict(seats.OPTIONS.get(name, ())),
+            )
+        )
+    return rows
+
+
+def _say_who_differs(group: InGroup, rows: list[Row]) -> None:
+    """The clients in the group that don't follow it: they have their own value, or another group comes first."""
+    members = [
+        t
+        for t in g.db.execute(
+            "SELECT t.* FROM tenants t JOIN tenant_group_members m ON m.tenant_id = t.id"
+            " WHERE m.group_id = ? AND t.archived_at IS NULL ORDER BY t.name COLLATE NOCASE",
+            (group.id,),
+        )
+    ]
+    own = client_settings.every(g.db, client_settings.KEYS)
+    said = {t["id"]: client_settings.from_groups(g.db, t["id"], client_settings.GROUP_KEYS) for t in members}
+    ours = client_settings.own(g.db, group, client_settings.GROUP_KEYS)
+    for row in rows:
+        keys = [k for k in keys_of(row.key) if k in ours]
+        other = [
+            t["name"]
+            for t in members
+            if any(
+                k in own.get(t["id"], {})
+                or (k == MARGIN and licences.own_margin(t) is not None)
+                or said[t["id"]][k][0].group_id != group.id
+                for k in keys
+            )
+        ]
+        if other:
+            names = ", ".join(other[:3]) + (f" and {len(other) - 3} more" if len(other) > 3 else "")
+            row.note = f"Not {names}: a client's own value or a group higher up comes first."
 
 
 @bp.get("/tenants/<int:tenant_id>/overrides")
@@ -690,6 +851,7 @@ def page(tenant_id: int):
         tenant=tenant,
         areas=areas,
         own=sum(r.own for a in areas for r in a.rows),
+        grouped=sum(bool(r.source) for a in areas for r in a.rows),
         editable=can("settings.manage") and not g.public_demo,
         support_limits=SUPPORT_LIMITS,
         anchor=anchor,
@@ -699,12 +861,12 @@ def page(tenant_id: int):
 # -- Saving ---------------------------------------------------------------------------------------------
 
 
-def _asks_for_all_clients() -> bool:
+def asks_for_all_clients() -> bool:
     """Whether the same change for all clients asks people to confirm it's them. Leaving a client out of domain lookups
     or auditor links doesn't; putting it back in sends its names out or opens its links, as turning them on does."""
     key = request.form.get("key")
     if key in LEAVES_OUT:
-        return request.form.get("action") == "clear"
+        return request.form.get("action") == "clear" or request.form.get("value") == client_settings.IN
     return key in GROUPS or key in {
         *client_settings.RETENTION_KEYS,
         *client_settings.ALERT_KEYS,
@@ -722,13 +884,14 @@ SAVED_HERE = client_settings.KEYS - {
     client_settings.STANDARD_KEY,
     client_settings.STATIONERY_KEY,
 } - {key for group in GROUPS.values() for key in group.keys} | {MARGIN, *GROUPS}
+GROUP_SAVED = SAVED_HERE | set(client_settings.SEAT_KEYS)  # what a group's page saves
 
 
 @bp.post("/tenants/<int:tenant_id>/overrides")
 @needs("clients.manage", "settings.manage", kind="staff")
 @confirm_first(
     "change what's sent, shared, read or kept for one client",
-    when=_asks_for_all_clients,
+    when=asks_for_all_clients,
 )
 def save(tenant_id: int):
     tenant = tenant_or_404(tenant_id)
@@ -751,7 +914,7 @@ def save(tenant_id: int):
             flash(problem, "error")
             return _back(tenant, key)
     with transaction(g.db):
-        _store(tenant["id"], key, raw)
+        store(tenant["id"], key, raw)
         if key == client_settings.LOOKUP_KEY:
             domain_lookups.stop(g.db, tenant["id"])
     return _done(tenant, key, clear)
@@ -766,14 +929,20 @@ def anchor(key: str) -> str:
 
 
 def _done(tenant, key: str, clear: bool, note: str = ""):
-    flash(" ".join(x for x in ((BACK if clear else SAVED).format(name=tenant["name"]), note) if x), "success")
+    said = client_settings.from_groups(g.db, tenant["id"], keys_of(key)) if clear else {}
+    group = " and ".join(dict.fromkeys(found[0].name for found in said.values()))
+    words = (BACK_TO_GROUP if group else BACK) if clear else SAVED
+    flash(" ".join(x for x in (words.format(name=tenant["name"], group=group), note) if x), "success")
     return _back(tenant, key)
 
 
 def _text_value(key: str) -> tuple[str, str | None]:
     """The value in the form, and why it can't be saved."""
     if key in LEAVES_OUT:
-        return domain_lookups.OUT, None
+        value = request.form.get("value") or client_settings.OUT
+        if value not in (client_settings.OUT, client_settings.IN):
+            abort(400)
+        return value, None
     if key in TICKS:
         return ",".join(k for k in TICKS[key] if k in request.form.getlist("value")), None
     value = request.form.get("value", "").strip()
@@ -807,18 +976,22 @@ def _save_parts(tenant, clear: bool):
         flash("Choose at least one part, or switch the client off on its Documentation page.", "error")
         return _back(tenant, key)
     before = documentation.chosen_parts(documentation.load(g.db, tid))
-    after = documentation.chosen_parts(documentation.load(g.db) if clear else {key: raw})
+    after = documentation.chosen_parts(documentation.load(g.db, Inherits(tid)) if clear else {key: raw})
     row = documentation.client(g.db, tid)
     if row and row["on_at"] and not opens_parts(tid, set(after) - set(before)):
         flash("Your account can't open everything that would be sent, so ask someone who can.", "error")
         return _back(tenant, key)
     with transaction(g.db):
-        _store(tid, key, raw)
-        # Its record is looked at again now, not only after its next collection.
-        g.db.execute(
-            "UPDATE documentation_clients SET checked_at = NULL WHERE tenant_id = ? AND on_at IS NOT NULL", (tid,)
-        )
+        store(tid, key, raw)
+        look_again(tid)
     return _done(tenant, key, clear)
+
+
+def look_again(tenant_id: int) -> None:
+    """Its record in Hudu or IT Glue is looked at again now, not only after its next collection."""
+    g.db.execute(
+        "UPDATE documentation_clients SET checked_at = NULL WHERE tenant_id = ? AND on_at IS NOT NULL", (tenant_id,)
+    )
 
 
 def _support() -> tuple[str | None, str | None]:
@@ -830,27 +1003,57 @@ def _support() -> tuple[str | None, str | None]:
     return json.dumps(parts), None
 
 
-def _store(tenant_id: int, key: str, raw: str | None, words: str = "") -> None:
+def store(who: Who, key: str, raw: str | None, words: str = "", name: str = "") -> None:
     """Save (``raw``) or clear (None) one value and say so in the activity log, unless nothing changed. Call it in a
-    transaction. ``words`` replaces the value in the log."""
-    before = client_settings.own(g.db, tenant_id, (key,)).get(key)
+    transaction. ``words`` replaces the value in the log, and ``name`` is the group's when it's for one."""
+    before = client_settings.own(g.db, who, (key,)).get(key)
     if raw == before:
         return
-    who = g.user["username"]
+    by = g.user["username"]
+    what, tenant_id = ("client", who) if isinstance(who, int) else ("group", None)
+    title = f"{name}, {title_of(key)}" if name else title_of(key)
     if raw is None:
-        client_settings.clear(g.db, tenant_id, key)
-        audit(g.db, who, "client_setting_cleared", tenant_id, f"{title_of(key)}: back to the default")
+        client_settings.clear(g.db, who, key)
+        audit(g.db, by, f"{what}_setting_cleared", tenant_id, f"{title}: back to the default")
         return
-    client_settings.save(g.db, tenant_id, key, raw, who)
+    client_settings.save(g.db, who, key, raw, by)
     if not words and key == client_settings.SUPPORT_KEY:  # which lines are filled in, never whose they are
         words = ", ".join(SUPPORT_LABELS[p] for p, v in json.loads(raw).items() if v)
-    audit(g.db, who, "client_setting_changed", tenant_id, f"{title_of(key)}: {words or _words(key)(raw)}")
+    audit(g.db, by, f"{what}_setting_changed", tenant_id, f"{title}: {words or raw_words(key, raw)}")
+
+
+def group_typed(key: str, clear: bool) -> tuple[dict[str, str | None], str | None]:
+    """What a group's form says, as it's stored (None: nothing of its own), and why it can't be saved."""
+    if group := _group(key):
+        return group_values(group, clear), None
+    if clear:
+        return {key: None}, None
+    if key in client_settings.RETENTION_KEYS:
+        name = key.removeprefix(client_settings.RETENTION)
+        value, problem = retention.validate_one(name, request.form)
+        return {key: None if problem else retention.stored_value(name, value)}, problem
+    if key == MARGIN:
+        margin = licences.parse_margin(request.form.get("value", ""))
+        return {key: None if margin is None else f"{margin:g}"}, MARGIN_PROBLEM if margin is None else None
+    if key in client_settings.SEAT_KEYS:
+        name = key.removeprefix(seats.PREFIX)
+        value = seats.parse(name, request.form.get("value", ""))
+        if value is None:
+            abort(400)
+        return {key: seats.stored(name, value)}, None
+    raw, problem = _support() if key == client_settings.SUPPORT_KEY else _text_value(key)
+    if key == client_settings.PARTS_KEY and not raw:
+        problem = "Choose at least one part, or switch clients off on their Documentation page."
+    return {key: raw}, problem
+
+
+MARGIN_PROBLEM = f"Enter a percentage from {licences.MARGIN_MIN:g} to {licences.MARGIN_MAX:g}."
 
 
 def _save_margin(tenant, clear: bool):
     margin = None if clear else licences.parse_margin(request.form.get("value", ""))
     if margin is None and not clear:
-        flash(f"Enter a percentage from {licences.MARGIN_MIN:g} to {licences.MARGIN_MAX:g}.", "error")
+        flash(MARGIN_PROBLEM, "error")
         return _back(tenant, MARGIN)
     with transaction(g.db):
         set_margin(tenant, margin)
@@ -871,7 +1074,7 @@ def _save_retention(tenant, key: str, clear: bool):
     tid, name = tenant["id"], key.removeprefix(client_settings.RETENTION)
     old = retention.plan(g.db, app_config())
     if clear:
-        value = getattr(old.default, name)
+        value = getattr(retention.load(g.db, app_config(), Inherits(tid)), name)
     else:
         value, problem = retention.validate_one(name, request.form)
         if problem:
@@ -900,7 +1103,7 @@ def _save_retention(tenant, key: str, clear: bool):
         if retention.load(g.db, app_config(), tid) != before:  # someone changed it since the losses were counted
             flash("The retention settings changed while you were saving. Check them and try again.", "error")
             return _back(tenant, key)
-        _store(
+        store(
             tid,
             key,
             None if clear else retention.stored_value(name, value),
@@ -923,28 +1126,39 @@ RETENTION_NOTES = (
 
 @dataclass
 class Differs:
-    """A client that doesn't follow a setting for all clients."""
+    """A client, or a client group, that doesn't follow a setting for all clients."""
 
-    tenant_id: int
     name: str
-    items: list[tuple[str, str]]  # (setting, its value for this client)
-    href: str
+    items: list[tuple[str, str]]  # (setting, its value)
+    href: str  # "" when they can't open it
+    group: bool = False
 
 
 def differing(*keys: str) -> list[Differs]:
-    """The clients with a value of their own for any of ``keys``, by name, with what it is."""
-    if keys == (MARGIN,):
-        found = {t["id"]: t for t in _clients() if licences.own_margin(t) is not None}
-        return [_differs(t, MARGIN, [(MARGIN_TITLE, margin_words(licences.own_margin(t)))]) for t in found.values()]
+    """The client groups, in the order they win, then the clients by name, with a value of their own for any of
+    ``keys``, with what it is."""
     stored = client_settings.every(g.db, keys)
-    plan = retention.plan(g.db, app_config()) if set(keys) & set(client_settings.RETENTION_KEYS) else None
-    out = []
+    out = differing_groups(*keys)
     for t in _clients():
         own = stored.get(t["id"])
         if not own:
             continue
-        items = [(title_of(k), _value_words(k, own[k], t["id"], plan)) for k in keys if k in own]
+        items = [(title_of(k), raw_words(k, own[k])) for k in keys if k in own]
         out.append(_differs(t, next(k for k in keys if k in own), items))
+    return out
+
+
+def differing_groups(*keys: str) -> list[Differs]:
+    stored = client_settings.every_groups(g.db, keys)
+    out = []
+    for group in client_settings.ranked(g.db):
+        if own := stored.get(group["id"]):
+            items = [(title_of(k), raw_words(k, own[k])) for k in keys if k in own]
+            first = next(k for k in keys if k in own)
+            row = _group_of(first)
+            at = anchor(row.key if row else first)
+            href = url_for("group_settings.page", group_id=group["id"], _anchor=at) if manages_groups() else ""
+            out.append(Differs(group["name"], items, href, group=True))
     return out
 
 
@@ -953,7 +1167,6 @@ def differing_answers() -> list[Differs]:
     counts = standard_answers.own_counts(g.db, evidence_answers.STANDARD)
     return [
         Differs(
-            t["id"],
             t["name"],
             [("Answers of its own", str(counts[t["id"]]))],
             url_for("standard_answers.client", tenant_id=t["id"]),
@@ -981,12 +1194,26 @@ def _to_pick(what: str) -> list:
     return [t for t in _clients() if can_open(page_, tenant_id=t["id"])]
 
 
+@bp.app_template_global("groups_to_pick")
+def _groups_to_pick(what: str) -> list:
+    """The client groups somebody could give a value of their own from there."""
+    if one_company() or not manages_groups() or (what not in GROUP_SAVED and what != "seats"):
+        return []
+    return tenant_groups.all_groups(g.db)
+
+
 @bp.get("/admin/one-client")
 @needs("clients.manage", kind="staff")
 def pick():
-    """From a setting's page for all clients to the same setting of one client."""
-    tenant = tenant_or_404(request.args.get("tenant", type=int) or 0)
-    what = request.args.get("what", "")
+    """From a setting's page for all clients to the same setting of one client, or of a client group."""
+    chosen, what = request.args.get("tenant", ""), request.args.get("what", "")
+    if chosen.startswith("group-"):
+        if what not in GROUP_SAVED and what != "seats":
+            abort(400)
+        at = anchor(SEATS_ROW if what == "seats" else what)
+        group_id = int(chosen.removeprefix("group-")) if chosen.removeprefix("group-").isdecimal() else 0
+        return redirect(url_for("group_settings.page", group_id=group_id, _anchor=at))
+    tenant = tenant_or_404(int(chosen) if chosen.isdecimal() else 0)
     if what in OWN_PAGES:
         return redirect(url_for(OWN_PAGES[what], tenant_id=tenant["id"]))
     if what not in SAVED_HERE:
@@ -1006,13 +1233,16 @@ def _differs(tenant, key: str, items) -> Differs:
     else:
         group = _group_of(key)
         href = url_for("client_overrides.page", tenant_id=tenant["id"], _anchor=anchor(group.key if group else key))
-    return Differs(tenant["id"], tenant["name"], items, href)
+    return Differs(tenant["name"], items, href)
 
 
-def _value_words(key: str, raw: str, tenant_id: int, plan) -> str:
+def raw_words(key: str, raw: str) -> str:
+    """Any stored value of a client's or a group's, in words."""
+    if key == MARGIN:
+        return margin_words(licences.parse_margin(raw) or 0)
     if key in client_settings.RETENTION_KEYS:
         name = key.removeprefix(client_settings.RETENTION)
-        return retention.describe(name, getattr(plan.policy(tenant_id), name)).capitalize()
+        return retention.describe(name, retention.read(name, raw)).capitalize()
     if key == client_settings.SUPPORT_KEY:
         found = branding.parse_support(raw)
         return support_words(**found) if found else "Can't be read, so the default is shown"
@@ -1023,3 +1253,29 @@ def _value_words(key: str, raw: str, tenant_id: int, plan) -> str:
         value = seats.parse(name, raw)
         return "Can't be read, so the default is used" if value is None else seats.words(name, value)
     return _words(key)(raw)
+
+
+def everyone_words(key: str) -> str:
+    """The setting for all clients, in words."""
+    if key == MARGIN:
+        return margin_words(licences.msp_margin(g.db))
+    if key in client_settings.RETENTION_KEYS:
+        name = key.removeprefix(client_settings.RETENTION)
+        return retention.describe(name, getattr(retention.load(g.db, app_config()), name)).capitalize()
+    if key == client_settings.SUPPORT_KEY:
+        b = branding.load(g.db)
+        return support_words(b.support_name, b.support_email, b.support_phone)
+    if key in client_settings.SEAT_KEYS:
+        name = key.removeprefix(seats.PREFIX)
+        return seats.words(name, getattr(seats.rules(g.db), name))
+    if key in LEAVES_OUT:
+        return _words(key)(client_settings.IN)
+    if key == client_settings.DAYTIME_KEY:
+        return _words(key)(daytime.setting(g.db))
+    if key in client_settings.REPORT_KEYS:
+        return _words(key)(_report_values(None)[key])
+    if key == client_settings.PARTS_KEY:
+        return _words(key)(documentation.load(g.db)[key])
+    if key in client_settings.ALERT_KEYS:
+        return _words(key)(alerts.settings(g.db)[key])
+    return _words(key)(_desk_of(key).settings(g.db)[key])

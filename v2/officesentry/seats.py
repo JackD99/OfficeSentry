@@ -125,19 +125,37 @@ def words(name: str, value) -> str:
     return value or "None"
 
 
+# What a form offers for each rule but the names.
+OPTIONS: dict[str, list[tuple[str, str]]] = {
+    "lines": [
+        ("people,computers", "People and computers"),
+        ("people", "People"),
+        ("computers", "Computers"),
+        ("people,mailboxes", "People and shared mailboxes"),
+        ("people,computers,mailboxes", "People, computers and shared mailboxes"),
+        ("computers,mailboxes", "Computers and shared mailboxes"),
+        ("mailboxes", "Shared mailboxes"),
+    ],
+    "people": [("licensed", "Anyone with a paid licence"), ("enabled", "Anyone who can sign in, licence or not")],
+    "computers": [("all", "Every one in Entra ID or Intune"), ("intune", "Only those enrolled in Intune")],
+    "stale_days": [(str(n), f"Leave out after {n} days") for n in STALE_CHOICES],
+    **{name: [("0", "Leave them out"), ("1", "Count them")] for name in FLAGS},
+}
+
+
 def rules(conn, tenant_id: int | None = None) -> Rules:
     """The rules in force for one client, or (without one) for all clients. A stored value that can't be read is
     skipped, so the rule falls back to the one for all clients, then to the one Office Sentry comes with."""
     out = _overlaid(Rules(), dict(_defaults(conn)))
     if tenant_id is None:
         return out
-    return _overlaid(out, client_settings.own(conn, tenant_id, client_settings.SEAT_KEYS))
+    return _overlaid(out, client_settings.given(conn, tenant_id, client_settings.SEAT_KEYS))
 
 
 def every_rules(conn, tenant_ids) -> dict[int, Rules]:
     """``rules`` for many clients, read at once."""
     default = rules(conn)
-    own = client_settings.every(conn, client_settings.SEAT_KEYS)
+    own = client_settings.given_every(conn, client_settings.SEAT_KEYS)
     return {t: _overlaid(default, own.get(t, {})) for t in tenant_ids}
 
 

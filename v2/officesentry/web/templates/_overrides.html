@@ -1,28 +1,30 @@
-{#- Which clients differ from a setting for all clients (web/client_overrides.differing), under that setting's own
+{#- Which client groups and clients differ from a setting for all clients (web/client_overrides.differing), under that setting's own
     page, and a box to give another client its own. rows: [Differs]; about: what the setting is called in a sentence
     ("retention periods"); what: the setting the box opens (a key of client_settings, or of client_overrides.OWN_PAGES). -#}
 {% from "_macros.html" import page_link with context %}
 {% macro differing(rows, about, what, id='clients-that-differ') -%}
 {% set clients = clients_to_pick(what) if can('clients.manage') else [] %}
+{% set groups = groups_to_pick(what) if can('settings.manage') else [] %}
+{% set any_group = rows|selectattr('group')|list %}
 <section class="card flush" id="{{ id }}">
-  <div class="card-head"><h2>Clients with their own {{ about }}</h2>{% if rows %}<span class="pill accent">{{ rows|length }}</span>{% endif %}</div>
+  <div class="card-head"><h2>{{ 'Groups and clients with their own' if any_group else 'Clients with their own' }} {{ about }}</h2>{% if rows %}<span class="pill accent">{{ rows|length }}</span>{% endif %}</div>
   {% if rows %}
   <table class="stack-sm">
-    <thead><tr><th>Client</th><th>This client only</th></tr></thead>
+    <thead><tr><th>{{ 'Group or client' if any_group else 'Client' }}</th><th>Its own</th></tr></thead>
     <tbody>
     {% for r in rows %}
-    <tr><td>{{ page_link(r.href, r.name, class='strong') }}</td>
-      <td class="wrap" data-label="This client only">{% for name, value in r['items'] %}<div>{{ name }}: <strong>{{ value }}</strong></div>{% endfor %}</td></tr>
+    <tr><td>{% if r.href %}{{ page_link(r.href, r.name, class='strong') }}{% else %}<strong>{{ r.name }}</strong>{% endif %}{% if r.group %} <span class="pill">Group</span>{% endif %}</td>
+      <td class="wrap" data-label="Its own">{% for name, value in r['items'] %}<div>{{ name }}: <strong>{{ value }}</strong></div>{% endfor %}</td></tr>
     {% endfor %}
     </tbody>
   </table>
-  <p class="footnote pad">Changing the settings for all clients leaves these as they are. Open a client to change its own, or put it back on the default.</p>
+  <p class="footnote pad">{{ 'Changing the settings for all clients leaves these as they are. Open one to change its own, or put it back on the default.' if any_group else 'Changing the settings for all clients leaves these as they are. Open a client to change its own, or put it back on the default.' }}</p>
   {% else %}
   <p class="footnote pad">None: every client follows this page.</p>
   {% endif %}
-  {% if clients %}
+  {% if clients or groups %}
   <form method="get" action="{{ url_for('client_overrides.pick') }}" class="one-client">
-    <label>Make an exception for <select name="tenant" required><option value="">Choose a client…</option>{% for t in clients %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></label>
+    <label>Make an exception for <select name="tenant" required><option value="">{{ 'Choose a client or group…' if groups else 'Choose a client…' }}</option>{% if groups %}<optgroup label="Client groups">{% for gr in groups %}<option value="group-{{ gr.id }}">{{ gr.name }}</option>{% endfor %}</optgroup><optgroup label="Clients">{% endif %}{% for t in clients %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}{% if groups %}</optgroup>{% endif %}</select></label>
     <input type="hidden" name="what" value="{{ what }}">
     <button>Open</button>
   </form>

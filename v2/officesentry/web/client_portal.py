@@ -135,7 +135,6 @@ def _differing() -> list[client_overrides.Differs]:
     own = portal.own_choices(g.db)
     return [
         client_overrides.Differs(
-            t["id"],
             t["name"],
             [("Sees", portal.for_tenant(g.db, t["id"]).summary)],
             url_for(".client", tenant_id=t["id"]),

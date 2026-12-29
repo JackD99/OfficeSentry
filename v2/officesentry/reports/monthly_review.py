@@ -37,9 +37,9 @@ from ..findings import (
 )
 from ..licences import (
     LicenceSummary,
+    chosen_margin,
     licence_summary,
     load_prices,
-    own_margin,
     price_fingerprint,
     shared_needing_licence,
     trials_readable,
@@ -736,7 +736,7 @@ def _fingerprint(conn, tenant, now: datetime) -> str:
         " MAX(accepted_at), MAX(accepted_until) FROM findings WHERE tenant_id = ?",
         (tenant["id"],),
     ).fetchone()
-    prices = [*price_fingerprint(conn), own_margin(tenant)]
+    prices = [*price_fingerprint(conn), chosen_margin(conn, tenant)]
     apps = conn.execute("SELECT GROUP_CONCAT(client_id) FROM app_connections").fetchone()[0]
     return json.dumps(
         [

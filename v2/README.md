@@ -1245,6 +1245,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   that differ. A change that would delete history, or show a client's people
   more than they see now, says exactly what and asks before it saves.
 - One client can also have its own answers on insurance and supplier forms, its own ticket fields, laptop price and age, and documentation record. It can show phone numbers in full, or be left out of auditor links.
+<!-- since 2.32.0 -->
+- **Settings for a client group** (*Settings → Client groups*, then *Settings for this group*): most of the same settings, set once for a group of clients. A client's own value comes first, then its groups in the order you keep, then the setting for all clients. The client's page says which group a value comes from, and a change shows what it would alter before it saves (`client_settings.py`, `web/group_settings.py`).
+<!-- /since -->
 
 ### Detail reports by group
 

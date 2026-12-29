@@ -197,8 +197,8 @@ def _allowed_ai_tools(conn, tenant_id: int) -> list:
 
 
 def _own_settings(conn, tenant_id: int) -> list:
-    """The client's own values for what reports read from the settings."""
-    return sorted(client_settings.own(conn, tenant_id, client_settings.REPORT_KEYS).items())
+    """The values chosen for the client or its groups for what reports read from the settings."""
+    return sorted(client_settings.given(conn, tenant_id, client_settings.REPORT_KEYS).items())
 
 
 SEATS = "seats:"  # and the month
@@ -207,11 +207,8 @@ SPECIFIC = "specific:"  # and the detail report's key
 
 def _seat_inputs(conn, tenant_id: int, month: str) -> list:
     """What a client's seats are counted by, besides its data (``seats.py``, ``seat_records.py``)."""
-    rules = conn.execute(
-        "SELECT key, value FROM settings WHERE key LIKE 'seats.%' UNION ALL"
-        " SELECT 'own:' || key, value FROM client_settings WHERE tenant_id = ? AND key LIKE 'seats.%' ORDER BY 1",
-        (tenant_id,),
-    ).fetchall()
+    rules = conn.execute("SELECT key, value FROM settings WHERE key LIKE 'seats.%' ORDER BY 1").fetchall()
+    own = sorted(client_settings.given(conn, tenant_id, client_settings.SEAT_KEYS).items())
     chosen = conn.execute(
         "SELECT line, object_id, counts, set_at FROM seat_choices WHERE tenant_id = ? ORDER BY id", (tenant_id,)
     ).fetchall()
@@ -220,7 +217,7 @@ def _seat_inputs(conn, tenant_id: int, month: str) -> list:
         (tenant_id, month),
     ).fetchone()
     shown = formatting.current()
-    return [[list(r) for r in rules], [list(r) for r in chosen], list(before), shown.zone, shown.style]
+    return [[list(r) for r in rules], own, [list(r) for r in chosen], list(before), shown.zone, shown.style]
 
 
 def stored_rows(conn, kind: str, tenants, now: datetime | None, rebuild: bool = False):
@@ -338,7 +335,7 @@ class Rows:
 
     def fingerprint(self, tenant, since: datetime | None = None) -> str:
         parts = [*self.shared, tenant["capabilities"], tenant["cloud"], self._fact(tenant, _last_run)]
-        parts.append(licences.own_margin(tenant))
+        parts.append([licences.own_margin(tenant), self._fact(tenant, licences.groups_margin)])
         parts.append(self._fact(tenant, _own_settings))
         parts.append(self._fact(tenant, day_pictures.stamp))
         parts.append(self._fact(tenant, extra_data.stamp))

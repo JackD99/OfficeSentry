@@ -27,12 +27,28 @@
         <tr><td><a class="strong" href="{{ url_for('groups.edit', group_id=gr.id) }}">{{ gr.name }}</a></td>
           <td class="num" data-label="Clients">{{ gr.tenants }}</td>
           <td data-label="About" class="muted">{{ gr.description or '–' }}</td>
-          <td class="wrap" data-label="Decides">{% if decides[gr.id] %}{{ decides[gr.id]|join('; ') }}{% else %}<span class="muted">Only how lists are filtered</span>{% endif %}</td></tr>
+          <td class="wrap" data-label="Decides">{% if decides[gr.id] %}{{ decides[gr.id]|join('. ') }}{% else %}<span class="muted">Only how lists are filtered</span>{% endif %}</td></tr>
         {% endfor %}
       </tbody>
       {% endfor %}
     </table>
   </section>
+  {% if order|length > 1 %}
+  <section class="card flush overrides" id="which-first">
+    <div class="card-head"><h2>Which group comes first</h2></div>
+    <p class="about">These groups have settings of their own. Where a client is in two that set the same thing, it follows the one higher up. A client's own value comes before any of them.</p>
+    <table class="stack-sm">
+      <thead><tr><th>Group</th><th>Its own</th><th><span class="sr-only">Move</span></th></tr></thead>
+      <tbody>
+      {% for gr in order %}
+      <tr><td><a class="strong" href="{{ url_for('group_settings.page', group_id=gr.id) }}">{{ loop.index }}. {{ gr.name }}</a></td>
+        <td data-label="Its own">{{ gr.settings|plural('setting') }}</td>
+        <td class="num">{% if may_order and not loop.first %}<form method="post" action="{{ url_for('group_settings.move_up', group_id=gr.id) }}">{{ csrf() }}<button class="sm" aria-label="Move {{ gr.name }} up">Move up</button></form>{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endif %}
   {% else %}
   <section class="card empty">
     <h3>No groups yet</h3>
@@ -62,6 +78,7 @@
       <li>A client can be in as many groups as you like.</li>
       <li>Pick a group at the top of Clients, What changed, Reviews and Client settings to see only those clients. Downloads follow the group you picked.</li>
       <li>A digest can cover one group instead of every client.</li>
+      <li>A group can have settings of its own, so you don't repeat the same exception for each client. Open the group, then <em>Settings for this group</em>.</li>
       <li>Groups never show anyone a client they can't already see. To let an analyst see a whole group, including clients added to it later, tick the group on their page under {{ page_link(url_for('admin.users'), 'Users') }}.</li>
     </ul>
   </section>

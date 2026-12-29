@@ -19,11 +19,11 @@ from urllib.parse import urlencode
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, session, url_for
 
-from .. import tenant_groups
+from .. import client_settings, tenant_groups
 from ..db import audit, transaction
 from ..text import plural
 from . import portal_changes, still_emailed
-from .access import is_staff, manages_groups, needs, refused, visible_tenants
+from .access import can, is_staff, manages_groups, needs, refused, visible_tenants
 from .confirm import confirm_first
 
 bp = Blueprint("groups", __name__)
@@ -184,6 +184,8 @@ def index():
         ungrouped=sum(1 for t in tenants if t["id"] not in grouped),
         by_category=_by_category(groups),
         decides={gr["id"]: tenant_groups.decides(g.db, gr["id"]) for gr in groups},
+        order=client_settings.ranked(g.db),
+        may_order=can("settings.manage") and not g.public_demo,
     )
 
 
@@ -217,14 +219,21 @@ def _ticked(name: str) -> set[int]:
 
 
 def _shares_more() -> bool:
-    """Whether saving adds a client to a group that someone gets clients through."""
+    """Whether saving adds a client to a group that someone gets clients through, or changes who is in one that has
+    settings of its own."""
     group_id = request.view_args["group_id"]
-    return bool(_ticked("tenants") - tenant_groups.members(g.db, group_id)) and tenant_groups.shared(g.db, [group_id])
+    now, ticked = tenant_groups.members(g.db, group_id), _ticked("tenants")
+    return bool(ticked - now) and tenant_groups.shared(g.db, [group_id]) or ticked != now and sets_anything([group_id])
+
+
+def sets_anything(group_ids) -> bool:
+    """Whether any of these groups has settings its clients follow."""
+    return bool({r["id"] for r in client_settings.ranked(g.db)} & set(group_ids))
 
 
 @bp.route("/admin/groups/<int:group_id>", methods=["GET", "POST"])
 @needs("clients.manage")
-@confirm_first("add clients to a group people are given", when=_shares_more)
+@confirm_first("change who is in a group that decides what people see or what clients get", when=_shares_more)
 def edit(group_id: int):
     group = _group_or_404(group_id)
     tenants = _all_tenants()
@@ -276,18 +285,20 @@ def edit(group_id: int):
         categories=_categories(),
         usage=tenant_groups.usage(g.db, group_id),
         decides=tenant_groups.decides(g.db, group_id),
+        has_settings=bool(client_settings.own(g.db, client_settings.InGroup(group_id), client_settings.GROUP_KEYS)),
         analysts=[a["username"] for a in analysts],
         others=tenant_groups.of_tenants(g.db, [t["id"] for t in tenants]),
     )
 
 
-def _has_digest() -> bool:
-    return tenant_groups.usage(g.db, request.view_args["group_id"])["digests"] > 0
+def _decides_something() -> bool:
+    group_id = request.view_args["group_id"]
+    return tenant_groups.usage(g.db, group_id)["digests"] > 0 or sets_anything([group_id])
 
 
 @bp.post("/admin/groups/<int:group_id>/delete")
 @needs("clients.manage")
-@confirm_first("delete a group, which pauses its emails", when=_has_digest)
+@confirm_first("delete a group that has emails or settings", when=_decides_something)
 def delete(group_id: int):
     group = _group_or_404(group_id)
     usage = tenant_groups.usage(g.db, group_id)
