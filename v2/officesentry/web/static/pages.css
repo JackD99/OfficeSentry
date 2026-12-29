@@ -162,8 +162,8 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
 .one-table .table-panel.is-behind { display: none; }
 @media print { .one-table .table-panel.is-behind { display: block; } .strip { display: none; } .table-card.has-lead > .card-head h2.sr-only { position: static; width: auto; height: auto; clip-path: none; clip: auto; } }
 .table-card.has-lead > .card-head { padding: var(--space-3) var(--space-4); }
-.table-card.has-lead > .card-head > :first-child { flex: 1 1 0; }
-@media (min-width: 961px) { .table-card.has-lead > .card-head { flex-wrap: nowrap; align-items: flex-start; } .table-card.has-lead > .card-head > .toolbar-actions { flex: none; flex-wrap: nowrap; } }
+/* The choices share the line with the table's tools while there's room for both, and have a line of their own beside a sheet. */
+.table-card.has-lead > .card-head > :first-child { flex: 1 1 360px; min-width: 0; }
 .strip.only { align-items: baseline; margin: 0; font-size: var(--fs-md); font-weight: 600; }
 .one-table:not(.shows-chart) .has-lead .chart-wrap:not(.asked), .one-table:not(.shows-notes) .has-lead tr.row-note:has(.note strong) { display: none; }
 .has-lead [data-shows][aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
@@ -240,8 +240,9 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
   .has-lead table.two-lines tbody tr { min-height: 56px; }
   .has-lead table.two-lines tbody tr > td.usual:not(:first-child) { display: none !important; }
   .has-lead table.two-lines tbody tr > td.says-it:not(:first-child)::before { content: none !important; }
-  .has-lead table.two-lines tbody tr > td:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .has-lead table.two-lines tbody tr > td:first-child .sub { display: inline; margin-left: var(--space-2); }
+  .has-lead table.two-lines tbody tr > td:first-child { display: flex; flex-wrap: nowrap; align-items: baseline; justify-content: flex-start; gap: var(--space-2); }
+  .has-lead table.two-lines tbody tr > td:first-child > * { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .has-lead table.two-lines tbody tr > td:first-child > .sub { flex: 1 1 0; }
   .has-lead table.two-lines td:not(:first-child) .sub { display: inline; margin-left: var(--space-1); }
   .two-lines .wide-words { display: none; }
   .has-lead table.two-lines td:first-child wbr { display: none; } /* a place to break even where nothing wraps */
