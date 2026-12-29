@@ -51,7 +51,7 @@
 <section class="card flush table-card has-lead">
   <div class="card-head toolbar">
     <nav class="strip" aria-label="What to show">
-      {% for key, label, n in shows if n or not key or key == show %}<a class="pick-one{{ ' bad' if key == 'lapsed' }}" href="{{ url_for('home.clients', show=key or None) }}"{% if key == show %} aria-current="true"{% endif %}>{{ label }} <span class="n">{{ n }}</span></a>{% endfor %}
+      {% for key, label, n in shows if n or not key or key == show %}<a class="pick-one{{ ' bad' if key == 'lapsed' }}" href="{{ url_for('home.clients', show=key or None) }}"{% if key == show %} aria-current="true"{% endif %}>{{ label|ours }} <span class="n">{{ n }}</span></a>{% endfor %}
     </nav>
     <h2 class="sr-only">{{ group_scope.group.name if group_scope and group_scope.group else 'By client' }} <span class="count-badge">{{ rows|length }}</span></h2>
     {% if rows|length > 8 %}<div class="toolbar-actions"><input class="search sm" type="search" data-filter="client-table" placeholder="Filter clients…" aria-label="Filter clients"></div>{% endif %}

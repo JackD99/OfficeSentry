@@ -986,7 +986,7 @@ REASONS = (
     "They already know about it",
     "We're fixing it now",
     "We'll talk to them about it first",
-    "It isn't a problem at this client",
+    "It isn't a problem for them",
 )
 DECIDE = "Decide about each serious problem the client won't see, then approve it."
 
