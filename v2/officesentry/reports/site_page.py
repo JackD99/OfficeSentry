@@ -101,10 +101,14 @@ def find_site(snap: TenantSnapshot, key: str) -> dict | None:
     return next((s for s in sites(snap) or [] if site_key(s) == key.lower()), None)
 
 
+def is_group_site(site: dict) -> bool:
+    return as_text(site.get("template")).lower().startswith("group") and not site.get("deleted")
+
+
 def matches_group(site: dict, mail: str) -> bool:
     """Whether a site is a Microsoft 365 group's team site: a group template, owned by the group's address or
     at /sites/<the address's first part>."""
-    if not as_text(site.get("template")).lower().startswith("group") or site.get("deleted"):
+    if not is_group_site(site):
         return False
     mail = mail.lower()
     local = mail.split("@")[0]

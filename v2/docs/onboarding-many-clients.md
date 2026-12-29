@@ -62,7 +62,7 @@ This says whether the client's Microsoft 365 audit log is recording.
 - **Not known yet** means Office Sentry hasn't been able to read it. The client may not be connected, may have no
   Exchange Online, or may not have assigned Global Reader.
 
-If you use the [audit log add-on](audit-log-addon.md), the column also shows how far each client has got with it.
+The column also shows how far each client has got with approving [the audit log](audit-log-addon.md).
 
 ## Adding clients from Partner Center (GDAP)
 

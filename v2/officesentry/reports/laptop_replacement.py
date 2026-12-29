@@ -217,7 +217,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             planned.append(d)
     readiness = laptops.by_device(snap.objects(laptops.COLLECTOR, "windows_readiness"), computers)
     performance = laptops.by_device(snap.objects(laptops.COLLECTOR, "device_performance"), computers)
-    years = laptops.replace_years(snap.conn)
+    years = laptops.replace_years(snap.conn, snap.tenant["id"])
     read = snap.read_at("devices", now)
     found = [
         laptops.assess(d, readiness.get(key), performance.get(key), years, read, now)
@@ -226,7 +226,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     ]
     order = _order(years)
     counts = Counter(p.when for p in found)
-    price, currency = laptops.price(snap.conn), currency_of(snap.conn)
+    price, currency = laptops.price(snap.conn, snap.tenant["id"]), currency_of(snap.conn)
     out.sections = [_budget(counts, order, price, currency), _table(snap, found, order)]
     people = people_index(snap)
     out.facts = {

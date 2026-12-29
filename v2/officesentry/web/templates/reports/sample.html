@@ -1,0 +1,39 @@
+{#- A made-up report to see covers, the letter and the wording on (web/stationery_pages.py). -#}
+{% extends "reports/_layout.html" %}
+{% import "reports/_components.html" as ui with context %}
+{% set client_of = tenant %}
+
+{% block doc_title %}Sample report{% endblock %}
+{% block client %}{{ client_name }}{% endblock %}
+{% block cover_meta %}
+  {{ ui.meta('Prepared by', brand.display_name) }}
+  {{ ui.meta('Date', letter_date()) }}
+  {{ ui.meta('Figures', 'Made up') }}
+{% endblock %}
+{% block cover_status %}{{ ui.verdict({'tone': 'medium', 'label': 'Sample', 'headline': 'Two things to fix this month. These figures are made up.'}) }}{% endblock %}
+{% block contents %}
+  <li><a href="#figures">Key figures</a></li>
+  <li><a href="#licences">Licences</a></li>
+{% endblock %}
+{% block body %}
+<section id="figures" class="keep">
+  <h2>Key figures</h2>
+  {% call ui.figures(4) %}
+    {{ ui.figure('Example accounts', 54, '3 without a licence') }}
+    {{ ui.figure('Without MFA', 2, 'of 54', tone='bad') }}
+    {{ ui.figure('Shared files', 12, tone='warn') }}
+    {{ ui.figure('Backups', 'On', tone='ok') }}
+  {% endcall %}
+</section>
+<section id="licences" class="keep">
+  <h2>Licences</h2>
+  <p class="section-intro">What a table looks like in your colour.</p>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Flag</th><th>Licence</th><th class="num">Bought</th><th class="num">In use</th></tr></thead>
+    <tbody>
+      <tr><td>{{ ui.sev('medium') }}</td><td>Microsoft 365 Business Premium</td><td class="num">40</td><td class="num">36</td></tr>
+      <tr><td>{{ ui.sev('low') }}</td><td>Microsoft 365 Business Basic</td><td class="num">15</td><td class="num">14</td></tr>
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

@@ -60,7 +60,8 @@ def group(name, *kinds):
 
 
 def shared_account(name, last, **more):
-    return {"_id": name, "userPrincipalName": name, "accountEnabled": True, "lastSignInDateTime": last} | more
+    return {"_id": name, "userPrincipalName": name, "accountEnabled": True, "lastSignInDateTime": last,
+            "lastLoggedSignInDateTime": last} | more  # fmt: skip
 
 
 SHARED = {"RecipientTypeDetails": "SharedMailbox"}

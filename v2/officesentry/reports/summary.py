@@ -20,7 +20,7 @@ from .known import Answer
 STARTING_POINT = "Starting point"  # the verdict of a client's first report
 PART_SHOWN = "Not the full picture"  # the verdict when what's left out of the copy is worse than what's in it
 # What a client's copy says when it leaves out something that was found, wherever its verdict is. Never what it was.
-LEFT_OUT = "This report leaves out some of what we found. Ask us about it."
+LEFT_OUT = "Some of what we found isn't listed in this copy. We're keeping track of it, and can go through it with you."
 NOT_CHECKED = "Not checked yet"  # the verdict when no check could run (the month-end queue flags it)
 
 
@@ -416,6 +416,7 @@ ASKED = "What needs a decision"
 RECOMMENDED = "What we recommend next"
 FIRST_STEPS = "What to do first"  # a client's first report
 PLANNED = "What else we plan to do"  # and the rest of what the MSP plans, in it
+FIX_FIRST = "What to fix first"  # before what the MSP recommends, in a month with something serious open
 ATTENTION = "What needs attention"  # before anyone at the MSP has approved the month: findings, and nothing asked
 LEAD = 3  # decisions a review opens with: more than this and none of them is first
 
@@ -534,6 +535,22 @@ def _first_steps(report, open_actions: list, failing: dict, limit: int, anchors:
     return Decisions(
         FIRST_STEPS, "" if rest or report.withheld else "Nothing needs doing.", rest[:limit], rest[limit:], notes=notes
     )
+
+
+def fix_first(report, actions, limit: int = LEAD) -> Decisions | None:
+    """For a month with something critical or high open and recommendations the MSP wrote: the most serious findings,
+    each with what the MSP plans for it, then the rest of what it wrote (``rest``, those waiting on the client first).
+    None for any other month. The MSP asked for nothing about the findings, so neither does this, unless its own
+    recommendation for one is waiting on the client."""
+    open_actions = [a for a in actions if a["status"] != "done"]
+    serious = [r for r in report.failing if r.severity in ("critical", "high") and not on_purpose(r, report)]
+    if not open_actions or not serious or starts(report):
+        return None
+    failing = {r.key: r for r in report.failing}
+    made = _first_steps(report, open_actions, failing, min(limit, len(serious)), True)
+    lead = [d if d.status == "waiting" else replace(d, request="", yes_no=False, marked=None) for d in made.lead]
+    rest = sorted(made.rest, key=lambda d: d.status != "waiting")
+    return replace(made, heading=FIX_FIRST, lead=lead, rest=rest, from_msp=False)
 
 
 def apart(r) -> str:

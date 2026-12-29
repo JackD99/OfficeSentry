@@ -379,22 +379,20 @@ def test_sidebar_home_link(client, db, two_tenants):
         return first, more.split("</details>")[0]
 
     first, more = places(page)
-    assert re.findall(r'<a href="([^"]+)"', first) == ["/today", "/upcoming", "/clients", "/", "/reports", "/library"]
+    assert re.findall(r'<a href="([^"]+)"', first) == ["/today", "/upcoming", "/", "/reports"]
     assert re.search(r'href="/today" data-go="h".*?<span>Today</span> <span class="home-mark">Home</span></a>', first)
     assert "home-mark" not in more
     client.post("/account/home", data={"home": "clients"})
     first, more = places(client.get("/today").get_data(as_text=True))
     assert re.findall(r'<a href="([^"]+)"', first) == [
         "/today",
-        "/upcoming",
-        "/clients",
+        "/clients",  # Planning opens on the home page it has
         "/",
         "/reports",
-        "/library",
     ]  # in the same order
     assert 'href="/today" class="active"' in first
-    # The home page is one of the pages of the last place, so that's where the mark and the shortcut go.
-    assert re.search(r'href="/clients" data-go="h".*?<span>Plans and reviews</span> <span class="home-mark">', first)
+    # The home page is one of Planning's pages, so that's where the mark and the shortcut go.
+    assert re.search(r'href="/clients" data-go="h".*?<span>Planning</span> <span class="home-mark">', first)
     assert first.count("home-mark") == 1 and "home-mark" not in more
     assert 'class="brand" href="/home"' in page
 

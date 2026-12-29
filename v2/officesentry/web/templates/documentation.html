@@ -4,6 +4,7 @@
 {% from "_scope.html" import scope_here with context %}
 {% from "_signin_check.html" import signin_check %}
 {% from "_progress.html" import progress_script with context %}
+{% from "_overrides.html" import differing as differing_list with context %}
 {% block title %}Hudu and IT Glue · Office Sentry{% endblock %}
 {% block content %}
 {% set label = tool.label if tool else 'Hudu or IT Glue' %}
@@ -124,6 +125,7 @@
   <div class="form-actions sticky-actions"><button class="primary">Save {{ tool.companies_word }}</button></div>
   {% endif %}
 </form>
+{{ differing_list(differing, 'record', 'documentation.parts') }}
 {% endblock %}
 {% block scripts %}
 {% if check and check.pending %}{{ progress_script() }}{% endif %}

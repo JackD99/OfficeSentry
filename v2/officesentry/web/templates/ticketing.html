@@ -145,7 +145,7 @@
   <form method="post" action="{{ url_for(desk.key ~ '.test') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="form-actions"><button {% if missing %}disabled{% endif %}>{{ icon('send') }} Create test ticket</button></div></form>
 </section>
-{{ differing_list(differing, 'ticket severity') }}
+{{ differing_list(differing, 'tickets', desk.key ~ '.min_severity') }}
 <section class="card flush" id="tickets">
   <div class="card-head"><h2>Recent tickets</h2></div>
   {% if tickets %}

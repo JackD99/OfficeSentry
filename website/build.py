@@ -165,6 +165,11 @@ SECTIONS = [
                 blurb="Show a client what they'll need to spend next year, by quarter, on one page.",
             ),
             Doc(
+                "v2/docs/report-covers.md",
+                "report-covers",
+                blurb="Send a Summary or a Detailed PDF, with your own letter, legal wording and company details.",
+            ),
+            Doc(
                 "v2/docs/client-overrides.md",
                 "client-overrides",
                 blurb="Give one client its own value for a setting that applies to all clients, and see who differs.",
@@ -563,6 +568,60 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
     {
+        "version": "2.31.0",
+        "title": "One product, everything on",  # the band's heading
+        # a sentence under it
+        "summary": "No more add-ons to find and switch on. One page shows how each client stands, and the main app needs no new "
+        "permissions.",
+        "chip": "Everything on, in one product",  # a few words for the link at the top of the page
+        "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
+            {
+                "icon": "review",
+                "title": "Every PDF is new",
+                "text": "A Summary for the client's owner, or a Detailed PDF for whoever does the work. Add your own cover letter "
+                "and legal wording.",
+                "href": "/docs/report-covers/",
+                "link": "Report PDFs",
+            },
+            {
+                "icon": "search",
+                "title": "What's collected",
+                "text": "One page shows how each client stands: the main reports, the extra detail, the audit log and "
+                "Defender for Endpoint.",
+                "href": "/docs/what-it-reads/",
+                "link": "What it reads",
+            },
+            {
+                "icon": "shield",
+                "title": "One link to approve",
+                "text": "Send a client one link. It takes their administrator through each read-only app, one after the other.",
+                "href": "/docs/onboarding-many-clients/",
+                "link": "Onboarding clients",
+            },
+            {
+                "icon": "review",
+                "title": "Off when you say so",
+                "text": "Switch the extra detail off for one client or several, and delete what was kept. It stays off until "
+                "you switch it on.",
+                "href": "/docs/what-it-reads/",
+                "link": "What clients read",
+            },
+            {
+                "icon": "review",
+                "title": "One client can differ",
+                "text": "Give one client its own alerts, tickets, laptop price or form answers, and leave the rest as they are.",
+                "href": "/docs/client-overrides/",
+                "link": "Clients that differ",
+            },
+        ],
+        "also": [  # smaller changes, a few words each
+            "One sign-in creates every app",
+            "119 more reports on by default",
+            "Audit logs start once approved",
+            "Tables that fit a tablet",
+        ],
+    },
+    {
         "version": "2.30.0",
         "title": "The answer first, on every page",  # the band's heading
         # a sentence under it
@@ -600,46 +659,6 @@ WHATS_NEW = [
             "Folders for custom reports",
             "A library search that forgives typos",
             "One list on Today",
-        ],
-    },
-    {
-        "version": "2.29.0",
-        "title": "Over 1,700 answers",  # the band's heading
-        # a sentence under it
-        "summary": "Over 450 more reports in the library, some of them off until you've told each client. No new "
-        "permissions to approve.",
-        "chip": "Over 1,700 reports",  # a few words for the link at the top of the page
-        "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
-            {
-                "icon": "search",
-                "title": "What changed overnight",
-                "text": "Mailboxes, forwarding, inbox rules, sharing and mail protection, compared with the night before, "
-                "and who makes the changes.",
-                "href": "/docs/report-library/",
-                "link": "The report library",
-            },
-            {
-                "icon": "shield",
-                "title": "Tell them first, then see more",
-                "text": "Some reports keep more about a client, so they're off until you tick that you've told them. "
-                "Switching off can delete what was kept.",
-                "href": "/docs/what-it-reads/",
-                "link": "What clients read",
-            },
-            {
-                "icon": "review",
-                "title": "The apps on each computer",
-                "text": "Which company computers have an app, which are behind, and which are missing what the others have. "
-                "Never a personal device.",
-                "href": "/docs/report-library/",
-                "link": "The report library",
-            },
-        ],
-        "also": [  # smaller changes, a few words each
-            "What each email policy does",
-            "A year of changes in Intune",
-            "What was behind each alert",
-            "Secure Score beside similar companies",
         ],
     },
 ]

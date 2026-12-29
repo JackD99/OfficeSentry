@@ -1,0 +1,33 @@
+/* The Board paper style of a PDF report: a formal paper for a directors' meeting, its paragraphs numbered to refer to.
+   Plex Serif and Source Serif. --deep is the MSP's colour, dark enough to read on white (styles.css). */
+@font-face { font-family: Serif; src: url("fonts/SourceSerif4Subhead-Regular.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: Serif; src: url("fonts/SourceSerif4Subhead-Semibold.woff2") format("woff2"); font-weight: 600; }
+@font-face { font-family: Title; src: url("fonts/PlexSerif-latin-500.woff2") format("woff2"); font-weight: 500; }
+@font-face { font-family: "Title Ext"; src: url("fonts/PlexSerif-latin-ext-500.woff2") format("woff2"); font-weight: 500; }
+@page { size: A4; margin: 20mm 24mm 20mm; @bottom-left { content: string(foot); font: 8.4pt Serif, serif; color: #55616d; } @bottom-right { content: "Page " counter(page) " of " counter(pages); white-space: nowrap; font: 8.4pt Serif, serif; color: #55616d; } }
+@page letter { margin: 23mm 24mm 18mm; @bottom-left { content: none; } @bottom-right { content: none; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 11.4pt/1.48 Serif, serif; color: #1a222b; }
+p, h1, h2, h3, table { margin: 0; padding: 0; } b { font-weight: 600; } a { color: var(--deep); } table { width: 100%; border-collapse: collapse; } th, td { text-align: left; vertical-align: top; font-weight: 400; } tr { break-inside: avoid; }
+.strings { height: 0; overflow: hidden; } .strings .f { string-set: foot content(); }
+.mast { display: flex; justify-content: space-between; align-items: center; column-gap: 8mm; border-bottom: 0.6pt solid #1a222b; padding-bottom: 4mm; margin-top: -4mm; } .mast .msp { flex: 1; font-size: 14pt; font-weight: 600; } .mast img { max-height: 10mm; max-width: 50mm; } .mast .theirs { max-height: 9mm; max-width: 40mm; } .mast p { display: none; }
+.kind { margin-top: 11mm; color: var(--deep); font-size: 13pt; font-weight: 600; } h1 { font: 500 28pt/1.14 Title, "Title Ext", serif; letter-spacing: -0.012em; margin-top: 1mm; }
+.about { margin: 6mm 0 2mm; border-top: 0.6pt solid #1a222b; border-bottom: 0.6pt solid #1a222b; } .about th { width: 26mm; font-weight: 600; } .about th, .about td { padding: 1.3mm 0; } .about tr + tr > * { border-top: 0.3pt solid #c4cad0; }
+h2 { font: 500 15pt/1.25 Title, "Title Ext", serif; margin: 7.5mm 0 2.2mm; break-after: avoid; } h2 span, .para span, .decide > span { display: inline-block; width: 11mm; margin-left: -11mm; color: var(--deep); } h2 span { font-size: 13pt; } .para span { font-size: 9.6pt; }
+.lead { font-size: 13.4pt; line-height: 1.42; } .para + .para { margin-top: 2.4mm; } p { orphans: 2; widows: 2; } .kept { break-inside: avoid; }
+.figures tr > * { border-top: 0.3pt solid #c4cad0; padding: 1.6mm 4mm 1.6mm 0; } .figures th::first-letter { text-transform: uppercase; } .figures th { width: 62mm; font-weight: 600; } .figures td { font-size: 10pt; color: #4a5966; } .figures .n { text-align: right; padding-right: 0; font-size: 12.4pt; font-weight: 600; color: #1a222b; white-space: nowrap; }
+.decide { display: flex; column-gap: 7mm; border-top: 0.3pt solid #c4cad0; padding: 3mm 0; break-inside: avoid; } .decide > span { flex: none; width: 11mm; margin-right: -7mm; font-size: 9.6pt; padding-top: 0.6mm; } .decide > div { flex: 1 1 0; min-width: 0; } h3 { font-size: 11.8pt; line-height: 1.35; font-weight: 600; } .decide div p { font-size: 10.6pt; line-height: 1.42; margin-top: 0.8mm; } .decide .you { color: #4a5966; }
+.ticks { flex: none; font-size: 10pt; line-height: 1.75; } .ticks i { display: inline-block; width: 3.4mm; height: 3.4mm; border: 0.6pt solid #1a222b; margin-right: 1.8mm; vertical-align: -0.5mm; }
+.sign { display: flex; column-gap: 7mm; padding-top: 11mm; break-inside: avoid; break-before: avoid; } .sign p { flex: 1 1 0; border-top: 0.6pt solid #1a222b; padding-top: 1mm; font-size: 9.4pt; color: #4a5966; }
+.list th, .list td { font-size: 9.8pt; line-height: 1.35; padding: 1.5mm 4mm 1.5mm 0; border-bottom: 0.3pt solid #c4cad0; } .list th { font-weight: 600; border-bottom: 0.6pt solid #1a222b; vertical-align: bottom; } .list th:last-child, .list td:last-child { padding-right: 0; }
+.cut { font-size: 9.4pt; color: #4a5966; margin-top: 2.4mm; }
+.ending { break-inside: avoid; margin-top: 9mm; border-top: 0.6pt solid #1a222b; padding-top: 2.6mm; font-size: 8.4pt; line-height: 1.36; color: #4a5966; } .ending h3 { font-size: 9.6pt; color: #1a222b; margin-bottom: 1.2mm; } .notices { columns: 2; column-gap: 7mm; } .notices p { margin-bottom: 1.4mm; } .ending > p { margin-top: 1.4mm; }
+
+.letter { page: letter; break-after: page; font-size: 11.8pt; line-height: 1.5; } .letter.long { font-size: 10.4pt; line-height: 1.42; } .letter p { margin-bottom: 4.5mm; }
+.letter-head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 0.6pt solid #1a222b; padding-bottom: 4mm; margin: -8mm 0 14mm; } .letter-head img { max-height: 14mm; max-width: 65mm; } .letter-head .msp { font-size: 16pt; font-weight: 600; } .letter-contact { font-size: 9.6pt; line-height: 1.35; text-align: right; }
+.letter-about { font: 500 16pt/1.2 Title, "Title Ext", serif; } .letter-sign { margin-top: 7mm; break-inside: avoid; } .letter-sign p { margin: 0; } .signature { display: block; max-height: 18mm; max-width: 60mm; margin: 2mm 0; } .signature-space { height: 16mm; } .signer { font-weight: 600; }
+.letter-foot { position: absolute; bottom: -7mm; left: 0; right: 0; font-size: 8.4pt; line-height: 1.4; color: #4a5966; border-top: 0.4pt solid #b9c1c9; padding-top: 2mm; }
+.print-bar { display: flex; gap: 8px; align-items: center; padding: 12px; } @media print { .print-bar { display: none; } }
+
+/* Set closer, when that loses a last page with hardly anything on it (export.py). */
+.tight { font-size: 10.8pt; line-height: 1.42; } .tight h2 { margin-top: 5.5mm; } .tight .kind { margin-top: 7mm; } .tight .ending { margin-top: 6mm; line-height: 1.28; } .tight .sign { padding-top: 8mm; }

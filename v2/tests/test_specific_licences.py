@@ -305,7 +305,7 @@ def _everything(db, tenant_id, monkeypatch):
     db.execute("INSERT INTO sku_prices (sku_part_number, monthly_price, updated_at) VALUES ('SPB', 18, '2026-10-01')")
     use = {"active": ACTIVE, "apps": APPS, "copilot": COPILOT_USE, "by_date": WEEK}
     bought = {"skus": SKUS, "subscriptions": SUBSCRIPTIONS}
-    seed_tenant(db, tenant_id, users=USERS, groups=GROUPS, usage_kw=use, **bought)
+    seed_tenant(db, tenant_id, users=USERS, groups=GROUPS, usage_kw=use, signins=[], **bought)
 
 
 def _wrong(found, wanted):

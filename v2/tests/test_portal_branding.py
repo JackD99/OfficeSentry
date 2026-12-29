@@ -135,7 +135,7 @@ def test_client_home_leads_with_the_report_then_recommendations_then_contact(cli
         page.index("Questions about your reports?"),
     )
     assert report < recs < contact
-    assert f'/tenants/{alpha}/report.pdf"' in page and "Based on data collected" in page
+    assert f'href="/tenants/{alpha}/report.pdf?as=summary"' in page and "Based on data collected" in page
     assert "Harbour service desk" in page and 'href="mailto:help@harbour.it"' in page
     assert 'href="tel:01234567890"' in page
     assert ">Open</span>" in page or ">New</span>" in page  # each recommendation shows its status
@@ -160,10 +160,8 @@ def test_report_footer_prints_on_client_reports(client, db, two_tenants, monkeyp
     _brand(db, report_footer="Provided for information only & not an audit.")
     for url in (f"/tenants/{alpha}/report", f"/tenants/{alpha}/report.pdf", f"/tenants/{alpha}/data/devices.pdf"):
         page = client.get(url).get_data(as_text=True)
-        assert (
-            '<footer class="report-footer" data-verbatim>Provided for information only &amp; not an audit.</footer>'
-            in page
-        )
+        words = "Provided for information only &amp; not an audit."
+        assert words in page and "data-verbatim" in page[: page.index(words)].rsplit("<footer", 1)[1]
 
 
 def test_email_sender_name_falls_back_to_the_brand_name(db, vault):

@@ -32,8 +32,7 @@ def render(rows: list[dict], *, links: bool = True) -> str:
     lines = [
         "# Layout checks",
         "",
-        f"{len(rows)} pages opened at 1366, 1440 and 1920 px wide and on a phone (390 px): "
-        f"**{len(failing)} with a problem**.",
+        f"{len(rows)} page checks at laptop, tablet and phone widths: **{len(failing)} with a problem**.",
         "",
     ]
     if kinds:

@@ -34,7 +34,14 @@ KEPT_DOWNLOADS = (
 )
 # Files drawn for someone who manages clients rather than for the "export" permission: refused before they're made
 # and written down as downloaded.
-OTHER_DOWNLOADS = ("audit_addon.pack", "onboarding.export", "onboarding.pack", "onboarding.whats_new_pack")
+OTHER_DOWNLOADS = (
+    "audit_addon.pack",
+    "onboarding.export",
+    "onboarding.pack",
+    "onboarding.whats_new_pack",
+    "stationery.client_sample",
+    "stationery.sample",
+)
 TURNED_AWAY = "turned away: locked down"
 
 

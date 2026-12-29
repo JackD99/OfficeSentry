@@ -2,7 +2,8 @@
 
 ``reports/standard_answers.py`` stores them and says when a form uses one. An answer reaches several clients at once
 and the page names every client, so it's for someone who may answer for all of them (``manages_answers``). Anyone else
-who may answer a client's forms still sees the answer there, and can give that client one of its own.
+who may answer a client's forms still sees the answer there, and can give that client one of its own: there, or on the
+client's *Standard answers* page, which has every question at once (``client``).
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from ..reports import evidence_answers, questionnaires, schemes, standard_answers
 from ..reports.evidence_base import MAX_NOTE
 from ..text import listed, plural
+from . import client_overrides
 from .access import current, needs, refused, tenant_or_404
 
 bp = Blueprint("standard_answers", __name__)
@@ -88,7 +90,68 @@ def index():
         old=sum(s.old for _, s, _, _ in answers),
         to_write=_to_write(written),
         clients=len(here),
+        differing=client_overrides.differing_answers(),
     )
+
+
+# -- One client -----------------------------------------------------------------------------------------------
+
+
+@bp.get("/tenants/<int:tenant_id>/answers")
+@needs("findings.manage", "reports.security", kind="staff")
+def client(tenant_id: int):
+    """Every question a standard answer can be written for, as this client's forms answer it."""
+    t = tenant_or_404(tenant_id)
+    found = schemes.context(g.db, t).answers
+    asked = _on_forms()
+    groups: dict[str, list] = {"own": [], "waits": [], "standard": [], "data": [], "none": []}
+    for key in sorted(evidence_answers.STANDARD, key=lambda k: k not in asked):  # what forms ask first
+        a = found[key]
+        groups[_state(a)].append(a)
+    return render_template(
+        "client_answers.html",
+        tenant=t,
+        groups=[(state, *GROUPS[state], rows) for state, rows in groups.items() if rows],
+        own=len(groups["own"]),
+        answers=evidence_answers.ANSWERS,
+        max_note=MAX_NOTE,
+        managing=manages_answers(),
+    )
+
+
+GROUPS = {
+    "own": ("This client's own answers", "They come before your standard answers, which never change them."),
+    "waits": ("Needs a look", "Your standard answer is chosen for this client, but its forms don't use it yet."),
+    "standard": ("Your standard answers", "Write this client its own where the standard one isn't quite right."),
+    "data": ("Answered from Microsoft 365", "Worked out from what was collected."),
+    "none": ("Not answered yet", "Forms ask for these. Write one for this client, or a standard answer for several."),
+}
+
+
+def _state(a) -> str:
+    if a.own:
+        return "own"
+    if a.override:
+        return "standard"
+    if a.standard_waits:
+        return "waits"
+    return "none" if a.needs_input else "data"
+
+
+@bp.post("/tenants/<int:tenant_id>/answers/<topic>/standard")
+@needs("findings.manage", "reports.security", kind="staff")
+def use(tenant_id: int, topic: str):
+    """Use a standard answer for this client, or stop. Whoever writes them chose its clients, and its words may be about
+    some of them, so only they put it on another's forms."""
+    t = tenant_or_404(tenant_id)
+    if topic not in evidence_answers.STANDARD or request.form.get("use") not in ("0", "1"):
+        abort(404)
+    on = request.form["use"] == "1"
+    if on:
+        _every_client_or_403()
+    if standard_answers.use(g.db, topic, t["id"], on, g.user["username"]):
+        flash(f"{t['name']} {'uses' if on else 'no longer uses'} your standard answer to this.", "success")
+    return redirect(url_for(".client", tenant_id=t["id"], _anchor=f"answer-{topic}"))
 
 
 def _draw(q, form=None):
@@ -175,7 +238,9 @@ def confirm(topic: str):
     if (tenant_id := request.form.get("tenant", "")).isdigit():
         t = tenant_or_404(int(tenant_id))
         scheme = request.form.get("scheme", "")
-        if scheme in schemes.SCHEMES:
+        if request.form.get("from") == "answers":
+            back = url_for(".client", tenant_id=t["id"], _anchor=f"answer-{topic}")
+        elif scheme in schemes.SCHEMES:
             back = url_for("evidence.scheme_page", tenant_id=t["id"], scheme=scheme, _anchor=f"answer-{topic}")
     try:
         standard_answers.confirm(g.db, topic, g.user["username"], request.form.get("seen", ""))

@@ -304,7 +304,7 @@ SHOTS = [
 
 # PDFs whose first page becomes a picture: name -> path.
 PDF_SHOTS = {
-    "pdf-review": "/tenants/{t}/report.pdf",
+    "pdf-review": "/tenants/{t}/report.pdf?as=summary",  # its cover: the Detailed one opens with a letter
     "pdf-evidence": "/tenants/{t}/evidence/cyber-essentials.pdf",
     "pdf-sharepoint-storage": "/tenants/{t}/data/sharepoint-storage.pdf",
 }
@@ -338,11 +338,11 @@ SAVER = (
 EXAMPLES = {
     "monthly-security-licensing-review.pdf": (
         "/tenants/{t}/report.pdf",
-        "The Monthly Security & Licensing Review for one client, as sent to them.",
+        "The Monthly Security & Licensing Review for one client: the Detailed copy, for your team.",
     ),
     "monthly-review-summary.pdf": (
-        "/tenants/{t}/report.pdf?appendix=0",
-        "The monthly review's two summary pages on their own, without the appendix.",
+        "/tenants/{t}/report.pdf?as=summary",
+        "The same month as a Summary, for the client's owner.",
     ),
     "cyber-essentials-evidence.pdf": (
         "/tenants/{t}/evidence/cyber-essentials.pdf",

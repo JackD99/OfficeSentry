@@ -7,7 +7,7 @@ import re
 from flask import Blueprint, Response, abort, g, render_template
 
 from ..db import audit
-from ..reports import branding, data_reports, glance, problems, site_page
+from ..reports import branding, data_reports, documents, glance, problems, site_page
 from . import follow
 from .access import needs, tenant_or_404
 from .printing import pdf_response
@@ -59,7 +59,7 @@ def site(tenant_id: int, site_id: str):
 @needs("reports.files", "export")
 def site_pdf(tenant_id: int, site_id: str):
     t, page = _page(tenant_id, site_id)
-    resp = pdf_response("reports/detail.html", f"site-{_slug(page.name)}", report=page.as_report())
+    resp = pdf_response("reports/detail.html", f"site-{_slug(page.name)}", report=documents.thing(page))
     audit(g.db, g.user["username"], "report_downloaded", t["id"], "site.pdf")
     return resp
 

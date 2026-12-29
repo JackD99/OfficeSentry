@@ -89,6 +89,25 @@ own colour; an MSP that hasn't set one gets the ink (`DEFAULT_ACCENT` in `report
 reports have their own type sizes and layout in `report.css`, which uses only `--fs-2xs`, `--fs-xs`,
 `--fs-lg` and `--fs-3xl` from the scale below.
 
+### What a report is printed on
+
+A client report's PDF is a **Summary** or a **Detailed** one (`reports/styles.py`), and each is written for its reader.
+Every report says what to put in them in a `Paper` (`reports/papers/<area>.py`): the headline, the story, what to suggest,
+and the jobs. The figures come from the report itself, so both match the page.
+
+- **Summary** is for a client's owner. Its headline says the finding, not the report's name ("Four computers aren't
+  encrypted"). No jokes about people leaving or security. The story and *What we suggest* share a page when they fit.
+  Magazine is the usual look; One number and Board paper are the others.
+- **Detailed** is for whoever does the work: landscape, two columns, a job at a time, worst first. Pictures stay small,
+  colour marks severity and headings, everything named links to it, and a job with a row or two gets a slim band. What's
+  cut is counted, and the spreadsheet has it.
+- No PDF ends on a page of only small print; `export.lay_out` tightens or loosens the pages until it doesn't.
+
+Documents with one design (evidence, projects, renewals, checklists, consent packs) use `reports/_layout.html`.
+`reports/stationery.py` holds the letter, the notices and the company details, and the shared parts draw them, so a report
+template never does. The faces are for paper only: Newsreader for headlines, Plex Sans for text, Archivo for One number and
+Plex Serif where a heading must be sturdier. All are bundled like the portal's own.
+
 ### Colour themes
 
 Staff can pick a colour for their own screen on the My account page: Harbour (the default), Ink, bottle green, navy,
@@ -116,8 +135,8 @@ both modes.
 Two families, one for each kind of page, both bundled in `v2/officesentry/web/static/fonts/` with their
 licences (SIL Open Font License), so nothing is fetched from elsewhere:
 
-- **Source Sans 3** (`--font-ui` and `--font`) sets the staff portal and what a client reads: report pages
-  and PDFs (emails use the reader's system font). Adobe's own files, unchanged, bundled beside the portal.
+- **Source Sans 3** (`--font-ui` and `--font`) sets the staff portal and the report pages a client reads (PDFs have
+  their own, above; emails use the reader's system font). Adobe's own files, unchanged, bundled beside the portal.
   A client document keeps the MSP's branding, so a staff colour theme never reaches it.
 
 Modern and Compact share the family; Compact sets the same steps a little smaller. The website uses the
@@ -176,12 +195,14 @@ Rules:
 
 `/styleguide` shows each one; `v2/officesentry/web/templates/_macros.html` builds most of them.
 
-- **The menu** (`base.html`, `menu.css`, `menu.js`): one list of places in one order, whatever the width or layout: search,
-  the three places work is listed (Today, Coming up, Plans and reviews), Clients, Reports and Report library; then Seats to bill,
-  Distributors' bills and Email reports; then Settings; then what is theirs alone, with *Sign out* after a line.
-  - A list of work belongs to one of the three places, by when somebody has to act. Add its page to `PLACES` in
-    `web/places.py` once, and the menu, the links between a place's pages and the shortcuts have it. Anything else goes
-    in `base.html`. Don't give a list of work an entry of its own.
+- **The menu** (`base.html`, `menu.css`, `menu.js`): one list of places in one order, whatever the width or layout: search;
+  Today, Planning, Clients and Reports; then Seats to bill, Distributors' bills and Email reports; then Settings; then what
+  is theirs alone, with *Sign out* after a line.
+  - Four places and *More* is the limit across the top, so the bar has room on a tablet held upright. A new page goes
+    inside a place, not beside them.
+  - A list of work belongs to Today when somebody has to act now, and to Planning when it's coming or goes to a client.
+    Add its page to `PLACES` in `web/places.py` once, and the menu, the links between a place's pages and the shortcuts have it.
+    What's looked at about once a month goes under *More*, in `base.html`.
   - A place's pages are linked in one row at the top of each (`.places`), with how many are waiting where that's quick
     to work out. The number is the one the page gives itself, or there isn't one. On a phone the row stays on one line
     and scrolls sideways.

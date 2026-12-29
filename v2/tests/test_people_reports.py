@@ -12,9 +12,10 @@ from datetime import UTC, datetime
 import pytest
 
 from officesentry import client_portal, store
-from officesentry.reports import data_reports, everyone, people_first
+from officesentry.reports import data_reports, detailed, documents, everyone, people_first
 from officesentry.reports import profile as profiles
-from officesentry.reports.data_reports import Many, Section, everything
+from officesentry.reports.data_reports import Section, everything
+from officesentry.reports.paper_links import Links
 from officesentry.reports.profile.base import Attention, Part, Profile
 from tests import usagedata as ud
 from tests.conftest import login, make_user
@@ -157,7 +158,7 @@ def test_the_pdf_says_what_to_do_and_leaves_out_nothing_quietly(client, db, alph
     make_user(db, "admin")
     login(client, "admin")
     page = client.get(f"/tenants/{alpha}/users/p1.pdf").get_data(as_text=True).replace("<wbr>", "")
-    assert "What to do" in page and "priya@home.example" in page and "Priya Shah" in page
+    assert "Put these right" in page and "priya@home.example" in page and "Priya Shah" in page
     assert client.get(f"/tenants/{alpha}/users/nobody.pdf").status_code == 404
 
 
@@ -192,23 +193,16 @@ def test_a_line_says_what_the_persons_own_page_says(db, alpha):
             assert line.devices == len(devices), line.row.name
 
 
-def test_a_small_client_has_everybody_and_a_big_one_the_ones_to_look_at(db, alpha):
+def test_a_big_client_starts_with_whoever_needs_a_look(db, alpha):
     report = whole(db, alpha)
-    assert report.everybody and report.listed == report.lines and not report.listed_note
     quiet = replace(report.lines[0], first="", flag=None, device_problems=0)
-    quiet.row = replace(quiet.row, findings=0, mfa_tone="ok", roles=Many([]))
     noisy = replace(quiet, flag="high", first="Something looks wrong now")
     report.lines = [quiet] * 1000 + [noisy] * 130
-    assert len(report.listed) == everyone.LINES and all(line is noisy for line in report.listed)
-    assert "1,130 accounts" in report.listed_note and "the 100 to look at first of 130" in report.listed_note
-    assert "the other 1,000" in report.listed_note
-    assert len(report.as_report().sections[-1].rows) == 1130  # the spreadsheet has everybody
-
-
-def test_the_people_named_are_cut_with_a_count(db, alpha):
-    report = whole(db, alpha)
-    report.first = Section(everyone.FIRST_FIGURE, ["Name"], [[n] for n in range(60)], ["high"] * 60)
-    assert len(report.named.rows) == everyone.FIRST and report.named.cut.startswith("The first 25 of 60")
+    made = documents.everyone(report)
+    listed = next(s for s in detailed.of(made, Links(None)).pages if s.table == "Everyone")
+    rows = [r for g in listed.groups for r in g.rows]
+    assert [r.flag for r in rows[:131]] == ["high"] * 130 + [""]
+    assert len(rows) + listed.groups[-1].more == 1130 and listed.groups[-1].more > 0
 
 
 def test_what_was_not_read_is_never_a_clean_answer(db, two_tenants):
@@ -227,7 +221,7 @@ def test_what_was_not_read_is_never_a_clean_answer(db, two_tenants):
 
 
 def _documents(client, tenant_id: int) -> dict[str, str]:
-    pdf, book = (client.get(f"/tenants/{tenant_id}/users.{kind}") for kind in ("pdf", "xlsx"))
+    pdf, book = (client.get(f"/tenants/{tenant_id}/users.{kind}?as=detailed") for kind in ("pdf", "xlsx"))
     assert (pdf.status_code, book.status_code) == (200, 200)
     return {"pdf": pdf.get_data(as_text=True).replace("<wbr>", ""), "xlsx": _xlsx_text(book.data)}
 
@@ -277,7 +271,7 @@ def test_costs_and_devices_come_only_with_a_report_that_has_them(client, db, alp
     choice = client_portal.Choice(frozenset({"users"}), frozenset(shared), frozenset())
     client_portal.save(db, choice, "admin", tenant_id=alpha)
     text = _documents(client, alpha)
-    assert ("A month</th>" in text["pdf"], "Licences / month" in text["xlsx"]) == (costs, costs)
+    assert ("Licences / month</th>" in text["pdf"], "Licences / month" in text["xlsx"]) == (costs, costs)
     assert ("Devices</th>" in text["pdf"], "Devices with problems" in text["xlsx"]) == (devices, devices)
     amounts = {str(line.cost) for line in everybody.lines if line.cost}
     assert any(amount in text["pdf"] for amount in amounts) is costs
@@ -296,7 +290,12 @@ def _about_one_person(client, db, tenant_id: int) -> dict[str, str]:
     """Everywhere one person's licences are listed: their page and its copies, the leaver checklist, a finding."""
     page = f"/tenants/{tenant_id}/users/p1"
     seen = {}
-    urls = {"page": page, "leaver": f"{page}?leaver=1", "pdf": f"{page}.pdf", "signoff": f"{page}/leaver.pdf"}
+    urls = {
+        "page": page,
+        "leaver": f"{page}?leaver=1",
+        "pdf": f"{page}.pdf?as=detailed",
+        "signoff": f"{page}/leaver.pdf",
+    }
     for name, url in urls.items():
         answer = client.get(url)
         assert answer.status_code == 200, name
@@ -409,11 +408,3 @@ def test_the_page_suggests_a_cheaper_licence_only_where_the_licence_report_does(
     assert suggested()["dan@x.com"].startswith("Could do without Microsoft 365 Business Standard")
     db.execute("UPDATE sku_prices SET monthly_price = 10")  # a move that saves nothing isn't one
     assert set(suggested()) == advised() == {"dan@x.com"}
-
-
-def test_a_list_fits_a_line():
-    assert (
-        everyone.few(["A"]) == "A"
-        and everyone.few(["A", "B"]) == "A, B"
-        and everyone.few(list("ABCD")) == "A and 3 more"
-    )

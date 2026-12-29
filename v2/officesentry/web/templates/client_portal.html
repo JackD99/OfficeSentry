@@ -118,7 +118,7 @@
   <p>{% for gr in differing_groups %}<a href="{{ url_for('client_portal.settings', group=gr.id) }}">{{ gr.name }}</a> <span class="muted">({{ gr.tenants|plural('client') }})</span>{% if not loop.last %}, {% endif %}{% endfor %}</p>
 </section>
 {% endif %}
-{{ differing_list(differing, 'choice', on_page='Client portal') }}
+{{ differing_list(differing, 'choice', 'client_portal') }}
 {% endif %}
 {% endblock %}
 {% block scripts %}{% if editable is not defined or editable %}<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>{% endif %}

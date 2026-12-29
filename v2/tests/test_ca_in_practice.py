@@ -526,7 +526,8 @@ def _downloads(client, tenant, monkeypatch):
     """The page and every download of it as text, the PDF as the page it's made from."""
     monkeypatch.setattr("officesentry.reports.export.to_pdf", lambda html, *a, **k: html.encode())
     path = f"/tenants/{tenant}/data/{KEY}"
-    found = {"page": client.get(path), "pdf": client.get(f"{path}.pdf"), "csv": client.get(f"{path}.csv?section=3")}
+    found = {"page": client.get(path), "csv": client.get(f"{path}.csv?section=3")}
+    found |= {k: client.get(f"{path}.pdf?as={k}") for k in ("summary", "detailed")}
     assert all(r.status_code == 200 for r in found.values())
     text = {k: html.unescape(r.get_data(as_text=True)) for k, r in found.items()}
     book = client.get(f"{path}.xlsx")
@@ -542,7 +543,7 @@ def test_a_client_without_mfa_coverage_isnt_told_who_has_mfa(client, db, asked, 
     make_user(db, "clare", role="client", tenants=(asked,))
     login(client, "clare")
     for way, text in _downloads(client, asked, monkeypatch).items():
-        assert "dan@x.com" in text, way  # the rest of the report is there
+        assert way == "summary" or "dan@x.com" in text, way  # the rest of the report is there
         assert not [w for w in MFA_WORDS if w in text], way
         if way != "csv":
             assert "you can't open it: MFA coverage" in text, way
@@ -559,7 +560,7 @@ def test_a_client_with_mfa_coverage_and_staff_see_who_has_mfa(client, db, asked,
     for who in ("clare", "ada"):
         login(client, who)
         for way, text in _downloads(client, asked, monkeypatch).items():
-            assert "MFA set up" in text and "dan@x.com" in text, (who, way)
+            assert way == "summary" or (("MFA set up" in text or way == "detailed") and "dan@x.com" in text), (who, way)
         client.post("/logout")
 
 

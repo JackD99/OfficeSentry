@@ -414,7 +414,7 @@ def _about(key: str, description: str, group: str) -> str:
 
 
 def from_addon(key: str) -> bool:
-    """Whether a detail report is only there while something optional is on: the audit log add-on, domain lookups or
+    """Whether a detail report is only there while something optional is on: the audit log, domain lookups or
     Azure. docs/checks.md, the README and the website leave these out of how many detail reports there are."""
     return DECLARED[key].shown is not None or all(REGISTRY[name].addon for name in data_reports.REPORTS[key][2])
 

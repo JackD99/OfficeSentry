@@ -35,7 +35,7 @@
 {% elif a.standard_waits == 'old' %}
 {% if managing %}
 <form class="small still" method="post" action="{{ url_for('standard_answers.confirm', topic=a.key) }}">
-  {{ csrf() }}<input type="hidden" name="tenant" value="{{ tenant.id }}"><input type="hidden" name="scheme" value="{{ back.scheme }}"><input type="hidden" name="seen" value="{{ a.standard.version }}">
+  {{ csrf() }}<input type="hidden" name="tenant" value="{{ tenant.id }}">{% for name, value in back.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}<input type="hidden" name="seen" value="{{ a.standard.version }}">
   {{ icon('alert') }} <span><strong>Your standard answer needs confirming first.</strong> {{ a.standard.said }}: “{{ a.standard.note }}” <button class="sm">It's still right for every client</button> <a href="{{ url_for('standard_answers.edit', topic=a.key) }}">Change it</a></span>
 </form>
 {% else %}
@@ -46,7 +46,7 @@
 {% elif managing and a.override and a.override.standard %}
 <p class="small muted m0"><a href="{{ url_for('standard_answers.edit', topic=a.key) }}">Change it for every client that uses it</a></p>
 {% elif managing and a.needs_input and a.standard and not a.standard.used %}
-<p class="small muted m0">Your standard answer to this isn't used for {{ tenant.name }}. <a href="{{ url_for('standard_answers.edit', topic=a.key) }}">Choose its clients</a></p>
+<p class="small muted m0">Your standard answer to this isn't used for {{ tenant.name }}.{% if back.from != 'answers' %} <a href="{{ url_for('standard_answers.edit', topic=a.key) }}">Choose its clients</a>{% endif %}</p>
 {% endif %}
 {%- endmacro %}
 

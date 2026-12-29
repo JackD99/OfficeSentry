@@ -98,6 +98,24 @@
 .downloads-menu.always .menu-panel a:hover { background: var(--surface-2); text-decoration: none; }
 .downloads-menu.always .menu-panel strong { flex: none; min-width: 3em; }
 .downloads-menu.always .menu-panel span { color: var(--muted); font-size: var(--fs-sm); }
+/* A PDF's styles, and the two things that can go with it (templates/_pdf_menu.html). */
+.downloads-menu:has(.pdf-part) > .menu-panel { width: 316px; padding: var(--space-1); }
+.pdf-part { display: block; margin: 0; }
+.pdf-part + a, .pdf-part + .pdf-part { margin-top: var(--space-1); border-top: 1px solid var(--border); border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
+.pdf-head { margin: 0; padding: var(--space-2) var(--space-3) 0; color: var(--muted); font-size: var(--fs-sm); }
+.downloads-menu.always .menu-panel .pdf-head strong { margin-right: var(--space-2); color: var(--text-2); }
+.pdf-part button { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-3); width: 100%; min-height: 40px; margin: 0; padding: var(--space-1-5) var(--space-3); border: 0; border-radius: var(--radius-sm); background: none; box-shadow: none; color: var(--text); font-size: var(--fs-base); font-weight: 400; line-height: 1.35; text-align: left; white-space: normal; }
+.pdf-part button:hover { background: var(--surface-2); }
+.downloads-menu.always .menu-panel .pdf-part:has(.pdf-head) button strong { min-width: 5.2em; }
+.downloads-menu.always .menu-panel .pdf-part .pdf-looks button strong { min-width: 0; }
+.pdf-ticks { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); padding: 0 var(--space-3); }
+.pdf-tick { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 36px; margin: 0; font-size: var(--fs-sm); font-weight: 400; }
+.pdf-tick input { margin: 0; }
+.downloads-menu.always .menu-panel .pdf-ticks a { min-height: 36px; padding: 0; color: var(--accent); font-size: var(--fs-sm); }
+.pdf-more > summary { min-height: 36px; padding: var(--space-2) var(--space-3); color: var(--muted); font-size: var(--fs-sm); cursor: pointer; }
+.pdf-looks { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); padding: 0 var(--space-3) var(--space-2); }
+.pdf-part .pdf-looks button { flex-direction: column; gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--border); font-size: var(--fs-sm); text-align: center; }
+.pdf-looks .cover-thumb { width: 44px; height: auto; }
 .report-bar .more-actions { display: inline-block; }
 .more-actions > summary { min-width: 34px; justify-content: center; }
 .more-actions > .menu-panel { width: 300px; }
@@ -155,6 +173,10 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
   .has-lead td .pick { min-height: 0; margin-block: -4px; padding-block: 3px; }
   .has-lead .table-scroll td.w-m { max-width: none; }
   .has-lead .table-scroll:not(.snug) td.short { max-width: none; white-space: nowrap; }
+  /* A severity after the name drops under it when there's no room. Kept to one line, browsers can leave it out of the
+     column's width and draw it over the next one. */
+  .has-lead .table-scroll:not(.snug) td.short:has(> .flag-pill) { white-space: normal; }
+  .has-lead .table-scroll:not(.snug) td.short:has(> .flag-pill) > a { display: inline-block; white-space: nowrap; }
   .one-table:not(.shows-notes) .has-lead tbody tr:has(+ tr.row-note):not(:last-child) > td { border-bottom: 1px solid var(--border); padding-bottom: calc((var(--row-h) - 1.45em) / 2); }
 }
 .table-card.has-lead > .card-head > .toolbar-actions { flex: 0 1 auto; margin-left: auto; }
@@ -406,13 +428,15 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
 /* -- Every other page, by the same rules ----------------------------------------------------------------------------- */
 /* Tabs of a place are its pages' heading, as on Today: the controls of the page that's open sit at their end. The tabs
    float, and the page's own row fits beside them or drops under them where there isn't the room. */
-.tab-pages.places { float: left; gap: var(--space-4); margin: 0 var(--space-4) 0 0; }
+.tab-pages.places { position: relative; float: left; max-width: 100%; gap: var(--space-4); margin: 0 var(--space-4) 0 0; }
 .page-bar .tab-pages.places { float: none; }
 .places a, .places a.active { display: flex; align-items: center; gap: var(--space-1-5); min-height: 44px; padding: 0; border-radius: 0; background: none; font-size: var(--fs-md); white-space: nowrap; }
 .places a.active { box-shadow: inset 0 -2px var(--accent); color: var(--text); }
 .places a:hover { background: none; color: var(--accent); }
 .places .n { background: var(--sunken); }
 .places ~ .page-head { min-height: 44px; margin-bottom: var(--space-3); border-bottom: 1px solid var(--border); }
+/* The page's tools drop under the tabs together, rather than being squeezed beside them (min-width is what a float pushes down). */
+.places ~ .page-head:has(> :is(.actions, .month-nav, .toolbar-actions)) { min-width: min(100%, 24rem); }
 .places ~ .page-head > :first-child:not(.actions, .month-nav, .toolbar-actions) { position: absolute; width: 1px; height: 1px; min-width: 0; overflow: hidden; clip: rect(0 0 0 0); }
 .places ~ .page-head > :is(.actions, .month-nav, .toolbar-actions) { margin-left: auto; }
 .places ~ :not(.page-head) { clear: both; }

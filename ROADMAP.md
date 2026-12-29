@@ -7,9 +7,18 @@ Ideas and questions are welcome in
 
 What has already shipped is in the [changelog](CHANGELOG.md).
 
-## Now: 2.30
+## Now: 2.31
 
-2.30 is the current release. It gives every page the same clear look, with nothing new to approve:
+2.31 is the current release. It turns the add-ons into one product and redesigns every PDF, with no new permissions:
+
+- **Nothing waits to be switched on.** One page, *What's collected*, shows how each client stands and switches the extra detail off.
+- **The audit log and Defender for Endpoint** start by themselves once a client has approved them.
+- **One sign-in for every Microsoft app**, and one link for a client to approve them all.
+- **One client can differ** in many more settings, from its alerts and tickets to the answers on its forms.
+- **Every PDF is new**: a Summary for the client's owner, or a Detailed one for whoever does the work.
+- **A shorter menu**, and tables and reports that fit a tablet.
+
+2.30 gives every page the same clear look, with nothing new to approve:
 
 - **Every client on one row**, with every figure in it, and lists whose counts are their filters.
 - **A client's Reports page that says what every report found**, in a sentence each.
@@ -21,7 +30,7 @@ What has already shipped is in the [changelog](CHANGELOG.md).
 
 - **More than 400 new reports**, with ones about email, devices, files, Teams, alerts and licences.
 - **What changed overnight** in mailboxes, forwarding, inbox rules, sharing and more, and who makes the changes.
-- **Extra data**, off for each client until you tick that they've been told: the apps on each company computer, who changed what in
+- **Extra detail** (on for every client from 2.31): the apps on each company computer, who changed what in
   Intune, Exchange and SharePoint, and what was behind each security alert.
 
 It also holds everything planned for 2.28, which wasn't released by itself.

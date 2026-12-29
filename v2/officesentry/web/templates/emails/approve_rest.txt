@@ -1,0 +1,45 @@
+{#- The message with the link for every app a client hasn't approved yet (web/approvals.py). First line is the subject. -#}
+Subject: Please approve the rest of your Microsoft 365 reports
+Hi {{ (contact.contact_name.split()[0] if contact and contact.contact_name else 'there') }},
+
+{{ tenant.name|possessive }} Microsoft 365 reports can show more once a Global Administrator of your Microsoft 365 approves {{ 'one more read-only app' if left|length == 1 else left|length ~ ' more read-only apps' }}. It takes a couple of minutes:
+{% if no_way_back and left|length > 1 %}
+
+1. Open each of these links, sign in with a Global Administrator account and press Accept:
+{% for a in left %}
+{{ a.app }}
+{{ a.link }}
+{% endfor %}
+{% include "emails/_no_way_back.txt" %}
+{% else %}
+
+1. Open this link and sign in with a Global Administrator account:
+{{ left[0].link }}
+
+2. Microsoft lists what the app may read. Press Accept.{% include "emails/_no_way_back.txt" %}
+{% if left|length > 1 %}
+3. On the page you come back to, press Continue, and Accept the next one.
+{% endif %}
+{% endif %}
+
+
+{% for a in left %}
+{{ a.app }} reads:
+{% for line in a.words %}
+- {{ line }}{% endfor %}
+
+
+It never reads or keeps:
+{% for line in a.never %}
+- {{ line }}{% endfor %}
+
+{% if not loop.last %}
+
+{% endif %}
+{% endfor %}
+
+There's no role to assign, and nothing you have today stops if you'd rather not. To remove {{ 'it' if left|length == 1 else 'one' }} later, delete it under Enterprise applications in the Microsoft Entra admin centre.
+
+Thanks{% if brand.name %},
+{{ brand.name }}{% endif %}{% if brand.contact %}
+{{ brand.contact }}{% endif %}

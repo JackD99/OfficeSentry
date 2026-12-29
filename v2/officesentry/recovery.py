@@ -12,7 +12,6 @@ import json
 from dataclasses import asdict, dataclass
 
 from . import clouds, defender_app, mailer, sso, store
-from .auditlog import addon
 from .db import utcnow
 
 SAVED_KEY = "recovery_sheet.saved"  # {"digest", "at", "by"}
@@ -37,7 +36,7 @@ def apps(conn) -> list[App]:
         if not c["client_id"]:
             continue
         name, why = {
-            store.AUDIT: (addon.AUDIT_NAME, "reads clients' audit logs"),
+            store.AUDIT: (c["name"], "reads clients' audit logs"),
             store.DEFENDER: (defender_app.NAME, "reads clients' Defender for Endpoint"),
         }.get(c["kind"], (c["name"], "reads every client"))
         found.append(

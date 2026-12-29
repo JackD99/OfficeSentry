@@ -160,15 +160,15 @@ def test_from_the_link_to_the_feed_and_off_again(app, client, db, vault, cfg, tw
     make_user(db, "admin")
     login(client, "admin")
     page = client.get(f"/tenants/{alpha}/audit-addon").get_data(as_text=True)
-    assert "Send the add-on link and pack" in page and "Audit log add-on" in page
+    assert "Send the link and pack" in page and "Audit log" in page
     link = html.unescape(re.search(r'data-copy-text="([^"]+)"', page).group(1))
     query = parse_qs(urlsplit(link).query)
     assert query["client_id"] == [CLIENT_ID]  # the add-on's own app, not the shared one
     assert client.post(f"/tenants/{alpha}/audit-addon/sent", data={"sent": "1"}).status_code == 302
     assert addon.state(addon.row_for(db, alpha)).key == "sent"
     tracker = client.get("/admin/onboarding?show=all").get_data(as_text=True)
-    assert f'Add-on: <a href="/tenants/{alpha}/audit-addon">Sent</a>' in tracker
-    assert f'Add-on: <a href="/tenants/{bravo}/audit-addon">Not asked</a>' in tracker
+    assert f'Reading it: <a href="/tenants/{alpha}/audit-addon">Sent</a>' in tracker
+    assert f'Reading it: <a href="/tenants/{bravo}/audit-addon">Not asked</a>' in tracker
 
     # The client's Global Administrator comes back from Microsoft, not signed in to Office Sentry.
     resp = app.test_client().get(
@@ -213,17 +213,19 @@ def test_from_the_link_to_the_feed_and_off_again(app, client, db, vault, cfg, tw
     assert "Switch on again" in client.get(f"/tenants/{alpha}/audit-addon").get_data(as_text=True)
 
 
-def test_a_feed_is_never_started_for_a_client_nobody_asked_for(app, db, vault, cfg, two_tenants):
+def test_a_feed_is_never_started_for_a_client_we_switched_off(app, db, vault, cfg, two_tenants):
     alpha, _ = two_tenants
     addon_on(db, vault)
-    addon.client_approved(db, store.get_tenant(db, alpha))  # approved without a link being sent from here
+    addon.switch_off(db, store.get_tenant(db, alpha), "priya")  # before anybody had asked them
+    db.execute("DELETE FROM tasks")  # the stop, which had nothing to stop
+    addon.client_approved(db, store.get_tenant(db, alpha))
     with responses.RequestsMock(assert_all_requests_are_fired=False) as rsps:
         _sign_in_works(rsps, guid=TENANT)
         rsps.get(f"{ROOT}/subscriptions/list", json=[])
         assert tasks.drain(app, db, vault, cfg) == 1
         assert _feed_calls(rsps, "POST") == []
     row = addon.row_for(db, alpha)
-    assert row["consented_at"] and not row["started_at"] and addon.state(row).key == "approved"
+    assert addon.left_off(row) and not row["started_at"] and addon.state(row).key == "off"
 
 
 def test_nothing_shows_while_the_addon_is_off(client, db, two_tenants):
@@ -249,14 +251,14 @@ def test_nothing_shows_while_the_addon_is_off(client, db, two_tenants):
         )
     # Settings pages name the add-on's own page in their row, so an admin finds it, and nothing more.
     page = client.get("/admin/onboarding?show=all").get_data(as_text=True)
-    assert "Add-on:" not in page and "Files and mailbox access" not in page
-    assert '<a href="/admin/audit-addon">Audit log add-on</a>' in page
+    assert "Reading it:" not in page and "Files and mailbox access" not in page
+    assert '<a href="/admin/extra-data">What&#39;s collected</a>' in page
     assert "Files and mailbox events" not in client.get("/admin/retention").get_data(as_text=True)
     # The add-on's own page is there, for an admin to set it up, and App connection says it's off.
-    assert "Create the add-on's app" in client.get("/admin/audit-addon").get_data(as_text=True)
+    assert "Create its app" in client.get("/admin/audit-addon").get_data(as_text=True)
     page = client.get("/admin/connections").get_data(as_text=True)
     card = page[page.index('id="audit-addon"') :]
-    assert '<span class="pill">Off</span>' in card[:400] and "Set up the add-on" in card
+    assert '<span class="pill">Off</span>' in card[:400] and "Set it up" in card
 
 
 def test_the_report_shows_only_where_the_addon_is(client, db, vault, two_tenants):
@@ -287,17 +289,12 @@ def test_the_report_shows_only_where_the_addon_is(client, db, vault, two_tenants
     alpha_at, bravo_at = table.index("Alpha Ltd"), table.index("Bravo Inc")
     # Clients asked first, then the rest as Not asked, each opening its page to send the link.
     assert alpha_at < bravo_at and "Not asked" in table[bravo_at:] and f'href="/tenants/{bravo}/audit-addon"' in table
-    # Each client's Settings tab says where it has got, and App connection how many it's on for.
-    page = client.get(f"/tenants/{alpha}/collection").get_data(as_text=True)
-    assert 'Audit log add-on <span class="pill ok">On</span></a>' in page
-    page = client.get(f"/tenants/{bravo}/collection").get_data(as_text=True)
-    assert 'Audit log add-on <span class="pill info">Not asked</span></a>' in page
-    db.execute("UPDATE tenants SET archived_at = '2026-01-01T00:00:00Z' WHERE id = ?", (alpha,))
-    page = client.get(f"/tenants/{alpha}/collection").get_data(as_text=True)
-    assert ">Audit log add-on</a>" in page  # nothing is read from an archived client, so it doesn't say On
-    db.execute("UPDATE tenants SET archived_at = NULL WHERE id = ?", (alpha,))
+    # What's collected on each client's Settings tab says where it has got, and App connection how many it's on for.
+    for tenant_id, pill in ((alpha, '<span class="pill ok">On</span>'), (bravo, '<span class="pill info">Not asked')):
+        page = client.get(f"/tenants/{tenant_id}/extra-data").get_data(as_text=True)
+        assert pill in page[: page.index("<strong>Audit log</strong>")][-120:]
     page = client.get("/admin/connections").get_data(as_text=True)
-    assert "On for 1 client." in page and "Manage the add-on" in page
+    assert "On for 1 client." in page and "Manage it" in page
     resp = client.post("/admin/audit-addon/switch", data={"on": "0"})
     assert resp.status_code == 302 and addon.enabled(db)  # not while a client's feed is on
     page = client.get(f"/tenants/{alpha}/audit-addon").get_data(as_text=True)
@@ -412,7 +409,7 @@ def test_a_new_client_id_for_the_addon_app_asks_every_client_again(client, db, v
     resp = client.post(f"/admin/connections/{conn_id}/client-id", data={"client_id": OTHER_APP})
     assert resp.status_code == 302
     row = addon.row_for(db, alpha)
-    assert addon.state(row).key == "off" and "app changed" in row["stop_reason"]
+    assert addon.state(row).key == "off" and "the audit log changed" in row["stop_reason"]
     assert not row["consented_at"] and not addon.active(db, store.get_tenant(db, alpha))
     assert store.get_tenant(db, alpha)["consented_at"]  # the shared app's consent stays
 

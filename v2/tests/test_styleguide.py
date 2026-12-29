@@ -100,4 +100,6 @@ def test_app_and_report_css_define_no_colour_tokens_of_their_own():
         css = (static / name).read_text(encoding="utf-8")
         own = set(re.findall(r"(--[a-z0-9-]+)\s*:", css))
         own -= {"--radius", "--radius-sm"}  # a client's document keeps squarer corners than the portal
+        own -= {"--font", "--heading", "--heading-weight"}  # a PDF's own faces
+        own -= {"--sheet-w", "--sheet-h"}  # and its paper (stationery.py)
         assert own <= {"--brand", "--brand-ink", "--on-brand", "--brand-soft", "--brand-line", "--brand-cover-2"}, name

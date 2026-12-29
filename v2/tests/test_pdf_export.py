@@ -7,13 +7,12 @@ same template is served as a print-ready page that opens the browser's print win
 from __future__ import annotations
 
 import dataclasses
-import itertools
 import re
 from html import unescape
 
 import pytest
 
-from officesentry.reports import data_reports, export, registry, rollups
+from officesentry.reports import data_reports, export, papers, registry, rollups
 from officesentry.web import printing
 from tests import auditdata, azuredata, domaindata
 from tests.conftest import login, make_user
@@ -105,8 +104,10 @@ def test_every_pdf_download_works_without_weasyprint(client, db, vault, two_tena
         resp = client.get(url)
         assert resp.status_code == 200 and resp.mimetype == "text/html", url
         page = resp.get_data(as_text=True)
-        assert 'class="report pdf print-view"' in page and "print.js" in page, url
-        assert "Save as PDF" in page and "<style>" not in page, url  # the CSP blocks inline styles
+        assert re.search(r'<body class="[^"]*print-view"', page) and "print.js" in page, url
+        assert "Save as PDF" in page, url
+        for nonce in re.findall(r"<style([^>]*)>", page):  # the CSP blocks one without it
+            assert nonce.strip().removeprefix("nonce=").strip('"') in resp.headers["Content-Security-Policy"], url
     page = client.get(f"/tenants/{alpha}/data/mfa.pdf").get_data(as_text=True)
     assert "<title>mfa-alpha-ltd</title>" in page
 
@@ -148,68 +149,31 @@ def test_every_detail_report_renders_as_pdf_with_no_data(client, db, vault, two_
         assert resp.status_code == 200 and resp.data[:4] == b"%PDF", key
 
 
-def _marked(html: str) -> str:
-    """The PDF's page with ids to find on its pages once laid out: the last table's rows and the small print."""
-    head, _, tail = html.rpartition("<tbody>")
-    row = itertools.count(1)
-    tail = re.sub("<tr>", lambda _: f'<tr id="row{next(row)}">', tail)
-    return (head + "<tbody>" + tail).replace('<footer class="about', '<footer id="about" class="about')
-
-
 @needs_pdf
 def test_the_small_print_ends_a_table_report_under_its_last_rows(client, db, two_tenants, monkeypatch):
-    """However many rows a table report has, its last page carries at least two of them with the small print
-    under them, never the small print alone, and a total comes once, under the last rows."""
-    import weasyprint
-
-    alpha, bravo = two_tenants
+    """However many rows a table report has, its last page never has the small print alone."""
+    alpha, _ = two_tenants
     seed_tenant(db, alpha)
-    seed_tenant(db, bravo)
     make_user(db, "admin")
     login(client, "admin")
     pages = []
-
-    def laid_out(html, base_url):
-        doc = weasyprint.HTML(string=_marked(html), base_url=base_url, url_fetcher=export.url_fetcher()).render()
-        pages[:] = [set(page.anchors) for page in doc.pages]
-        return b"%PDF-1.7"
 
     def rows(report, n):  # the report's first table alone, n rows long
         first = report.sections[0]
         first = dataclasses.replace(first, rows=(first.rows * n)[:n], flags=(list(first.flags) * n)[:n])
         return dataclasses.replace(report, sections=[first])
 
-    def clients(rollup, n):  # n rows of clients
-        return dataclasses.replace(rollup, rows=(list(rollup.rows) * n)[:n])
+    cap_rows = printing.cap_rows
 
-    monkeypatch.setattr(export, "to_pdf", laid_out)
-    cap_rows, cap_rollup = printing.cap_rows, printing.cap_rollup
-    for n in range(4, 45):
+    def last_page(html, base_url):
+        pages[:] = [export.reach(page) for page in export.lay_out(html, base_url).pages]
+        return b"%PDF-1.7"
+
+    monkeypatch.setattr(export, "to_pdf", last_page)
+    for n in (4, 14, 31, 58):
         monkeypatch.setattr(printing, "cap_rows", lambda report, limit=None, n=n: cap_rows(rows(report, n), limit))
         client.get(f"/tenants/{alpha}/data/apps.pdf")
-        assert {f"row{n - 1}", f"row{n}", "about"} <= pages[-1], (n, pages)
-    for n in (4, 9, 12, 20, 30, 40):
-        monkeypatch.setattr(
-            printing, "cap_rollup", lambda rollup, limit=None, n=n: cap_rollup(clients(rollup, n), limit)
-        )
-        client.get("/across/review.pdf")
-        total = f"row{n + 1}"
-        assert {f"row{n - 1}", f"row{n}", total, "about"} <= pages[-1], (n, pages)
-        assert not any(total in page for page in pages[:-1]), (n, pages)
-
-
-def test_a_short_licences_section_stays_on_one_page_of_the_review_pdf(client, db, two_tenants, monkeypatch):
-    """The monthly review's Licences section (the saving, a few licences and their total) moves to the next
-    page whole, like the sections after it, rather than leaving one licence at the foot of a page."""
-    alpha, _ = two_tenants
-    seed_tenant(db, alpha)
-    make_user(db, "admin")
-    login(client, "admin")
-    pages = []
-    monkeypatch.setattr(export, "pdf_available", lambda: True)
-    monkeypatch.setattr(export, "to_pdf", lambda html, base_url: pages.append(html) or b"%PDF-1.7")
-    client.get(f"/tenants/{alpha}/report.pdf")
-    assert '<section id="licences" class="keep">' in pages[0]
+        assert len(pages) <= 2 or pages[-1] >= export.FULL, (n, pages)
 
 
 def test_pdf_detail_matches_the_page(client, db, two_tenants, no_weasyprint):
@@ -219,10 +183,11 @@ def test_pdf_detail_matches_the_page(client, db, two_tenants, no_weasyprint):
     login(client, "admin")
     pdf = unescape(client.get(f"/tenants/{alpha}/data/admins.pdf").get_data(as_text=True))
     report = data_reports.build(db, db.execute("SELECT * FROM tenants WHERE id = ?", (alpha,)).fetchone(), "admins")
+    said = {b.table: b.do or b.title for b in papers.PAPERS["admins"].blocks}  # a paper's heading, or the page's own
     for section in report.sections:
-        assert section.title in pdf
-    for tile in report.tiles + report.highlights:
-        assert tile.label in pdf
+        assert (said.get(section.title) or section.title) in pdf
+        for row in section.rows:
+            assert not section.rows or str(row[0]) in pdf
 
 
 def test_pdfs_respect_tenant_access(full_client_portal, client, db, two_tenants, no_weasyprint):

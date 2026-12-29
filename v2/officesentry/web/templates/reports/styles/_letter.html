@@ -1,0 +1,23 @@
+{#- The covering letter, on the MSP's own paper: the same words in every style, set in that style's type.
+    Needs own, letter_client and letter_title. -#}
+<section class="letter{{ ' long' if own.long_letter }}" data-verbatim>
+  <div class="letter-head">{% if brand.logo %}<img src="{{ brand.logo }}" alt="{{ brand.display_name }}">{% else %}<span class="msp">{{ brand.display_name }}</span>{% endif %}
+    {% if brand.contact %}<div class="letter-contact">{{ brand.contact }}</div>{% endif %}</div>
+  <div class="letter-body"><div class="letter-to">
+  <p>{% if own.addressee %}{{ own.addressee }}<br>{% endif %}{{ letter_client }}</p>
+  <p>{{ letter_date() }}</p>
+  </div><div>
+  <p class="letter-dear">Dear {{ own.addressee or letter_client }},</p>
+  <p class="letter-about">{{ letter_title }}</p>
+  {% for p in own.letter_paragraphs(letter_client, brand.display_name, letter_title, letter_about|default(""), letter_empty|default(false)) %}<p class="letter-text">{{ p }}</p>
+  {% endfor %}
+  <div class="letter-sign">
+    <p>Yours sincerely,</p>
+    {% if own.signature %}<img class="signature" src="{{ own.signature }}" alt="{{ ('Signed by ' ~ own.signer) if own.signer else 'Signature' }}">{% else %}<div class="signature-space"></div>{% endif %}
+    {% if own.signer %}<p class="signer">{{ own.signer }}</p>{% endif %}
+    {% if own.signer_title %}<p>{{ own.signer_title }}</p>{% endif %}
+    <p>{{ brand.display_name }}</p>
+  </div>
+  </div></div>
+  {% if own.company_line %}<div class="letter-foot">{{ own.company_line }}</div>{% endif %}
+</section>

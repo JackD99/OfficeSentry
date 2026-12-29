@@ -92,6 +92,25 @@ USERS = [
 ]
 
 
+def _signs_in(uid: str, name: str, address: str) -> dict:
+    return {
+        "id": uid,
+        "displayName": name,
+        "userPrincipalName": address,
+        "userType": "Member",
+        "accountEnabled": True,
+        "assignedLicenses": [],
+        "licenseAssignmentStates": [],
+        "usageLocation": "GB",
+        "signInActivity": {"lastSignInDateTime": SIGNED_IN},
+    }
+
+
+# With the two people in graphdata's REGISTRATION_DETAILS who have no MFA. For USERS alone, theirs are rows that belong
+# to nobody in the directory (mfa_people.py).
+EVERYONE = [*USERS, _signs_in("u4", "Breakglass", "bg@x.com"), _signs_in("u6", "Carl", "carl@x.com")]
+
+
 @pytest.fixture
 def factory():
     return lambda tenant, connection: GraphClient(lambda: "t", sleep=lambda s: None)
@@ -428,7 +447,7 @@ def test_orphaned_runs_are_failed_once_their_lease_runs_out(db, two_tenants):
 
 def test_schedule_queues_each_slot_once(db, cfg, two_tenants):
     now = datetime(2026, 10, 2, 3, 0, tzinfo=UTC)
-    assert schedule_tick(db, cfg, now) == 2 * len(core())  # the add-on's collector only where it's on
+    assert schedule_tick(db, cfg, now) == 2 * (len(core()) + 1)  # and admin_logs, not the audit log
     assert schedule_tick(db, cfg, now) == 0
     # Even after the runs finish, the same slot is not queued again.
     db.execute("UPDATE runs SET status = 'succeeded'")

@@ -211,5 +211,5 @@ The defaults are the secure ones. Nothing here needs switching on.
 | PDFs | Rendered on the server from the app's own templates, with a fetcher that loads only the app's static files: no other files, no network. |
 | Microsoft 365 | Read-only Graph permissions and `Get-` Exchange cmdlets only; the certificate's private key never leaves the server. [What Office Sentry reads](what-office-sentry-reads.md) lists every permission. Emailing reports through Microsoft 365 uses a separate app in your own tenant, with `Mail.Send` only. |
 | Restoring a backup | For Administrators only. It asks for the password and code again, is in the activity log, which a restore never rewinds, and every Administrator is emailed ([Restoring a backup](restoring.md)). |
-| Audit log add-on | A second app with one permission, `ActivityFeed.Read`, that only clients you ask approve. Its only calls that aren't reads start and stop that client's activity feed. |
+| Audit log | A second app with one permission, `ActivityFeed.Read`, that only clients you ask approve. Its only calls that aren't reads start and stop that client's activity feed. |
 | Defender app | A second app with four permissions to read Defender for Endpoint, that only clients you ask approve. It can't change anything. |

@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 import pytest
 import responses
 
-from officesentry import clouds, phone_numbers, store
+from officesentry import client_settings, clouds, phone_numbers, store
 from officesentry.graph import GraphClient
 from officesentry.reports import data_reports, month_changes
 from officesentry.snapshot import TenantSnapshot
@@ -283,3 +283,18 @@ def test_no_numbers_and_no_calls_say_so(db, two_tenants):
     calls = data_reports.build(db, store.get_tenant(db, alpha), "phone-calls")
     said = " ".join(str(v) for s in calls.sections for v in (s.intro, s.empty, *(c for row in s.rows for c in row)))
     assert "carrier" not in said and "phone company" not in said and "Every assigned number" not in said
+
+
+def test_one_clients_choice_wins_over_the_one_for_all(client, db, two_tenants):
+    alpha, bravo = two_tenants
+    make_user(db, "admin")
+    login(client, "admin")
+    for t in two_tenants:
+        seed_tenant(db, t)
+    client_settings.save(db, alpha, phone_numbers.FULL_KEY, "1", "admin")
+    assert "+441632960123" in _exports(client, alpha)["page"]
+    assert "+441632960123" not in _exports(client, bravo)["page"]
+    phone_numbers.save_full(db, True)
+    client_settings.save(db, alpha, phone_numbers.FULL_KEY, "0", "admin")
+    assert "+441632960123" not in _exports(client, alpha)["page"]  # stored rows are built again, too
+    assert "+441632960123" in _exports(client, bravo)["page"]

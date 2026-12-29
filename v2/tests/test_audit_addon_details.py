@@ -174,7 +174,9 @@ def test_switching_on_a_client_that_removed_the_app_asks_for_the_link_again(
     assert "Mark as sent" in client.get(f"/tenants/{alpha}/audit-addon").get_data(as_text=True)
 
 
-def test_an_approval_not_confirmed_yet_reads_differently_from_a_confirmed_one(app, client, db, vault, cfg, two_tenants):
+def test_an_approval_not_confirmed_yet_reads_differently_from_a_confirmed_one(
+    app, client, db, vault, cfg, two_tenants, monkeypatch
+):
     alpha, bravo = two_tenants
     addon_on(db, vault)
     _admin(client, db)
@@ -182,7 +184,7 @@ def test_an_approval_not_confirmed_yet_reads_differently_from_a_confirmed_one(ap
         client.post(f"/tenants/{tenant_id}/audit-addon/sent", data={"sent": "1"})
         addon.client_approved(db, store.get_tenant(db, tenant_id))
     db.execute("DELETE FROM tasks WHERE key = ?", (f"audit_check:{bravo}",))  # Bravo's check hasn't run yet
-    db.execute("UPDATE audit_feeds SET wanted_at = NULL WHERE tenant_id = ?", (alpha,))  # approved, not switched on
+    monkeypatch.setattr(addon, "_start", lambda *a: addon.Outcome(False, ""))  # approved, and the feed not on yet
     Microsoft(None).tasks(app, db, vault, cfg)
     confirmed, claimed = addon.state(addon.row_for(db, alpha)), addon.state(addon.row_for(db, bravo))
     assert (confirmed.key, confirmed.label) == ("approved", "Approved")
@@ -217,7 +219,7 @@ def test_an_archived_client_keeping_the_addon_on_is_named_and_listed(client, db,
     assert client.post(f"/tenants/{alpha}/archive").status_code == 302
     resp = client.post("/admin/audit-addon/switch", data={"on": "0"}, follow_redirects=True)
     page = html.unescape(resp.get_data(as_text=True))
-    assert addon.enabled(db) and "The add-on is on for 1 client: Alpha Ltd (archived)." in page
+    assert addon.enabled(db) and "Reading the audit log is on for 1 client: Alpha Ltd (archived)." in page
     clients = page[page.find(">Clients</h2>") :]
     assert "Alpha Ltd" in clients and ">Archived</span>" in clients
     assert "Archived, so nothing is read, but its feed stays on at Microsoft" in clients

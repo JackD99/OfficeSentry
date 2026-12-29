@@ -1,32 +1,34 @@
-"""The audit log add-on's switch, its app, and each client's opt-in.
+"""Reading clients' audit logs: its app, and how far each client has got. (Until 2.31 this was an add-on each client
+was asked about on its own, hence the name of the module, the setting and the actions in the activity log.)
 
 The switch
-  ``enabled()``: the ``audit_addon`` setting. Off until an admin creates the add-on app (App connection, Audit
-  log add-on), which switches it on; off again hides the add-on everywhere (the client's Settings, the
-  onboarding tracker's column, the report) for an MSP that doesn't want it. It can't be switched off while
-  any client's feed is on.
+  ``enabled()``: the ``audit_addon`` setting. Creating the app switches it on, which setting up Office Sentry does by
+  itself (``app_setup``); off again hides it everywhere (the client's Settings, the onboarding tracker's column, the
+  report) for an MSP that doesn't want it. It can't be switched off while any client's feed is on.
 
 The app
-  An ``app_connections`` row of kind ``audit`` per Microsoft cloud, made by the setup wizard (``app_setup``,
-  purpose "audit") or by hand. Its certificate is replaced like the shared app's (``cert_lifecycle``).
+  An ``app_connections`` row of kind ``audit`` per Microsoft cloud, made along with the main one, by its own setup
+  (``app_setup``, purpose "audit") or by hand. It's an app of its own because Microsoft refuses the main one's approval
+  in a tenant without the Office 365 Management APIs. Its certificate is replaced like the shared app's
+  (``cert_lifecycle``).
 
-Each client (``audit_feeds``, one row per client the add-on was asked for), through ``STATES``:
+Each client (``audit_feeds``, one row per client that was asked to approve it), through ``STATES``:
 
   Not sent -> Sent -> Approved -> On, and Off.
 
-  1. An admin sends the client its add-on link (``mark_sent``), which also records that they want the add-on
-     on for that client (``wanted_at``).
-  2. The client's Global Administrator approves the add-on on Microsoft's consent page and lands on the
+  1. The client's administrator gets here from the link they approve the main app with (``web/approvals.py``), or an
+     admin sends the client this app's own (``mark_sent``).
+  2. The client's Global Administrator approves the app on Microsoft's consent page and lands on the
      thank-you page (``client_approved``). That's noted, never believed: an ``audit_check`` task signs in as
-     the add-on app and reads the client's feed subscriptions (``confirm``, one GET). Only that sets
+     the app and reads the client's feed subscriptions (``confirm``, one GET). Only that sets
      ``consented_at``. The ``audit_checks`` periodic job (``jobs.py``) checks again while it waits.
-  3. Once confirmed, and only for a client an admin asked for, the same task starts the feed: one POST per
+  3. Once confirmed, the same task starts the feed, unless somebody here switched the client off: one POST per
      content type (``feed.start``). Then it queues the first collection.
   4. Switching off (``switch_off``) marks the client Off at once, so nothing more is collected, and queues an
      ``audit_stop`` task that sends a stop call for each content type that may still be on (``feed_left``: a
      start that half worked counts) and, when asked, deletes what was collected. Deleting the client does the
      same (``on_delete``), and so does Microsoft saying part of the feed is off (``check_running``). A stop
-     refused at the MSP's end is sent again (``stops_due``). A client who removes the add-on app from their
+     refused at the MSP's end is sent again (``stops_due``). A client who removes the audit log app from their
      tenant is noticed at the next collection and shown as Off with the reason, and its approval is forgotten
      (``mark_removed``): switching it on again needs the link sent and approved again.
 
@@ -50,8 +52,9 @@ from . import feed, ledger, reading
 
 SETTING = "audit_addon"
 COLLECTOR = "audit_activity"  # the collector that reads the feed (collectors/audit_activity.py)
-ACTOR = "Audit log add-on"
-AUDIT_NAME = "Office Sentry audit log add-on"  # the add-on app's name in Entra
+ACTOR = "Audit log"
+ACTORS = (ACTOR, "Audit log add-on")  # what it was called until 2.31, which rows from before still say
+AUDIT_NAME = "Office Sentry audit log"  # the app's name in Entra (``app_name`` for one made before 2.31)
 
 # How often a client still waiting is checked by signing in (``due``), as for the main app's consent.
 CHECK_SOON = timedelta(minutes=2)  # just after the client came back from the consent page...
@@ -63,7 +66,7 @@ SENT_FOR = timedelta(days=30)  # ...for this long.
 # Microsoft asks for 15 minutes between requests to start a feed, so a start that failed is tried again after this.
 RETRY_START = timedelta(minutes=20)
 START_FOR = timedelta(days=7)
-# A stop refused at the MSP's end (the add-on app's certificate, an outage) is sent again this often, for this long.
+# A stop refused at the MSP's end (the audit log app's certificate, an outage) is sent again this often, for this long.
 RETRY_STOP = timedelta(hours=1)
 STOP_FOR = timedelta(days=7)
 
@@ -73,6 +76,12 @@ class AddonError(Exception):
 
 
 # -- The switch and the app -----------------------------------------------------------------------------------
+
+
+def refused(conn) -> bool:
+    """Whether somebody here switched it off for the whole install, so setting up doesn't switch it on."""
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (SETTING,)).fetchone()
+    return bool(row) and row[0] == "0"
 
 
 def enabled(conn) -> bool:
@@ -102,8 +111,8 @@ def switch(conn, on: bool, user: str) -> None:
     if not on and (names := on_names(conn)):
         shown = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
         raise AddonError(
-            f"The add-on is on for {plural(len(names), 'client')}: {shown}. Switch it off for each of them first "
-            "(their Settings tab, Audit log add-on), so their feeds are stopped."
+            f"Reading the audit log is on for {plural(len(names), 'client')}: {shown}. Switch it off for each of them "
+            "first (their Settings tab, Audit log), so their feeds are stopped."
         )
     conn.execute(
         "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -117,7 +126,7 @@ def connections(conn) -> list:
 
 
 def connection_for(conn, cloud: str):
-    """The add-on app for ``cloud``: one with a client ID first, else one waiting for it, else None."""
+    """The audit log app for ``cloud``: one with a client ID first, else one waiting for it, else None."""
     return conn.execute(
         "SELECT * FROM app_connections WHERE kind = 'audit' AND cloud = ? ORDER BY client_id IS NULL, id LIMIT 1",
         (cloud,),
@@ -125,13 +134,19 @@ def connection_for(conn, cloud: str):
 
 
 def ready_connection(conn, cloud: str):
-    """The add-on app for ``cloud`` that has its client ID, or None."""
+    """The audit log app for ``cloud`` that has its client ID, or None."""
     found = connection_for(conn, cloud)
     return found if found is not None and found["client_id"] else None
 
 
+def app_name(conn, cloud: str) -> str:
+    """The app's name in Entra, as a client sees it: until 2.31 it was made as an add-on's."""
+    found = connection_for(conn, cloud)
+    return found["name"] if found is not None else AUDIT_NAME
+
+
 def app_changed(conn, connection_id: int, old_client_id: str, user: str) -> int:
-    """The add-on's app connection now names another app registration (its client ID was changed): approvals
+    """The app connection now names another app registration (its client ID was changed): approvals
     of the old app say nothing about the new one, and links already sent name the old one. Each client on it
     goes back to Not sent, and a feed that was on shows as Off (it was the old app's, so nothing is stopped from
     here). Returns how many clients that was."""
@@ -148,9 +163,9 @@ def app_changed(conn, connection_id: int, old_client_id: str, user: str) -> int:
                 "UPDATE audit_feeds SET stopped_at = ?, stopped_by = ?, stop_reason = ? WHERE tenant_id = ?",
                 (
                     now,
-                    user,
-                    "The add-on's app changed, so the client must approve the new one. Send them the add-on link "
-                    "again, then switch it on.",
+                    ACTOR,
+                    "The app that reads the audit log changed, so the client must approve the new one. Send them the "
+                    "link again.",
                     r["tenant_id"],
                 ),
             )
@@ -159,7 +174,7 @@ def app_changed(conn, connection_id: int, old_client_id: str, user: str) -> int:
             user,
             "audit_consent_reset",
             r["tenant_id"],
-            f"the add-on app's client ID changed from {old_client_id}",
+            f"the audit log app's client ID changed from {old_client_id}",
         )
     return len(rows)
 
@@ -219,7 +234,7 @@ def _statuses(row) -> dict:
 
 
 def feed_left(row) -> list[str]:
-    """The content types of the client's feed that may still be on at Microsoft for the add-on app: once the
+    """The content types of the client's feed that may still be on at Microsoft for the audit log app: once the
     client's approval was confirmed, each one Microsoft hasn't said is off. A start that worked for one content
     type and failed for the other counts, and so does a feed Microsoft says is off for one of them."""
     if row is None or not row["consented_at"]:
@@ -252,7 +267,7 @@ def active(conn, tenant) -> bool:
 def state(row) -> State:
     """Where the client has got, from its ``audit_feeds`` row (or None)."""
     if row is None:
-        return _state("not_sent", "Send the client the add-on's approval link.")
+        return _state("not_sent", "Send the client the link to approve it.")
     if row["stopped_at"]:
         return _state("off", row["stop_reason"] or "Switched off.")
     if row["started_at"]:
@@ -261,8 +276,6 @@ def state(row) -> State:
         row["check_error"] if row["checked_at"] and (row["checked_at"] or "") >= (row["approved_at"] or "") else None
     )
     if row["consented_at"]:
-        if not row["wanted_at"]:
-            return _state("approved", "The client approved the add-on. Switch it on to start reading its audit log.")
         if error:
             return _state("approved", f"The client approved, but the feed hasn't started yet. {error}")
         return _state("approved", "The client approved. Office Sentry is starting the feed.")
@@ -271,8 +284,8 @@ def state(row) -> State:
             return _state("approved", f"The client approved, but Office Sentry can't sign in yet. {error}", CONFIRMING)
         return _state("approved", "The client approved. Office Sentry is signing in to confirm.", CONFIRMING)
     if row["sent_at"]:
-        return _state("sent", "Waiting for the client's Global Administrator to approve the add-on.")
-    return _state("not_sent", "Send the client the add-on's approval link.")
+        return _state("sent", "Waiting for the client's Global Administrator to approve it.")
+    return _state("not_sent", "Send the client the link to approve it.")
 
 
 def listed(row) -> State:
@@ -287,10 +300,15 @@ def problem(conn, tenant) -> str | None:
     if why := clouds.missing(cloud, COLLECTOR):
         return why
     if ready_connection(conn, cloud.key) is None:
-        return f"No audit log add-on app is set up for {cloud.label} yet (Settings, Audit log add-on)."
+        return f"No audit log app is set up for {cloud.label} yet (Settings, Audit log)."
     if not tenant["consented_at"]:
-        return "Connect the client first: the add-on adds to the reports Office Sentry already makes for it."
+        return "Connect the client first: this adds to the reports Office Sentry already makes for it."
     return None
+
+
+def left_off(row) -> bool:
+    """Whether somebody here switched it off for the client, rather than the client or Microsoft."""
+    return row is not None and bool(row["stopped_at"]) and row["stopped_by"] not in ACTORS
 
 
 def tenant_guid(tenant, session=None) -> str | None:
@@ -300,6 +318,10 @@ def tenant_guid(tenant, session=None) -> str | None:
     if feed.GUID.match(ref):
         return ref
     return tenant_id_for_domain(ref, session=session, cloud=clouds.of(tenant).key)
+
+
+def _marks(values) -> str:
+    return ", ".join("?" * len(values))
 
 
 def _upsert(conn, tenant_id: int, **values) -> None:
@@ -314,7 +336,7 @@ def _upsert(conn, tenant_id: int, **values) -> None:
 
 
 def mark_sent(conn, tenant_ids, user: str, sent: bool = True) -> int:
-    """Record that the add-on link went to these clients, which says the admin wants it on for them (or, with
+    """Record that the link went to these clients, which says the admin wants it on for them (or, with
     ``sent=False``, take that back). Clients already approved, on or off are left as they are."""
     ids = list(tenant_ids)
     now = utcnow()
@@ -349,9 +371,15 @@ def mark_sent(conn, tenant_ids, user: str, sent: bool = True) -> int:
 
 
 def client_approved(conn, tenant) -> None:
-    """Someone came back from the add-on's consent link saying they approved. Not proof: note it and queue a
-    sign-in to confirm."""
-    _upsert(conn, tenant["id"], approved_at=utcnow())
+    """Someone came back from the consent link saying they approved. Not proof: note it and queue a sign-in to
+    confirm. A client that had removed the app is waited for again; one somebody here switched off stays off."""
+    with transaction(conn, immediate=True):
+        _upsert(conn, tenant["id"], approved_at=utcnow())
+        conn.execute(
+            "UPDATE audit_feeds SET started_at = NULL, started_by = NULL, stopped_at = NULL, stopped_by = NULL,"
+            f" stop_reason = NULL WHERE tenant_id = ? AND consented_at IS NULL AND stopped_by IN ({_marks(ACTORS)})",
+            (tenant["id"], *ACTORS),
+        )
     queue_check(conn, tenant["id"], priority=tasks.PRIORITY_WAITING)
 
 
@@ -385,13 +413,15 @@ def switch_on(conn, tenant, user: str) -> None:
 
 
 def switch_off(conn, tenant, user: str, delete: bool = False, reason: str | None = None) -> None:
-    """Switch the add-on off for this client: nothing more is collected from now, and a task stops the feed at
+    """Stop reading this client's audit log: nothing more is collected from now, and a task stops the feed at
     Microsoft (and, with ``delete``, deletes what was collected). Collected events otherwise stay until retention
     removes them."""
-    row = row_for(conn, tenant["id"])
-    if row is None:
-        raise AddonError("The add-on was never asked for on this client.")
     with transaction(conn, immediate=True):
+        # It's on by default, so a client nobody has asked yet can be switched off too.
+        conn.execute(
+            "INSERT OR IGNORE INTO audit_feeds (tenant_id, created_at) VALUES (?, ?)", (tenant["id"], utcnow())
+        )
+        row = row_for(conn, tenant["id"])
         conn.execute(
             "UPDATE audit_feeds SET stopped_at = ?, stopped_by = ?, stop_reason = ?, wanted_at = NULL,"
             " wanted_by = NULL WHERE tenant_id = ?",
@@ -472,19 +502,19 @@ def _note(conn, tenant_id: int, error: str | None, **values) -> None:
     _upsert(conn, tenant_id, checked_at=utcnow(), check_error=error[:500] if error else None, **values)
 
 
-# Sign-in refusals that mean the add-on app isn't in the client's tenant, or can't be used there: the client
+# Sign-in refusals that mean the audit log app isn't in the client's tenant, or can't be used there: the client
 # hasn't approved it, removed it, or disabled it. Anything else (an expired certificate, say) is the MSP's to fix.
 NOT_IN_TENANT = {"AADSTS700016", "AADSTS7000229", "AADSTS65001", "AADSTS7000112"}
 REMOVED = (
-    "The client has removed or disabled the audit log add-on in their tenant, so Office Sentry can't read its "
-    "audit log any more. Send them the add-on link again to switch it back on."
+    "The client has removed or disabled the audit log app in their tenant, so Office Sentry can't read its "
+    "audit log any more. Send them the link again to switch it back on."
 )
-STOP_REMOVED = "The client has removed the add-on, so its feed can't be read any more."
+STOP_REMOVED = "The client has removed the app, so its feed can't be read any more."
 
 
 def removed(exc: feed.FeedError) -> bool:
     """Whether a refusal means the client doesn't have the add-on (any more), rather than a problem at the MSP's
-    end such as the add-on app's certificate."""
+    end such as the audit log app's certificate."""
     if not isinstance(exc, feed.FeedAccessDenied):
         return False
     if exc.code in feed.NOT_APPROVED:
@@ -502,8 +532,8 @@ def _feed_problem(exc: feed.FeedError) -> str:
             known = explain(exc.message, exc.code)
             return f"{known.title} {known.fix}"
         return (
-            "The client hasn't approved the add-on yet, or has removed it from their tenant. Send them the add-on "
-            "link again."
+            "The client hasn't approved the app that reads the audit log yet, or has removed it from their tenant. "
+            "Send them the link again."
         )
     return f"Microsoft's audit log feed refused: {exc.message[:300] or exc.code}"
 
@@ -517,7 +547,7 @@ def problem_reading(exc: Exception) -> str:
     if isinstance(exc, feed.FeedNotStarted):
         return "Microsoft says the client's feed is off."
     if removed(exc):
-        return "The add-on seems to have been removed or disabled in the client's tenant."
+        return "The app that reads the audit log seems to have been removed or disabled in the client's tenant."
     return _feed_problem(exc)
 
 
@@ -529,7 +559,7 @@ def client_for(conn, vault, tenant, connection=None, session=None, **kwargs) -> 
         raise AddonError(why)
     connection = connection or ready_connection(conn, cloud.key)
     if connection is None or not connection["client_id"]:
-        raise AddonError(f"No audit log add-on app is set up for {cloud.label}.")
+        raise AddonError(f"No audit log app is set up for {cloud.label}.")
     guid = tenant_guid(tenant, session)
     if guid is None:
         raise AddonError("Microsoft didn't say which tenant ID this client's domain belongs to. Enter its tenant ID.")
@@ -537,12 +567,12 @@ def client_for(conn, vault, tenant, connection=None, session=None, **kwargs) -> 
 
 
 def confirm(conn, vault, tenant, session=None) -> Outcome:
-    """Sign in to the client as the add-on app and read its feed subscriptions (GET). When that works the
-    approval is recorded; then, for a client an admin asked for whose feed hasn't been started, the feed is
+    """Sign in to the client as the audit log app and read its feed subscriptions (GET). When that works the
+    approval is recorded; then, when its feed hasn't been started, the feed is
     started (``feed.start``, one POST per content type) and the first collection queued."""
     row = row_for(conn, tenant["id"])
     if row is None or row["stopped_at"]:
-        return Outcome(False, "The add-on isn't asked for on this client.")
+        return Outcome(False, "The audit log isn't to be read for this client.")
     try:
         client = client_for(conn, vault, tenant, session=session)
         subscriptions = client.subscriptions()
@@ -561,17 +591,18 @@ def confirm(conn, vault, tenant, session=None) -> Outcome:
         newly = not row["consented_at"]
         _note(conn, tenant["id"], None, connection_id=connection["id"], content_types=json.dumps(subscriptions))
         conn.execute(
-            "UPDATE audit_feeds SET consented_at = COALESCE(consented_at, ?) WHERE tenant_id = ?",
-            (utcnow(), tenant["id"]),
+            "UPDATE audit_feeds SET consented_at = COALESCE(consented_at, ?), wanted_at = COALESCE(wanted_at, ?),"
+            " wanted_by = COALESCE(wanted_by, ?) WHERE tenant_id = ? AND stopped_at IS NULL",
+            (utcnow(), utcnow(), ACTOR, tenant["id"]),
         )
         if newly:
-            audit(conn, ACTOR, "audit_addon_approved", tenant["id"], "confirmed by signing in as the add-on app")
+            audit(conn, ACTOR, "audit_addon_approved", tenant["id"], "confirmed by signing in as the audit log app")
     row = row_for(conn, tenant["id"])
-    if row["wanted_at"] and not row["started_at"]:
+    if row["stopped_at"]:
+        return Outcome(False, "Reading the audit log was switched off for this client.")
+    if not row["started_at"]:
         return _start(conn, client, tenant, row, subscriptions)
-    if row["started_at"]:
-        return check_running(conn, tenant, subscriptions)
-    return Outcome(True, "The client approved the add-on.")
+    return check_running(conn, tenant, subscriptions)
 
 
 def _start(conn, client: feed.FeedClient, tenant, row, subscriptions: dict[str, str]) -> Outcome:
@@ -602,6 +633,12 @@ def _start(conn, client: feed.FeedClient, tenant, row, subscriptions: dict[str, 
             tenant["id"],
             ", ".join(feed.CONTENT_TYPES) + " (sent by Office Sentry once the client's approval was confirmed)",
         )
+        row = row_for(conn, tenant["id"])
+        stopped = row is not None and bool(row["stopped_at"])
+        if stopped:  # switched off while it was being started, so the stop may have gone before the last start
+            _queue_stop(conn, tenant, row, ACTOR, delete=False)
+    if stopped:
+        return Outcome(False, "Reading the audit log was switched off for this client.")
     if tenant["enabled"] and not tenant["archived_at"] and enabled(conn):
         store.enqueue_run(conn, tenant["id"], COLLECTOR, requested_by=ACTOR)
     return Outcome(True, "The feed is on. Microsoft can take up to 12 hours to make the first records available.")
@@ -636,7 +673,7 @@ def mark_off(conn, tenant_id: int, reason: str) -> None:
 
 
 def mark_removed(conn, tenant_id: int) -> None:
-    """The client removed the add-on app, so it can't be signed in to: shown as Off (``REMOVED``), and its
+    """The client removed the audit log app, so it can't be signed in to: shown as Off (``REMOVED``), and its
     approval is gone too (``_forget_approval``)."""
     with transaction(conn, immediate=True):
         _mark_off(conn, tenant_id, REMOVED)
@@ -644,7 +681,7 @@ def mark_removed(conn, tenant_id: int) -> None:
 
 
 def _forget_approval(conn, tenant_id: int) -> None:
-    """Inside the caller's transaction. The add-on app isn't in the client's tenant any more: its link has to be
+    """Inside the caller's transaction. The audit log app isn't in the client's tenant any more: its link has to be
     sent again and approved before it's on, and nothing it started there can be stopped (``feed_left``)."""
     conn.execute(
         "UPDATE audit_feeds SET sent_at = NULL, sent_by = NULL, approved_at = NULL, consented_at = NULL"
@@ -670,7 +707,7 @@ def _mark_off(conn, tenant_id: int, reason: str) -> bool:
 def _check_task(ctx: tasks.TaskContext) -> dict:
     tenant = ctx.tenant
     if tenant is None or not tenant["enabled"] or tenant["archived_at"] or not enabled(ctx.conn):
-        return {"skipped": "gone, paused, archived or the add-on is off"}  # the hourly check carries on once resumed
+        return {"skipped": "gone, paused, archived or it is off"}  # the hourly check carries on once resumed
     outcome = confirm(ctx.conn, ctx.vault, tenant)
     return {"ok": outcome.ok}
 
@@ -679,7 +716,7 @@ def _check_task(ctx: tasks.TaskContext) -> dict:
 def _stop_task(ctx: tasks.TaskContext) -> dict:
     """Stop a client's feed at Microsoft (one POST for each content type that may still be on), then, when
     asked, delete what was collected. A client that removed the add-on can't be signed in to, and its feed can't
-    be read anyway. A stop refused at the MSP's end (the add-on app's certificate, an outage) is sent again
+    be read anyway. A stop refused at the MSP's end (the audit log app's certificate, an outage) is sent again
     (``stops_due``)."""
     p = ctx.payload
     tenant_id = p.get("tenant_id")
@@ -767,7 +804,7 @@ def due(conn, now: datetime) -> list[int]:
         approved, sent, checked = parse_ts(r["approved_at"]), parse_ts(r["sent_at"]), parse_ts(r["checked_at"])
         consented, wanted = parse_ts(r["consented_at"]), parse_ts(r["wanted_at"])
         if consented:
-            if not wanted or now - max(consented, wanted) > START_FOR:
+            if now - max(consented, wanted or consented) > START_FOR:
                 continue
             every = RETRY_START
         elif approved and now - approved <= APPROVED_FOR:
@@ -781,7 +818,7 @@ def due(conn, now: datetime) -> list[int]:
     return out
 
 
-# -- What the client is approving, in their words (the add-on's consent pack and email) ------------------------
+# -- What the client is approving, in their words (the consent pack and email) ------------------------
 
 CLIENT_WORDS = (
     "Who deleted, restored, downloaded, moved or copied files in SharePoint and OneDrive, and when.",
@@ -799,5 +836,5 @@ NEVER_READS = (
     "Anyone's own reading of their own mail, or the files they open and edit day to day. Microsoft's log lists these, "
     "and Office Sentry throws them away as it reads.",
     "Teams chats or channel messages.",
-    "Anything it could change: the add-on can only read the audit log, and has no other permission.",
+    "Anything it could change: it can only read the audit log, and has no other permission.",
 )

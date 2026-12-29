@@ -182,7 +182,7 @@
       <strong>{% if sn.input %}Fill in the {{ sn.input|plural('answer') }} marked Your input{% if staff %}, then copy{% endif %}.{% else %}Every question has an answer.{% endif %}</strong>
       <p class="small muted m0">{{ sn.data }} answered from Microsoft 365{% if sn.team %}, {{ sn.team }} by your team{% endif %}; {{ sn.attention }} answered Partly or No. Parts <mark class="blank">[in brackets]</mark> still need filling in.</p>
       {% if sheet.to_confirm and staff %}<p class="small m0 data-changed"><strong>{{ sheet.to_confirm|length|plural('answer') }} nobody has checked for over a year.</strong> Confirm {{ 'it' if sheet.to_confirm|length == 1 else 'them' }} before anyone signs: {% for row in sheet.to_confirm %}<a href="{% if show %}{{ url_for('evidence.scheme_page', **here_since) }}{% endif %}#{{ row.anchor }}">{{ row.item.question }}</a>{{ ' ' if not loop.last }}{% endfor %}</p>{% endif %}
-      {% if managing %}<p class="small m0"><a href="{{ url_for('standard_answers.index') }}">Your standard answers</a>, written once for the clients you choose.</p>{% endif %}
+      {% if staff %}<p class="small m0"><a href="{{ url_for('standard_answers.client', tenant_id=tenant.id) }}">{{ tenant.name }}'s standard answers</a>, and which are its own.</p>{% endif %}
     </div>
     <button type="button" class="primary" data-copy="#copy-all" data-copied="Copied all answers">{{ icon('copy') }} Copy all answers</button>
     <textarea id="copy-all" hidden aria-hidden="true" readonly>{{ copy_all }}</textarea>

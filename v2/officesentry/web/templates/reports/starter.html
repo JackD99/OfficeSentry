@@ -1,6 +1,8 @@
 {#- What's left to set up for a new starter (profile.starter_sheet), on a page to print and work through. -#}
 {% extends "reports/_layout.html" %}
 {% import "reports/_components.html" as ui with context %}
+{% set client_of = sheet.tenant %}
+{% set paperwork = true %}
 {% set compact_cover = true %}
 {% set document = true %}
 {% set part = sheet.checklist %}

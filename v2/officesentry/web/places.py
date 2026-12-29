@@ -1,13 +1,14 @@
-"""The three places work is listed, and the pages in each: what needs somebody now, what's coming, and what goes to
-clients.
+"""The menu's places with more than one page, and the pages in each: what needs somebody now, what to plan (what's
+coming and what goes to clients), and the reports.
 
-``PLACES`` is the one list. The menu has an entry for each place, every page in one shows links to the others at its top
-(both in ``base.html``), and the shortcuts and the jump box take their names from here. So a place or a page is
-renamed, moved to another place or put in another order here and nowhere else. The home pages' own names are in
-``home.HOMES``.
+``PLACES`` is the one list. The menu has an entry for each place, which keeps it short, and every page in one shows
+links to the others at its top (both in ``base.html``). The shortcuts and the jump box take their names from here too.
+So a place or a page is renamed, moved to another place or put in another order here and nowhere else. The home pages'
+own names are in ``home.HOMES``.
 
-No page lost its address or its rules when they were put together: a page is only named to somebody who may open it, and
-a place with none of them isn't in the menu. A place opens on the first page the person may open.
+No page lost its address or its rules when they were put together: a page is only named to somebody who may open it,
+and a place with none of them isn't in the menu. A place opens on the person's home page when it has it, or on the
+first page they may open.
 
 A page can say how much is waiting on it (``waiting``), in the figure that page gives itself. It's counted from what's
 stored and never makes a page wait: where some client's rows are out of date there's no number, rather than one that's
@@ -55,6 +56,7 @@ class Place:
     title: str  # "": it goes by the name of its first page
     icon: str
     views: tuple[View, ...]
+    deep: bool = True  # the links show on every page under these, not only on the pages themselves
 
 
 def _opens_on(key: str) -> Callable[[], bool]:
@@ -91,18 +93,12 @@ PLACES = (
         ),
     ),
     Place(
-        "Coming up",
+        "Planning",  # what's coming, then what goes to clients
         "calendar",
         (
             View("upcoming.index", "Coming up", ("/upcoming",), "u"),
             View("renewals.index", "Renewals to prepare", ("/renewals",), waiting=renewals.waiting),
             View("change_plan.index", "Microsoft's changes", ("/microsoft-changes",)),
-        ),
-    ),
-    Place(
-        "Plans and reviews",
-        "projects",
-        (
             View("home.clients", home.HOMES[home.CLIENTS][0], ("/clients",), shown=_for_clients),
             View("projects.index", "Projects", ("/projects",), "p", _for_clients, projects.waiting),
             View(
@@ -114,6 +110,16 @@ PLACES = (
                 unless=("/reporting/designs",),  # custom reports are Reports
             ),
         ),
+    ),
+    Place(
+        "Reports",
+        "library",
+        (
+            # Reports lists the custom ones too.
+            View("reports.overview", "Reports", ("/reports", "/reporting/designs"), "r"),
+            View("specific.index", "Report library", ("/library", "/across/library"), "l"),
+        ),
+        deep=False,  # a report has its own way back
     ),
 )
 
@@ -127,10 +133,15 @@ class Open:
     views: list[View]
     here: View | None = None  # the page that's open, when it's one of these
     home: View | None = None  # their home page, when it's one of these
+    deep: bool = True
+
+    @property
+    def reports(self) -> bool:  # after the clients in the menu; the lists of work come before them
+        return self.icon == "library"
 
     @property
     def endpoint(self) -> str:
-        return self.views[0].endpoint
+        return (self.home or self.views[0]).endpoint
 
     @property
     def href(self) -> str:
@@ -159,6 +170,8 @@ class Mine:
         place = self.here
         if place is None or len(place.views) < 2:
             return []
+        if not place.deep and request.endpoint != place.here.endpoint:
+            return []
         out = []
         for v in place.views:
             n, words = (v.waiting() if v.waiting else None) or (0, "")
@@ -166,7 +179,7 @@ class Mine:
         return out
 
     def keys(self) -> list[View]:
-        """The pages with a letter of their own that aren't in the menu by name."""
+        """The pages with a letter of their own, for the list of shortcuts."""
         return [v for p in self.places for v in p.views if v.go]
 
 
@@ -188,7 +201,7 @@ def _mine() -> Mine:
         title = place.title if place.title and len(views) > 1 else views[0].title
         here = next((v for v in views if v.has(request.path)), None)
         own = next((v for v in views if v.endpoint == f"home.{start}"), None)
-        out.append(Open(title, place.icon, views, here, own))
+        out.append(Open(title, place.icon, views, here, own, place.deep))
     return Mine(out)
 
 

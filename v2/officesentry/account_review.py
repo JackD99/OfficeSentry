@@ -87,9 +87,10 @@ _PEOPLE = {
 _CLIENTS = {
     "client_portal_changed": ("What clients see", "client_portal.client", "client_portal.settings"),
     "email_schedule_updated": ("Scheduled emails", "email.tenant_emails", "email.overview"),
+    "report_stationery_changed": ("Report covers and wording", "stationery.client", "stationery.settings"),
     "retention_shortened": ("Data retention", "client_overrides.page", "retention.settings"),
     "client_setting_changed": ("A client's own settings", "client_overrides.page", None),
-    "extra_data_on": ("Extra data kept for a client", "extra_data.client", None),
+    "extra_data_on": ("Extra detail kept for a client", "extra_data.client", None),
     "documentation_on": ("Its record in Hudu or IT Glue", "documentation.client", None),
     "documentation_off": ("Its record in Hudu or IT Glue", "documentation.client", None),
     "documentation_decided": ("Its record in Hudu or IT Glue", "documentation.client", None),

@@ -22,6 +22,8 @@ Open that client's form and choose **Change it for** that client **only**. Their
 
 If a standard answer isn't true for a client at all, untick them. The form asks for an answer again.
 
+To see all of one client's answers at once, open the client, then **Settings → Standard answers**. It shows which answers are its own, which are your standard ones, and which nobody has written yet. You can write, change or clear any of them there, or choose **Don't use the standard answer here**. Only someone who can write standard answers can start using one for a client. You don't need to open a form first.
+
 ## Which answer a form uses
 
 The first of these it has:

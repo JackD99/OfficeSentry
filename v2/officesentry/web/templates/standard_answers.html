@@ -2,6 +2,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon with context %}
 {% from "_scope.html" import scope_here with context %}
+{% from "_overrides.html" import differing as differing_list with context %}
 {% block title %}Standard answers · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head"><div><h2 class="page-title">Standard answers</h2>
@@ -64,4 +65,5 @@
   </section>
 </div>
 </div>
+{{ differing_list(differing, 'answers', 'answers') }}
 {% endblock %}

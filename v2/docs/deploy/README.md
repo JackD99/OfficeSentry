@@ -54,7 +54,7 @@ listed.
   and Kubernetes volumes just work. A folder on the host must belong to it (`chown 10001 <folder>`), or the portal
   stops with `PermissionError: [Errno 1] Operation not permitted: '/data'`.
 - **Outgoing HTTPS.** To Microsoft (sign-in, Graph, Exchange Online and each client's SharePoint, plus
-  `manage.office.com` for the audit log add-on), to `ghcr.io` for updates, and once a day to `api.github.com` for
+  `manage.office.com` for the audit log), to `ghcr.io` for updates, and once a day to `api.github.com` for
   the list of releases, which *Settings → Updates* can turn off.
   Data protection reports read Microsoft Purview at `ps.compliance.protection.outlook.com` and the address of each client's region, such as `eur01b.ps.compliance.protection.outlook.com`: allow `*.ps.compliance.protection.outlook.com`.
   The Defender app reads Defender for Endpoint at `api.security.microsoft.com`.

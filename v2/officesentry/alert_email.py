@@ -2,7 +2,7 @@
 team without Teams, Slack or a webhook, or that wants both.
 
 Only the alerts in ``alerts.EMAILED`` go this way: risky changes in a client's tenant (``activity_alerts.py``) and
-what the audit log add-on read that needs a look (``audit_alerts.py``). New findings have their own alert emails
+what the audit log read that needs a look (``audit_alerts.py``). New findings have their own alert emails
 (``delivery.after_sync``) and problems with Office Sentry itself already go to the team (``system_alerts.py``), so
 this destination leaves every other message out. On while the admin ticks it under *Settings → Alerts*
 (``alerts.email``), email is set up and there is a team contact. The team contacts are the MSP's own people,

@@ -50,13 +50,14 @@ NAME_MAX = 200  # of a company's name, as it's kept and compared
 HELD = "Held: "  # how the error of a ticket starts that waits for somebody to look at its client's match
 # How long after each failed try a ticket is sent again; after the last it's left failed on the settings page.
 RETRY_AFTER = (timedelta(minutes=5), timedelta(minutes=30), timedelta(hours=2), timedelta(hours=8))
+MAX_DUE_HOURS = 24 * 30
 KEEP_DAYS = 400  # ticket records kept here; the tickets themselves stay in the PSA
 
 # The alerts that can make a ticket, as the settings page offers them (``kind``).
 EVENTS = {
     "findings.new": "New findings",
     "activity.changes": "Risky changes in a client's tenant",
-    "audit.activity": "Files and mailbox alerts from the audit log add-on",
+    "audit.activity": "Files and mailbox alerts from the audit log",
     "collection.failed": "A collection fails after working last time",
     "system": "Problems with Office Sentry itself (in your own company)",
 }
@@ -291,7 +292,20 @@ class Desk:
     @property
     def client_keys(self) -> tuple[str, ...]:
         """The settings a client may have its own value for (client_settings.py)."""
-        return (f"{self.key}.min_severity",)
+        return tuple(k for k in client_settings.TICKET_KEYS if k.startswith(f"{self.key}."))
+
+    @property
+    def client_fields(self) -> tuple[Field, ...]:
+        """The ticket fields a client may have its own choice for: not one that decides what others can be."""
+        parents = {f.within for f in self.fields}
+        return tuple(f for f in self.fields if f.setting not in parents)
+
+    @property
+    def client_choices(self) -> dict[str, str]:
+        """The settings a client may differ in whose value is one of the PSA's own choices, and which list it's from."""
+        return {f"{self.key}.{f.setting}": f.choices for f in self.client_fields} | {
+            f"{self.key}.priority_{p}": "priority" for p in PRIORITY_SEVERITIES
+        }
 
     @property
     def endpoint(self) -> str:
@@ -308,18 +322,39 @@ class Desk:
         return tuple(f"{self.key}.{c.stored}" for c in self.credentials if c.account and not c.secret)
 
     def settings(self, conn, tenant_id: int | None = None) -> dict:
-        """The settings for all clients or, for a ticket about one client, with how severe a new finding must be
-        for that client over them (``client_settings``)."""
+        """The settings for all clients or, for a ticket about one client, with that client's own over them
+        (``client_settings``)."""
         defaults = self.defaults
         keys = tuple(defaults)
         rows = conn.execute(f"SELECT key, value FROM settings WHERE key IN ({','.join('?' * len(keys))})", keys)
         found = {**defaults, **{r["key"]: r["value"] for r in rows}}
         if tenant_id is not None:
-            found |= client_settings.own(conn, tenant_id, self.client_keys)
+            found |= self._usable(client_settings.own(conn, tenant_id, self.client_keys), found)
         if self.sealed:  # whether each key is there, never what it is
             there = outside_services.saved(conn, self.key, self.address(found))
             found |= {f"{self.key}.{c.stored}": "saved" for c in self.credentials if c.secret and c.field in there}
         return found
+
+    def _usable(self, own: dict[str, str], everyone: dict) -> dict[str, str]:
+        """A client's own values that still mean something. A choice the PSA no longer offers would have every ticket
+        refused, so that field follows the one for all clients again."""
+        found, lists = self.choices(everyone), self.client_choices
+        optional = {f"{self.key}.{f.setting}" for f in self.fields if not f.required}
+        out = {}
+        for key, value in own.items():
+            if key in lists:
+                offered = any(str(v) == value for v, _, _ in found.get(lists[key], []))
+                if not (offered or (value == "" and key in optional)):
+                    continue
+            elif key == f"{self.key}.due_hours" and value and not value.isdecimal():
+                continue
+            elif key == f"{self.key}.events":
+                # Problems with Office Sentry itself aren't about a client, though one can name it.
+                kept = {k for k in value.split(",") if k in EVENTS and k != "system"}
+                kept |= {"system"} & self.chosen_events(everyone)
+                value = ",".join(k for k in EVENTS if k in kept)
+            out[key] = value
+        return out
 
     def save_settings(self, conn, values: dict) -> None:
         defaults = self.defaults
@@ -572,9 +607,12 @@ class Desk:
 
     def forget_account(self, conn) -> None:
         """Another account's companies have other IDs, so a match kept from the last one could file a client's
-        ticket under somebody else: forget the matches, the list and the tickets still to be sent."""
+        ticket under somebody else: forget the matches, the list, the ticket fields clients have of their own and the
+        tickets still to be sent."""
         conn.execute(f"DELETE FROM {self.key}_companies")
         conn.execute(f"DELETE FROM {self.key}_company_list")
+        keys = tuple(self.client_choices)  # an ID from the last account can be something else in this one
+        conn.execute(f"DELETE FROM client_settings WHERE key IN ({','.join('?' * len(keys))})", keys)
         self.leave_tickets(conn)
 
     def leave_tickets(self, conn) -> None:

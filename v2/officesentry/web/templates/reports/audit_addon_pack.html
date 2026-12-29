@@ -1,7 +1,9 @@
-{#- The audit log add-on's "send this to your client" pack (web/audit_addon.pack): how to approve the add-on, what it
+{#- The audit log's "send this to your client" pack (web/audit_addon.pack): how to approve the add-on, what it
     reads and never reads, and how to remove it. For the client's Global Administrator: no staff, no internals. -#}
 {% extends "reports/_layout.html" %}
 {% import "reports/_components.html" as ui with context %}
+{% set client_of = tenant %}
+{% set paperwork = true %}
 {% set compact_cover = true %}
 {% set document = true %}
 
@@ -60,7 +62,7 @@
 <section class="doc-section keep">
   <h2>What it never reads or keeps</h2>
   <ul class="pack-list">{% for item in never %}<li>{{ item }}</li>{% endfor %}</ul>
-  <p class="section-intro">The app connects with a certificate {{ brand.sender }} holds, not with anyone's password. Once you've approved it, Office Sentry asks Microsoft to make your new audit records available to it (and, if the add-on is switched off, to stop). That only decides whether the app may read the records; it changes nothing in your tenant.</p>
+  <p class="section-intro">The app connects with a certificate {{ brand.sender }} holds, not with anyone's password. Once you've approved it, Office Sentry asks Microsoft to make your new audit records available to it (and, if it's switched off, to stop). That only decides whether the app may read the records; it changes nothing in your tenant.</p>
 </section>
 
 <section class="doc-section keep">

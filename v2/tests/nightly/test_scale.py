@@ -51,7 +51,17 @@ PAGES = {
 }
 SIZE = 1_000_000  # bytes of HTML before it's compressed (tests/test_page_sizes.py holds every page to less)
 WORKER_BUDGET = 120  # seconds, for what one of LEFT_TO_WORKER needs at every tenant
-LEFT_TO_WORKER = ("/", "/clients", "/across/checks", "/across/evidence", "/changes", "/projects", "/reporting/{period}")
+LEFT_TO_WORKER = (
+    "/",
+    "/clients",
+    "/across/checks",
+    "/across/evidence",
+    "/across/mfa",
+    "/changes",
+    "/projects",
+    "/reporting/{period}",
+    *(page for page in PAGES if page.startswith("/search")),  # reads every client's data until there's an index
+)
 USERNAME, PASSWORD = "timer", "nightly scale check"  # noqa: S105 (a throwaway database)
 # The build runs in the first test's setup, so the suite's usual two minutes a test would stop it before its own
 # budget does: give every test here room for the build and its slowest page.
@@ -108,7 +118,7 @@ def scale(tmp_path_factory, summary):
 def _worker_catches_up(db_path, page) -> float:
     """What the worker works out for ``page`` when a visit leaves it (its part of ``precomputed.refresh``). Returns the
     seconds it took."""
-    from officesentry import grades, month_end, projects, upcoming
+    from officesentry import grades, month_end, projects, search_index, upcoming
     from officesentry.db import connect
     from officesentry.reports import month_changes, monthly_review, rollups
 
@@ -122,6 +132,11 @@ def _worker_catches_up(db_path, page) -> float:
             rollups.evidence_rollup(db, tenants)
         elif page == "/across/checks":
             rollups.check_matrix(db, tenants)
+        elif page == "/across/mfa":
+            rollups.data_rollup(db, tenants, "mfa")
+        elif page.startswith("/search"):
+            for tenant in tenants:
+                search_index.refresh(db, tenant)
         elif page == "/projects":
             projects.pipeline(db, tenants)
         elif page == "/reporting/{period}":

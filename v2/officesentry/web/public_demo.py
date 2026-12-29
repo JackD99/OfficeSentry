@@ -80,6 +80,7 @@ SETTINGS_PAGES = frozenset(
         "standard_answers.index",
         "standards.edit",
         "standards.index",
+        "stationery.settings",
         "support.index",
         "system.status",
         "tenant_admin.clients",

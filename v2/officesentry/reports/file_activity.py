@@ -1,4 +1,4 @@
-"""Files and mailbox access: the audit log add-on's report (``auditlog/``), from the activity history's
+"""Files and mailbox access: the audit log's report (``auditlog/``), from the activity history's
 ``activity`` store rather than a snapshot.
 
 Only there while the add-on is switched on, and for a client only once the add-on was asked for there
@@ -153,7 +153,7 @@ def _rows(a: events.Activity, cloud: clouds.Cloud) -> list:
     keywords="audit log unified purview deleted downloaded shared anyone link mailbox access forwarding inbox "
     "rule delegate full access send as mailitemsaccessed",
     shown=_shown,
-    comes_from="the audit log add-on",
+    comes_from="the audit log",
     compared=False,
 )
 def files_and_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
@@ -161,11 +161,11 @@ def files_and_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport)
     cloud = clouds.of(tenant)
     row = addon.row_for(conn, tenant["id"])
     if not _shown(conn, tenant):  # wherever it's built from: a design's table, a rollup, a saved view
-        report.unavailable = "The audit log add-on isn't on for this client."
+        report.unavailable = "The audit log isn't read for this client."
         return
     feed = (snap.objects("audit_activity", "audit_feed") or [None])[0]
     if feed is None and not row["started_at"]:
-        report.unavailable = "The audit log add-on isn't on for this client yet."  # clients read it too
+        report.unavailable = "The audit log isn't read for this client yet."  # clients read it too
         return
     if feed is None:
         report.unavailable = (
@@ -174,7 +174,7 @@ def files_and_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport)
         )
         return
     if row["stopped_at"]:  # why is on the add-on's page: the reason names the team, and clients read this
-        report.notice = "The audit log add-on is off for this client. " + (
+        report.notice = "Reading the audit log is off for this client. " + (
             "What was collected before stays until retention removes it."
             if events.counts(conn, tenant["id"], ("activity",))["activity"]
             else "Nothing it collected is kept."
@@ -303,9 +303,7 @@ def files_and_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport)
         for key, title in operations.FIGURES.items()
     ]
     report.sections = [attention, *tables.values(), who, sync]
-    report.footnote = (
-        "From the client's Microsoft 365 audit log, read through the audit log add-on. Email subjects are never stored."
-    )
+    report.footnote = "From the client's Microsoft 365 audit log. Email subjects are never stored."
 
 
 def _column(a: events.Activity) -> str:

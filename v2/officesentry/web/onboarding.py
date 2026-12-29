@@ -34,7 +34,18 @@ from flask import (
 )
 from itsdangerous import BadSignature, Signer, URLSafeSerializer
 
-from .. import app_setup, clouds, entra, onboarding, partner, permission_batch, retention, store, tenant_health
+from .. import (
+    app_setup,
+    clouds,
+    entra,
+    extra_data,
+    onboarding,
+    partner,
+    permission_batch,
+    retention,
+    store,
+    tenant_health,
+)
 from ..auditlog import addon
 from ..db import audit, audit_counted
 from ..entra import GRAPH_APP_ID, PERMISSIONS, admin_consent_url
@@ -134,6 +145,7 @@ def client_returned(t):
     """A client's administrator back from Microsoft's consent page (no Office Sentry sign-in). Never records
     consent itself and never shows Microsoft's text back: only a known explanation, or a generic one."""
     from ..connection_check import explain
+    from . import approvals
 
     error = request.args.get("error")
     approved = not error and request.args.get("admin_consent", "").lower() == "true"
@@ -159,6 +171,7 @@ def client_returned(t):
         problem=problem,
         app=onboarding.app_name(connection, tenant_health.connection_result(g.db, t["id"])),
         cloud=clouds.of(t),
+        then=approvals.after(t, approvals.MAIN) if approved else [],
     )
 
 
@@ -185,7 +198,7 @@ def index():
         e.connection["id"]: e.connection for e in everything if e.state.key in onboarding.NEW_STATES and e.connection
     }
     behind = [c for c in asking.values() if not permission_batch.app_ready(g.db, c)]
-    # The audit log add-on's column, while the add-on is switched on: where each client has got with it.
+    # The audit log's column, while the add-on is switched on: where each client has got with it.
     addon_rows = addon.rows_for(g.db, [e.tenant["id"] for e in entries]) if addon.enabled(g.db) else None
     return render_template(
         "onboarding.html",
@@ -615,6 +628,8 @@ def approve_check():
 
 
 def _send_context(t):
+    from . import approvals
+
     connection = store.get_connection(g.db, t["connection_id"]) if t["connection_id"] else None
     result = tenant_health.connection_result(g.db, t["id"])
     row = onboarding.row_for(g.db, t["id"])
@@ -632,6 +647,7 @@ def _send_context(t):
         "contact": branding.load(g.db, t["id"]),  # who the client rings: its own support contact, if it has one
         "app": onboarding.app_name(connection, result),
         "cloud": clouds.of(t),
+        "rest": approvals.left(t),  # the apps it's asked to approve after this one
         "today": datetime.now(UTC),
         "batch": permission_batch.CURRENT,
         # Every new permission it hasn't approved, from earlier batches too, not only this release's.
@@ -738,6 +754,7 @@ def _pack_context(t) -> dict:
         "permissions": _permission_rows(),
         "no_permission": onboarding.NO_PERMISSION,
         "never_opened": onboarding.NEVER_OPENED,
+        "extra": [] if extra_data.is_off(g.db, t["id"]) else [i for i in extra_data.ITEMS if i.built],
         "kept": {
             key: retention.describe(key, getattr(policy, key))
             for key in ("history_signin_days", "keep_monthly", "history_daily_months", "history_audit_years")

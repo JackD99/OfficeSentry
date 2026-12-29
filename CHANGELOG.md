@@ -9,6 +9,110 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
+## [2.31.0] - 2026-12-29
+
+**One product instead of a set of add-ons.** Nothing waits to be switched on: from the first night after updating, Office Sentry keeps
+the names behind the figures for every client. One page, *What's collected*, shows how each client stands. One sign-in sets up every
+Microsoft app, and one link takes a client through what's left to approve.
+
+**Every PDF is new.** Each client report comes as a *Summary* for the client's owner or a *Detailed* PDF for whoever does the work, with
+your own cover letter and legal wording if you want them.
+
+### Action required
+
+- **Know what's now read and kept.** From the first night after updating, Office Sentry keeps more for every client, including those who approved it before 2.31, with the permissions they've already approved:
+  - email: the block list, who is protected from impersonation, who sends with a faked address, and priority accounts;
+  - security: what was behind each harmful alert;
+  - devices: the apps on each company computer, and work apps on phones;
+  - files: who last changed the files on each site, files named like passwords or keys, and the largest files and longest paths;
+  - admin changes: who changed what in Intune, Windows 365 and the accounts Entra creates in other systems, going back up to a year the first time. For clients whose audit log is read, changes in SharePoint and Exchange too.
+
+  [What Office Sentry reads](v2/docs/what-office-sentry-reads.md#the-extra-detail) has the full list, how long each is kept and what's never kept, in words for your clients.
+- **To switch it off for a client**, open the client's *Settings* tab, *What's collected*, and press *Switch off*. *Also delete what was kept* is ticked for you. For several clients at once, use *Settings → What's collected*. A client you had switched off before updating stays off.
+- **Sign in to Microsoft once**, under *Settings → What's collected*, if it asks you to. It creates the audit log and Defender apps you don't have yet. Then send each client the one link on their *What's collected* page. Until they approve, everything they have today carries on.
+- **Check your disk before asking every client to approve the audit log.** Allow 1 GB a year for every 1,000 accounts. The rest of what's new takes very little.
+- **Look at a PDF before the next one goes to a client.** Every client report has a new design, and now ends with two short notices, confidentiality and accuracy. Change or untick them under *Settings → Report covers and wording*. If you already have a note of your own under *Branding*, check that the two don't repeat each other.
+
+### New Microsoft permissions
+
+None. Nobody has to approve the main app again.
+
+### Database upgrade
+
+Yes, migrations 133 and 134, applied on start as usual after a copy of the database is made. 2.30.0 refuses the upgraded database, so going back means restoring that copy. It takes a moment. It starts reading the audit log for any client who had approved it and was still waiting for somebody to switch it on. It leaves alone any client you switched off.
+
+It also adds a place for the PDF choices on schedules and report plans, and for what each person last chose.
+
+### Added
+
+- **One page for what's collected**, for all clients in *Settings* and for each on its *Settings* tab: the main reports, the extra detail, the audit log and Defender for Endpoint, with how each stands.
+- **One link for a client to approve everything.** After each approval, *Continue* takes them to the next.
+- **One sign-in creates every Microsoft app** Office Sentry uses to read clients.
+- **One client can have its own value for many more settings**, under the client's *Settings → Defaults and overrides*:
+  - alerts when its data can't be read, when that works again and when its report is ready, when its files and mailbox alerts go out, and whether changes are emailed to your team contacts too;
+  - in Autotask, ConnectWise and HaloPSA: which alerts make a ticket, its priority, where it goes, when it's due and what it says;
+  - the price of a new laptop, and how old one is when it's replaced;
+  - whether phone numbers show in full;
+  - what its record in Hudu or IT Glue says;
+  - whether auditor links can be used. Leaving a client out stops the links it already has.
+- **Every client has a *Standard answers* page.** It shows which answers on its insurance and supplier forms are its own, which are your standard ones and which nobody has written yet. You can change any of them there, without opening a form.
+- **Make an exception for a client from the page for all clients.** Choose the client, press *Open*, and you're at that setting for it. The same pages list the clients that already differ.
+- **Every client report comes as a Summary or a Detailed PDF.** *Summary* is for the client's owner: a cover that says what you found, the story in plain words and what you suggest. *Detailed* is for whoever does the work: a job at a time, worst first, with what to do about each. Both have the same figures as the page.
+- **Names in a Detailed PDF open in Microsoft's admin pages**: people, computers, sites, files, groups, apps and policies. Whoever clicks signs in as themselves. Copies that go to the client have no links.
+- **Download, Schedule, report plans and Email this ask the same question**: Summary or Detailed, with or without the cover letter and the legal wording. Your ticks are remembered.
+- **Two more looks for a Summary**, under *More styles*: *One number* on a single page, and *Board paper* with each decision to agree and sign. Pick the usual one for everybody or for one client.
+- **Report covers and wording**, a new page under *Settings*:
+  - a cover letter with your signature, off until you turn it on, with a sentence on what each report covers;
+  - legal wording for confidentiality, accuracy, prices and liability, each with words to start from. Have your own legal adviser check what you use;
+  - your registered name, company number, address and VAT number;
+  - A4 or US Letter, and a logo for coloured covers.
+- **A client can have its own** look, letter, logo, person to write to, signer and legal wording, from its *Defaults and overrides* page.
+- **A sample PDF** on both pages shows what you've saved.
+
+### Changed
+
+- **The 119 reports that waited for you to tick that a client had been told are on for every client.** They show the names behind the figures, such as the apps on each computer and who changed what in Intune. To switch them off for a client, and delete what was kept, use *What's collected*.
+- **The audit log and Defender for Endpoint are no longer add-ons.** Each new client is asked for them along with everything else, Defender only if they have a licence for it. Reading starts once they've approved, with nothing to switch on.
+- New audit log apps are called "Office Sentry audit log". One you already have keeps its name, and clients don't approve it again.
+- The consent email and pack list everything the client will be asked to approve, and the names that are kept.
+- After restoring a backup, a client that was switched off stays off.
+- **Defender's permissions on the main app are no longer a warning at each client.** They only read, and a client has nothing to do.
+  *Settings → App connection* offers to take them off the app in your own tenant with one sign-in, because a client that has never
+  had Defender for Endpoint can't approve the app while it asks for them. Updating the app for a new release takes them off too.
+- After restoring a backup, a client whose phone numbers are part-hidden today, or that is left out of auditor links today, stays that way.
+- **A shorter menu: Today, Planning, Clients, Reports and More**, then Search and Settings. *Planning* has what was under *Coming up*
+  and *Plans and reviews*. The *Report library* is beside *Reports*, at the top of the page. Every page keeps its address and its shortcut.
+- **The *Users with MFA* percentage may move once after this update, though nobody changed anything.** It now counts only the client's own enabled accounts. Before, it also counted guests, blocked accounts and people Microsoft still listed after they left. It can go up or down. If you've sent a client the old number, the next report can show a different one for the same people. Reports you've already sent stay as they were.
+- **Earlier nights are counted again the same way.** It runs once in the background, usually within a few minutes of updating, so the monthly review and trends don't show the new way of counting as a change. A night whose MFA data is no longer kept can't be counted again. Trends and comparisons for that client start at the first night that can, and the old figures are kept but not shown.
+- **Every PDF is redesigned**, including projects, evidence packs, renewals, year plans, custom reports, consent packs and checklists.
+- A PDF downloaded by your team is the Detailed one unless you choose. Schedules you already have stay on Detailed.
+- The monthly review's *Summary PDF* is now its Summary, written for the client's owner.
+- The monthly review's PDFs show what you did this month and which promises are still open. The Detailed one also has the full list of work and the month and Secure Score charts. Anything you leave out of the review stays out.
+- When something serious is open, the monthly review's PDFs start with what to fix first. Your own recommendations follow under their own heading.
+- A Summary names the client's own people instead of showing their addresses. People from outside keep their address.
+- Coming up, What changed, the timeline and the pages for one person, computer, mailbox, group or site have PDFs that start with what needs doing.
+- A long table in a PDF stops sooner than before and says how many rows are left. The spreadsheet has every row.
+
+### Fixed
+
+- **Tables on a tablet.** With a finding open beside the list, the table slid under its own fixed columns, its headings were cut off
+  and a dark bar ran down the rows. Tables now close up to fit, there and wherever else there's little room. In one that still
+  has to scroll sideways, each group's heading stays in view.
+- **Date boxes on an iPad or iPhone** are the size of the boxes beside them, so the Activity log's *Filter* button no longer sits on
+  top of one. Every other form with a date is fixed too.
+- **Reports on a tablet.** A report's title no longer breaks into pieces beside the report list, *What changed* shows each client's
+  changes under its figures instead of off the side, and a long client name no longer pushes the Report library past the screen.
+- In Compact, a finding opens above the list instead of beside it when the window is narrower than about 1,100 pixels.
+- **The findings, MFA coverage, monthly review, trends and API now agree on how many people have no MFA.** The findings could count somebody who had already been deleted, because Microsoft's MFA list can be a day or two behind.
+- An account without MFA that's in Microsoft's list but not in the client's directory is now mentioned beside the figure, and *MFA coverage* names it. If the directory was only read in part, or more than a day before the list, the check says it can't tell instead of passing.
+- Grey squares appeared beside chart labels in some PDFs.
+- In Cyber Essentials and insurance PDFs, the strips showing whether a policy was on all year were solid black.
+- Some reports left half a page empty, or ended on a page with only small print.
+- Conditional Access coverage now counts people who are asked for MFA but haven't set it up, instead of showing them as covered.
+- Teams with recent activity in their files were listed as unused.
+- A shared mailbox that people still sign in to was listed as a likely leaver's.
+- PDFs showed guests by Microsoft's long internal address, and countries by code.
+
 ## [2.30.0] - 2026-12-28
 
 **A new look on every page: the answer first, one list, and less in the way.** Clients is one row for each client with every figure
@@ -5088,6 +5192,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
+[2.31.0]: https://github.com/JackD99/OfficeSentry/compare/v2.30.0...v2.31.0
 [2.30.0]: https://github.com/JackD99/OfficeSentry/compare/v2.29.0...v2.30.0
 [2.29.0]: https://github.com/JackD99/OfficeSentry/compare/v2.27.0...v2.29.0
 [2.27.0]: https://github.com/JackD99/OfficeSentry/compare/v2.26.0...v2.27.0

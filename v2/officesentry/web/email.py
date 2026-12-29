@@ -35,7 +35,7 @@ from ..certs import cert_der, generate_certificate
 from ..checks import PROBLEM_NAMES
 from ..db import audit, transaction, utcnow
 from ..mailer import Email, MailError
-from ..reports import data_reports, registry, schemes, views
+from ..reports import data_reports, pdf_choice, registry, schemes, stationery, views
 from ..reports.data_reports import grouped as report_groups
 from ..reports.summary import possessive
 from ..text import listed, plural
@@ -413,6 +413,7 @@ def _blank(kind: str, reports=None) -> dict:
         "kind": kind,
         "reports": reports or (["review"] if kind == "report" else []),
         "include_xlsx": 1,
+        "pdf": "",
         "frequency": "monthly",
         "day_of_week": 0,
         "day_of_month": 1,
@@ -440,6 +441,7 @@ def _form_values(kind: str, tenant_id: int | None) -> dict:
         "kind": kind,
         "reports": [k for k in dict.fromkeys(f.getlist("reports")) if k in valid] if kind == "report" else [],
         "include_xlsx": 1 if f.get("include_xlsx") else 0,
+        "pdf": pdf_choice.from_form(f, stationery.load(g.db, tenant_id)) if kind == "report" else "",
         "frequency": f.get("frequency", ""),
         "day_of_week": f.get("day_of_week", type=int, default=0),
         "day_of_month": f.get("day_of_month", type=int, default=1),
@@ -655,6 +657,7 @@ def _render_form(tenant, values: dict, chosen: set[int], errors=()):
         default_tz=cfg.timezone,
         ordinal=delivery.ordinal,
         pdf_available=delivery.export.pdf_available(),
+        pdf=pdf_choice.question(values.get("pdf", ""), stationery.load(g.db, tenant_id), saved=bool(values.get("id"))),
         recipients_limit=mailer.MAX_RECIPIENTS,
         groups=tenant_groups.all_groups(g.db) if not tenant else [],
         view_options=_view_options(values.get("id"), across, tenant_id) if sends_views else [],
@@ -721,10 +724,11 @@ def _save_schedule(tenant, existing=None, coming_up: bool = False, saved_views: 
             frequency, values["day_of_week"], values["day_of_month"], values["hour"], tz, now
         )
         before = _what_it_sends(existing) if existing else None
-        cols = ("reports", "include_xlsx", "message", "enabled", "group_id", *timing)
+        cols = ("reports", "include_xlsx", "pdf", "message", "enabled", "group_id", *timing)
         params = [
             json.dumps(values["reports"]),
             values["include_xlsx"],
+            values["pdf"],
             values["message"],
             values["enabled"],
             values["group_id"],

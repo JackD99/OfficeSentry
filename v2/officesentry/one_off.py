@@ -29,7 +29,7 @@ from . import client_portal, delivery, issued, mail_access, mailer, once, store
 from .checks import RULES
 from .mailer import Email, MailError
 from .report_access import sent_report_capabilities, view_kind
-from .reports import answers, borrowed, branding, data_reports, findings_report, views
+from .reports import answers, borrowed, branding, data_reports, findings_report, pdf_choice, views
 from .snapshot import TenantSnapshot
 from .text import plural
 from .times import ISO
@@ -214,7 +214,19 @@ def _named(conn, tenant, report) -> tuple[int, list[str]]:
 
 
 def make(
-    app, conn, tenant, *, key: str, view: views.View, on=None, contact_ids, fmt: str, subject: str, message: str, user
+    app,
+    conn,
+    tenant,
+    *,
+    key: str,
+    view: views.View,
+    on=None,
+    contact_ids,
+    fmt: str,
+    subject: str,
+    message: str,
+    user,
+    pdf: str = "",
 ) -> int:
     """Build the report's files and keep them, ready to look at. Returns the draft's id, or raises ``Refused``."""
     from .web.printing import cap_rows  # the web package imports delivery
@@ -238,7 +250,16 @@ def make(
     capped = cap_rows(report)
     files = []
     if fmt in ("pdf", "both"):
-        page = delivery._pdf(app, "reports/detail.html", report=capped, **({"day": past} if past else {}))
+        page = delivery._pdf(
+            app,
+            conn,
+            "reports/detail.html",
+            pdf_choice.parse(pdf),
+            links=not to_client,
+            no_sheet=fmt == "pdf",
+            report=capped,
+            **({"day": past} if past else {}),
+        )
         files.append((f"{stem}.pdf", "application/pdf", page))
     if fmt in ("xlsx", "both"):
         files.append((f"{stem}.xlsx", delivery.XLSX, data_reports.to_xlsx(report, brand=branding.load(conn))))
@@ -257,14 +278,15 @@ def make(
     with store.atomic(conn):
         prune(conn, now)
         draft_id = conn.execute(
-            "INSERT INTO report_drafts (tenant_id, report_key, query, on_day, format, contacts, subject, message,"
-            " about, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO report_drafts (tenant_id, report_key, query, on_day, format, pdf, contacts, subject, message,"
+            " about, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 tenant["id"],
                 key,
                 view.query(),
                 past.on.isoformat() if past else None,
                 fmt,
+                pdf,
                 json.dumps([c["id"] for c in contacts]),
                 subject,
                 message.strip()[:MESSAGE_MAX],

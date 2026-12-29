@@ -6,6 +6,8 @@
     It names nothing they don't need: no staff, no internals. -#}
 {% extends "reports/_layout.html" %}
 {% import "reports/_components.html" as ui with context %}
+{% set client_of = tenant %}
+{% set paperwork = true %}
 {% set compact_cover = true %}
 {% set document = true %}
 
@@ -108,6 +110,11 @@
   {% else %}
   <p class="section-intro">{{ brand.sender_first }} will send you the approval link separately.</p>
   {% endif %}
+  {% if link and rest %}
+  <h3 class="sub-head">{{ 'One more app' if rest|length == 1 else 'Two more apps' }}, approved the same way</h3>
+  <p class="section-intro">{% if no_way_back %}Open each link and press <strong>Accept</strong>.{% else %}The page you land on leads to {{ 'it' if rest|length == 1 else 'each of them' }}: press <strong>Continue</strong>, then <strong>Accept</strong>.{% endif %} They're apart because Microsoft has some organisations refuse them. If yours does, the rest still works.</p>
+  <ul class="pack-list">{% for a in rest %}<li><strong>{{ a.app }}</strong> reads {{ a.reads }}.{% if no_way_back %} <span class="pack-link"><a href="{{ a.link }}">{{ a.link|breakable }}</a></span>{% endif %}</li>{% endfor %}</ul>
+  {% endif %}
 </section>
 
 <section class="doc-section keep">
@@ -132,6 +139,14 @@
   </table></div>
 </section>
 
+{% if extra %}
+<section class="doc-section">
+  <h2>The names it keeps</h2>
+  <p class="section-intro">Behind some figures, {{ brand.sender_first }} also keeps who or what they're about. It can be switched off for you, and what was kept deleted: just ask.</p>
+  <ul class="pack-list">{% for item in extra %}<li>{{ item.said }}{% if item.with_addon %} Only once you've approved the app that reads your audit log.{% endif %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
 <section class="doc-section keep">
   <h2>What it never opens</h2>
   <h3 class="sub-head">It has no permission to read</h3>
@@ -143,7 +158,7 @@
 
 <section class="doc-section keep">
   <h2>Removing the access</h2>
-  <p class="section-intro">You can take it away at any time. Office Sentry can't sign in again from then on, and a sign-in it already has runs out by itself, usually within 90 minutes. An add-on you approved separately is an app of its own, so delete that one too. In the Microsoft Entra admin centre:</p>
+  <p class="section-intro">You can take it away at any time. Office Sentry can't sign in again from then on, and a sign-in it already has runs out by itself, usually within 90 minutes. If you approved the apps for your audit log or Defender for Endpoint, delete those too. In the Microsoft Entra admin centre:</p>
   <ol class="pack-steps">
     <li><strong>Roles and admins</strong> → <strong>Global Reader</strong>: select {{ app }} and choose <strong>Remove assignments</strong>.</li>
     <li><strong>Enterprise applications</strong>: open {{ app }}, choose <strong>Properties</strong>, then <strong>Delete</strong>.</li>

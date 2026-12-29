@@ -215,7 +215,7 @@ def test_a_role_somebody_named_keeps_its_name(client, db, connection_id):
     assert ">Client portal<" in page and ">Client viewer<" in page
 
 
-@pytest.mark.parametrize("path", ["/manage", "/client-portal", "/seats/rules", "/schedules"])
+@pytest.mark.parametrize("path", ["/manage", "/client-portal", "/seats/rules", "/schedules", "/overrides", "/answers"])
 def test_a_companys_pages_dont_call_it_a_client(client, db, connection_id, path):
     own = store.create_tenant(db, "Northwind Traders", "northwind.onmicrosoft.com", connection_id)
     seed.seed_tenant(db, own)

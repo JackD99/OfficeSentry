@@ -131,7 +131,7 @@
 {% set TAB_OF = {
   'data': 'reports', 'evidence': 'reports', 'review': 'reports', 'history': 'reports', 'designs': 'reports',
   'schedules': 'emails', 'projects': 'findings', 'own_checks': 'findings', 'grade': 'overview', 'seats': 'overview', 'renewals': 'overview', 'collection': 'settings', 'manage': 'settings',
-  'client_sign_in': 'settings', 'audit_addon': 'settings', 'defender_app': 'settings', 'azure': 'settings', 'extra_data': 'settings', 'documentation': 'settings', 'client_portal': 'settings', 'overrides': 'settings', 'client_home': 'overview',
+  'client_sign_in': 'settings', 'audit_addon': 'settings', 'defender_app': 'settings', 'azure': 'settings', 'extra_data': 'settings', 'documentation': 'settings', 'client_portal': 'settings', 'overrides': 'settings', 'answers': 'settings', 'client_home': 'overview',
   'activity': 'changes', 'timeline': 'changes', 'mailboxes': 'users', 'group_pages': 'users', 'site_pages': 'users',
 } %}
 
@@ -230,14 +230,11 @@
   {% if can('users.manage') and can_open('client_access.page', tenant_id=tenant.id) %}{% set _ = pages.append(('client_sign_in', 'Client sign-in', url_for('client_access.page', tenant_id=tenant.id))) %}{% endif %}
   {% if can('reports.security', tid) %}{% set _ = pages.append(('client_portal', 'Client portal', url_for('client_portal.client', tenant_id=tenant.id))) %}{% endif %}
   {% if can_open('client_overrides.page', tenant_id=tid) %}{% set _ = pages.append(('overrides', 'Defaults and overrides', url_for('client_overrides.page', tenant_id=tenant.id))) %}{% endif %}
-  {#- The add-on's page says where this client has got with it (On, Sent, ...), so it's seen without opening it: nothing
-      is read while the client is archived or cut off, so then it says nothing. -#}
-  {% if audit_addon_on() and can('clients.manage', tid) %}{% set addon_page = ('audit_addon', 'Audit log add-on', url_for('audit_addon.client', tenant_id=tenant.id)) %}{% set _ = pages.append(addon_page if tenant.archived_at else addon_page + (audit_addon_state(tenant.id),)) %}{% endif %}
-  {% if defender_app_on() and can('clients.manage', tid) %}{% set _ = pages.append(('defender_app', 'Defender for Endpoint', url_for('defender_app.client', tenant_id=tenant.id), defender_app_state(tenant.id))) %}{% endif %}
+  {% if can_open('standard_answers.client', tenant_id=tid) %}{% set _ = pages.append(('answers', 'Standard answers', url_for('standard_answers.client', tenant_id=tenant.id))) %}{% endif %}
   {#- Azure's page too, once it's been switched on; until then it's only a link. -#}
   {% if can('clients.manage', tid) %}{% set azure = azure_state(tenant.id) %}{% set azure_page = ('azure', 'Azure', url_for('azure.client', tenant_id=tenant.id)) %}{% set _ = pages.append(azure_page if tenant.archived_at or azure.key == 'off' else azure_page + (azure,)) %}{% endif %}
-  {#- What's kept only once the client has been told (extra_data.py). -#}
-  {% if can('clients.manage', tid) %}{% set _ = pages.append(('extra_data', 'Extra data', url_for('extra_data.client', tenant_id=tenant.id))) %}{% endif %}
+  {#- Its extra detail, audit log and Defender: one page, with a page behind it for each of the last two. -#}
+  {% if can('clients.manage', tid) %}{% set _ = pages.append(('extra_data', "What's collected", url_for('extra_data.client', tenant_id=tenant.id))) %}{% endif %}
   {#- Its record in Hudu or IT Glue, once one is connected. -#}
   {% if can('settings.manage', tid) %}{% set doc = documentation_state(tenant.id) %}{% if doc %}{% set _ = pages.append(('documentation', 'Documentation', url_for('documentation.client', tenant_id=tenant.id), doc)) %}{% endif %}{% endif %}
 {% endif %}
@@ -245,7 +242,7 @@
 {% if pages|length < 2 %}{% set pages = [] %}{% endif %}
 {% if pages %}
 <nav class="tab-pages" aria-label="{{ {'changes': 'Changes', 'users': 'People'}.get(tab, 'Settings') }}">
-  {% for page in pages %}<a href="{{ page[2] }}"{% if page[0] == active %} class="active" aria-current="page"{% endif %}>{{ page[1] }}{% if page|length > 3 %} <span class="pill {{ page[3].tone }}">{{ page[3].label }}</span>{% endif %}</a>{% endfor %}
+  {% for page in pages %}<a href="{{ page[2] }}"{% if page[0] == ('extra_data' if active in ('audit_addon', 'defender_app') else active) %} class="active" aria-current="page"{% endif %}>{{ page[1] }}{% if page|length > 3 %} <span class="pill {{ page[3].tone }}">{{ page[3].label }}</span>{% endif %}</a>{% endfor %}
 </nav>
 {% endif %}
 {#- Its own period, not the chosen dates, so it says so. -#}
@@ -267,6 +264,7 @@
 {%- if can_open(href) %}<a href="{{ href }}"{{ attrs }}>{{ text }}</a>{% elif attrs %}<span{{ attrs }}>{{ text }}</span>{% else %}{{ text }}{% endif -%}
 {%- endmacro %}
 
+{% from "_pdf_menu.html" import pdf_part %}
 {# One "Download" control for a page's formats. links: [(label, href, title)]; only the ones the person
    opens are drawn (can_open), and nothing when that's none of them. A link without a title gets its
    format's usual one (DOWNLOAD_TIPS), so every page explains its formats the same way.
@@ -275,7 +273,8 @@
 {% set DOWNLOAD_TIPS = {'PDF': 'This page as a PDF', 'XLSX': 'This page as a spreadsheet', 'CSV': 'This table as CSV'} %}
 {% macro downloads(links, label='Download', menu=true) -%}
 {%- set shown = [] %}{% for link in links if link[1].startswith('#') or can_open(link[1]) %}{% set _ = shown.append(link) %}{% endfor %}
-{%- if menu and shown|length == 1 %}
+{%- set choices = shown|length == 1 and pdf_menu(shown[0][1]) %}
+{%- if menu and shown|length == 1 and not choices %}
 {%- set format, href, title = shown[0] %}<a class="btn sm" href="{{ href }}" title="{{ title or DOWNLOAD_TIPS.get(format, '') }}">{{ icon('download') }} {{ label }} <span>{{ format }}</span></a>
 {%- elif shown and not menu %}
 <div class="downloads{{ ' downloads-wide' if shown|length > 1 }}" role="group" aria-label="{{ label }}">
@@ -283,11 +282,12 @@
   {% for format, href, title in shown %}{% set title = title or DOWNLOAD_TIPS.get(format, '') %}<a href="{{ href }}"{% if title %} title="{{ title }}"{% endif %}>{{ format }}</a>{% endfor %}
 </div>
 {%- endif %}
-{%- if shown|length > 1 %}
+{%- if shown|length > 1 or choices %}
 <details class="menu downloads-menu{{ ' always' if menu }}">
   <summary class="btn sm">{{ icon('download') }} <span class="word">{{ label }}</span>{{ icon('chevron', 'chev') }}</summary>
   <div class="menu-panel">
-    {% for format, href, title in shown %}{% set title = title or DOWNLOAD_TIPS.get(format, '') %}<a href="{{ href }}"><strong>{{ format }}</strong>{% if title %}<span>{{ title }}</span>{% endif %}</a>
+    {% for format, href, title in shown %}{% set title = title or DOWNLOAD_TIPS.get(format, '') %}{% set m = pdf_menu(href) %}{% if m %}{{ pdf_part(m, format, title) }}{% else %}<a href="{{ href }}"><strong>{{ format }}</strong>{% if title %}<span>{{ title }}</span>{% endif %}</a>{% endif %}
+
     {% endfor %}
   </div>
 </details>

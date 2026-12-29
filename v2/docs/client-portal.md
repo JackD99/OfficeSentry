@@ -82,7 +82,7 @@ their lists of people, mailboxes, groups and sites, and of the page for each one
 they agree with their home page and review. Your team's own pages still list it.
 
 When something your team found is kept from a client this way, or because nobody picked its report, their home page, review
-and Findings page say *This report leaves out some of what we found. Ask us about it.* They never say what it was, and
+and Findings page say *Some of what we found isn't listed in this copy. We're keeping track of it, and can go through it with you.* They never say what it was, and
 never call things in good shape because of what they leave out. Before a month is approved, somebody decides about each
 critical or high problem the client won't see: put it in that month's review, or leave it out and say why. The reason is
 for your team only.
@@ -116,7 +116,7 @@ again.
 
 A client's **Settings → Client portal** opens with what each of its people is really shown, not just what's ticked. That
 depends on their role, their own access and how they sign in too. It says when a role keeps back something you've ticked, and
-when a report needs the audit log add-on or Azure, and it's off. Only people who manage users see the names; everyone else sees how many.
+when a report needs the audit log or Azure, and it's off. Only people who manage users see the names; everyone else sees how many.
 
 ## Before anyone sees more, or less
 

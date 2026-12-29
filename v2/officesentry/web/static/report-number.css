@@ -1,0 +1,44 @@
+/* The One number style of a PDF report: one page, the figure that matters most as large as it goes, then what to do.
+   Archivo throughout. --deep is the MSP's colour, dark enough for white words (styles.css). */
+@font-face { font-family: Black; src: url("fonts/ArchivoHeavy-850-latin.woff2") format("woff2"); font-weight: 900; }
+@font-face { font-family: "Black Ext"; src: url("fonts/ArchivoHeavy-850-latin-ext.woff2") format("woff2"); font-weight: 900; }
+@font-face { font-family: Text; src: url("fonts/Archivo-450-latin.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: Text; src: url("fonts/Archivo-650-latin.woff2") format("woff2"); font-weight: 700; }
+@font-face { font-family: "Text Ext"; src: url("fonts/Archivo-450-latin-ext.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "Text Ext"; src: url("fonts/Archivo-650-latin-ext.woff2") format("woff2"); font-weight: 700; }
+@page { size: A4; margin: 12mm 14mm 16mm; @bottom-left { content: string(foot); font: 8pt Text, "Text Ext", sans-serif; color: #55616d; } @bottom-right { content: counter(page); font: 700 9pt Text, sans-serif; color: #16202b; } }
+@page letter { margin: 23mm 14mm 18mm; @bottom-left { content: none; } @bottom-right { content: none; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 11pt/1.42 Text, "Text Ext", sans-serif; color: #16202b; }
+p, h1, h2, h3, table { margin: 0; padding: 0; } b { font-weight: 700; } a { color: inherit; } svg { display: block; }
+.strings { height: 0; overflow: hidden; } .strings .f { string-set: foot content(); }
+.mast { display: flex; justify-content: space-between; align-items: center; column-gap: 8mm; } .mast .msp { flex: 1; font-size: 15pt; font-weight: 700; } .mast img { max-height: 10mm; max-width: 50mm; } .mast .theirs { max-height: 9mm; max-width: 40mm; } .mast p { text-align: right; font-size: 9.4pt; line-height: 1.35; }
+
+.main { margin: 7mm -14mm 0; padding: 11mm 14mm 10mm; background: var(--deep); color: #fff; break-inside: avoid; }
+.for { font-size: 13pt; font-weight: 700; }
+.figure { font: 900 88pt/0.9 Black, "Black Ext", sans-serif; letter-spacing: -0.045em; margin: 8mm 0 5mm -1mm; }
+.f1, .f2, .f3 { font-size: 250pt; line-height: 0.8; margin: 13mm 0 10mm -4mm; } .f4 { font-size: 200pt; line-height: 0.82; margin-top: 11mm; } .f5 { font-size: 165pt; line-height: 0.85; } .f6 { font-size: 140pt; line-height: 0.86; } .f7 { font-size: 122pt; } .f8 { font-size: 108pt; }
+.figure.words { font-size: 68pt; line-height: 0.95; }
+.f11, .f12, .f13, .f14 { font-size: 64pt; }
+h1 { font-size: 23pt; line-height: 1.15; font-weight: 700; letter-spacing: -0.015em; } h1::first-letter { text-transform: uppercase; } .foot { font-size: 12pt; margin-top: 1mm; }
+.deck { font-size: 15pt; line-height: 1.35; margin-top: 6mm; max-width: 160mm; }
+.main .cut { color: #fff; font-size: 9.6pt; margin-top: 4mm; }
+
+.parts { margin: 8mm 0 0; break-inside: avoid; } .parts .bar { width: 100%; height: 12mm; } .key { display: flex; flex-wrap: wrap; column-gap: 8mm; row-gap: 1mm; margin-top: 3mm; font-size: 10pt; } .key i { display: inline-block; width: 3mm; height: 3mm; margin-right: 1.6mm; }
+.c-red { background: #d9480f; } .c-critical { background: #c0261a; } .c-amber { background: #c58a1e; } .c-blue { background: #7fa3c7; } .c-slate { background: #a3b0bd; } .c-teal { background: #0f766e; } .c-free { background: #e3e9ee; }
+.also { display: flex; column-gap: 8mm; margin-top: 8mm; break-inside: avoid; } .also > div { flex: 1 1 0; min-width: 0; } .also b { display: block; font: 900 30pt/1 Black, "Black Ext", sans-serif; letter-spacing: -0.03em; } .also b.long { font-size: 17pt; line-height: 1.15; } .also p { margin-top: 1mm; font-size: 10.4pt; }
+
+.next { margin-top: 9mm; break-inside: avoid; } h2 { font-size: 17pt; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 3mm; } .next > div { display: flex; column-gap: 7mm; } .next > div > div { flex: 1 1 0; min-width: 0; border-top: 1.4pt solid #16202b; padding-top: 2.6mm; }
+h3 { font-size: 12.4pt; line-height: 1.25; font-weight: 700; } .next p { font-size: 9.8pt; line-height: 1.4; margin-top: 1.6mm; }
+.cut { font-size: 9pt; color: #4a5966; margin-top: 3mm; }
+.ending { break-inside: avoid; margin-top: 8mm; font-size: 8.2pt; line-height: 1.36; color: #4a5966; } .ending h3 { font-size: 9.6pt; color: #16202b; margin-bottom: 1.4mm; } .notices { columns: 3; column-gap: 6mm; font-size: 8pt; line-height: 1.32; } .notices p { margin-bottom: 1.4mm; } .ending > p { margin-top: 1.4mm; }
+
+.letter { page: letter; break-after: page; font-size: 11.4pt; line-height: 1.5; } .letter.long { font-size: 10pt; line-height: 1.42; } .letter p { margin-bottom: 4.5mm; max-width: 150mm; }
+.letter-head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1.4pt solid #16202b; padding-bottom: 4mm; margin: -8mm 0 14mm; } .letter-head img { max-height: 14mm; max-width: 65mm; } .letter-head .msp { font-size: 17pt; font-weight: 700; } .letter-contact { font-size: 9.4pt; line-height: 1.35; text-align: right; }
+.letter-about { font-size: 17pt; line-height: 1.2; font-weight: 700; } .letter-sign { margin-top: 7mm; break-inside: avoid; } .letter-sign p { margin: 0; } .signature { display: block; max-height: 18mm; max-width: 60mm; margin: 2mm 0; } .signature-space { height: 16mm; } .signer { font-weight: 700; }
+.letter-foot { position: absolute; bottom: -7mm; left: 0; right: 0; font-size: 8.4pt; line-height: 1.4; color: #4a5966; border-top: 0.4pt solid #b9c1c9; padding-top: 2mm; }
+.print-bar { display: flex; gap: 8px; align-items: center; padding: 12px; } @media print { .print-bar { display: none; } }
+
+/* Set closer, so it stays the one page it's meant to be (export.py). */
+.tight .main { padding: 8mm 14mm 7mm; margin-top: 5mm; } .tight .figure { font-size: 96pt; line-height: 0.88; margin: 6mm 0 4mm -1mm; } .tight .figure.words, .tight .f11, .tight .f12, .tight .f13, .tight .f14 { font-size: 54pt; } .tight .f1, .tight .f2, .tight .f3 { font-size: 170pt; line-height: 0.82; } .tight .f4, .tight .f5 { font-size: 135pt; } .tight .deck { font-size: 13pt; margin-top: 4mm; } .tight h1 { font-size: 19pt; }
+.tight .parts, .tight .also, .tight .next { margin-top: 6mm; } .tight h3 { font-size: 11.4pt; } .tight .next p { font-size: 9.2pt; line-height: 1.34; } .tight .ending { margin-top: 5mm; line-height: 1.28; } .tight .notices { line-height: 1.24; }

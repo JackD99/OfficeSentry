@@ -6,18 +6,28 @@ Open the client, then **Settings → Defaults and overrides**. Each setting show
 
 A setting you haven't changed for a client keeps following the default, so a later change to the default reaches it. One you have changed stays as it is. The page for all clients lists the clients that differ.
 
+To go straight there, open the page for all clients, choose a client under **Make an exception for** and press **Open**.
+
 ## What can differ
 
 | Setting | For all clients, on | Notes |
 |---|---|---|
 | What its people can see | Client portal | Set on the client's own **Client portal** page. A client group can have a choice too ([Client portal](client-portal.md)) |
 | Who its people contact | Branding | Name, email and phone go together, so a client never sees half of each |
+| The letter, logo and wording on its reports | Report covers and wording | Set on a page of its own ([Report covers and wording](report-covers.md)) |
 | How long its history is kept | Data retention | Every period except run logs and the activity log |
 | Which new findings and changes send an alert | Alerts | Where alerts go is the same for all clients |
 | Which new findings make a ticket | Autotask PSA | Shown once Autotask tickets are on |
 | Which new findings make a ticket in ConnectWise or HaloPSA | ConnectWise PSA, HaloPSA | Shown once its tickets are on |
 | What counts as a seat | What counts as a seat | Set on the client's own **Seats to bill** page ([Seats to bill](seats-to-bill.md)) |
 | How often it's read | Data collection | Whether its security data is read through the day as well ([How often clients are read](how-often-clients-are-read.md)) |
+| Its answers on insurance and supplier forms | Standard answers | Set on the client's own **Standard answers** page ([Standard answers](standard-answers.md)) |
+| Alerts when its data can't be read, when that works again and when its report is ready | Alerts | Also when its files and mailbox alerts go out, and whether its changes are emailed to your team contacts too |
+| Which alerts make a ticket, its priority, where it goes, when it's due and what it says | Autotask PSA, ConnectWise PSA, HaloPSA | The ConnectWise board is the same for all clients. If your PSA no longer offers a choice, the client goes back to the default |
+| Price of a new laptop, and how old one is when it's replaced | Licence prices | For its laptop replacement plan and year plan |
+| Whether phone numbers show in full | Data retention | In its reports, emailed copies and search |
+| What its record in Hudu or IT Glue says | Hudu and IT Glue | Shown once one is connected |
+| Whether auditor links can be used | Auditor links | A client can only be left out. That stops the links it already has |
 | Licence margin | Licence prices | The same margin that page shows |
 | Whether its domain names are looked up | Domain lookups | A client can only be left out ([Domain names](domain-names.md)) |
 | Whether AI assistants may read it | API | Every client has its own answer, so there's no default to go back to. Set on the client's **Manage** page ([AI assistants](mcp.md)) |

@@ -1,4 +1,4 @@
-"""Activity: the admin changes in the audit log add-on's feed, for clients who have been told they're kept: sites and
+"""Activity: the admin changes in the audit log's feed, unless they're switched off for the client: sites and
 labels, mailboxes and lists, and Exchange's settings. ``admin_log_tables.py`` has the rows."""
 
 from __future__ import annotations

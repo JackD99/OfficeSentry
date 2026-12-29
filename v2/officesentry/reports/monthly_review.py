@@ -14,7 +14,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import accumulate
 
-from .. import client_portal, day_pictures, first_read, first_reports, grades
+from .. import client_portal, day_pictures, first_read, first_reports, grades, mfa_people
 from ..changes import Change, all_changes
 from ..checks import SEVERITY_RANK, Finding, RuleResult, evaluate
 from ..codeversion import code_version as _code_version
@@ -193,6 +193,7 @@ class Report:
     stage: first_reports.Stage | None = None
     first_report: bool = False  # history starts inside this period, so there's nothing to compare with
     never_read: bool = False  # nothing has ever been collected for the client
+    secure_score: list = field(default_factory=list)  # (day, percent), what ``secure_score_chart`` is drawn from
     months: list[MonthCount] = field(default_factory=list)  # oldest first, ending with this month
     fixed: list[FixedGroup] = field(default_factory=list)  # most fixed first
     read_at: Callable[[str], str | None] | None = None  # a check's key -> when the data behind it was collected
@@ -217,8 +218,9 @@ class Report:
         """Found and fixed by month, once there are two months with data; "" before."""
         return self.months_columns()
 
-    def months_columns(self, height: int = 170) -> str:
-        """``months_chart`` drawn ``height`` high (the two-page summary draws it lower, to stay two pages)."""
+    def months_columns(self, height: int = 170, width: int = 640) -> str:
+        """``months_chart`` drawn ``height`` high (the two-page summary draws it lower, to stay two pages). A narrower
+        drawing has larger words once it fills its place."""
         known = [m for m in self.months if m.found is not None]
         if len(known) < 2:
             return ""
@@ -230,6 +232,7 @@ class Report:
             label=f"Findings found and fixed each month since {known[0].month:%B %Y}",
             series=("Found", "Fixed"),
             height=height,
+            width=width,
         )
 
     @property
@@ -320,6 +323,12 @@ def _kpi(snap: TenantSnapshot, key: str, label: str, now: datetime, start: datet
     since = (now - timedelta(days=SPARK_DAYS)).strftime(ISO)
     daily = {ts[:10]: v for ts, v in history if ts >= since}  # each day's last value
     return Kpi(key, label, value, previous=previous, history=[[d, daily[d]] for d in sorted(daily)], **kwargs)
+
+
+def _mfa_note(snap: TenantSnapshot) -> str:
+    """What the figure for MFA leaves out because nobody can say whose it is."""
+    found = mfa_people.of(snap)
+    return found.aside if found and found.checked else ""
 
 
 def _secure_score_points(snap: TenantSnapshot) -> list[tuple[date, float]]:
@@ -461,7 +470,7 @@ def build(
     stale = by_key["stale_users"]
     kpis = [
         _kpi(snap, "secure_score.pct", "Secure Score", now, period_start, unit="%"),
-        _kpi(snap, "mfa.registered_pct", "Users with MFA", now, period_start, unit="%"),
+        _kpi(snap, "mfa.registered_pct", "Users with MFA", now, period_start, unit="%", note=_mfa_note(snap)),
         _kpi(snap, "admins.privileged_principals", "Privileged accounts", now, period_start, better="down"),
         _kpi(snap, "users.licensed", "Licensed users", now, period_start, better="none"),
         Kpi(
@@ -509,6 +518,7 @@ def build(
         results=results,
         licences=licences,
         secure_score_chart=line_chart(points, label="Secure Score over time"),
+        secure_score=points,
         freshness=freshness,
         counts=counts,
         period_start=period_start,

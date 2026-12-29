@@ -10,9 +10,9 @@ from playwright.sync_api import expect
 
 from tests.browser.test_pages import _axe
 
-MAIN = ["/today", "/upcoming", "/clients", "/", "/reports", "/library"]
+MAIN = ["/today", "/upcoming", "/", "/reports"]
 MORE = ["/seats", "/bills", "/emails"]
-NO_KEY = ["/clients", "/today", "/upcoming", "/bills"]  # may have no shortcut, which marks the rest
+NO_KEY = ["/clients", "/today", "/upcoming", "/reports", "/bills"]  # may have no shortcut, which marks the rest
 ORDER = [*MAIN, *MORE]
 
 
@@ -47,8 +47,8 @@ def _places(page) -> list[str]:
 @pytest.mark.parametrize("layout", ["compare", "previous"])
 def test_the_same_places_in_the_same_order_at_every_width(browser, site, layout):
     with signed_in(browser, site, layout, 1366) as (page, url, _, save):
-        save("/account/home", home="clients")  # "Home" beside the longest name
-        longest = [*MAIN, *MORE, "/admin/settings"]
+        save("/account/home", home="clients")  # "Home" beside Planning, which opens on it
+        longest = ["/today", "/clients", "/", "/reports", *MORE, "/admin/settings"]
         for width in (320, 390, 640, 641, 720, 960, 961, 1025, 1064, 1121, 1279, 1280, 1366):
             page.set_viewport_size({"width": width, "height": 844})
             page.goto(url + "/upcoming")
@@ -167,7 +167,7 @@ def test_a_folded_entry_shows_its_name(browser, site):
         page.locator("[data-fold]").click()
         entry = page.locator(".sidebar .nav a[href='/upcoming']")
         name = entry.locator("span").first
-        expect(entry).to_have_accessible_name("Coming up")
+        expect(entry).to_have_accessible_name("Planning")
         assert name.bounding_box()["width"] < 2
         entry.hover()
         assert name.bounding_box()["width"] > 40 and name.bounding_box()["x"] > 55

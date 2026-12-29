@@ -7,10 +7,11 @@ import re
 
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
-from .. import alerts, outside_services, tasks
+from .. import alerts, client_settings, outside_services, tasks
 from ..db import audit, transaction, utcnow
 from ..documentation import content, sync, tools, work
 from ..documentation import settings as saved
+from . import client_overrides
 from .access import needs, opens_on, tenant_or_404, visible_tenants
 from .confirm import confirm_first
 from .current import app_config, app_vault
@@ -81,6 +82,7 @@ def settings():
         not_emptied=sum(1 for r in leftovers if r["what"] == sync.EMPTY and r["problem"] and not r["retry_at"]),
         listed_name=listed_name,
         check=_check(s),
+        differing=client_overrides.differing(client_settings.PARTS_KEY),
     )
 
 
@@ -184,11 +186,15 @@ def parts():
         flash("Choose at least one part, or switch clients off instead.", "error")
         return _back("sends")
     added = [k for k in chosen if k not in saved.chosen_parts(saved.load(g.db))]
-    # Nobody sends what they couldn't look at first.
+    # Nobody sends what they couldn't look at first. A client with parts of its own keeps them.
+    own = client_settings.every(g.db, (client_settings.PARTS_KEY,))
     closed = [
         t["name"]
         for t in visible_tenants(g.db, g.user)
-        if (row := saved.client(g.db, t["id"])) and row["on_at"] and not _opens_all(t["id"], added)
+        if t["id"] not in own
+        and (row := saved.client(g.db, t["id"]))
+        and row["on_at"]
+        and not client_overrides.opens_parts(t["id"], added)
     ]
     if closed:
         flash(f"Your account can't open everything you ticked for {_names(closed)}, so ask someone who can.", "error")
@@ -204,11 +210,6 @@ def parts():
 
 def _names(names: list[str]) -> str:
     return ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
-
-
-def _opens_all(tenant_id: int, parts) -> bool:
-    opens = opens_on(tenant_id)
-    return all(opens(report) for part in parts for report in content.PARTS[part].reports)
 
 
 def _company(text: str, by_id: dict, by_name: dict):
@@ -244,7 +245,6 @@ def match():
         by_name.setdefault(c["name"].lower(), []).append(c)
     tenants, matched = visible_tenants(g.db, g.user), saved.clients(g.db)
     used = {t["id"]: matched[t["id"]]["company_id"] for t in tenants if t["id"] in matched}
-    parts = saved.chosen_parts(saved.load(g.db))
     changed, unknown, busy, closed, ask = 0, [], [], [], []
     # Only the clients this person sees, whatever the form names.
     for tenant in tenants:
@@ -265,7 +265,12 @@ def match():
             continue
         if company and current and company["company_id"] == current["company_id"]:
             continue
-        if company and current and current["on_at"] and not _opens_all(tid, parts):
+        if (
+            company
+            and current
+            and current["on_at"]
+            and not client_overrides.opens_parts(tid, saved.chosen_parts(saved.load(g.db, tid)))
+        ):
             closed.append(tenant["name"])
             continue
         wanted = company["company_id"] if company else "none"
@@ -319,7 +324,7 @@ def leftover(leftover_id: int):
 @needs("settings.manage", kind="staff")
 def client(tenant_id: int):
     t = tenant_or_404(tenant_id)
-    s = saved.load(g.db)
+    s = saved.load(g.db, t["id"])
     row = saved.client(g.db, t["id"])
     record = _record(t, s)
     opens = opens_on(t["id"])
@@ -342,6 +347,7 @@ def client(tenant_id: int):
         left=sync.left_by(g.db, t),
         choices=sync.CHOICES.get(row["stopped"], ()) if row else (),
         rows_left_out=content.MORE,
+        own_parts=client_settings.PARTS_KEY in client_settings.own(g.db, t["id"], (client_settings.PARTS_KEY,)),
     )
 
 
@@ -364,10 +370,10 @@ def _to_client(t):
 @confirm_first("send this client's details to your documentation tool")
 def switch_on(tenant_id: int):
     t = tenant_or_404(tenant_id)
-    s = saved.load(g.db)
+    s = saved.load(g.db, t["id"])
     if not saved.ready(s) or saved.client(g.db, t["id"]) is None:
         flash("Connect the tool, make the record type and match this client to a company first.", "error")
-    elif not _opens_all(t["id"], saved.chosen_parts(s)):
+    elif not client_overrides.opens_parts(t["id"], saved.chosen_parts(s)):
         # Nobody sends what they couldn't look at first.
         flash("Your account can't open every part of this client's record, so ask someone who can.", "error")
     else:
@@ -386,7 +392,7 @@ def switch_on(tenant_id: int):
 def same_company(tenant_id: int):
     t = tenant_or_404(tenant_id)
     row = saved.client(g.db, t["id"])
-    if not _opens_all(t["id"], saved.chosen_parts(saved.load(g.db))):
+    if not client_overrides.opens_parts(t["id"], saved.chosen_parts(saved.load(g.db, t["id"]))):
         flash("Your account can't open every part of this client's record, so ask someone who can.", "error")
     # The name they were shown: it may have changed again since.
     elif row is None or request.form.get("name") != row["name_now"]:
@@ -403,7 +409,7 @@ def decide(tenant_id: int):
     """What to do about a record somebody changed, moved or deleted."""
     t = tenant_or_404(tenant_id)
     do = request.form.get("do", "")
-    if not _opens_all(t["id"], saved.chosen_parts(saved.load(g.db))):
+    if not client_overrides.opens_parts(t["id"], saved.chosen_parts(saved.load(g.db, t["id"]))):
         flash("Your account can't open every part of this client's record, so ask someone who can.", "error")
     elif sync.decide(g.db, t, do, g.user["username"]):
         flash("Saved. Office Sentry looks at it again in the next few minutes.", "success")

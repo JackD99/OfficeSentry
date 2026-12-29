@@ -12,6 +12,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 
 from .. import (
     ai_tools,
+    client_settings,
     delivery,
     findings,
     first_reports,
@@ -49,13 +50,14 @@ from ..reports import (
     unsure,
     views,
 )
-from ..reports.monthly_review import SUMMARY_STEM, build, client_copy, seen_by
+from ..reports.monthly_review import build, client_copy, seen_by
 from ..reports.rows import ByKey
 from ..severity import SEVERITY_RANK
 from ..snapshot import TenantSnapshot
 from ..text import plural
 from . import (
     as_of,
+    client_overrides,
     client_reports,
     expected_changes,
     follow,
@@ -112,6 +114,7 @@ SETTINGS_PAGES = (  # what the library's search finds besides reports and tenant
     ("email.settings", "Email delivery", "smtp mail send graph"),
     ("alerts.settings", "Alerts", "teams slack webhook notifications"),
     ("branding.settings", "Branding", "logo colours msp name report footer support contact favicon"),
+    ("stationery.settings", "Report covers and wording", "cover letter signature legal disclaimer company number"),
     ("admin.users", "Users", "people access roles accounts sign-in"),
 )
 
@@ -332,17 +335,15 @@ def _client_copy(tenant, extras: dict):
 @bp.get("/tenants/<int:tenant_id>/report.pdf")
 @needs("reports.security", "export")
 def tenant_report_pdf(tenant_id: int):
-    """The monthly review PDF; ``?appendix=0`` is the two summary pages only."""
+    """The monthly review PDF, in the style asked for (``pdf_choices.py``)."""
     t = tenant_or_404(tenant_id)
-    appendix = request.args.get("appendix") != "0"
     if (wait := not_ready(t)) is not None:
         return wait
-    name = _filename(t, "pdf")[:-4] if appendix else _filename(t, "pdf")[:-4].replace("security-review", SUMMARY_STEM)
     extras = report_extras(t, page=False)
     resp = pdf_response(
-        "reports/monthly_review.html", name, report=_client_copy(t, extras), appendix=appendix, **extras
+        "reports/monthly_review.html", _filename(t, "pdf")[:-4], report=_client_copy(t, extras), **extras
     )
-    audit(g.db, g.user["username"], "report_downloaded", t["id"], "pdf" if appendix else "pdf summary")
+    audit(g.db, g.user["username"], "report_downloaded", t["id"], "pdf summary" if g.pdf_style == "summary" else "pdf")
     return resp
 
 
@@ -415,6 +416,8 @@ def evidence_answer(tenant_id: int, key: str):
     if not re.fullmatch(r"[a-z0-9_-]+", anchor):
         anchor = f"answer-{key}"
     back = url_for("evidence.scheme_page", tenant_id=t["id"], scheme=scheme, show=_show()) + f"#{anchor}"
+    if request.form.get("from") == "answers":  # the client's page with every question
+        back = url_for("standard_answers.client", tenant_id=t["id"], _anchor=f"answer-{key}")
     # Which saved answer the page showed: one saved since by somebody else is never replaced unseen.
     seen, action = request.form.get("seen"), request.form.get("action")
     try:
@@ -937,6 +940,7 @@ def prices():
         margin_of=licences.own_margin,
         laptop_price=laptops.price(g.db),
         laptop_years=laptops.replace_years(g.db),
+        differing=client_overrides.differing(*client_settings.LAPTOP_KEYS),
         laptop_ages=range(laptops.YEARS_MIN, laptops.YEARS_MAX + 1),
         example=min((r for r in rows if r["used"]), key=lambda r: (r["part"] not in EXAMPLES, r["name"]), default=None),
     )

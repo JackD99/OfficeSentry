@@ -9,7 +9,8 @@ and nothing else. ``web/share.py`` has the pages; this keeps the rows.
   are deleted ``KEEP_DAYS`` later by the daily retention pass (``prune``); their files stay in the report history.
 * The page is frozen in the row and the downloads are files in the client's report history (``issued.archive``), so
   what the auditor sees never changes and the MSP keeps a copy of exactly what was shared.
-* The feature is off until an admin turns it on (``SETTING``); while it's off no link works.
+* The feature is off until an admin turns it on (``SETTING``); while it's off no link works. One client can be left out
+  (``client_settings.SHARE_KEY``), and then none of its links does.
 * An address that opens ``REFUSALS_ALLOWED`` links that don't work within ``REFUSAL_WINDOW`` gets a 429 for any more
   of them for the rest of the window (``refused_for``). A link that works still opens there: the secret can't be
   guessed, so this only keeps the noise down.
@@ -23,7 +24,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from . import issued, secret_tokens
+from . import client_settings, issued, secret_tokens
 from .db import audit, iso, transaction, try_write
 from .times import parse_iso
 
@@ -59,6 +60,17 @@ def enabled(conn) -> bool:
     """Whether an admin turned links for auditors on (Settings, Auditor links). Off by default."""
     row = conn.execute("SELECT value FROM settings WHERE key = ?", (SETTING,)).fetchone()
     return bool(row) and row[0] == "1"
+
+
+def left_out(conn, tenant_id: int) -> bool:
+    """Whether this client's evidence is never shared by a link, whatever holds for the rest."""
+    key = client_settings.SHARE_KEY
+    return key in client_settings.own(conn, tenant_id, (key,))
+
+
+def allowed(conn, tenant_id: int) -> bool:
+    """Whether links for this client can be made and opened now."""
+    return enabled(conn) and not left_out(conn, tenant_id)
 
 
 def switch(conn, on: bool, actor: str) -> bool:

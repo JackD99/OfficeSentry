@@ -9,7 +9,7 @@ Where it lives
   * ``daily``: per tenant, account, day, app and country: successes, failures, MFA, first and last time
     and the top addresses, rebuilt from the raw rows of each day a run touched, and kept much longer;
   * ``audits``: every directory audit event, its full text compressed;
-  * ``activity``: the audit log add-on's records (``auditlog/``): the file, sharing and mailbox events it keeps,
+  * ``activity``: the audit log's records (``auditlog/``): the file, sharing and mailbox events it keeps,
     one row each with its full text compressed, and OneDrive sync traffic counted per person and day
     (``activity_count``, one row per batch Microsoft delivered it in, so reading a batch twice counts it once);
   * ``intune``, ``provisioning`` and ``cloudpcs``: who changed what in Intune, in the systems Entra creates accounts in,
@@ -830,7 +830,7 @@ def add_audits(base: Path, key: int, items) -> Added:
 
 @dataclass(frozen=True, slots=True)
 class Activity:
-    """One audit record the audit log add-on keeps (``auditlog/operations.py``), as stored and read back."""
+    """One audit record the audit log keeps (``auditlog/operations.py``), as stored and read back."""
 
     id: str
     ts: int
@@ -1276,7 +1276,7 @@ def audits_counted(conn, tenant_id: int, start: datetime, end: datetime) -> Iter
 def activity_between(
     conn, tenant_id: int, start: datetime, end: datetime, records: bool = False, people: set[str] | None = None
 ) -> Iterator[Activity]:
-    """The audit log add-on's stored records from ``start`` to ``end`` (inclusive), newest first; with
+    """The audit log's stored records from ``start`` to ``end`` (inclusive), newest first; with
     ``records``, each with what is stored of its record. With ``people`` (sign-in names or addresses, any case),
     only the records one of them did or that were about them (their mailbox, or something shared with them)."""
     where = _where(conn, tenant_id)
@@ -2314,7 +2314,7 @@ def delete_tenant(base: Path | None, key: int) -> int:
 
 
 def delete_activity(conn, tenant_id: int) -> int:
-    """Delete what the audit log add-on collected for a tenant (its records and counts, and the admin changes kept
+    """Delete what the audit log collected for a tenant (its records and counts, and the admin changes kept
     besides) and forget how far its feed was read. Returns the records deleted."""
     with transaction(conn, immediate=True):
         conn.execute("DELETE FROM event_cursors WHERE tenant_id = ? AND source LIKE 'activity:%'", (tenant_id,))

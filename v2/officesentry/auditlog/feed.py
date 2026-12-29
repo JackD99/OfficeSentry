@@ -1,4 +1,4 @@
-"""The Office 365 Management Activity feed: how the audit log add-on reads a client's unified audit log.
+"""The Office 365 Management Activity feed: how the audit log reads a client's unified audit log.
 
 Signed in as the add-on's own app (``app_connections.kind = 'audit'``), which holds one permission,
 ActivityFeed.Read on the Office 365 Management APIs, and never the shared app's. Base address

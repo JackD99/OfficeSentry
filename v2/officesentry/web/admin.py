@@ -35,6 +35,7 @@ from .. import (
     sso,
     store,
     tenant_groups,
+    tenant_health,
     throttle,
 )
 from ..api import tokens
@@ -581,9 +582,13 @@ def connections():
     update = app_setup.current(g.db, g.user["id"], "update")
     if update and update["status"] == "done":
         app_setup.cancel(g.db, g.user["id"], "update")  # updated: say so once
+        new = any(
+            permission_batch.waiting(tenant_health.connection_result(g.db, t["id"]) or {})
+            for t in g.db.execute("SELECT id FROM tenants WHERE connection_id = ?", (update["connection_id"],))
+        )
         flash(
-            f"{update['name']} now asks for every permission. Next: each client approves the new ones with its "
-            "link, from Onboarding.",
+            f"{update['name']} now asks for every permission"
+            + (". Next: each client approves the new ones with its link, from Onboarding." if new else " it needs."),
             "success",
         )
         update = None
@@ -597,7 +602,7 @@ def connections():
     # An update under way takes the page's one wizard panel, in its connection's card.
     updating = update["connection_id"] if update else None
     sign_in = update or sign_in
-    # The audit log add-on's apps (made on its own page) keep their certificate and client ID here too.
+    # The audit log's apps (made on its own page) keep their certificate and client ID here too.
     addon_rows = addon.connections(g.db)
     defender_rows = defender_app.connections(g.db)  # and the Defender app's
     every = [*rows, *addon_rows, *defender_rows]
@@ -612,6 +617,7 @@ def connections():
         batch=permission_batch.CURRENT,
         release_of=permission_batch.release_of,
         app_ready={c["id"]: permission_batch.app_ready(g.db, c) for c in rows if c["client_id"]},
+        defender_on_main={c["id"] for c in rows if defender_app.on_main(g.db, c)},
         updating=updating,
         redirect_uri=_redirect_uri(),
         expiry={c["id"]: cert_lifecycle.connection_expiry(c) for c in every},
@@ -798,7 +804,7 @@ def _consent_again(conn_id: int, old: str, new: str) -> int:
     return len(ids)
 
 
-APP_KINDS = {store.MAIN: "main app", store.AUDIT: "audit log add-on", store.DEFENDER: "Defender app"}
+APP_KINDS = {store.MAIN: "main app", store.AUDIT: "audit log", store.DEFENDER: "Defender app"}
 
 
 def _used_for_another(connection, client_id: str) -> str:
@@ -860,7 +866,7 @@ def set_client_id(conn_id: int):
             check = signin_checks.queue_client_id(g.db, conn_id, client_id, home, g.user["username"])
             flash("Client ID saved. Checking that the certificate works…", "success")
         if again and kind != store.MAIN:
-            name = "audit log add-on" if kind == store.AUDIT else "Defender app"
+            name = "audit log" if kind == store.AUDIT else "Defender app"
             flash(
                 f"The client ID changed, so {plural(again, 'client')} must approve the {name} again. Send each one "
                 "its link again, from its Settings tab.",

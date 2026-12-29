@@ -341,7 +341,7 @@ def _numbers(snap: TenantSnapshot, used: list[dict], since: str) -> tuple[Sectio
         compare=False,
         private=True,
     )
-    full = phones.show_full(snap.conn)
+    full = phones.show_full(snap.conn, snap.tenant["id"])
     for n in phones.numbers(snap):
         count = sum(int(month.get(n.id, {}).get("calls") or 0) for month in used)
         number = phones.shown(n.number, full)

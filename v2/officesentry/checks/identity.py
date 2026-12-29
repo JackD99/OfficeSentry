@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from .. import coverage, happened, outsiders, past_policy
+from .. import coverage, happened, mfa_people, outsiders, past_policy
 from ..admin_routes import COLLECTOR as ROUTES_COLLECTOR
 from ..authmethods import mfa_set_up
 from ..licences import is_stale, last_sign_in, licence_summary, load_prices, shared_needing_licence, trials_readable
@@ -734,48 +734,38 @@ def users_mfa_registered(snap: TenantSnapshot, now: datetime):
     reg = snap.objects("mfa_registration", "mfa_registration")
     if reg is None:
         return _unavailable("MFA registration data hasn't been collected yet")
-    users_rows = snap.objects("users", "user")
-    users = {u["_id"]: u for u in (users_rows or [])}
+    users = {u["_id"]: u for u in snap.objects("users", "user") or []}
     by_id = {r["_id"]: r for r in reg}
-    findings, checked = [], 0
-    if users_rows is not None:
-        members = [
-            u for u in users_rows if u.get("accountEnabled") and str(u.get("userType") or "Member").lower() == "member"
-        ]
-        missing = [u for u in members if u["_id"] not in by_id]
-        if missing:
-            n = len(missing)
-            return (
-                "unavailable",
-                f"MFA registration wasn't read for {plural(n, 'enabled member')}",
-                [],
-                None,
-                [u["_id"] for u in missing],
-            )
-    for r in reg:
-        user = users.get(r["_id"])
-        if user is not None and not user.get("accountEnabled"):
-            continue
-        if str(r.get("userType") or "member").lower() != "member":
-            continue
-        checked += 1
-        if mfa_set_up(r):
-            continue
-        findings.append(
-            Finding(
-                "high" if r.get("isAdmin") else "medium",
-                _label(r),
-                "No MFA method registered" + coverage.care({**r, **(user or {})}, "mfa"),
-                r["_id"],
-            )
+    found = mfa_people.of(snap)
+    # An account that isn't in the directory is gone, or is new to it: until that's settled, what's open about it stays.
+    unsettled = [] if mfa_people.directory_settles_it(snap) else found.unmatched
+    if found.unread:
+        n = len(found.unread)
+        return (
+            "unavailable",
+            f"MFA registration wasn't read for {plural(n, 'enabled member')}",
+            [],
+            None,
+            [*found.unread, *unsettled],
         )
-    if not checked:  # an empty registration report proves nothing
+    if not found.checked:  # an empty registration report proves nothing
         return _unavailable("Microsoft returned no MFA registration data for any enabled member yet")
-    return (
-        ("fail", f"{plural(len(findings), 'user')} without MFA", findings)
-        if findings
-        else ("pass", f"{every(checked, 'checked user', start=True)} {verb(checked, 'has', 'have')} MFA registered", [])
-    )
+    aside = f". {found.aside}" if found.aside else ""
+    if found.without:
+        findings = [
+            Finding(
+                "high" if by_id[uid].get("isAdmin") else "medium",
+                _label(by_id[uid]),
+                "No MFA method registered" + coverage.care({**by_id[uid], **users.get(uid, {})}, "mfa"),
+                uid,
+            )
+            for uid in found.without
+        ]
+        return ("fail", f"{plural(len(findings), 'user')} without MFA{aside}", findings, None, unsettled)
+    if unsettled:
+        return ("unavailable", found.aside, [], None, unsettled)
+    n = found.checked
+    return "pass", f"{every(n, 'checked user', start=True)} {verb(n, 'has', 'have')} MFA registered{aside}", []
 
 
 @rule(

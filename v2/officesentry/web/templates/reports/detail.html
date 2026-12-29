@@ -8,6 +8,8 @@
 {#- Every row (rollups.all_rows) is one report over many clients: its cover and footer read as the other
     cross-client PDFs do (Prepared by, Date, Clients; the MSP's internal footer), not as one client's. -#}
 {% set clients = report.tenant.clients if report.tenant.clients is defined else 0 %}
+{% set client_of = report.tenant %}
+{% set internal = clients > 0 %}
 
 {#- A report's figures, notes, chart and tables; again for each report shown on its page (DataReport.joined). sections
     are the whole page's, as cut to fit a PDF, and part is whose tables these are. -#}

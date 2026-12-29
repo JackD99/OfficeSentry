@@ -35,7 +35,6 @@ from . import (
     tenant_keys,
     totp,
 )
-from .auditlog import addon
 from .db import audit, transaction, utcnow
 
 SERVER, LEAK, ROUTINE = "server", "leak", "routine"
@@ -286,7 +285,6 @@ def _certificates(conn, began: str, was: dict) -> list[Step]:
     for c in store.list_connections(conn, None):
         if not c["client_id"]:
             continue
-        name = addon.AUDIT_NAME if c["kind"] == store.AUDIT else c["name"]
         before = was.get("certificates", {}).get(str(c["id"]))
         at, there = registered.get(c["client_id"].lower(), ("", []))
         if before is None:
@@ -305,7 +303,7 @@ def _certificates(conn, began: str, was: dict) -> list[Step]:
             Step(
                 f"certificate:{c['id']}",
                 APPS,
-                f"The certificate of {name}",
+                f"The certificate of {c['name']}",
                 (
                     "Choose Replace certificate, and follow its steps: add the new one in Entra, test it, switch.",
                     "Then delete the old one in Entra, under App registrations, the app, Certificates & secrets. "

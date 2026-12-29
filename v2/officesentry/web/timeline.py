@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from flask import Blueprint, Response, g, render_template, request, url_for
 
 from ..db import audit
-from ..reports import branding, tables, timeline, workbook
+from ..reports import branding, documents, tables, timeline, workbook
 from ..reports.month_changes import PERIODS
 from . import as_of
 from .access import can, needs, opens_on, tenant_or_404
@@ -142,7 +142,8 @@ def page(tenant_id: int):
 def pdf(tenant_id: int):
     t = tenant_or_404(tenant_id)
     page = _page(t)
-    resp = pdf_response("reports/timeline.html", f"timeline-{page['slug']}-{tables.slug(t['name'])}", tenant=t, **page)
+    report = documents.timeline(page["tl"], page["period"])
+    resp = pdf_response("reports/detail.html", f"timeline-{page['slug']}-{tables.slug(t['name'])}", report=report)
     audit(g.db, g.user["username"], "report_downloaded", t["id"], f"timeline-{page['slug']}.pdf")
     return resp
 

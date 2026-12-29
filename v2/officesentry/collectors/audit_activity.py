@@ -1,4 +1,4 @@
-"""The audit log add-on's data source: each opted-in client's file, sharing and mailbox events, read from
+"""The audit log's data source: each opted-in client's file, sharing and mailbox events, read from
 Microsoft's audit log feed (``auditlog/feed.py``) and kept in the activity history (``events.py``, store
 ``activity``).
 
@@ -38,7 +38,7 @@ class AuditActivity(Collector):
     description = (
         "Files deleted, downloaded and shared, mailboxes opened by someone other than their owner, inbox rules, "
         "forwarding and mailbox permissions, from the client's Microsoft 365 audit log. Only for clients that "
-        "approved the audit log add-on."
+        "approved the audit log."
     )
     permissions = ()  # not Graph: the add-on's own app, with ActivityFeed.Read on the Office 365 Management APIs
     addon = True
@@ -49,7 +49,7 @@ class AuditActivity(Collector):
 
     def collect(self, ctx: RunContext) -> None:
         if not addon.active(ctx.conn, ctx.tenant):
-            ctx.log("The audit log add-on isn't on for this client, so there's nothing to read")
+            ctx.log("The audit log isn't on for this client, so there's nothing to read")
             return
         with reading.only_one(ctx.conn, ctx.tenant["id"]):
             self._read(ctx)

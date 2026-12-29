@@ -1,0 +1,32 @@
+{#- A table report (data_reports.DataReport) in the Magazine style, from ``owner`` (papers.model.Owner). -#}
+{% extends "reports/styles/_magazine.html" %}
+{% import "reports/styles/magazine_parts.html" as parts with context %}
+{% import "reports/_components.html" as ui with context %}
+{% set client_of = report.tenant %}
+{% set internal = report.tenant.clients is defined and report.tenant.clients > 0 %}
+{% set story = owner.story %}
+{% block title %}{{ report.title }}{% endblock %}
+{% block client %}{{ report.tenant.name }}{% endblock %}
+{% block date_line %}{% if day is defined and day.on %}As it was on {{ day.label }}{% else %}{{ report.generated_at|day }}{% endif %}{% if report.tenant.clients %}, {{ report.tenant.clients|plural("client") }}{% endif %}{% endblock %}
+{% block lines %}{% if owner.lines %}{% for f in owner.lines %}<div><b>{{ f[0] }}</b>{{ f[1] }}</div>{% endfor %}{% endif %}{% endblock %}
+{% block body %}
+<section class="page">
+<h2{% if (story.inside or report.title)|length > 34 %} class="long"{% endif %}>{{ story.inside or report.title }}</h2>
+{% if owner.lead %}<p class="standfirst">{{ owner.lead }}</p>{% endif %}
+{% if report.following %}<p class="cut"><b>Only what's about {{ report.following }}.</b> {{ report.filtered|join(' ') }}</p>{% elif report.filtered %}<p class="cut"><b>Filtered view.</b> {{ report.filtered|join(' ') }} The headline figures cover everything.</p>{% endif %}
+{% block early %}{% endblock %}
+{% if owner.text %}{{ parts.article(owner.text, owner.typed) }}{% endif %}
+{% if owner.lists and owner.blocks %}<div class="across">{{ parts.figures(owner.figures) }}</div><div class="shares">{{ paper_strip(owner.strip) }}<p>{% for label, value, share, colour in owner.blocks %}<span><b>{{ value }}</b> {{ label }}</span>{% endfor %}</p></div>
+{% elif owner.blocks %}<div class="withstack">{% if owner.pull %}<p class="pull">{{ owner.pull }}</p>{% else %}{{ parts.figures(owner.figures) }}{% endif %}{{ parts.stack(owner.blocks) }}</div>
+{% else %}{% if owner.pull %}<p class="pull alone">{{ owner.pull }}</p>{% endif %}{% if owner.figures %}{{ parts.figures(owner.figures) }}{% endif %}{% endif %}
+{% if owner.lists %}{{ parts.lists(owner.lists) }}{% endif %}
+{% set here = owner.table and not owner.blocks %}{% if here %}{{ parts.table(owner.table) }}{% endif %}
+{% block notes %}{% for n in [report.notice] + report.notes if n %}<p class="cut">{{ n|in_print }}</p>{% endfor %}{% endblock %}
+</section>
+{% if owner.asks or (owner.table and not here) %}<section class="page last">
+{% if owner.asks %}<h2>{{ owner.asking }}</h2>{% if owner.asking_for %}<p class="standfirst">{{ owner.asking_for }}</p>{% endif %}{{ parts.asks(owner.asks) }}{% endif %}
+{% if owner.then %}{{ parts.then(owner.then) }}{% endif %}
+{% if owner.table and not here %}{{ parts.table(owner.table, 8 if owner.asks|length > 2 and (owner.long or owner.then) else 4 if owner.asks|length > 2 else 6) }}{% endif %}
+</section>{% endif %}
+{% endblock %}
+{% block sources %}<p>{% if report.footnote and not report.unavailable %}{{ report.footnote }} {% endif %}Read from Microsoft 365 with read-only access; nothing was changed. {{ ui.collected(report.sources) }}</p>{% endblock %}

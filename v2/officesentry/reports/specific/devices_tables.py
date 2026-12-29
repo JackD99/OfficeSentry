@@ -13,6 +13,7 @@ from collections import Counter, defaultdict
 from datetime import datetime
 
 from ... import devices, laptops, weaknesses
+from ...licences import last_sign_in
 from ...snapshot import TenantSnapshot
 from ...values import as_text
 from ..data_reports import (
@@ -670,7 +671,7 @@ def device_people(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
                 bool(user.get("licensed")),
                 type_,
                 admin,
-                devices.iso_day(user.get("lastSignInDateTime")),
+                last.date().isoformat() if (last := last_sign_in(user)) else "",
             ],
             key=id_,
             person=id_,

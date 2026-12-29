@@ -42,6 +42,6 @@
   <p class="muted small">Months already recorded keep the rules they were counted by. For one account or computer, use "Change" beside it on the client's page.</p>
 </aside>
 </div>
-{% if not tenant %}{{ clients_that_differ(differing, 'rules for seats') }}{% endif %}
+{% if not tenant %}{{ clients_that_differ(differing, 'rules for seats', 'seats') }}{% endif %}
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}

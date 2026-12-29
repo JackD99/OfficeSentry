@@ -2,6 +2,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf, tenant_header with context %}
 {% from "_email.html" import contact_checks with context %}
+{% from "_pdf_form.html" import pdf_question, pdf_question_script with context %}
 {% block title %}Email {{ title }} · {{ tenant.name }}{% endblock %}
 {% block content %}
 {{ tenant_header(tenant, 'data', back=(title, back)) }}
@@ -27,6 +28,7 @@
     <div class="seg" role="radiogroup" aria-label="File type">
       {% for k, label in formats.items() %}<label><input type="radio" name="format" value="{{ k }}"{% if k == form.format %} checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
     </div>
+    {% if 'pdf' in formats %}{{ pdf_question(pdf, contacts|map(attribute='id')) }}{% endif %}
   </section>
   <section class="card" id="who">
     <h2>Who gets it</h2>
@@ -49,3 +51,4 @@
 </form>
 {% endif %}
 {% endblock %}
+{% block scripts %}{{ pdf_question_script() }}{% endblock %}

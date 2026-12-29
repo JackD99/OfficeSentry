@@ -51,10 +51,10 @@ def index():
         shown=search.PER_TENANT if one is not None else SHOWN,
         places_shown=PLACES,
         min_length=search.MIN_LENGTH,
-        numbers_hidden=numbers_hidden(q),
+        numbers_hidden=numbers_hidden(q, tenants),
     )
 
 
-def numbers_hidden(q: str) -> bool:
+def numbers_hidden(q: str, tenants) -> bool:
     """Whether what was typed could be a phone number while numbers are part-hidden, so none is looked for."""
-    return typed.phone_digits(q) is not None and not phone_numbers.show_full(g.db)
+    return typed.phone_digits(q) is not None and not phone_numbers.in_full(g.db, [t["id"] for t in tenants])

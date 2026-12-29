@@ -10,7 +10,7 @@
 {% set active = status in ('waiting', 'working') %}
 {% set left = offered|rejectattr(0, 'in', ready_clouds)|list %}
 <div class="page-head"><div><h2 class="page-title">Defender for Endpoint {% if ready %}<span class="pill ok">Ready</span>{% else %}<span class="pill">Not set up</span>{% endif %}</h2>
-  <div class="sub">The software on each client's devices, its known weaknesses and the updates that fix them. It uses a second app, with {{ permissions|length }} read-only permissions, that you only send to clients with Defender for Business or Defender for Endpoint Plan 2.</div></div></div>
+  <div class="sub">The software on each client's devices, its known weaknesses and the updates that fix them. It uses an app of its own, with {{ permissions|length }} read-only permissions, for clients with Defender for Business or Defender for Endpoint Plan 2.</div></div></div>
 {{ scope_here() }}
 
 {% if not ready or sign_in %}
@@ -47,11 +47,11 @@
     </li>
     <li>
       <div class="step-title">Office Sentry creates the app</div>
-      <div class="step-body">A multi-tenant app named “{{ default_name }}” with {{ permissions|length }} permissions to read Defender for Endpoint, and its own certificate whose private key never leaves Office Sentry. Nothing is read from any client yet.</div>
+      <div class="step-body">A multi-tenant app named “{{ default_name }}” with {{ permissions|length }} permissions to read Defender for Endpoint, and its own certificate whose private key never leaves Office Sentry. If the audit log app is missing it's made as well. Nothing is read from any client yet.</div>
     </li>
     <li>
       <div class="step-title">Ask the clients that have Defender for Endpoint</div>
-      <div class="step-body">From each client's Settings tab, Defender for Endpoint: send its Global Administrator the link. Other clients aren't asked, and keep every report they have.</div>
+      <div class="step-body">From each client's Settings tab, What's collected: send its Global Administrator the link. Other clients aren't asked, and keep every report they have.</div>
     </li>
   </ol>
   {% if not active %}

@@ -1,4 +1,4 @@
-"""Watching for misuse of Office Sentry's own Microsoft apps: the one that reads every client, the audit log add-on's
+"""Watching for misuse of Office Sentry's own Microsoft apps: the one that reads every client, the audit log's
 and the Defender app.
 
 Each night the ``own_app`` collector reads, in each client, what can sign in as the app and which sign-ins there
@@ -85,7 +85,7 @@ def _app(connection) -> OurApp:
 
 
 def apps_for(conn, tenant) -> list[OurApp]:
-    """The apps Office Sentry signs in to ``tenant`` as: its app connection, and the audit log add-on's and the
+    """The apps Office Sentry signs in to ``tenant`` as: its app connection, and the audit log's and the
     Defender app once the client has approved them."""
     ids = [tenant["connection_id"]]
     for table in ("audit_feeds", "defender_approvals"):

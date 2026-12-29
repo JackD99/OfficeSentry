@@ -105,6 +105,7 @@ from . import (
     one_off,
     own_app,
     own_checks,
+    pdf_choices,
     people,
     places,
     projects,
@@ -127,6 +128,7 @@ from . import (
     specific,
     standard_answers,
     standards,
+    stationery_pages,
     styleguide,
     support,
     switcher,
@@ -415,8 +417,9 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         nonce = getattr(g, "csp_nonce", "")
         # A rendered email preview sets its own, stricter policy and may be framed by the portal.
         override = g.get("csp_override")
+        own_style = f" 'nonce-{nonce}'" if g.get("own_style") else ""  # a report printed by the browser (printing.py)
         resp.headers["Content-Security-Policy"] = override or (
-            f"default-src 'self'; script-src 'self' 'nonce-{nonce}'; style-src 'self'; "
+            f"default-src 'self'; script-src 'self' 'nonce-{nonce}'; style-src 'self'{own_style}; "
             "img-src 'self' data:; object-src 'none'; base-uri 'none'; "
             "frame-ancestors 'none'; form-action 'self'"
         )
@@ -495,14 +498,11 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # The reports the person opened last (recent.py): as they open on this client, and wherever each was opened.
         recent_reports=recent.on_client,
         recently_viewed=recent.everywhere,
-        # Whether the audit log add-on is switched on for this install (``auditlog/addon.py``): until it is,
+        # Whether the audit log is switched on for this install (``auditlog/addon.py``): until it is,
         # nothing about it shows.
         audit_addon_on=lambda: g.get("db") is not None and addon_switch.enabled(g.db),
-        # Where one client has got with the add-on (its label and pill tone), for its page in the Settings tab.
-        audit_addon_state=lambda tenant_id: addon_switch.listed(addon_switch.row_for(g.db, tenant_id)),
-        # The same two for the Defender app (``defender_app.py``): whether it's set up, and where a client has got.
+        # Whether the Defender app (``defender_app.py``) is set up.
         defender_app_on=lambda: g.get("db") is not None and defender.enabled(g.db),
-        defender_app_state=lambda tenant_id: defender.state(defender.row_for(g.db, tenant_id)),
         # Whether Azure is switched on for one client, and how that stands (``azure.py``), for the same place.
         azure_state=lambda tenant_id: azure.state_for(g.db, tenant_id),
         # The same for its record in Hudu or IT Glue: None until one is connected (``web/documentation.py``).
@@ -515,8 +515,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # Which page is this person's home page (Today, Costs by client or Helpdesk), for the menu's cue.
         home_key=lambda: home.home_key(g.user) if g.get("user") else None,
         home_pages=lambda: home.open_to(g.user) if g.get("user") else [],
-        # The three places work is listed, as this person has them (places.py), for the menu and the links between a
-        # place's pages.
+        # The menu's places with more than one page, as this person has them (places.py), for the menu and the links
+        # between a place's pages.
         work_places=places.mine,
         view_title=places.title_of,
         jobs_handed=my_work.jobs_handed,
@@ -726,6 +726,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(projects.bp)
     app.register_blueprint(prospects.bp)
     app.register_blueprint(seats.bp)
+    app.register_blueprint(stationery_pages.bp)
+    app.register_blueprint(pdf_choices.bp)
     app.register_blueprint(bills.bp)
     app.register_blueprint(renewals.bp)
     app.register_blueprint(year_plan.bp)

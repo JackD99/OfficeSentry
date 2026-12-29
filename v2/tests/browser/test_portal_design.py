@@ -229,7 +229,7 @@ def test_a_wide_table_says_how_many_columns_are_out_of_sight(browser, site):
     with browser.new_context(viewport={"width": 820, "height": 1180}, reduced_motion="reduce") as context:
         screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
         page = context.new_page()
-        page.goto(f"{server.url}/tenants/{ids[0]}/data/mailbox-permissions")
+        page.goto(f"{server.url}/tenants/{ids[0]}/data/conditional-access")
         page.evaluate("document.fonts.ready")
         nav = page.locator(".wide-nav:visible").last
         box = page.locator(".wide-nav:visible + .table-scroll").last

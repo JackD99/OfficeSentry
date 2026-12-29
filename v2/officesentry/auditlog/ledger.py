@@ -1,4 +1,4 @@
-"""What the audit log add-on found that's worth an alert (``audit_alerts``, migration 0077), kept from when the
+"""What the audit log found that's worth an alert (``audit_alerts``, migration 0077), kept from when the
 record is read until it has been sent.
 
 ``watch.py`` puts each one here before the feed's position is saved, so nothing that was read can be forgotten, and

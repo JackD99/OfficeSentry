@@ -3,6 +3,7 @@
     share a row. cover_style 'compact' puts the cover in a band on the first page. -#}
 {% extends "reports/_layout.html" %}
 {% import "reports/_components.html" as ui with context %}
+{% set client_of = tenant %}
 {% import "reports/_widgets.html" as widgets with context %}
 {% set compact_cover = cover_style == 'compact' %}
 {% set wide = landscape %}

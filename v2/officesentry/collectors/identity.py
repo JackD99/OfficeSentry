@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import re
 
-from .. import store
-from ..authmethods import mfa_set_up
+from .. import mfa_people, store
 from ..graph import GraphError, LicenseRequired, PermissionMissing
 from ..text import plural
 from .base import Collector, RunContext, register
@@ -558,14 +557,11 @@ class MfaRegistration(Collector):
                 rows += missing
 
         ctx.objects("mfa_registration", rows)
-        data = [r for _, r in rows]
-        # Same population as the checks: who can do MFA (isMfaCapable), not merely registered.
-        capable = [bool(mfa_set_up(r)) for r in data]
-        ctx.metric("mfa.users_checked", len(data))
-        ctx.metric("mfa.registered", sum(capable))
-        ctx.metric("mfa.not_registered", sum(not c for c in capable))
-        if data:
-            ctx.metric("mfa.registered_pct", round(100 * sum(capable) / len(data), 1))
+        # The same people as the check and the MFA report: the client's own enabled accounts (mfa_people.py).
+        users_run = store.latest_run(ctx.conn, ctx.tenant["id"], "users")
+        users = store.run_objects(ctx.conn, users_run["id"], "user") if users_run else None
+        for key, value in mfa_people.count(users, [dict(r, _id=uid) for uid, r in rows]).metrics.items():
+            ctx.metric(key, value)
 
     def _per_user(
         self, ctx: RunContext, skip: set[str] = frozenset(), fetch_users: bool = True

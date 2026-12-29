@@ -100,7 +100,7 @@ class Seen:
 
     @property
     def turned_off(self) -> dict[str, list[str]]:
-        """The titles in ``off``, by what they come from ("Azure", "the audit log add-on")."""
+        """The titles in ``off``, by what they come from ("Azure", "the audit log")."""
         out: dict[str, list[str]] = {}
         for item in self.off:
             out.setdefault(DECLARED[item[1]].comes_from, []).append(title(item))

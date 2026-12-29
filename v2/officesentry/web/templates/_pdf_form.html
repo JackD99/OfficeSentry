@@ -1,0 +1,30 @@
+{# What an email's PDFs are like: the same choices as a Download menu, in a form. q: pdf_choice.Question.
+   theirs: the ids of the client's own contacts: a new one starts on Summary for them and on Detailed for the team. #}
+{% macro pdf_question(q, theirs=none) -%}
+<fieldset class="pdf-question" data-pdf-question{% if q.fresh and theirs is not none %} data-theirs="{{ theirs|join(' ') }}"{% endif %}>
+  <legend class="label-sm">PDF</legend>
+  <div class="seg" role="radiogroup" aria-label="PDF style">
+    {% for key in ('summary', 'detailed') %}<label title="{{ pdf_about[key] }}"><input type="radio" name="pdf_style" value="{{ key }}"{% if q.style == key %} checked{% endif %}><span>{{ key|capitalize }}</span></label>{% endfor %}
+  </div>
+  {% if q.letter_ready %}<label class="check"><input type="checkbox" name="pdf_letter" value="1"{% if q.letter %} checked{% endif %}> Cover letter</label>
+  {% elif can_open('stationery.settings') %}<a class="small" href="{{ url_for('stationery.settings') }}#letter">Set up a cover letter</a>{% endif %}
+  <label class="check"><input type="checkbox" name="pdf_legal" value="1"{% if q.legal %} checked{% endif %}> Legal wording</label>
+</fieldset>
+{%- endmacro %}
+{# Follows the people ticked until somebody picks a style. #}
+{% macro pdf_question_script() -%}
+<script nonce="{{ csp_nonce }}">
+(function () {
+  var box = document.querySelector('[data-pdf-question][data-theirs]');
+  if (!box) return;
+  var form = box.closest('form'), theirs = box.dataset.theirs.split(' '), picked = false;
+  form.addEventListener('change', function (e) {
+    if (e.target.name === 'pdf_style') { picked = true; }
+    if (picked || e.target.name !== 'contacts') return;
+    var on = Array.prototype.slice.call(form.querySelectorAll('input[name=contacts]:checked'));
+    var client = !on.length || on.some(function (c) { return theirs.indexOf(c.value) >= 0; });
+    box.querySelector('input[value=' + (client ? 'summary' : 'detailed') + ']').checked = true;
+  });
+})();
+</script>
+{%- endmacro %}

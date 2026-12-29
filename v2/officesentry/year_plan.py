@@ -420,7 +420,7 @@ def _laptops(conn, tenant, now: datetime, snap: TenantSnapshot) -> Found:
         return Found(problem=report.unavailable)
     table = next(s for s in report.sections if s.title == laptop_replacement.PLAN)
     path = f"/tenants/{tenant['id']}/data/laptop-replacement"
-    price, years = laptops.price(conn), laptops.replace_years(conn)
+    price, years = laptops.price(conn, tenant["id"]), laptops.replace_years(conn, tenant["id"])
     seen = {d.get("_id"): devices.parse_ts(d.get("lastSyncDateTime")) for d in laptops.managed(snap)}
     rows = [(key, dict(zip(table.columns, row, strict=True))) for key, row in zip(table.keys, table.rows, strict=True)]
     models: dict[str, set[str]] = {}

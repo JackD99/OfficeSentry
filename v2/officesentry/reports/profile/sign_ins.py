@@ -6,7 +6,9 @@ from datetime import UTC, datetime, timedelta
 
 from ... import events as events_store
 from ... import identity_protection, signins
+from ...devices import parse_ts
 from ...licences import last_sign_in, never_signed_in
+from ...snapshot import LOGGED
 from ...text import plural as _plural
 from ...values import as_count
 from ..data_reports import Section
@@ -27,7 +29,10 @@ def activity_part(p: Person) -> Part:
             never = "None recorded" if last_sign_in(u) else "Never"
             if key == "lastSuccessfulSignInDateTime" and last_sign_in(u) and not u.get("successfulSignInKnown"):
                 never = "Not known: Microsoft didn't send it"  # which isn't the same as none
-            result.facts.append((label, _when(u.get(key), p.now) or never))
+            at = parse_ts(u.get(key))
+            if key != "lastNonInteractiveSignInDateTime":  # the log's are all interactive, and can be newer
+                at = max(filter(None, (at, parse_ts(u.get(LOGGED)))), default=None)
+            result.facts.append((label, _when(at, p.now) or never))
         last = last_sign_in(u)
         result.summary = _when(last, p.now).split(" (")[-1].rstrip(")").capitalize() if last else never_signed_in(u)
     else:

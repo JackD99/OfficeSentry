@@ -287,14 +287,17 @@ def _limits(snap: TenantSnapshot) -> Section:
     usual = {
         f: next(iter(Counter(_limit(m.get(f)) for m in boxes if m.get(f)).most_common(1)), ("", 0))[0] for f in fields
     }
+    # Exchange names them by a name of its own, which for a newer account is an ID.
+    called = {as_text(m.get("Name")).lower(): as_text(m.get("DisplayName")) for m in boxes}
+    names = lambda who: listed([called.get(w.lower()) or w for w in who], 3)  # noqa: E731
     for m in sorted(boxes, key=lambda m: as_text(m.get("PrimarySmtpAddress")).lower()):
         who = []
         if m.get("RequireSenderAuthenticationEnabled") is True:
             who.append("Only people inside")
         if only := mp.text_list(m.get("AcceptMessagesOnlyFromSendersOrMembers")):
-            who.append(f"Only {listed(only, 3)}")
+            who.append(f"Only {names(only)}")
         if never := mp.text_list(m.get("RejectMessagesFromSendersOrMembers")):
-            who.append(f"Not {listed(never, 3)}")
+            who.append(f"Not {names(never)}")
         limits = [_limit(m.get(f)) for f in fields]
         if who or any(limit and limit != usual[f] for limit, f in zip(limits, fields, strict=True)):
             section.add([m.get("PrimarySmtpAddress"), "; ".join(who) or "Anyone", *limits])

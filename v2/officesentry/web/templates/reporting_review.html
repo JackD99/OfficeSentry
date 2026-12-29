@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, ts, csrf, page_link with context %}
+{% from "_macros.html" import icon, ts, csrf, downloads, page_link with context %}
 {% from "_scope.html" import seen_by %}
 {% from "_first_report.html" import first_plan as plan_form, unnamed_note with context %}
 {% from "_progress.html" import progress_script with context %}
@@ -137,7 +137,7 @@
   <div class="actions">
     <a class="btn" href="{{ url_for('reporting.queue', period=period, show=show or none) }}">&larr; All reviews</a>
     {% if can_open('reports.tenant_report', tenant_id=tenant.id) %}<a class="btn" href="{{ url_for('reports.tenant_report', tenant_id=tenant.id) }}">{{ icon('eye') }} See the report</a>{% endif %}
-    {% if can_open('reports.tenant_report_pdf', tenant_id=tenant.id) %}<a class="btn" href="{{ url_for('reports.tenant_report_pdf', tenant_id=tenant.id) }}">{{ icon('download') }} PDF</a>{% endif %}
+    {% if can_open('reports.tenant_report_pdf', tenant_id=tenant.id) %}{{ downloads([('PDF', url_for('reports.tenant_report_pdf', tenant_id=tenant.id), '')]) }}{% endif %}
     {{ next_link() }}
   </div>
 </div>

@@ -9,7 +9,7 @@ well, about every 15 minutes.
 | Risky users and risk detections (Entra ID P2) | About every 15 minutes | Usually within half an hour |
 | Microsoft Defender alerts and incidents | About every 15 minutes | Usually within half an hour |
 | Microsoft's own outages | About every 15 minutes | Shows usually within half an hour. An outage isn't alerted |
-| Files and mailbox access, with the [audit log add-on](audit-log-addon.md#alerts-through-the-day) | Every 30 minutes | Usually within about two hours |
+| Files and mailbox access, from [the audit log](audit-log-addon.md#alerts-through-the-day) | Every 30 minutes | Usually within about two hours |
 | New sign-ins (Entra ID P1) | About every 15 minutes | See [Sign-ins through the day](#sign-ins-through-the-day) |
 | Everything else: people, licences, mailboxes, devices, settings, sites | Every night, and when you press **Refresh now** on a report | After the next collection |
 

@@ -1,4 +1,4 @@
-"""Extra data (extra_data.py): kept only for a client who has been told, and only what was on the list then."""
+"""The extra detail (extra_data.py): kept for every client unless somebody switched it off."""
 
 import dataclasses
 import re
@@ -15,6 +15,7 @@ from officesentry.collectors.base import RunContext
 from officesentry.db import connect
 from officesentry.reports import precomputed
 from officesentry.snapshot import TenantSnapshot
+from tests import extradata
 from tests.conftest import login, make_user
 from tests.test_restoring import install  # noqa: F401 (a fixture)
 
@@ -39,53 +40,65 @@ def ctx(db, tenant_id):
     return RunContext(conn=db, run_id=0, tenant=store.get_tenant(db, tenant_id), graph=None)
 
 
-def test_nothing_is_kept_until_somebody_says_that_client_was_told(db, clients):
+def test_it_is_kept_for_every_client_and_noted_from_the_first_reading(db, clients):
     alpha, bravo = clients
-    assert not ctx(db, alpha).keeps_extra(FIRST)
-    extra_data.told(db, alpha, [FIRST], "priya")
-    assert ctx(db, alpha).keeps_extra(FIRST)
-    assert not ctx(db, bravo).keeps_extra(FIRST)
-    row = extra_data.row_for(db, alpha)
-    assert row["told_by"] == "priya" and row["told_at"]
-    said = db.execute("SELECT username, tenant_id, detail FROM audit_log WHERE action = 'extra_data_on'").fetchone()
-    assert (said["username"], said["tenant_id"]) == ("priya", alpha) and FIRST in said["detail"]
+    assert [ctx(db, t).keeps_extra(FIRST) for t in clients] == [True, True]
+    assert extra_data.since(db, alpha, FIRST) is None  # nothing has been read yet
+    extra_data.ensure(db, alpha, "2026-12-01T01:00:00Z")
+    extra_data.ensure(db, alpha, "2026-12-02T01:00:00Z")
+    assert extra_data.since(db, alpha, FIRST) == "2026-12-01T01:00:00Z" and extra_data.row_for(db, bravo) is None
+    said = db.execute("SELECT username, tenant_id, detail FROM audit_log WHERE action = 'extra_data_on'").fetchall()
+    assert [(r["username"], r["tenant_id"]) for r in said] == [("Office Sentry", alpha)] and FIRST in said[0]["detail"]
 
 
-def test_something_added_later_waits_until_they_are_told_again(db, clients, monkeypatch):
+def test_something_a_later_release_adds_is_kept_from_then(db, clients, monkeypatch):
     alpha = clients[0]
-    extra_data.told(db, alpha, [FIRST], "priya")
+    extra_data.ensure(db, alpha, ago(80))
     build(monkeypatch, FIRST, SECOND)
-    assert extra_data.kept(db, alpha) == {FIRST}
-    assert [i.key for i in extra_data.not_told(db, alpha)] == [SECOND]
-    with pytest.raises(extra_data.ExtraDataError):  # a page opened before the update
-        extra_data.told(db, alpha, [FIRST], "priya")
-    assert extra_data.kept(db, alpha) == {FIRST}
-    extra_data.told(db, alpha, [FIRST, SECOND], "sam")
-    assert extra_data.kept(db, alpha) == {FIRST, SECOND}
+    assert extra_data.kept(db, alpha) == {FIRST, SECOND} and extra_data.since(db, alpha, SECOND) is None
+    extra_data.ensure(db, alpha, ago(20))
+    assert extra_data.since(db, alpha, FIRST) < extra_data.since(db, alpha, SECOND)
 
 
 def test_what_this_release_does_not_read_is_never_kept(db, clients, monkeypatch):
-    extra_data.told(db, clients[0], [FIRST, SECOND], "priya")
+    extra_data.ensure(db, clients[0])
     build(monkeypatch, SECOND)
-    assert extra_data.kept(db, clients[0]) == frozenset()
+    assert extra_data.kept(db, clients[0]) == {SECOND}
 
 
-def test_changes_from_the_add_on_are_only_offered_with_the_add_on(db, clients, monkeypatch):
+def test_changes_from_the_audit_log_come_with_it(db, clients, monkeypatch):
     alpha = clients[0]
     build(monkeypatch, FIRST, ADDON)
-    extra_data.told(db, alpha, [FIRST, ADDON], "priya")
+    assert extra_data.kept(db, alpha) == {FIRST}
     monkeypatch.setattr(addon, "shown", lambda conn, tenant_id: True)
-    assert extra_data.kept(db, alpha) == {FIRST}  # approving the add-on later isn't being told about this
-    extra_data.told(db, alpha, [FIRST, ADDON], "priya")
     assert ctx(db, alpha).keeps_extra(ADDON)
 
 
-def test_switching_off_stops_it_at_once_for_that_client(db, clients):
-    for tenant_id in clients:
-        extra_data.told(db, tenant_id, [FIRST], "priya")
-    assert extra_data.stop(db, clients[0], "sam") and not extra_data.stop(db, clients[0], "sam")
+@pytest.mark.parametrize("read_before", [True, False])
+def test_switched_off_it_stays_off_until_somebody_switches_it_on(db, clients, monkeypatch, read_before):
+    alpha, bravo = clients
+    if read_before:
+        extra_data.ensure(db, alpha)
+    assert extra_data.stop(db, alpha, "sam") and not extra_data.stop(db, alpha, "sam")
+    build(monkeypatch, FIRST, SECOND)  # not even when a release adds something
+    extra_data.ensure(db, alpha)
     assert [ctx(db, t).keeps_extra(FIRST) for t in clients] == [False, True]
-    assert extra_data.last_for(db, clients[0])["stopped_by"] == "sam"
+    assert extra_data.last_for(db, alpha)["stopped_by"] == "sam"
+    extra_data.start(db, alpha, "priya")
+    assert ctx(db, alpha).keeps_extra(FIRST) and extra_data.row_for(db, alpha)["told_by"] == "priya"
+
+
+def test_an_upgrade_leaves_a_client_that_was_switched_off_alone(db, clients):
+    """Rows as 2.30 left them: ticked then stopped, ticked, and never ticked."""
+    alpha, bravo = clients
+    db.execute(
+        "INSERT INTO extra_data_told (tenant_id, items, told_at, told_by, stopped_at, stopped_by)"
+        " VALUES (?, ?, ?, 'priya', ?, 'priya')",
+        (alpha, f'["{FIRST}"]', ago(80), ago(40)),
+    )
+    for t in clients:
+        extra_data.ensure(db, t)
+    assert [bool(extra_data.kept(db, t)) for t in clients] == [False, True]
 
 
 def test_a_key_that_is_not_on_the_list_is_a_mistake(db, clients):
@@ -115,7 +128,7 @@ def test_a_report_says_why_it_has_none(db, clients):
 
     assert why() is None  # never read at all: the report says that itself
     _run(db, alpha, 90)
-    assert why() == extra_data.OFF
+    assert why() == extra_data.NEXT
     db.execute(
         "INSERT INTO extra_data_told (tenant_id, items, told_at, told_by, stopped_at, stopped_by)"
         " VALUES (?, ?, ?, 'priya', ?, 'priya')",
@@ -125,7 +138,7 @@ def test_a_report_says_why_it_has_none(db, clients):
     assert why() is None  # read while it was on, and shown until the next reading
     _run(db, alpha, 20)
     assert why() == extra_data.OFF
-    extra_data.told(db, alpha, [FIRST], "priya")
+    extra_data.start(db, alpha, "priya")
     assert why() == extra_data.NEXT
     assert why(datetime.now(UTC) - timedelta(hours=50)) is None
     assert why(datetime.now(UTC) - timedelta(hours=10)) == extra_data.THEN
@@ -138,7 +151,7 @@ def test_rows_worked_out_ahead_are_worked_out_again(db, clients):
         return precomputed.Rows(db, "checks", [tenant], datetime(2026, 12, 1, tzinfo=UTC)).fingerprint(tenant)
 
     before = seen()
-    extra_data.told(db, tenant["id"], [FIRST], "priya")
+    extradata.told(db, tenant["id"])
     on = seen()
     extra_data.stop(db, tenant["id"], "priya")
     assert len({before, on, seen()}) == 3
@@ -150,15 +163,28 @@ def test_what_clients_are_told_is_what_the_page_for_them_says():
     assert not missing, "docs/what-office-sentry-reads.md has to say the same as extra_data.ITEMS"
 
 
-def test_a_restore_keeps_what_a_client_was_told_as_it_is_today(install, db, clients):  # noqa: F811
-    """The copy has it on: the client asked for it to stop since."""
-    extra_data.told(db, clients[0], [FIRST], "priya")
+def test_a_restore_keeps_who_is_switched_off_as_it_is_today(install, db, clients):  # noqa: F811
+    """The copy has alpha on and bravo off. Charlie was off in it, and has been deleted since."""
+    alpha, bravo = clients
+    charlie = store.create_tenant(db, "charlie", "charlie.example", None)
+    extradata.told(db, alpha)
+    for t in (bravo, charlie):
+        extra_data.stop(db, t, "priya")
+        db.execute(
+            "INSERT INTO audit_feeds (tenant_id, created_at, stopped_at, stopped_by) VALUES (?, ?, ?, 'priya')",
+            (t, ago(9), ago(9)),
+        )
     name = install.backup()
-    extra_data.stop(db, clients[0], "sam")
-    extra_data.told(db, clients[1], [FIRST], "sam")
+    extra_data.stop(db, alpha, "sam")
+    extra_data.start(db, bravo, "sam")
+    db.execute("DELETE FROM audit_feeds WHERE tenant_id = ?", (bravo,))
+    db.execute("DELETE FROM tenants WHERE id = ?", (charlie,))
     assert install.restore(name)["state"] == "done"
     with closing(connect(install.cfg.db_path)) as after:
         assert [bool(extra_data.kept(after, t)) for t in clients] == [False, True]
+        if store.get_tenant(after, charlie) is not None:
+            assert not extra_data.kept(after, charlie) and addon.left_off(addon.row_for(after, charlie))
+        assert addon.row_for(after, bravo) is None
 
 
 # -- The pages ----------------------------------------------------------------------------------------------------
@@ -171,32 +197,23 @@ def staff(client, db, clients):
     return client
 
 
-def test_the_page_needs_the_tick(staff, db, clients):
+def test_the_page_says_what_is_kept_and_switches_it_off(staff, db, clients):
     url = f"/tenants/{clients[0]}/extra-data"
     page = unescape(staff.get(url).get_data(as_text=True))
     assert extra_data.item(FIRST).words in page and extra_data.item(SECOND).words not in page
-    staff.post(url, data={"item": FIRST})
-    assert not extra_data.kept(db, clients[0])
-    staff.post(url, data={"item": FIRST, "told": "1"})
-    assert extra_data.kept(db, clients[0]) == {FIRST}
-    assert "admin ticked that the client has been told" in staff.get(url).get_data(as_text=True)
     staff.post(f"{url}/stop")
-    assert not extra_data.kept(db, clients[0])
+    assert not extra_data.kept(db, clients[0]) and "Switched off by admin" in staff.get(url).get_data(as_text=True)
+    staff.post(url)
+    assert extra_data.kept(db, clients[0]) == {FIRST}
 
 
 def test_many_clients_at_once_and_only_those_chosen(staff, db, clients):
     third = store.create_tenant(db, "charlie", "charlie.example", None)
-    staff.post("/admin/extra-data", data={"item": FIRST, "client": [clients[0], third]})
-    assert not any(extra_data.kept(db, t) for t in (*clients, third))
-    staff.post("/admin/extra-data", data={"item": FIRST, "told": "1", "client": [clients[0], third]})
-    assert [bool(extra_data.kept(db, t)) for t in (*clients, third)] == [True, False, True]
-
-
-def test_the_page_says_when_there_is_nothing_to_keep(staff, clients, monkeypatch):
-    build(monkeypatch)
-    for url in ("/admin/extra-data", f"/tenants/{clients[0]}/extra-data"):
-        page = staff.get(url).get_data(as_text=True)
-        assert "Nothing extra to keep" in page and 'name="told"' not in page
+    every = (*clients, third)
+    staff.post("/admin/extra-data", data={"client": [clients[0], third], "on": "0"})
+    assert [bool(extra_data.kept(db, t)) for t in every] == [False, True, False]
+    staff.post("/admin/extra-data", data={"client": [third], "on": "1"})
+    assert [bool(extra_data.kept(db, t)) for t in every] == [False, True, True]
 
 
 # -- Deleting what was kept ---------------------------------------------------------------------------------------
@@ -247,7 +264,7 @@ ALL = {LATER: 2, "alert": 2, "signins": 2, "audits": 2}
 
 def test_switching_off_can_delete_every_night_of_it_and_nothing_else(db, listed):
     for t in listed:
-        extra_data.told(db, t, [FIRST], "priya")
+        extradata.told(db, t)
         for day in (1, 0):
             _collected(db, t, day)
     assert [_left(db, t) for t in listed] == [ALL, ALL]
@@ -260,7 +277,7 @@ def test_switching_off_can_delete_every_night_of_it_and_nothing_else(db, listed)
 
 def test_without_asking_what_was_kept_stays_and_can_still_be_deleted(db, listed):
     alpha = listed[0]
-    extra_data.told(db, alpha, [FIRST], "priya")
+    extradata.told(db, alpha)
     _collected(db, alpha)
     extra_data.stop(db, alpha, "sam")
     assert not extra_data_delete.waiting(db) and extra_data_delete.forget(db, alpha) == 0
@@ -271,7 +288,7 @@ def test_without_asking_what_was_kept_stays_and_can_still_be_deleted(db, listed)
 
 
 def test_a_collection_going_on_then_cannot_put_it_back(db, listed):
-    extra_data.told(db, listed[0], [FIRST], "priya")
+    extradata.told(db, listed[0])
     run = _collected(db, listed[0])
     c = RunContext(conn=db, run_id=run, tenant=store.get_tenant(db, listed[0]), graph=None)
     assert c.keeps_extra(FIRST)
@@ -285,11 +302,11 @@ def test_a_collection_going_on_then_cannot_put_it_back(db, listed):
 
 def test_told_again_before_it_was_deleted_only_the_old_goes(db, listed):
     alpha = listed[0]
-    extra_data.told(db, alpha, [FIRST], "priya")
+    extradata.told(db, alpha)
     _collected(db, alpha, 3)
     extra_data.stop(db, alpha, "sam", delete=True)
     db.execute("UPDATE extra_data_told SET forget_at = ?", (ago(24),))
-    extra_data.told(db, alpha, [FIRST], "priya")
+    extradata.told(db, alpha)
     _collected(db, alpha)
     extra_data_delete.forget(db, alpha)
     assert _left(db, alpha)[LATER] == 1 and extra_data.kept(db, alpha) == {FIRST}
@@ -312,7 +329,7 @@ def test_reports_stop_showing_it_as_soon_as_it_is_asked_for(db, listed):
 
 
 def test_a_restore_that_brings_it_back_deletes_it_again(install, db, listed):  # noqa: F811
-    extra_data.told(db, listed[0], [FIRST], "priya")
+    extradata.told(db, listed[0])
     _collected(db, listed[0])
     name = install.backup()
     extra_data.stop(db, listed[0], "sam", delete=True)
@@ -327,10 +344,10 @@ def test_a_restore_that_brings_it_back_deletes_it_again(install, db, listed):  #
 
 def test_a_restore_leaves_what_was_kept_since_they_were_told_again(install, db, listed):  # noqa: F811
     alpha = listed[0]
-    extra_data.told(db, alpha, [FIRST], "priya")
+    extradata.told(db, alpha)
     extra_data.stop(db, alpha, "sam", delete=True)
     db.execute("UPDATE extra_data_told SET forget_at = ?, forgotten_at = ?", (ago(100), ago(100)))
-    extra_data.told(db, alpha, [FIRST], "priya")
+    extradata.told(db, alpha)
     _collected(db, alpha, 1)
     name = install.backup()
     assert install.restore(name)["state"] == "done"
@@ -345,7 +362,7 @@ def test_a_read_by_day_is_deleted_from_as_well(db, listed):
     """The night before it had none: the client was told since."""
     alpha = listed[0]
     run = _collected(db, alpha)
-    extra_data.told(db, alpha, [FIRST], "priya")
+    extradata.told(db, alpha)
     found = {LATER: {"1": {"what": "extra"}}, "alert": {"2": {"what": "always kept"}}}
     day_pictures.save(db, alpha, "security_alerts", run, datetime.now(UTC), found, {})
     extra_data.stop(db, alpha, "sam", delete=True)
@@ -368,7 +385,7 @@ def test_everything_this_release_keeps_says_where_it_is():
 
 def test_the_page_offers_to_delete_it(staff, db, listed):
     url = f"/tenants/{listed[0]}/extra-data"
-    staff.post(url, data={"item": FIRST, "told": "1"})
+    extradata.told(db, listed[0])
     page = staff.get(url).get_data(as_text=True)
     assert '<input type="checkbox" name="delete" value="1" checked>' in page
     staff.post(f"{url}/stop")
@@ -379,19 +396,3 @@ def test_the_page_offers_to_delete_it(staff, db, listed):
     extra_data_delete.forget(db, listed[0])
     db.execute("DELETE FROM tasks")
     assert "has been deleted" in staff.get(url).get_data(as_text=True)
-
-
-def test_one_client_refused_does_not_stop_the_others(staff, db, clients, monkeypatch):
-    real = extra_data.told
-
-    def told(conn, tenant_id, keys, user):
-        if tenant_id == clients[0]:
-            raise extra_data.ExtraDataError("Not this one.")
-        real(conn, tenant_id, keys, user)
-
-    monkeypatch.setattr(extra_data, "told", told)
-    said = staff.post(
-        "/admin/extra-data", data={"item": FIRST, "told": "1", "client": clients}, follow_redirects=True
-    ).get_data(as_text=True)
-    assert "alpha: Not this one." in said and "Saved for 1 client" in said
-    assert extra_data.kept(db, clients[1]) == {FIRST}

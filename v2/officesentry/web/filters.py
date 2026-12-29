@@ -12,7 +12,7 @@ from ..coverage import apart
 from ..formatting import capability, day, money, parse, strftime, when
 from ..mail_text import mail_detail, mail_name
 from ..reports import since
-from ..reports.cells import breakable, display, pdf_cell, wrappable
+from ..reports.cells import breakable, display, in_print, pdf_cell, wrappable
 from ..reports.summary import possessive
 from ..reports.tables import slug
 from ..store import retry_pending
@@ -191,6 +191,7 @@ def register(app) -> None:
         pdf_cell=pdf_cell,
         readable=display,
         breakable=breakable,
+        in_print=in_print,
         wrappable=wrappable,
         subject_label=subject_label,
         set_apart=apart,

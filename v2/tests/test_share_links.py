@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from officesentry import client_portal, lifecycle, retention, roles, secret_tokens, share_links, store
+from officesentry import client_portal, client_settings, lifecycle, retention, roles, secret_tokens, share_links, store
 from officesentry.reports import export
 from officesentry.reports.evidence_answers import QUESTIONS
 from officesentry.times import ISO
@@ -371,3 +371,19 @@ def test_a_client_cant_open_the_auditors_copy_while_its_own_leaves_something_out
     assert jo.get(file).status_code == 404 and "Shared with a link" not in jo.get(history).text
     assert "Shared with a link" not in jo.get(f"/tenants/{alpha}").text
     assert client.get(file).status_code == 200
+
+
+def test_a_client_left_out_has_no_links_and_the_others_carry_on(app, client, db, shared):
+    alpha, bravo = shared
+    seed_tenant(db, bravo)
+    stops, works = make(client, alpha), make(client, bravo)
+    page = f"/tenants/{alpha}/overrides"
+    client.post(page, data={"key": client_settings.SHARE_KEY, "action": "save", "value": "off"})
+    stranger = app.test_client()
+    assert stranger.get(stops).status_code == stranger.get(f"{stops}pack.csv").status_code == 404
+    assert stranger.get(works).status_code == 200
+    share = f"/tenants/{alpha}/evidence/{SCHEME}/share"
+    assert client.get(share).status_code == client.post(share, data={"name": "x", "days": 5}).status_code == 404
+    assert "Auditor links are off for this client" in client.get("/admin/auditor-links").text
+    client.post(page, data={"key": client_settings.SHARE_KEY, "action": "clear"})
+    assert stranger.get(stops).status_code == 200

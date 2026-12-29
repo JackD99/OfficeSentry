@@ -169,7 +169,7 @@ def test_a_report_shows_the_tenant_as_it_was_on_a_chosen_day(admin, then_and_now
     assert '<div class="report-scope"><span>As it was on ' in page  # and under the report's name
     assert f"/tenants/{then_and_now}/changes?from={day(29)}" in page  # from the end of the day shown
     # The downloads and every table link keep the day.
-    assert f"guests.pdf?on={day(30)}" in page and f"guests.xlsx?on={day(30)}" in page
+    assert f'<input type="hidden" name="on" value="{day(30)}">' in page and f"guests.xlsx?on={day(30)}" in page
     assert f"on={day(30)}&amp;section=1" in page or f"section=1&amp;on={day(30)}" in page
 
     # So does the report picker, on laptops and phones.
@@ -216,7 +216,7 @@ def test_the_changes_page_compares_any_two_days(admin, then_and_now):
     since = admin.get(f"{url}?from={day(60)}").get_data(as_text=True)
     assert "Chosen dates" in since and "gwen@now.example" in since and "bob@x.com" in since
     assert f'value="{day(60)}"' in since and f'value="{TODAY.isoformat()}"' in since
-    assert f"changes.pdf?from={day(60)}" in since and f"changes.xlsx?from={day(60)}" in since
+    assert f'<input type="hidden" name="from" value="{day(60)}">' in since and f"changes.xlsx?from={day(60)}" in since
 
     quiet = admin.get(f"{url}?from={day(60)}&to={day(1)}").get_data(as_text=True)
     assert "gwen@now.example" not in quiet and "No findings appeared or were fixed" in quiet

@@ -9,6 +9,9 @@ from . import day_pictures, outsiders, store
 from .devices import parse_ts
 from .ordering import rows_in_order_of
 
+# A user's newest success in the sign-in log, when there's one this week. Read it through ``licences.last_sign_in``.
+LOGGED = "lastLoggedSignInDateTime"
+
 
 def own_app_ids(conn) -> set[str]:
     """Client IDs of Office Sentry's own apps.
@@ -165,12 +168,30 @@ class TenantSnapshot:
             rows = read(self.conn, run["id"], kind)
             if key == ("groups", "group"):
                 rows = self._with_outsiders(rows)
+            elif key == ("users", "user"):
+                rows = self._with_logged_sign_ins(rows)
             elif key == ("site_access", "site"):
                 rows = outsiders.counted_in_sites(rows, self.objects("groups", "group") or [])
             if self.beside is not None:
                 rows = rows_in_order_of(rows, self.beside.objects(collector, kind) or [])
             self._objects[key] = rows
         return self._objects[key]
+
+    def _with_logged_sign_ins(self, users: list[dict]) -> list[dict]:
+        """Users with their newest success in the sign-in log (``LOGGED``). The log is read every hour, and the
+        directory's own dates once a night, when Microsoft can be a day behind with them. It isn't noted as asked for:
+        most of who reads the users doesn't look at when they signed in."""
+        asked = set(self.asked)
+        rows = self.objects("sign_ins", "sign_in_account") or []
+        self.asked.clear()
+        self.asked.update(asked)
+        logged: dict[str, str] = {}
+        for r in (r for r in rows if isinstance(r, dict)):
+            # Never a failed try, or one stopped at a prompt. By ID, since an address can be given to somebody else.
+            at, who = r.get("lastSuccess"), r.get("userId")
+            if isinstance(at, str) and isinstance(who, str):
+                logged[who] = max(at, logged.get(who, ""))
+        return [{**u, LOGGED: logged[u["_id"]]} if u.get("_id") in logged else u for u in users]
 
     def _with_outsiders(self, groups: list[dict]) -> list[dict]:
         """Groups read before 2.13 with their members from outside counted, so they compare with newer ones."""

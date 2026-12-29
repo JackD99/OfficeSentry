@@ -61,8 +61,8 @@ FIGURES = (
     ("users.licensed", "Licensed users", "", None),
     ("licences.unassigned_paid", "Unassigned paid licences", "", "down"),
     (APPS, "Third-party apps", "", None),
-    ("mailboxes.forwarding", "Mailboxes forwarding mail", "", "down"),
-    ("ca.policies_enabled", "Conditional Access policies switched on", "", None),
+    ("mailboxes.forwarding", "Mailboxes that send on all their mail", "", "down"),
+    ("ca.policies_enabled", "Conditional Access policies switched on, licensed or not", "", None),
     ("devices.noncompliant", "Non-compliant devices", "", "down"),
     ("groups.ownerless", "Groups without an owner", "", "down"),
 )
@@ -163,7 +163,6 @@ class ReportChanges:
     title: str
     sections: list[SectionChanges] = field(default_factory=list)
     note: str = ""  # why it couldn't be compared
-    cut_from: int = 0  # how many changes it has, when a PDF keeps only some (printing.cap_changes)
     review: tuple[int, int] | None = None  # how many it had to review then and has now, when both were built
 
     @property
@@ -184,9 +183,6 @@ class TenantChanges:
     baseline: str | None  # when the oldest data used as the starting point was collected
     notes: list[str] = field(default_factory=list)
     chosen_end: bool = False  # ``until`` is the end of a day asked for, not the latest data
-    # The whole report, when a PDF keeps only the first rows of each list (printing.cap_changes), so its
-    # figures still count every change and finding.
-    uncut: TenantChanges | None = None
     findings_shown: bool = True  # False when the person can't open findings on this client (``only``)
     score_shown: bool = True  # and when they can't open the Secure Score trend, whose figure the tiles lead with
     collected: str | None = None  # when the newest data compared was collected

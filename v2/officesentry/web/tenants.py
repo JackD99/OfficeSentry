@@ -539,7 +539,7 @@ def consent_callback():
     A link an admin opened from Office Sentry comes back to their own signed-in browser (``_consent_return``,
     admins only, which signs in anyone else first). A link sent to a client's administrator
     (``onboarding.client_link``) lands on a public thank-you page that records nothing itself; it only queues
-    a sign-in check, which is what records consent. The audit log add-on's client link
+    a sign-in check, which is what records consent. The audit log's client link
     (``audit_addon.client_link``) and the Defender app's (``defender_app.client_link``) work the same way, each with
     its own thank-you page."""
     from . import audit_addon, onboarding
@@ -676,7 +676,7 @@ def run(run_id: int):
         withheld = "You need access to the reports made from this to see it."
     sample = store.run_objects(g.db, run_id, kind=kind, limit=200) if kind and not withheld else []
     if kind == "phone_number":
-        full = phone_numbers.show_full(g.db)
+        full = phone_numbers.show_full(g.db, t["id"])
         sample = [{**row, "number": phone_numbers.shown(row.get("number"), full)} for row in sample]
     columns = sorted({k for row in sample for k in row if not k.startswith("_")})[:12]
     pruned = not kinds and r["object_count"] > 0 and r["status"] not in ("queued", "running")

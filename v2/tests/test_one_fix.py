@@ -6,7 +6,7 @@ from json import dumps
 
 import pytest
 
-from officesentry import store
+from officesentry import findings, store
 from officesentry.checks import evaluate
 from officesentry.reports import finding_groups, one_fix
 from officesentry.reports.data_reports import everything
@@ -250,6 +250,7 @@ def test_the_page_the_sheet_and_the_ticket_say_the_same(client, db, tenant):
         "SELECT MAX(id) FROM runs WHERE tenant_id = ? AND collector = 'users'", (tenant["id"],)
     ).fetchone()[0]
     db.execute("INSERT INTO objects (run_id, kind, object_id, data) VALUES (?, 'user', 'u4', ?)", (run, dumps(record)))
+    findings.sync(db, tenant)
     make_user(db, "admin")
     login(client, "admin")
     page = client.get(f"/tenants/{tenant['id']}/findings?by=open-findings:thing").get_data(as_text=True)

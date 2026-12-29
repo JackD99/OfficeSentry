@@ -1,6 +1,8 @@
 {#- Client-facing proposal: the projects we recommend, from their tenant's data. No team notes or statuses. -#}
 {% extends "reports/_layout.html" %}
 {% import "reports/_components.html" as ui with context %}
+{% set client_of = tenant %}
+{% set letter_about = 'It sets out the projects we recommend, why each one matters, and what the work covers.' %}
 
 {% block doc_title %}Recommended projects{% endblock %}
 {% block client %}{{ tenant.name }}{% endblock %}
@@ -28,14 +30,14 @@
 </section>
 
 {% for rec in recs %}{% set p = rec.project %}
-<section class="control keep" id="project-{{ p.key }}">
+<section class="control project" id="project-{{ p.key }}">
   <div class="check-head"><h3>{{ loop.index }}. {{ p.title }}</h3> {{ ui.sev(rec.severity) }}</div>
   <p>{{ p.pitch }}</p>
   <div class="control-cols">
     <div><div class="col-title">What we found</div>
-      <ul class="evidence">{% for r in rec.reasons %}<li>{{ r.headline }}<span class="goal">{{ r.detail }}</span></li>{% endfor %}</ul></div>
+      <ul class="evidence found">{% for r in rec.reasons %}<li><span class="what">{{ r.headline }}</span><span class="goal">{{ r.detail }}</span></li>{% endfor %}</ul></div>
     <div><div class="col-title">What the project covers</div>
-      <ul class="evidence">{% for c in rec.covers %}<li>{{ c }}</li>{% endfor %}</ul>
+      <ul class="evidence covers">{% for c in rec.covers %}<li>{{ c }}</li>{% endfor %}</ul>
       {% if rec.size %}<p class="outside">Scope: {{ rec.size }}</p>{% endif %}</div>
   </div>
 </section>

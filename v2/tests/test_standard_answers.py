@@ -13,6 +13,7 @@ from officesentry.reports import evidence, evidence_answers, precomputed, scheme
 from officesentry.reports.evidence_base import NOT_KNOWN, YES, Answer, Override, Seen
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
+from tests.test_specific import _as, role_user
 
 PAGE = "/admin/standard-answers"
 WORDS = "Backed up daily by Datto, kept for a year."
@@ -307,3 +308,48 @@ def test_who_said_it():
 @pytest.mark.parametrize("at", [None, "", "not-a-date", "2020-01-01T00:00:00Z"])
 def test_no_readable_date_needs_confirming(at):
     assert standard_answers.is_old(at)
+
+
+def test_one_clients_answers_are_written_and_put_back_on_its_own_page(client, db, two_tenants):
+    alpha, bravo = two_tenants
+    _lead(client, db)
+    _write(db, chosen=[alpha, bravo])
+    url, write = f"/tenants/{alpha}/answers", f"/tenants/{alpha}/evidence/answers/backups"
+    page = client.get(url)
+    assert 'id="answers-standard"' in page.text and f'action="{write}"' in page.text, "the form's address moved"
+    seen = re.search(rf'action="{write}".*?name="seen" value="([^"]*)"', page.text, re.S)[1]
+    own = {"answer": "Yes", "note": "Backed up by Veeam.", "seen": seen, "from": "answers"}
+    assert client.post(write, data=own).location.split("#")[0] == url
+    assert _answer(db, alpha).text == "Backed up by Veeam." and _answer(db, bravo).text == WORDS
+    page = client.get(url)
+    assert "has 1 answer of its own" in page.text and 'id="answers-own"' in page.text
+    assert "Alpha Ltd" in _text(client.get(PAGE)).split("Clients with their own answers")[1].split("Changing the")[0]
+    seen = re.search(rf'action="{write}".*?name="seen" value="([^"]*)"', page.text, re.S)[1]
+    client.post(write, data={"action": "clear", "seen": seen, "from": "answers"})
+    assert _answer(db, alpha).text == WORDS
+
+
+def test_one_client_stops_using_a_standard_answer(client, db, two_tenants):
+    alpha, bravo = two_tenants
+    _lead(client, db)
+    _write(db, chosen=[alpha, bravo])
+    url = f"/tenants/{alpha}/answers/backups/standard"
+    client.post(url, data={"use": "0"})
+    assert _answer(db, alpha).needs_input and _answer(db, bravo).text == WORDS
+    client.post(url, data={"use": "1"})
+    assert _answer(db, alpha).text == WORDS
+    assert client.post(url, data={"use": "maybe"}).status_code == 404
+    assert client.post(f"/tenants/{alpha}/answers/nothing/standard", data={"use": "1"}).status_code == 404
+
+
+def test_only_who_writes_standard_answers_puts_one_on_another_clients_forms(client, db, two_tenants):
+    alpha, bravo = two_tenants
+    _lead(client, db)
+    _write(db, chosen=[bravo])
+    role_user(db, "one", {"findings.manage", "reports.security"}, [alpha])
+    one = _as(client, "one")
+    url = f"/tenants/{alpha}/answers"
+    page = one.get(url)
+    assert page.status_code == 200 and "Use your standard answer" not in page.text and WORDS not in page.text
+    assert one.post(f"{url}/backups/standard", data={"use": "1"}).status_code == 403
+    assert _answer(db, alpha).needs_input

@@ -12,7 +12,7 @@ Sent by the worker when:
     the tenant can open them;
   * a risky change made in a client's tenant, such as someone made a Global Administrator, once each
     (``activity_alerts.py``, the kinds in ``ACTIVITY_ALERTS`` the admin ticked);
-  * with the audit log add-on, mail forwarding set, a mass delete, a mailbox opened by an admin and the rest
+  * with the audit log, mail forwarding set, a mass delete, a mailbox opened by an admin and the rest
     of ``AUDIT_ALERTS`` the admin ticked, once each (``audit_alerts.py``).
 
 Nothing goes out about a client that is paused or archived, even one paused while its collection ran
@@ -77,7 +77,7 @@ ACTIVITY_ALERTS = {
     "app_key": "A secret or certificate is added to an app",
     "app_access": "An app is given an admin role, or powerful access across the whole organisation",
 }
-# What the audit log add-on reads that can be alerted on (audit_alerts.py, auditlog/watch.py), offered while the
+# What the audit log reads that can be alerted on (audit_alerts.py, auditlog/watch.py), offered while the
 # add-on is switched on.
 AUDIT_ALERTS = watch.KINDS
 AUDIT_WHEN = {
@@ -199,7 +199,8 @@ class Message:
 
 def settings(conn, tenant_id: int | None = None) -> dict:
     """The settings for all clients or, for an alert about one client, with that client's own choices over them:
-    how severe a new finding must be, and which changes and audit records are sent (``client_settings``)."""
+    how severe a new finding must be, which changes, audit records, failures and reports are sent, and whether they're
+    emailed as well (``client_settings``)."""
     keys = tuple(DEFAULTS)
     rows = conn.execute(f"SELECT key, value FROM settings WHERE key IN ({','.join('?' * len(keys))})", keys)
     found = {**DEFAULTS, **{r["key"]: r["value"] for r in rows}}
@@ -224,7 +225,7 @@ def activity_kinds(s: dict) -> set[str]:
 
 
 def audit_kinds(s: dict) -> set[str]:
-    """What the audit log add-on reads that the admin chose to be alerted about."""
+    """What the audit log reads that the admin chose to be alerted about."""
     return {k for k in (s.get("alerts.audit") or "").split(",") if k in AUDIT_ALERTS}
 
 

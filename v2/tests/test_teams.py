@@ -62,7 +62,9 @@ def test_teams_report_lists_channels_outsiders_apps_and_inactive_teams(db, two_t
         ("Project Phoenix", "Contoso CRM", "Your organisation"),
     }
     inactive = _table(report, "Inactive teams")
-    assert [(r["Team"], r["Last activity"]) for r in inactive] == [("Board", "No activity recorded")]
+    assert [(r["Team"], r["Last activity"], r["Site last used"]) for r in inactive] == [
+        ("Board", teamsdata.ACTIVITY[2]["lastActivityDate"], "Not known")
+    ]
     tiles = {t.label: t.value for t in report.tiles}
     assert tiles == {
         "Teams": 3,

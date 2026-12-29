@@ -1,4 +1,4 @@
-"""The monthly review as a client reads it in a browser: one download first, the rest under More formats, reading sizes,
+"""The monthly review as a client reads it in a browser: every download in one menu, reading sizes,
 and a cover that fits a phone."""
 
 from __future__ import annotations
@@ -31,12 +31,12 @@ def test_the_review_reads_well_on_screen(browser, site, width):
         assert page.locator("thead th").first.evaluate("e => getComputedStyle(e).fontSize") == "13px"
         for value in page.locator(".cover-meta dd").all():
             assert value.evaluate(LINES) == 1, value.inner_text()
-        expect(page.locator(".toolbar .button.primary")).to_have_text("Download PDF")
+        expect(page.locator(".toolbar .button.primary")).to_have_text("Download")
         formats = page.locator(".more-formats")
         expect(formats.locator(".formats")).to_be_hidden()
-        formats.locator("summary").press("Enter")
-        links = formats.locator(".formats a strong")
-        expect(links).to_have_text(["Summary PDF", "XLSX", "Findings CSV"])
+        formats.locator("> summary").press("Enter")
+        expect(formats.locator(".pdf-part > button strong")).to_have_text(["Summary", "Detailed"])
+        expect(formats.locator(".formats > a strong")).to_have_text(["XLSX", "CSV"])
         box = formats.locator(".formats").bounding_box()
         assert box["x"] >= 0 and box["x"] + box["width"] <= width and page.evaluate(SIDEWAYS) == 0
         # What staff write is apart from what the client gets too.

@@ -315,8 +315,8 @@ Nothing here connects *in*. If you filter outgoing traffic, allow HTTPS (port 44
 | Mailboxes and mail flow | `outlook.office365.com` |
 | SharePoint permissions | `*.sharepoint.com` |
 | Data protection reports | `*.ps.compliance.protection.outlook.com` and `ps.compliance.protection.outlook.com` |
-| The audit log add-on, if you use it | `manage.office.com` |
-| The Defender app, if you use it | `api.security.microsoft.com` |
+| The audit log | `manage.office.com` |
+| The Defender app | `api.security.microsoft.com` |
 | Azure reports, if you use them | `management.azure.com` |
 | Updates | [What it needs to reach](../updating.md#what-it-needs-to-reach) |
 | The certificate, ways 2 and 3 | Let's Encrypt (`acme-v02.api.letsencrypt.org`), and your DNS provider's API in way 2 |

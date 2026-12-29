@@ -24,7 +24,7 @@ def atomic(conn):
 # -- App connections ---------------------------------------------------------
 
 
-# app_connections.kind: the shared read-only app, the audit log add-on (auditlog/), the Defender app (defender_app.py)
+# app_connections.kind: the shared read-only app, the audit log (auditlog/), the Defender app (defender_app.py)
 MAIN, AUDIT, DEFENDER = "main", "audit", "defender"
 
 

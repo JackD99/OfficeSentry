@@ -199,7 +199,8 @@ def test_fresh_install_reaches_first_tenant_consent_link_without_the_command_lin
     assert created.calls[0].request.headers["Authorization"] == f"Bearer {TOKEN}"
     # Microsoft was only ever asked to read, apart from creating this one app.
     graph_calls = [c.request for c in responses.calls if c.request.url.startswith(GRAPH)]
-    assert [r.method for r in graph_calls] == ["GET", "GET", "GET", "GET", "POST"]
+    # Then for the audit log's and Defender's apps, neither of which this tenant has the service for.
+    assert [r.method for r in graph_calls] == ["GET", "GET", "GET", "GET", "POST", "GET", "GET"]
 
     assert [(c["client_id"], c["cloud"]) for c in store.list_connections(db)] == [(APP_ID.lower(), "commercial")]
     row = db.execute("SELECT * FROM setup_sign_ins").fetchone()
@@ -207,7 +208,7 @@ def test_fresh_install_reaches_first_tenant_consent_link_without_the_command_lin
     stored = _everything_stored(db)
     assert TOKEN not in stored and TOKEN.split(".")[1] not in stored and DEVICE_CODE not in stored
     actions = [r["action"] for r in db.execute("SELECT action FROM audit_log ORDER BY id")]
-    assert actions[-2:] == ["app_setup_started", "connection_created"]
+    assert actions[-4:] == ["app_setup_started", "connection_created", "app_setup_failed", "app_setup_failed"]
 
     page = admin.get("/admin/connections").get_data(as_text=True)
     assert "App created" in page and APP_ID.lower() in page and "Add your first client" in page

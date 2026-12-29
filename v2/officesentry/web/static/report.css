@@ -9,6 +9,8 @@
 :root {
   --brand: #2b4a6b; --brand-ink: #2b4a6b; --on-brand: #fff; --brand-soft: #eef1f3; --brand-line: #bfc9d3; --brand-cover-2: #203850;
   --radius: 4px; --radius-sm: 3px;  /* a document's corners are squarer than the portal's */
+  --heading: var(--font); --heading-weight: 700;
+  --sheet-w: 210mm; --sheet-h: 297mm;  /* the paper, standing up; US Letter changes both */
 }
 
 * { box-sizing: border-box; }
@@ -40,15 +42,17 @@ article { max-width: 920px; margin: 0 auto 56px; background: var(--surface); bor
 .cover-logo .chip { display: inline-block; background: #fff; border-radius: 8px; padding: var(--space-1-5) var(--space-2-5); line-height: 0; }
 .cover-logo img { display: block; height: 36px; width: auto; max-width: 220px; }
 .cover-logo .msp { font-size: 1.05rem; font-weight: 700; letter-spacing: -.01em; }
-.eyebrow { text-transform: uppercase; letter-spacing: .09em; font-size: .72rem; font-weight: 600; opacity: .85; }
 .cover h1 { font-size: 2rem; line-height: 1.15; letter-spacing: -.02em; font-weight: 700; margin: var(--space-1-5) 0 var(--space-1-5); }
-.cover .client { font-size: 1.2rem; font-weight: 500; opacity: .95; }
+.cover-for { font-size: 1.15rem; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+.cover .client { font-size: 1rem; font-weight: 500; margin-top: var(--space-1); }
 .cover-meta { display: grid; grid-template-columns: 1fr 1fr 1.3fr 1.6fr; gap: var(--space-4); margin: 0; padding: var(--space-5) var(--space-12); border-bottom: 1px solid var(--border); }
 .cover-meta div { min-width: 0; }
 .cover-meta dt { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
 .cover-meta dd { margin: var(--space-0-5) 0 0; font-weight: 500; overflow-wrap: break-word; }
 .cover-status { padding: 22px 48px 4px; }
 .cover-foot, .toc { display: none; }
+h1, h2, h3 { font-family: var(--heading); }
+h1, h2 { font-weight: var(--heading-weight); }
 
 /* -- Headings and sections ---------------------------------------------------- */
 h2 { font-size: 1.2rem; letter-spacing: -.01em; font-weight: 700; margin: 36px 0 14px; padding-bottom: var(--space-2); border-bottom: 2px solid var(--brand-line); }
@@ -224,6 +228,7 @@ ul.unavailable li:last-child { border-bottom: 0; }
 .chart-title { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
 .barchart .legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3-5); font-size: var(--fs-xs); color: var(--muted); }
 .barchart .legend span { display: inline-flex; align-items: center; gap: var(--space-1-5); }
+.barchart .legend span::before { content: none; }  /* each has its own swatch */
 .barchart .legend .sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
 .bars { list-style: none; margin: 0; padding: 0; }
 .bars .bar { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-0-5) 0; color: var(--text-2); font-size: var(--fs-xs); text-decoration: none; }
@@ -281,14 +286,31 @@ ul.evidence .goal { display: block; color: var(--muted); font-size: .92em; }
 
 /* -- About / footer ----------------------------------------------------------- */
 .about { margin-top: 36px; padding-top: var(--space-4); border-top: 1px solid var(--border); color: var(--muted); font-size: .86em; }
-body.report .about h2 { border: 0; font-size: .95rem; margin: 0 0 var(--space-1-5); padding: 0; color: var(--text-2); }
+body.report .about h2, body.report .notices h2 { border: 0; font-size: .95rem; margin: 0 0 var(--space-1-5); padding: 0; color: var(--text-2); }
 .about table { font-size: .95em; }
 .about td { padding: 3px 0; border: 0; }
 .about td:first-child { width: 45%; }
+/* What the MSP's wording says about the report, and its company details (reports/stationery.py), after it all. */
+.notices { margin: 0 var(--space-12) var(--space-6); padding-top: var(--space-3); border-top: 1px solid var(--border); color: var(--muted); font-size: .84em; }
+.notices p { margin: 0 0 var(--space-1-5); white-space: pre-line; }
+.notices strong { color: var(--text-2); }
+@media (max-width: 720px) { .notices { margin-inline: 18px; } }
 /* The MSP's own note or disclaimer (Branding page), at the end of every report. */
 .report-footer { margin: 0 var(--space-12) var(--space-8); padding-top: var(--space-3); border-top: 1px solid var(--border); color: var(--muted); font-size: .8em; white-space: pre-line; }
 @media (max-width: 720px) { .report-footer { margin: 0 18px 24px; } }
-body.pdf .report-footer { margin: var(--space-6) 0 0; break-inside: avoid; }
+body.pdf .report-footer { margin: 3mm 0 0; font-size: 7.5pt; line-height: 1.45; break-inside: avoid; }
+/* The small print is small, and in a short report it runs on from what it's about. */
+body.pdf .about { margin-top: 7mm; padding-top: 2.5mm; border-top: .5pt solid var(--border-strong); font-size: 8pt; line-height: 1.45; }
+body.pdf .about p { margin: 0 0 1mm; }
+body.pdf .notices { margin: 4mm 0 0; padding-top: 2.5mm; border-top: .5pt solid var(--border-strong); font-size: 7.5pt; line-height: 1.45; break-inside: avoid; }
+/* With what comes before it, so the small print never has a page to itself. */
+body.pdf .notices, body.pdf .report-footer { break-before: avoid; }
+body.pdf .notices h2 { font-size: 9pt; margin: 0 0 1mm; color: var(--text-2); }
+body.pdf .notices p { margin: 0 0 1mm; break-inside: avoid; }
+body.pdf .doc-compact .notices { margin-top: 2mm; padding-top: 0; border: 0; font-size: 7pt; }
+body.pdf .doc-compact .notices h2 { display: none; }
+body.pdf .doc-compact .notices p { display: inline; }
+body.pdf .notices .company-line { margin-top: 1.5mm; }
 
 /* -- Document reports (detail, all tenants, what changed) -------------------- */
 .lede { color: var(--text-2); font-size: 1.02em; margin: 18px 0 16px; }
@@ -367,8 +389,6 @@ td .sub { display: block; color: var(--muted); font-size: .86em; }
    Reading sizes for a browser: nothing under 12px, table headings 13px, table text 14px, and capitals only
    for a word or two. A PDF and the page a browser prints (body.pdf) keep their own sizes, set below. */
 @media screen {
-  body.report:not(.pdf) .eyebrow { font-size: .9rem; text-transform: none; letter-spacing: 0; }
-  body.report:not(.pdf) .cover-titles .eyebrow { opacity: .92; }
   body.report:not(.pdf) .cover h1 { overflow-wrap: anywhere; text-wrap: balance; }
   body.report:not(.pdf) :is(.cover-meta dt, .col-title, table.kv tr.group td) { font-size: var(--fs-2xs); letter-spacing: .03em; }
   body.report:not(.pdf) :is(.sev, .answer, .status-pill, .pill, .category, .sevbar .n) { font-size: var(--fs-2xs); }
@@ -379,6 +399,7 @@ td .sub { display: block; color: var(--muted); font-size: .86em; }
   body.report:not(.pdf) .tidy-rec { font-size: var(--fs-sm); }
 
   .more-formats { position: relative; }
+  .more-formats > summary.primary::after { border-color: currentColor; }
   .more-formats > summary { list-style: none; cursor: pointer; }
   .more-formats > summary::-webkit-details-marker { display: none; }
   .more-formats > summary::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 1px 3px 8px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
@@ -386,6 +407,19 @@ td .sub { display: block; color: var(--muted); font-size: .86em; }
   .formats a { display: block; padding: var(--space-2) var(--space-3); border-radius: var(--radius); color: var(--muted); font-size: var(--fs-sm); }
   .formats a strong { display: block; color: var(--text); }
   .formats a:hover { background: var(--surface-2); text-decoration: none; }
+  .formats .pdf-part { margin: 0; border-bottom: 1px solid var(--border); }
+  .formats .pdf-head { margin: 0; padding: var(--space-2) var(--space-3) 0; color: var(--muted); font-size: var(--fs-sm); }
+  .formats .pdf-head strong { margin-right: var(--space-2); }
+  .formats .pdf-part button { display: block; width: 100%; padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+  .formats .pdf-part button:hover { background: var(--surface-2); }
+  .formats .pdf-part button strong { display: block; color: var(--text); }
+  .formats .pdf-ticks { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); padding: 0 var(--space-3) var(--space-1); font-size: var(--fs-sm); }
+  .formats .pdf-tick { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 36px; }
+  .formats .pdf-ticks a { padding: 0; color: var(--link, var(--brand-ink)); }
+  .formats .pdf-more > summary { padding: var(--space-2) var(--space-3); color: var(--muted); font-size: var(--fs-sm); cursor: pointer; }
+  .formats .pdf-looks { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); padding: 0 var(--space-3) var(--space-2); }
+  .formats .pdf-looks button { display: grid; justify-items: center; gap: var(--space-1); border: 1px solid var(--border-strong); text-align: center; }
+  .formats .pdf-looks .cover-thumb { width: 44px; height: auto; }
   .staff-bar { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); max-width: 920px; margin: 0 auto var(--space-3); padding: var(--space-2) var(--space-4); border: 1px dashed var(--border-strong); border-radius: 8px; font-size: var(--fs-sm); }
   .staff-bar .who { color: var(--muted); font-weight: 600; }
   .staff-bar .what { color: var(--muted); }
@@ -426,77 +460,111 @@ td .sub { display: block; color: var(--muted); font-size: .86em; }
   details.check:not([open]) { padding-block: var(--space-3); }
 }
 
-/* -- Print and PDF ------------------------------------------------------------ */
+/* -- Print and PDF ------------------------------------------------------------
+   A report reads as a document rather than a printed web page: white paper, one accent, rules rather than boxes.
+   Page one of a short report carries its title over a strip of the brand's colour; a review or a pack has a cover
+   page, then the letter when there is one, then the answer and the contents. */
+@font-face { font-family: Head; src: url("fonts/NewsreaderDisplay-500-latin.woff2") format("woff2"); font-weight: 500; }
+@font-face { font-family: "Head Ext"; src: url("fonts/NewsreaderDisplay-500-latin-ext.woff2") format("woff2"); font-weight: 500; }
+@font-face { font-family: Plex; src: url("fonts/PlexSans-latin-400.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: Plex; src: url("fonts/PlexSans-latin-600.woff2") format("woff2"); font-weight: 600; }
+@font-face { font-family: "Plex Ext"; src: url("fonts/PlexSans-latin-ext-400.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "Plex Ext"; src: url("fonts/PlexSans-latin-ext-600.woff2") format("woff2"); font-weight: 600; }
 @page {
-  size: A4; margin: 22mm 16mm 18mm;
-  @top-left { content: element(runhead); vertical-align: bottom; padding-bottom: 4mm; }
-  @top-right { content: string(doctitle) "  ·  " string(client); font: 500 8pt "Source Sans 3", sans-serif; color: #8a93a3; vertical-align: bottom; padding-bottom: 4mm; }
-  @bottom-left { content: "Confidential  ·  " string(footer); font: 8pt "Source Sans 3", sans-serif; color: #8a93a3; }
-  @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt "Source Sans 3", sans-serif; color: #8a93a3; }
+  size: A4; margin: 24mm 17mm 19mm;
+  @top-left { content: element(runhead); vertical-align: middle; }
+  @top-right { content: string(doctitle) "  ·  " string(client); font: 8pt Plex, "Plex Ext", sans-serif; color: #4a5966; vertical-align: middle; }
+  @bottom-left { content: string(footer); font: 8pt Plex, "Plex Ext", sans-serif; color: #4a5966; }
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); white-space: nowrap; font: 8pt Plex, "Plex Ext", sans-serif; color: #4a5966; }
 }
 @page cover { margin: 0; @top-left { content: none; } @top-right { content: none; } @bottom-left { content: none; } @bottom-right { content: none; } }
-@page compact { margin: 13mm 16mm 13mm; @top-left { content: none; } @top-right { content: none; } }
-/* Document reports: the compact header on page one, running headers after it; landscape for wide tables. */
-@page doc:first { margin-top: 13mm; @top-left { content: none; } @top-right { content: none; } }
-@page wide { size: A4 landscape; margin: 18mm 14mm 15mm; }
-@page wide:first { margin-top: 12mm; @top-left { content: none; } @top-right { content: none; } }
+@page letter { @top-left { content: none; } @top-right { content: none; } @bottom-left { content: none; } @bottom-right { content: none; } }
+/* Page one of a report without a cover page starts with its own heading. */
+@page doc:first { margin-top: 12mm; @top-left { content: none; } @top-right { content: none; } }
+@page wide { size: A4 landscape; margin: 21mm 15mm 16mm; }
+@page wide:first { margin-top: 11mm; @top-left { content: none; } @top-right { content: none; } }
 @media print {
   body.report { background: #fff; }
   .toolbar { display: none; }
   article { border: 0; max-width: none; margin: 0; box-shadow: none; border-radius: 0; }
 }
-body.pdf { background: #fff; font-size: 10pt; line-height: 1.5; }
+body.pdf { --font: Plex, "Plex Ext", sans-serif; --heading: Head, "Head Ext", Georgia, serif; --heading-weight: 500; background: #fff; color: #16202b; font-size: 9.6pt; line-height: 1.5; }
 body.pdf article { border: 0; max-width: none; margin: 0; box-shadow: none; border-radius: 0; overflow: visible; }
 body.pdf .content { padding: 0; }
 body.pdf .doc-strings { display: block; height: 0; overflow: hidden; }
 body.pdf .doc-strings .t { string-set: doctitle content(); }
 body.pdf .doc-strings .c { string-set: client content(); }
 body.pdf .doc-strings .f { string-set: footer content(); }
-body.pdf .runhead { display: block; position: running(runhead); font-size: 8pt; font-weight: 700; color: var(--text-2); }
+body.pdf .runhead { display: block; position: running(runhead); font-size: 8.5pt; font-weight: 700; color: var(--text-2); }
 body.pdf .runhead img { max-height: 7mm; max-width: 45mm; }
-/* Full-page cover */
-body.pdf .cover { page: cover; break-after: page; height: 297mm; position: relative; }
-body.pdf .cover-band { height: 100mm; padding: 18mm 18mm 0; position: relative; }
-/* With a grade the verdict says more, and the contents list still has to fit under it. */
-body.pdf .cover:not(.compact):has(.verdict-grade) .cover-band { height: 68mm; padding-top: 10mm; }
-body.pdf .cover:not(.compact):has(.verdict-grade) .cover-titles { bottom: 7mm; }
-body.pdf .cover:not(.compact):has(.verdict-grade) .cover-meta { grid-template-columns: repeat(4, auto); padding: 6mm 18mm 5mm; }
-body.pdf .cover:not(.compact):has(.verdict-grade) .cover-meta dd { font-size: 9pt; }
-body.pdf .cover:not(.compact):has(.verdict-grade) .toc { margin-top: 5mm; }
-body.pdf .cover:not(.compact):has(.verdict-grade) .toc li { padding: .7mm 0; }
-body.pdf .cover-logo { display: block; margin: 0; }
-body.pdf .cover-logo img { height: 12mm; width: auto; max-width: 70mm; }
-body.pdf .cover-logo .chip { padding: 3mm 4mm; border-radius: 2.5mm; }
-body.pdf .cover-logo .msp { font-size: 15pt; }
-body.pdf .cover-titles { position: absolute; left: 18mm; right: 18mm; bottom: 14mm; }
-body.pdf .eyebrow { font-size: 8.5pt; }
-body.pdf .cover h1 { font-size: 27pt; margin: 3mm 0 2mm; }
-body.pdf .cover .client { font-size: 15pt; }
-body.pdf .cover-meta { padding: 8mm 18mm 7mm; gap: 6mm; grid-template-columns: repeat(2, 1fr); border-bottom: 0; }
-body.pdf .cover-meta dt { font-size: 7pt; }
-body.pdf .cover-meta dd { font-size: 10.5pt; }
-body.pdf .cover-status { padding: 0 18mm; }
-body.pdf .toc { display: block; margin: 8mm 18mm 0; }
-body.pdf .toc ol { list-style: none; margin: 2mm 0 0; padding: 0; }
-body.pdf .toc li { padding: 1.2mm 0; border-bottom: 0.5pt solid var(--border); font-size: 9pt; }
+
+/* The cover page */
+body.pdf .cover:not(.compact) { page: cover; break-after: page; height: var(--sheet-h); position: relative; background: var(--deep); color: #fff; }
+body.pdf .cover:not(.compact) .cover-band { position: static; background: none; color: #fff; padding: 0; }
+body.pdf .cover-logo { display: block; margin: 0; min-height: 0; }
+body.pdf .cover-logo img { display: block; width: auto; }
+body.pdf .cover-logo .chip { display: inline-block; padding: 1.8mm 2.6mm; border-radius: 1.2mm; }
+body.pdf .cover-logo .msp { font-size: 15pt; font-weight: 600; }
+body.pdf .cover:not(.compact) .cover-logo { position: absolute; left: 17mm; right: 17mm; top: 12mm; padding-bottom: 5mm; border-bottom: .6pt solid rgba(255, 255, 255, .55); }
+body.pdf .cover:not(.compact) .cover-logo img { height: auto; max-height: 12mm; max-width: 60mm; }
+body.pdf .cover:not(.compact) .cover-titles { position: absolute; left: 17mm; right: 17mm; top: 58mm; }
+body.pdf .cover:not(.compact) h1 { font-size: 66pt; line-height: .96; letter-spacing: -.035em; margin: 0 0 9mm; }
+body.pdf .cover:not(.compact) h1.long { font-size: 46pt; }
+body.pdf .cover:not(.compact) .cover-for { font: 500 23pt/1.2 var(--heading); }
+body.pdf .cover:not(.compact) .client { font-size: 12.5pt; margin-top: 3mm; }
+body.pdf .cover:not(.compact) .cover-meta { position: absolute; left: 0; right: 0; bottom: 0; padding: 7mm 17mm 13mm; gap: 5mm 9mm; grid-template-columns: 1fr 1fr 1fr; border: 0; background: var(--deeper); }
+body.pdf .cover-client-logo { position: absolute; right: 17mm; top: 12mm; background: #fff; border-radius: 1.2mm; padding: 1.8mm 2.6mm; }
+body.pdf .cover-client-logo img { display: block; width: auto; height: auto; max-width: 45mm; max-height: 9mm; }
+body.pdf .cover-meta dt { font-size: 8.4pt; text-transform: none; letter-spacing: 0; font-weight: 400; }
+body.pdf .cover:not(.compact) .cover-meta dt { color: rgba(255, 255, 255, .8); }
+body.pdf .cover-meta dd { font-size: 10.5pt; font-weight: 600; }
+
+/* The letter, on a page of its own like any other the company sends (reports/styles/_letter.html) */
+.letter { display: none; }
+body.pdf .letter { display: block; page: letter; break-after: page; font-size: 10.5pt; line-height: 1.55; }
+body.pdf .letter.long { font-size: 9.2pt; line-height: 1.42; }
+body.pdf .letter-head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: .6pt solid #16202b; padding-bottom: 4mm; margin: -8mm 0 13mm; }
+body.pdf .letter-head img { max-height: 13mm; max-width: 65mm; }
+body.pdf .letter-head .msp { font-size: 15pt; font-weight: 600; }
+body.pdf .letter-contact { font-size: 8.6pt; text-align: right; }
+body.pdf .letter p { margin: 0 0 4mm; max-width: 150mm; }
+body.pdf .letter .letter-dear { margin-top: 9mm; }
+body.pdf .letter .letter-about { font: 500 19pt/1.1 var(--heading); letter-spacing: -.02em; }
+body.pdf .letter-text { white-space: pre-line; }
+body.pdf .letter-sign { margin-top: 7mm; break-inside: avoid; }
+body.pdf .letter-sign p { margin: 0; }
+body.pdf .letter-sign .signer { font-weight: 600; }
+body.pdf .letter-sign .signature { display: block; max-height: 16mm; max-width: 60mm; margin: 3mm 0 2mm; }
+body.pdf .signature-space { height: 15mm; }
+body.pdf .letter-foot { position: absolute; left: 0; right: 0; bottom: -7mm; padding-top: 2mm; border-top: .4pt solid #b9c1c9; font-size: 7.8pt; color: #4a5966; }
+
+/* The answer, then what's in the report */
+body.pdf .cover-status { padding: 0; }
+body.pdf .opening:not(.bare) { margin-bottom: 8mm; }
+body.pdf .doc-compact .opening:not(.bare) { margin-bottom: 5mm; }
+body.pdf .toc { display: block; margin: 7mm 0 0; }
+body.pdf .toc .col-title { font: 500 16pt/1.1 var(--heading); margin: 0 0 2mm; }
+body.pdf .toc ol { list-style: none; margin: 0; padding: 0; }
+body.pdf .toc li { padding: 1.3mm 0; border-bottom: .5pt solid var(--border); font-size: 9.5pt; }
 body.pdf .toc a { color: var(--text); }
-body.pdf .toc a::after { content: leader(". ") target-counter(attr(href), page); color: var(--decor); }
+body.pdf .toc a::after { content: leader(" ") target-counter(attr(href), page); color: var(--muted); }
 body.pdf .actions .ref::after { content: "See page " target-counter(attr(href), page); }
-body.pdf .cover-foot { display: block; position: absolute; left: 18mm; right: 18mm; bottom: 14mm; border-top: 0.75pt solid var(--border); padding-top: 4mm; font-size: 8pt; color: var(--muted); }
-body.pdf .cover-foot .contact { font-weight: 600; color: var(--text-2); margin-bottom: 1mm; }
-/* Compact header for one or two page documents (project proposals) */
-body.pdf .cover.compact { page: compact; height: auto; break-after: auto; }
-body.pdf .cover.compact .cover-band { height: auto; padding: 7mm 9mm; border-radius: 3mm; display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; }
-body.pdf .cover.compact .cover-logo { margin: 0 0 0 6mm; flex: none; }
-body.pdf .cover.compact .cover-logo img { height: 8mm; }
-body.pdf .cover.compact .cover-titles { position: static; flex: 1; }
-body.pdf .cover.compact h1 { font-size: 20pt; margin-bottom: 0; }
-body.pdf .cover.compact .cover-meta { padding: 3.5mm 0 4mm; grid-template-columns: repeat(4, 1fr); }
-/* On a portrait page, equal columns broke the period and the tenant's domain over two lines; size them to fit. */
-body.pdf article:not(.document) .cover.compact .cover-meta { grid-template-columns: repeat(4, auto); }
-body.pdf .cover.compact .verdict:has(.verdict-grade) { padding: 10px 14px; }
-body.pdf .cover.compact .verdict:has(.verdict-grade) .detail { margin-top: 2px; font-size: 9pt; }
-body.pdf .cover.compact .cover-foot { display: none; }
+
+/* The heading of a report without a cover page: a strip of colour, whose it is, then what it is */
+body.pdf .cover.compact { display: block; margin: 0 0 2mm; }
+body.pdf .cover.compact .cover-band { display: flex; justify-content: space-between; align-items: center; column-gap: 8mm; background: var(--deep); color: #fff; border-radius: 2mm; padding: 4.5mm 5.5mm; }
+body.pdf .cover.compact .cover-titles { order: -1; flex: 1 1 0; min-width: 0; margin: 0; }
+body.pdf .cover.compact .cover-logo { flex: none; }
+body.pdf .cover.compact .cover-logo img { height: auto; max-height: 8.5mm; max-width: 48mm; }
+body.pdf .cover.compact .cover-logo .msp { font-size: 12pt; line-height: 1.2; max-width: 58mm; }
+body.pdf .cover.compact h1 { font-size: 25pt; line-height: 1.05; letter-spacing: -.025em; margin: 0; }
+body.pdf .cover.compact .cover-for { font-size: 11.5pt; margin-top: 1.2mm; }
+body.pdf .cover.compact .cover-sub, body.pdf .cover.compact .client { font-size: 9.4pt; margin: .8mm 0 0; opacity: 1; color: #fff; }
+body.pdf .cover.compact .cover-meta { display: flex; flex-wrap: wrap; gap: 2mm 11mm; padding: 3mm 0; border: 0; border-bottom: .5pt solid #b9c1c9; }
+body.pdf .cover.compact .cover-meta div { flex: 0 1 auto; }
+body.pdf .cover.compact .cover-meta dd { font-size: 9.5pt; margin-top: 0; }
+body.pdf .doc-compact .verdict:has(.verdict-grade) { padding: 10px 14px; }
+body.pdf .doc-compact .verdict:has(.verdict-grade) .detail { margin-top: 2px; font-size: 9pt; }
 body.pdf .doc-compact h2 { margin: 5mm 0 2.2mm; }
 /* The summary's small print stays on its second page. */
 body.pdf .about.short { margin-top: 5mm; padding-top: 3mm; }
@@ -507,17 +575,32 @@ body.pdf .doc-compact .cta p { font-size: 9pt; }
 body.pdf .doc-compact table.kv tr.group td { padding-top: 1.2mm; padding-bottom: 1.2mm; }
 body.pdf .doc-compact .cta .contact { margin-top: 2mm; }
 body.pdf .doc-compact th, body.pdf .doc-compact td { padding-top: 0.9mm; padding-bottom: 0.9mm; }
-body.pdf h2 { font-size: 13pt; margin: 8mm 0 3.5mm; padding-bottom: 2mm; break-after: avoid; }
+body.pdf h2 { font-size: 21pt; line-height: 1.08; letter-spacing: -.022em; margin: 9mm 0 3mm; padding: 0; border: 0; color: #16202b; break-after: avoid; }
+body.pdf h3 { font: 600 10.5pt/1.3 var(--font); }
+body.pdf .col-title { text-transform: none; letter-spacing: 0; font-size: 8.8pt; color: #16202b; }
+body.pdf .verdict { display: block; background: none; border: 0; border-top: 1.4pt solid #16202b; border-radius: 0; padding: 3mm 0 0; }
+body.pdf .verdict .headline { font: 500 21pt/1.12 var(--heading); letter-spacing: -.02em; margin: 1.5mm 0 0; }
+body.pdf .verdict .detail { margin-top: 1.5mm; }
+body.pdf .cta { background: var(--deep); color: #fff; border-radius: 2mm; }
+body.pdf .cta h3 { font: 500 16pt/1.1 var(--heading); }
+body.pdf h2 .count { font-family: var(--font); font-size: 11pt; font-weight: 400; }
+body.pdf h2 .pill { font-family: var(--font); }
+/* A heading that starts a page starts at its top. */
+body.pdf h2, body.pdf section, body.pdf .about, body.pdf .notices { margin-break: discard; }
 body.pdf h2.part-name { font-size: 16pt; margin-top: 12mm; }
 body.pdf section:first-of-type > h2:first-child { margin-top: 0; }
 body.pdf .page-break { break-before: page; }
 body.pdf .page-break > h2:first-child { margin-top: 0; }
-body.pdf .kpis { gap: 3mm; }
-body.pdf .kpi { padding: 3mm 3.5mm 2.5mm; }
-body.pdf .kpi .value { font-size: 17pt; }
+/* Figures stand on a rule in the brand's colour rather than in a box each. */
+body.pdf .kpis { gap: 5mm 6mm; margin-bottom: 1mm; }
+body.pdf .kpi { padding: 2.2mm 0 0; border: 0; border-top: 1pt solid #16202b; border-radius: 0; background: none; }
+body.pdf .kpi .label { font-size: 8.5pt; }
+body.pdf .kpi .value { font: 500 23pt/1.1 var(--heading); }
+body.pdf .kpi .note, body.pdf .kpi .delta { font-size: 8pt; line-height: 1.35; margin-top: .6mm; }
+body.pdf .kpis + .doc-section, body.pdf .callout + .doc-section, body.pdf .chart-card + .doc-section { margin-top: 8mm; }
 body.pdf .summary-text { margin-top: 0; }
-body.pdf .actions li { padding: 2.6mm 3.5mm 2.6mm 12mm; margin-bottom: 2mm; }
-body.pdf .actions li::before { left: 3.5mm; top: 2.6mm; width: 5.5mm; height: 5.5mm; line-height: 5.5mm; font-size: 8pt; }
+body.pdf .actions li { padding: 2.6mm 0 2.6mm 9mm; margin: 0; border: 0; border-bottom: .5pt solid var(--border); border-radius: 0; background: none; }
+body.pdf .actions li::before { left: 0; top: 2.8mm; width: 5.5mm; height: 5.5mm; line-height: 5.5mm; font-size: 8pt; }
 body.pdf .decisions { margin-top: 2mm; }
 body.pdf .decisions li { padding: 2.4mm 0 2.4mm 9mm; margin: 0; }
 body.pdf .decisions li:first-child { padding-top: 0; }
@@ -525,19 +608,55 @@ body.pdf .decisions li::before { left: 0; top: 2.4mm; }
 body.pdf .decisions li:first-child::before { top: 0; }
 body.pdf .decisions .act-title { font-size: 10.5pt; }
 body.pdf .kpis.quiet { gap: 0 6mm; }
-body.pdf .kpis.quiet .kpi { padding: 2mm 0; }
+body.pdf .kpis.quiet { border-top: .75pt solid var(--border-strong); }
+body.pdf .kpis.quiet .kpi { padding: 2mm 0; border-top: 0; border-bottom: .5pt solid var(--border); }
 body.pdf .kpis.quiet .kpi .value { font-size: 13pt; }
-body.pdf .kpi, body.pdf .keep, body.pdf .control, body.pdf .actions li, body.pdf .tidy-item, body.pdf tr, body.pdf .verdict, body.pdf .callout, body.pdf .chart-card { break-inside: avoid; }
-body.pdf .table-wrap { overflow: visible; }
+body.pdf .kpi, body.pdf .keep, body.pdf .actions li, body.pdf .tidy-item, body.pdf tr, body.pdf .verdict, body.pdf .callout, body.pdf .chart-card { break-inside: avoid; }
+body.pdf .section-intro { break-after: avoid; }
+/* A control of an evidence pack: ruled, and it runs on to the next page rather than leaving this one half empty. */
+body.pdf .control { border: 0; border-top: .7pt solid #8d99a4; border-radius: 0; padding: 2.6mm 0 0; margin: 0 0 5mm; }
+body.pdf .control > p { break-inside: avoid; }
+body.pdf .check-head h2 { flex: 1 1 0; min-width: 0; margin: 0 0 2mm; }
+body.pdf section:has(> .check-head) { margin-top: 9mm; }
+body.pdf #answers h3 { font-size: 11.5pt; margin: 6mm 0 1.5mm; }
+body.pdf .control-cols, body.pdf .control .evidence { break-before: avoid; }
+/* A project: ruled off, not boxed, with each finding on a line beside its goal. A long one runs over the page. */
+body.pdf .control.project { break-inside: auto; border: 0; border-top: 1pt solid #16202b; border-radius: 0; padding: 3mm 0 0; margin: 0 0 7mm; }
+body.pdf .project .check-head h3 { font: 500 16pt/1.15 var(--heading); }
+body.pdf .project .check-head, body.pdf .project > p, body.pdf .project .col-title { break-after: avoid; }
+body.pdf .project .control-cols > div + div { break-inside: avoid; }
+body.pdf .project > p { margin: 1mm 0 0; }
+body.pdf .project .control-cols { display: block; margin-top: 2.5mm; }
+body.pdf .project .control-cols > div + div { margin-top: 3mm; }
+body.pdf .project ul.evidence { padding: 0; list-style: none; font-size: 9pt; }
+body.pdf .project ul.evidence li { margin: 0; padding: .9mm 0; }
+body.pdf .project .found li { display: flex; gap: 6mm; border-bottom: .5pt solid var(--border); }
+body.pdf .project .found .what { flex: 1 1 0; color: var(--text); }
+body.pdf .project .found .goal { flex: 0 0 72mm; font-size: 8.5pt; }
+body.pdf .project ul.covers { columns: 2; column-gap: 6mm; list-style: disc; padding-left: 4mm; }
+body.pdf .table-wrap { overflow: visible; border: 0; border-radius: 0; }
+body.pdf thead th { background: none; color: #16202b; font-size: 8.4pt; border-bottom: 1pt solid #16202b; vertical-align: bottom; }
+body.pdf tbody td { border-bottom: .5pt solid var(--border); }
+body.pdf tbody tr:last-child > td { border-bottom: .5pt solid var(--border-strong); }
+body.pdf tfoot td { background: none; border-top: 1pt solid var(--border-strong); }
+/* The flag in a table: a dot and the word, so a column of them isn't a column of buttons. */
+body.pdf table.data .sev { background: none; padding: 0; font-size: 8pt; }
+body.pdf .chart-card { border: 0; padding: 0; }
+body.pdf .barchart figcaption { display: block; }
+body.pdf .chart-title { font-size: 8.5pt; }
+body.pdf .barchart .legend { display: block; margin: 1mm 0 1.5mm; font-size: 8.5pt; }
+body.pdf .barchart .legend > span { display: inline-block; margin-right: 5mm; }
+body.pdf .barchart .legend .sw { width: 2.4mm; height: 2.4mm; margin-right: 1.5mm; }
+body.pdf .bars .bar { font-size: 8.5pt; padding: .5mm 0; }
 body.pdf thead { display: table-header-group; }
-body.pdf article.document, body.pdf article.document .cover.compact { page: doc; }
-body.pdf article.document.wide, body.pdf article.document.wide .cover.compact { page: wide; }
+body.pdf article { page: doc; }
+body.pdf article.wide { page: wide; }
 body.pdf .lede { margin: 0 0 4mm; }
 body.pdf .kpis + .kpis, body.pdf .kpis + .callout, body.pdf .kpis + .breakdown { margin-top: 3mm; }
-body.pdf .doc-section { margin-top: 2mm; }
+body.pdf .doc-section { margin-top: 7mm; }
 body.pdf .doc-section .section-intro { break-after: avoid; }
 body.pdf .empty-note { break-before: avoid; }
-body.pdf .chart-card svg.chart { height: 52mm; }
+body.pdf .chart-card svg.chart { height: 36mm; }
 /* One person's report, and everybody's (person.html, everyone.html): small blocks side by side, so a short table
    doesn't take the page's width. */
 .kpis.cols-6 { grid-template-columns: repeat(6, 1fr); }
@@ -571,15 +690,12 @@ body.pdf .wide .cols-6 .kpi, body.pdf .wide .cols-7 .kpi { padding: 2mm 2.5mm; }
 body.pdf .wide .cols-6 .kpi .value, body.pdf .wide .cols-7 .kpi .value { font-size: 14pt; }
 body.pdf .wide .cols-6 .kpi .value.wordy, body.pdf .wide .cols-7 .kpi .value.wordy { font-size: 10pt; }
 @media screen and (max-width: 720px) { .brief { columns: 1; } }
-body.pdf .cover.compact .cover-logo .msp { white-space: nowrap; }
-body.pdf .cover.compact .cover-logo .msp.long { display: block; width: 55mm; white-space: normal; text-align: right; } /* leaves room for the title */
 body.pdf table.data { font-size: 8.5pt; }
 .year-plan tr.group th { padding-top: 3mm; color: var(--text); font-weight: 600; text-align: left; }
 .year-plan tr.group { break-after: avoid; }
 .year-plan th:first-child { width: 32%; }
 /* It's meant for one page, so its cover is as low as it goes. */
-body.pdf article:has(.year-plan) .cover.compact .cover-band { padding-block: 4mm; }
-body.pdf article:has(.year-plan) .cover.compact .cover-meta { grid-template-columns: repeat(2, 1fr); padding-bottom: 2mm; }
+body.pdf article:has(.year-plan) .cover.compact .cover-titles { margin-top: 4mm; }
 body.pdf .year-plan table.data td { padding-block: .9mm; }
 body.pdf .wide table.data { font-size: 8pt; }
 body.pdf table.data th, body.pdf table.data td { padding: 1.3mm 2mm; }
@@ -673,9 +789,6 @@ body.preview.editable .part-going { opacity: .25; }
 .part-hide { position: absolute; z-index: 5; display: inline-flex; align-items: center; gap: 4px; height: 24px; margin: 0; padding: 0 9px 0 7px; border: 0; border-radius: 4px; background: var(--accent); color: var(--accent-text); font: 600 12px/1 var(--font); cursor: pointer; white-space: nowrap; }
 .part-hide[hidden] { display: none; }
 /* Landscape, for wide tables: the sheet on its side, under a band of a cover. */
-@page landscape { size: A4 landscape; margin: 18mm 14mm 15mm; }
-@page landscape:first { margin-top: 12mm; @top-left { content: none; } @top-right { content: none; } }
-body.pdf article.wide:not(.document), body.pdf article.wide:not(.document) .cover.compact { page: landscape; }
 body.report:not(.pdf) article.wide:not(.document) { max-width: 1120px; }
 /* A compact cover on screen: the band PDFs put at the top of page one. */
 body.report:not(.pdf) .cover.compact .cover-band { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: var(--space-4); padding: 22px 48px; }
@@ -724,9 +837,9 @@ details.it-part > summary { cursor: pointer; padding: var(--space-3) 0; font-wei
 div.it-part { break-before: page; }
 body.pdf div.it-part > h2.part-name { margin-top: 0; }
 /* On one sheet even with long names: test_client_page.py lays it out. */
-body.pdf .plain-page { font-size: 10pt; line-height: 1.32; padding-top: 3mm; }
-body.pdf .plain-page .lede { font-size: 11pt; margin-bottom: 3mm; }
-body.pdf .plain-page h2 { font-size: 12pt; margin: 2.6mm 0 .5mm; padding: 0; }
+body.pdf .plain-page { font-size: 9.8pt; line-height: 1.3; padding-top: 2mm; }
+body.pdf .plain-page .lede { font-size: 10.6pt; margin-bottom: 2mm; }
+body.pdf .plain-page h2 { font-size: 12pt; margin: 2mm 0 .3mm; padding: 0; }
 body.pdf .plain-page p, body.pdf .plain-page ul { margin-bottom: 1mm; }
 body.pdf .plain-page li { margin-bottom: 0; }
 body.pdf .plain-page .know { margin-top: 2.5mm; padding: 2.5mm 4mm 1.5mm; }
@@ -766,13 +879,15 @@ ul.did { list-style: none; padding: 0; margin: 0; }
 ul.did li { padding: 6px 0; border-bottom: 1px solid var(--border); }
 ul.did li:last-child { border-bottom: 0; }
 .appendix-start { margin-top: 48px; padding-top: var(--space-5); border-top: 4px solid var(--brand); }
+/* Also on the pages auditors were sent before 2.31, which keep the page they were made with. */
+.eyebrow { font-size: .9rem; font-weight: 600; }
 .appendix-start .eyebrow { color: var(--brand-ink); opacity: 1; }
 .appendix-start h2 { border: 0; padding: 0; margin: var(--space-1) 0 var(--space-1-5); font-size: 1.5rem; }
 body.pdf .toc li.toc-group { border-bottom: 0; padding: 3mm 0 0.6mm; font-size: 7pt; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 body.pdf .toc li.toc-group:first-child { padding-top: 0; }
 body.pdf .sub-head { font-size: 10.5pt; margin: 5mm 0 2mm; break-after: avoid; }
 body.pdf .exec .summary-text + .sub-head { margin-top: 4mm; }
-body.pdf .month-chart svg.chart { height: 46mm; }
+body.pdf .month-chart svg.chart { height: 34mm; }
 body.pdf .doc-compact .month-chart svg.chart { height: 31mm; } /* drawn 120 high for the two-page summary */
 body.pdf .chart-foot { font-size: 7.5pt; }
 body.pdf ul.did li { padding: 1.3mm 0; break-inside: avoid; }

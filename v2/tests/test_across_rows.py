@@ -432,9 +432,9 @@ def test_cross_client_pdfs_and_workbooks_read_as_one_report_over_many_clients(
     monkeypatch.setattr(export, "to_pdf", lambda html, base_url: pages.append(html) or b"%PDF-1.7")
     assert client.get("/across/widgets/rows/widgets.pdf").status_code == 200
     every_row = pages[-1]
-    assert "<dt>Clients</dt><dd>2</dd>" in every_row
+    assert ", 2 clients</p>" in every_row
     assert "Microsoft 365 tenant" not in every_row and "Data collected</dt>" not in every_row
-    assert "internal: every client" in every_row and "Prepared for All clients" not in every_row
+    assert "Office Sentry internal" in every_row and "Prepared by" not in every_row
     assert client.get("/across/widgets.pdf").status_code == 200
     assert "<dt>Report</dt>" not in pages[-1]  # the title already says which report
     wb = load_workbook(io.BytesIO(client.get("/across/widgets/rows/widgets.xlsx").data))

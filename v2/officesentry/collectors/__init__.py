@@ -23,7 +23,7 @@ from . import devices  # noqa: F401
 from . import intune_policies  # noqa: F401  (its report counts the devices snapshot by platform)
 from . import intune_apps  # noqa: F401  (reads the app protection policies just collected)
 from . import detected_apps, intune_roles  # noqa: F401
-from . import computer_apps, phone_work_apps  # noqa: F401  (both read the devices snapshot; only for clients told)
+from . import computer_apps, phone_work_apps  # noqa: F401  (both read the devices snapshot; extra detail)
 from . import device_health  # noqa: F401  (its reports join the devices snapshot)
 from . import software_weaknesses  # noqa: F401  (its report joins the devices snapshot)
 from . import autopilot  # noqa: F401  (its report names computers by the devices snapshot)
@@ -41,7 +41,7 @@ from . import mail_flow, quarantine  # noqa: F401
 from . import mail_protection  # noqa: F401  (its report tells outside addresses by the mailbox snapshot's domains)
 from . import mail_policies  # noqa: F401  (its reports join the mailboxes and the policies above)
 from . import email_threats  # noqa: F401  (its report joins Mail rules and protection)
-from . import mail_extras  # noqa: F401  (only for clients who have been told; reads whose domains are whose above)
+from . import mail_extras  # noqa: F401  (extra detail; reads whose domains are whose above)
 from . import app_sign_ins, group_nesting, user_details  # noqa: F401  (their reports join Apps, Groups and Users)
 from . import admin_units  # noqa: F401  (its report joins Admin roles, Users and Groups)
 from . import access_reviews  # noqa: F401  (its report joins Admin roles and Users)
@@ -55,8 +55,8 @@ from . import admin_apps  # noqa: F401  (reads the apps and the admin roles just
 from . import own_app  # noqa: F401  (reads the connection check's permissions and roles)
 from . import azure_estate, azure_security  # noqa: F401  (only for clients Azure is switched on for)
 from . import domain_registration  # noqa: F401  (only while domain lookups are on; reuses the domains read above)
-from . import admin_logs  # noqa: F401  (only for clients told that these logs are kept)
-from . import audit_activity  # noqa: F401  (the audit log add-on's; only for clients it's on for)
+from . import admin_logs  # noqa: F401  (extra detail)
+from . import audit_activity  # noqa: F401  (the audit log's; only for clients it's on for)
 from .base import REGISTRY, Collector, RunContext, core, for_tenant
 
 __all__ = ["REGISTRY", "Collector", "RunContext", "core", "for_tenant"]

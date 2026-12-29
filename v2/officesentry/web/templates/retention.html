@@ -86,7 +86,7 @@
       {{ number('call_months', label='Totals per person, counting the month it is now') }}
       {{ next_run(counts.call_months, 'monthly call total') }}
       <label class="check"><input type="checkbox" name="phone_numbers_full" value="1"{% if phone_numbers_full %} checked{% endif %}> Show phone numbers in full</label>
-      <p class="footnote">For all clients, in the Teams phone numbers and Teams phone calls reports and everything made from them, emailed copies included, and search can find who has a number. Otherwise they show the country code and the last three digits, and search doesn't look for them.</p>
+      <p class="footnote">In the Teams phone numbers and Teams phone calls reports and everything made from them, emailed copies included, and search can find who has a number. Otherwise they show the country code and the last three digits, and search doesn't look for them. A client can have its own choice.</p>
     </div>
   </section>
 
@@ -117,7 +117,7 @@
     <p>Every sign-in and admin change Office Sentry has read from each client's logs, kept beyond the 30 days Microsoft keeps them. Each client's Activity history, each person's page and the Admin activity report read it.</p>
     <p><strong>Every sign-in</strong> has who, when, the app, the address and place, and how it went. It also has the session, the device, the browser and the network it came from, so one sign-in can be told from another later. They go with the sign-in.</p>
     <p><strong>Daily summaries</strong> are one row per person, day, app and country, so they can be kept for longer than every sign-in. <strong>Audit events</strong> are admin role, Conditional Access, app, domain and account changes: the record investigators and auditors ask for years later.</p>
-    {% if audit_addon_on() %}<p><strong>Files and mailbox events</strong> come from the audit log add-on, for the clients that approved it: files deleted, downloaded and shared, mailboxes opened by someone else, inbox rules and forwarding.</p>{% endif %}
+    {% if audit_addon_on() %}<p><strong>Files and mailbox events</strong> come from the audit log, for the clients that approved it: files deleted, downloaded and shared, mailboxes opened by someone else, inbox rules and forwarding.</p>{% endif %}
     <p>It's stored a month at a time, and a month goes once all of it is older than its period.</p>
     {% endcall %}
     <div>
@@ -183,6 +183,6 @@
   <div class="form-actions"><button class="primary">Save for all clients</button></div>
   <p class="footnote">Office Sentry shows what a shorter period would delete before it saves. It's then deleted a little at a time, once a day, and can only come back from a backup. Backups keep it until newer ones replace them. Every change is in the activity log.</p>
 </form>
-{{ differing_list(differing, 'retention periods') }}
+{{ differing_list(differing, 'retention periods', 'retention.keep_daily') }}
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}

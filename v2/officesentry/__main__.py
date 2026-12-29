@@ -161,7 +161,7 @@ def cmd_setup_link(args, cfg):
 def cmd_create_app(args, cfg):
     """Create the multi-tenant read-only app (device sign-in). The portal's App connection page does the same."""
     from . import clouds
-    from .app_setup import register_app
+    from .app_setup import create_missing, register_app
     from .entra import SignInError, device_code_token
 
     with closing(connect(cfg.db_path)) as conn:
@@ -177,6 +177,8 @@ def cmd_create_app(args, cfg):
             sys.exit(str(exc))
         audit(conn, "cli", "connection_created", detail=f"{args.name} {app['appId']}")
         print(f"Created app {app['appId']} and app connection #{conn_id}.")
+        for name, why in create_missing(conn, vault, token, redirect_uri, cloud.key, "cli"):
+            print(f"{name}: {f'not created. {why}' if why else 'created too.'}")
         print("Next: add clients in the portal and send each client's admin its consent link.")
 
 
@@ -203,10 +205,13 @@ def cmd_update_app(args, cfg):
         print(f"Sign in as an admin of YOUR (the MSP's) {cloud.label} tenant who can change app registrations.")
         try:
             token = device_code_token(args.tenant, print, cloud.key)
-            added = update_app(conn, token, connection, "cli", "update-app command")
+            updated = update_app(conn, token, connection, "cli", "update-app command")
         except SignInError as exc:
             sys.exit(str(exc))
+    added = updated.added
     print(f"{connection['name']}: added {added} permission{'s' if added != 1 else ''}; it now asks for every one.")
+    if updated.removed:
+        print("Defender for Endpoint's permissions were taken off it: they belong only on the Defender app.")
     print("Next: send each client the approval link from Onboarding in the portal.")
 
 

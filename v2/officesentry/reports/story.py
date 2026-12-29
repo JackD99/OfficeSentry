@@ -515,13 +515,17 @@ def bar(found: Past, until: datetime) -> str:
     """The 12 months drawn, a unit a day: how it was, and grey where nothing was read for more than a night."""
     start, total = until - YEAR, YEAR / timedelta(days=1)
     names = {ON: "on", REPORT_ONLY: "report"}
+    # In the drawing for a PDF, which report.css doesn't reach inside; a browser uses the stylesheet's.
+    paint = {"on": 'fill="#2a78d6"', "report": 'fill="#2a78d6" fill-opacity=".35"', "unread": 'fill="#dfe3e9"'}
     parts: list[str] = []
 
     def draw(first: datetime, last: datetime, name: str) -> None:
         x = max((first - start) / timedelta(days=1), 0)
         wide = min((last - start) / timedelta(days=1), total) - x
         if wide > 0:
-            parts.append(f'<rect class="{name}" x="{x:.1f}" y="0" width="{max(wide, 1.5):.1f}" height="8"/>')
+            parts.append(
+                f'<rect class="{name}" x="{x:.1f}" y="0" width="{max(wide, 1.5):.1f}" height="8" {paint[name]}/>'
+            )
 
     if found.reads:
         draw(start, found.reads[0], "unread")

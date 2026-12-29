@@ -272,7 +272,7 @@ class _Client(_Kept):
         record = content.build(
             self.conn,
             t,
-            parts=settings.chosen_parts(self.s),
+            parts=settings.chosen_parts(settings.load(self.conn, t["id"])),
             link=alerts.tenant_link(self.ctx.cfg.base_url, t),
             install=self.install,
         )

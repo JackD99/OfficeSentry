@@ -155,8 +155,8 @@ def test_the_pdf_carries_the_chart(client, db, two_tenants, monkeypatch):
     seed_tenant(db, alpha)
     make_user(db, "admin")
     login(client, "admin")
-    html = client.get(f"/tenants/{alpha}/data/sign-ins.pdf").get_data(as_text=True)
-    assert '<figure class="barchart" aria-label="Sign-ins by country"' in html
+    html = client.get(f"/tenants/{alpha}/data/secure-score.pdf?as=detailed").get_data(as_text=True)
+    assert '<section class="graph">' in html and "<svg" in html.split('<section class="graph">')[1]
     assert '<a class="bar' not in html
 
 

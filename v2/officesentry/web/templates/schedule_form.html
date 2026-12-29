@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf, tenant_header with context %}
 {% from "_email.html" import contact_checks with context %}
+{% from "_pdf_form.html" import pdf_question, pdf_question_script with context %}
 {% set digest = s.kind == 'digest' %}
 {% set coming_up = digest and 'upcoming' in s.reports %}
 {% set views_email = digest and 'views' in s.reports %}
@@ -94,7 +95,7 @@
     {% set options = {} %}{% for o in catalog %}{% set _ = options.update({o.key: o}) %}{% endfor %}
     <fieldset class="choices">
       <legend class="sr-only">Summary reports</legend>
-      {% for o in catalog if not o.key.startswith(('data:', 'design:')) %}{{ choice(o) }}{% endfor %}
+      {% for o in catalog if not o.key.startswith(('data:', 'design:')) and (o.key != 'review-summary' or o.key in s.reports) %}{{ choice(o) }}{% endfor %}
     </fieldset>
     {% set custom = [] %}{% for o in catalog if o.key.startswith('design:') %}{% set _ = custom.append(o) %}{% endfor %}
     <div class="label-sm">Custom reports <span class="muted">· your own, built from blocks, as a PDF</span></div>
@@ -119,7 +120,8 @@
     {% endfor %}
     <div class="label-sm">Saved views <span class="muted">· a report with your filters, columns and sort</span></div>
     {{ view_choices(view_options) }}
-    {% if pdf_available %}<label class="check"><input type="checkbox" name="include_xlsx" value="1" {% if s.include_xlsx %}checked{% endif %}> Also attach spreadsheet (XLSX) versions of the review and evidence pack</label>{% endif %}
+    {% if pdf_available %}{{ pdf_question(pdf, contacts|map(attribute='id')) }}
+    <label class="check"><input type="checkbox" name="include_xlsx" value="1" {% if s.include_xlsx %}checked{% endif %}> Also attach spreadsheet (XLSX) versions of the review and evidence pack</label>{% endif %}
     {% endif %}
   </section>
 
@@ -215,6 +217,7 @@
 {% endif %}
 {% endblock %}
 {% block scripts %}
+{{ pdf_question_script() }}
 {% if not no_views %}
 <script nonce="{{ csp_nonce }}">
 (function () {

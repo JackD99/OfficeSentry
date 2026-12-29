@@ -493,7 +493,7 @@ def tracker(conn, tenants) -> list[Entry]:
 
 def audit_log_on(conn, tenant_id: int) -> bool | None:
     """Whether the client's Microsoft 365 audit log is recording, from its latest mailbox collection
-    (``Get-AdminAuditLogConfig``), or None when that hasn't been read. The audit log add-on has nothing to
+    (``Get-AdminAuditLogConfig``), or None when that hasn't been read. The audit log has nothing to
     read until it's on, so the tracker says so before anyone asks the client to approve it."""
     run = store.latest_run(conn, tenant_id, "mailboxes")
     found = store.find_object(conn, run["id"], "mail_settings", "org") if run else None

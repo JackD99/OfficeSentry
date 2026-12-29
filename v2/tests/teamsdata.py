@@ -108,7 +108,7 @@ def _activity(tid, name, last, users, messages=0, *, channels=None, guests=0):
 ACTIVITY = [
     _activity("g1", "Sales", _ago(3), 6, 120),
     _activity("g2", "Project Phoenix", _ago(20), 3, 14),
-    _activity("g4", "Board", None, 0),
+    _activity("g4", "Board", _ago(140), 0),
 ]
 # The same report where Microsoft hides names in usage reports (its default): every team's ID is all zeros
 # and its name a code, as the test tenant answered on 12 Oct 2026.

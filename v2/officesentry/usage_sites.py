@@ -31,7 +31,8 @@ def listed(snap: TenantSnapshot) -> dict[str, dict]:
     out: dict[str, dict] = {}
     for collector in SITE_LISTS:
         for held in snap.objects(collector, "lookup_sites") or []:
-            for site in held.get("sites") or []:
+            found = held.get("sites")
+            for site in (s for s in (found if isinstance(found, list) else []) if isinstance(s, dict)):
                 url, cid = site.get("webUrl"), collection_id(site.get("id"))
                 if cid and isinstance(url, str) and url and (cid not in out or len(url) < len(out[cid]["url"])):
                     out[cid] = {"url": url, "name": site.get("displayName")}

@@ -1,8 +1,8 @@
 """Work apps on phones: each app an app protection policy looks after, who uses it, on what sort of phone and when it
 last checked in with Intune.
 
-Only for a client who has been told (``extra_data``). Until then nothing is asked and nothing is stored, and once it's
-switched off the next collection stores nothing, which takes the last one's rows with it (``retention.LATEST_ONLY``).
+Read unless it's switched off for the client (``extra_data``). While it's off nothing is asked, and the next collection
+stores nothing, which takes the last one's rows with it (``retention.LATEST_ONLY``).
 
 Most of these phones are people's own, so what a phone is called is never asked for, and never kept if Microsoft sends
 it anyway. The tag Microsoft gives a phone is only used to tell a person's phones apart: a number is stored in its
@@ -67,7 +67,7 @@ class PhoneWorkApps(Collector):
     title = "Work apps on phones"
     description = (
         "Which work apps people use on phones under an app protection policy, the kind of phone and when each app last "
-        "checked in, for clients who have been told. Never the phone's name or its other apps (needs Intune)."
+        "checked in, unless the extra detail is off. Never the phone's name or its other apps (needs Intune)."
     )
     permissions = (PERMISSION,)
     needs = ("intune",)

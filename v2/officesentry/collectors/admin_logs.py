@@ -1,8 +1,7 @@
 """Who changed what in Intune, on Cloud PCs, and in the systems Entra creates accounts in (``adminlogs/``).
 
-Only for a client who has been told each of them is kept (``extra_data.py``), so it isn't collected at all for anybody
-else, and saying nothing about the shared app's consent it's an ``addon``. The changes go in the activity history, never
-in this run: it only holds how each log answered.
+Read unless it's switched off for the client (``extra_data.py``). Saying nothing about the shared app's consent, it's an
+``addon``. The changes go in the activity history, never in this run: it only holds how each log answered.
 """
 
 from __future__ import annotations
@@ -23,8 +22,8 @@ class AdminLogs(Collector):
     key = "admin_logs"
     title = "Intune, Cloud PC and provisioning logs"
     description = (
-        "Who changed what in Intune and on Cloud PCs, and the accounts Entra created or removed in other systems. Only "
-        "for clients who have been told."
+        "Who changed what in Intune and on Cloud PCs, and the accounts Entra created or removed in other systems. Off "
+        "for clients whose extra detail is switched off."
     )
     permissions = tuple(log.permission for log in read.LOGS)
     addon = True
@@ -36,7 +35,7 @@ class AdminLogs(Collector):
     def collect(self, ctx: RunContext) -> None:
         wanted = [log for log in read.LOGS if ctx.keeps_extra(log.item)]
         if not wanted:
-            raise NothingToRead("The client hasn't been told about these logs, so Microsoft wasn't asked for them")
+            raise NothingToRead("These logs are switched off for the client, so Microsoft wasn't asked for them")
         # A row for each, whatever came of it: retention never clears a run that holds nothing.
         ctx.objects(KIND, [(log.store, {"state": self._read(ctx, log)}) for log in wanted])
 

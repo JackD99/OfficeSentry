@@ -212,8 +212,8 @@ def test_whats_left_counts_who_the_report_counts(db, nights):
     no = graphs._shown_rows(report, graphs.LEFT["mfa"].rows(report))
     people, have = found[max(found)]
     assert len(found) == 3 and people - have == len(no)
-    # Guests and blocked accounts are in the collection's own count, but not in the report.
-    assert people < TenantSnapshot(db, tenant).metric("mfa.users_checked")
+    snap = TenantSnapshot(db, tenant)
+    assert (people, have) == (snap.metric("mfa.users_checked"), snap.metric("mfa.registered"))
 
 
 def test_whats_left_says_which_way_it_went(db, nights):

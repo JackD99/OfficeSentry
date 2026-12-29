@@ -85,7 +85,7 @@ class RunContext:
 
     @property
     def feed(self) -> FeedClient:
-        """The audit log add-on's feed client (``auditlog/feed.py``), signed in as the add-on's own app, created
+        """The audit log's feed client (``auditlog/feed.py``), signed in as the add-on's own app, created
         on first use. Only the add-on's collector uses it."""
         if self._feed is None:
             if self.feed_factory is None:
@@ -215,7 +215,7 @@ class Collector:
     # these (``capabilities.report_needs``), so a collector that skips an area on a capability declares it.
     needs: ClassVar[tuple[str, ...]] = ()
     more_with: ClassVar[tuple[str, ...]] = ()
-    # An add-on's data source (the audit log add-on's): collected only for the clients ``applies`` names, and
+    # An add-on's data source (the audit log's): collected only for the clients ``applies`` names, and
     # never by "collect everything", a client's first collection or the freshness checks.
     addon: ClassVar[bool] = False
 

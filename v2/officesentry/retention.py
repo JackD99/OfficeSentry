@@ -31,8 +31,8 @@ isn't set means today's behaviour, so nothing changes on upgrade:
   always kept, since month-end reporting compares against it;
 * activity history (``events.py``, the monthly event files): raw sign-ins
   180 days, daily sign-in summaries 25 months, directory audit events
-  7 years and the audit log add-on's file and mailbox events 2 years, with
-  its admin changes kept for clients who have been told (``extra_data.py``).
+  7 years and the audit log's file and mailbox events 2 years, with
+  its admin changes (``extra_data.py``).
   These are the plan's recommended defaults (decision D18), so they
   apply from the upgrade on; a month older than its period is deleted as a
   file, and rows of a tenant that no longer exists are swept away;
@@ -201,7 +201,7 @@ class Policy:
     history_signin_days: int = 180
     history_daily_months: int | None = 25  # None: daily sign-in summaries kept forever
     history_audit_years: int | None = 7  # None: directory audit events kept forever
-    history_activity_months: int | None = 24  # the audit log add-on's file and mailbox events; None: forever
+    history_activity_months: int | None = 24  # the audit log's file and mailbox events; None: forever
     state_months: int | None = 25  # daily history (state_history.py); None: kept forever
     call_months: int = phone_calls.PEOPLE_MONTHS  # calls per person, counting the month it is
     seat_months: int | None = 25  # names in recorded months of Seats to bill; None: kept forever
@@ -577,13 +577,13 @@ HISTORY_STORES = {
     "history_signin_days": ("signins",),
     "history_daily_months": ("daily",),
     "history_audit_years": ("audits",),
-    "history_activity_months": ("activity", "adminrecords"),  # both from the audit log add-on
+    "history_activity_months": ("activity", "adminrecords"),  # both from the audit log
 }
 # Stores with no setting, and the months each keeps. Clients are told how long (``extra_data.ITEMS``), so a longer time
 # would need them told again.
 FIXED_MONTHS = {"intune": 12, "provisioning": 12, "cloudpcs": 12}
 # Each log's history is the stores read from it: the sign-in log's is its sign-ins and their daily summaries.
-# The audit log add-on reads one log per content type (auditlog/feed.CONTENT_TYPES) into the activity store.
+# The audit log reads one log per content type (auditlog/feed.CONTENT_TYPES) into the activity store.
 HISTORY_SOURCES = {
     "signins": ("history_signin_days", "history_daily_months"),
     "audits": ("history_audit_years",),

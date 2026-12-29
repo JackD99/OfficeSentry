@@ -11,7 +11,7 @@
 <div class="page-head"><div><h2 class="page-title">Activity log</h2><div class="sub">Who signed in, and who changed what, newest first.</div></div>
   {{ downloads([('CSV', url_for('activity.export', **query), 'Everything matching these filters')]) }}
 </div>
-{{ scope("What people do in Office Sentry.", "It's kept for everyone who signs in here. What happens inside clients' Microsoft 365 is separate, and needs the audit log add-on.", 'users') }}
+{{ scope("What people do in Office Sentry.", "It's kept for everyone who signs in here. What happens inside clients' Microsoft 365 is separate, and comes from their audit log.", 'users') }}
 <section class="card">
   <form method="get" action="{{ url_for('activity.index') }}">
     <div class="form-row filters">

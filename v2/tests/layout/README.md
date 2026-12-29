@@ -1,4 +1,4 @@
-# Layout checks: every page at four widths
+# Layout checks: every page on a laptop, a tablet and a phone
 
 `test_layout.py` opens every page of the portal in Chromium at 1366, 1440 and 1920 px wide and on a phone
 (390 px), and fails a page that:
@@ -10,6 +10,12 @@
 - **puts a control past the edge of the window** where nothing can scroll to it;
 - **has a table that scrolls sideways** at a laptop width, or, on a phone, a table stacked into one card per
   row (`stack-sm`) that is still too wide.
+
+`test_tablets.py` opens every page as a tablet held upright and on its side shows it, in Modern and in Compact at the sizes where each is tightest, with the same audit.
+Then `scrolled.js` moves each table that scrolls sideways along, and fails it when a cell that doesn't stay put draws an edge over
+the text, a group's heading slides out of sight, a fixed column's cells don't line up or the fixed columns leave no room. It also
+fails a date box that keeps the look Safari on an iPad gives it, which adds the padding and border to the box's size. Chromium
+can't show that fault, so the check is that the look is off. And it fails a page title squeezed until its words break.
 
 `audit.js` does the looking, in the page: it measures what is actually drawn (each line of text and each
 control, after every ancestor that clips it), so a column clipped by its neighbour or a menu pushed off the

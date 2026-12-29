@@ -23,6 +23,7 @@ from officesentry.reports.specific import ENTRIES
 from officesentry.reports.specific.judge import judge
 from officesentry.worker import execute_run
 from tests import adminlogsdata as ms
+from tests import extradata
 from tests.adminlogsdata import ago
 
 KEYS = [log.item for log in read.LOGS]
@@ -36,7 +37,7 @@ def graph_factory(conn, tenant):
 
 @pytest.fixture
 def client(db, two_tenants):
-    extra_data.told(db, two_tenants[0], [i.key for i in extra_data.offered(db, two_tenants[0])], "priya")
+    extradata.told(db, two_tenants[0])
     return two_tenants[0]
 
 
@@ -168,8 +169,10 @@ def test_what_the_provisioning_log_repeats_is_not_kept():
 # -- Reading ---------------------------------------------------------------------------------------------------
 
 
-def test_it_is_not_collected_until_the_client_was_told(db, two_tenants, client, microsoft):
+def test_it_is_not_collected_for_a_client_who_is_switched_off(db, two_tenants, client, microsoft):
     other = store.get_tenant(db, two_tenants[1])
+    assert "admin_logs" in for_tenant(db, other)
+    extra_data.stop(db, other["id"], "priya")
     assert "admin_logs" in for_tenant(db, store.get_tenant(db, client))
     assert "admin_logs" not in for_tenant(db, other)
     status, _ = collect(db, other["id"])  # asked for by hand all the same
@@ -306,7 +309,7 @@ def test_switched_off_on_the_way_nothing_more_is_kept(db, client, microsoft):
 
 def test_deleting_takes_every_log_and_the_next_reading_starts_again(db, two_tenants, client, microsoft):
     other = two_tenants[1]
-    extra_data.told(db, other, [i.key for i in extra_data.offered(db, other)], "priya")
+    extradata.told(db, other)
     for path, row in (
         (ms.INTUNE, ms.record("a", "wipe ManagedDevice", "PC1")),
         (ms.PROVISIONING, ms.account("b", "create", "bob@x.com")),
@@ -320,7 +323,7 @@ def test_deleting_takes_every_log_and_the_next_reading_starts_again(db, two_tena
     for log in read.LOGS:
         assert not held(db, client, log.store) and len(held(db, other, log.store)) == 1
         assert events.coverage(db, client, log.store).read_to is None
-    extra_data.told(db, client, [i.key for i in extra_data.offered(db, client)], "priya")
+    extradata.told(db, client)
     assert report(db, client, "intune-log-devices").unavailable == extra_data.NEXT
     collect(db, client)
     assert len(held(db, client, "intune")) == 1
@@ -484,7 +487,7 @@ def test_nothing_happened_is_an_answer_of_its_own(db, two_tenants, client, micro
     collect(db, client)
     empty = report(db, client, "intune-log")
     assert not empty.unavailable and empty.sections[0].empty == "None in this time."
-    assert report(db, two_tenants[1], "intune-log").unavailable == extra_data.OFF
+    assert report(db, two_tenants[1], "intune-log").unavailable == extra_data.NEXT
 
 
 def test_switched_off_and_not_deleted_it_says_where_it_ends(db, read_all):

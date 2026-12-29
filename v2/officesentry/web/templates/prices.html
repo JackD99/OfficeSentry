@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_scope.html" import scope_here with context %}
+{% from "_overrides.html" import differing as differing_list with context %}
 {% block title %}Licence prices · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head"><div><h2 class="page-title">Licence prices</h2>
@@ -102,5 +103,6 @@
   </div>
   <div class="form-actions"><button>Save laptop price</button></div>
 </form>
+{{ differing_list(differing, 'laptop price or age', 'laptops.price') }}
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}

@@ -5,7 +5,10 @@
  * the address kept in step so Back and a copied link work (tables.js reloads the page in place on
  * popstate), and the open row marked. Escape or the sheet's close button go back to the table alone. */
 (function () {
-  var laptop = window.matchMedia('(min-width: 961px)');
+  function stacked() {  // no room beside the table (the stylesheet decides), so the sheet is a page of its own
+    var sheet = document.getElementById('finding-sheet');
+    return window.innerWidth < 961 || (!!sheet && getComputedStyle(sheet).position === 'static');
+  }
   function sheetUrl(href) {  // /tenants/1/findings/5?f=... -> /findings/5/sheet, and .../5/together -> /findings/5/together
     var found = href.match(/\/findings\/(\d+)(\/together)?(?:[?#]|$)/);
     return found ? '/findings/' + found[1] + (found[2] || '/sheet') : null;
@@ -52,7 +55,7 @@
     if (back) window.location.href = back.getAttribute('href');
   }
   document.addEventListener('click', function (e) {
-    if (!laptop.matches || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (stacked() || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     var closer = e.target.closest && e.target.closest('.sheet-close');
     if (closer) { e.preventDefault(); close(); return; }
     // The rest of the row opens it too, on every screen (rows.js clicks the row's link).
@@ -62,7 +65,7 @@
     open(link.href);
   });
   document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Escape' || !laptop.matches || !document.getElementById('finding-sheet')) return;
+    if (e.key !== 'Escape' || stacked() || !document.getElementById('finding-sheet')) return;
     if (e.target.closest && e.target.closest('details[open], dialog')) return;  // that closes first
     close();
   });

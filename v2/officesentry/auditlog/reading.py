@@ -124,6 +124,7 @@ class Reading:
 
     def read(self) -> dict[str, events.Coverage]:
         """Read every content type from where the last read stopped, and say how far each has got."""
+        extra_data.ensure(self.conn, self.tenant_id, iso(self.now))
         floor = max(
             int((self.now - feed.KEPT_FOR).timestamp()) + MARGIN,
             int(self.started.timestamp()) - MARGIN,
@@ -238,7 +239,7 @@ class Reading:
         self.new += added.new
 
     def _beside(self, records: list) -> None:
-        """Keep the admin changes the add-on itself leaves out, for a client who has been told, from then on. Nothing
+        """Keep the admin changes the timeline itself leaves out, unless they're switched off for the client. Nothing
         else here knows of them. The client may be switched off meanwhile, so it's asked before and after."""
         store, item = addon_records.STORE, addon_records.ITEM
         since = parse_ts(extra_data.since(self.conn, self.tenant_id, item))

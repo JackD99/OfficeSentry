@@ -239,7 +239,7 @@ def losses(conn, made_at: str) -> list[str]:
 
 SCHEDULE = (
     "kind tenant_id reports include_xlsx message frequency day_of_week day_of_month hour timezone enabled plan_id"
-    " subject on_approval group_id"
+    " subject on_approval group_id pdf"
 ).split()
 
 
@@ -309,6 +309,9 @@ def onto_new_server(conn, by: str, why: str) -> None:
         # Which of the security alerts were sent goes by the activity log, and that's the copy's here.
         _take_settings(conn, tuple(k for k in SERVERS_OWN if k != "portal_alerts."))
         conn.execute("DELETE FROM main.settings WHERE key = ?", (phone_numbers.FULL_KEY,))
+        if _columns(conn, "client_settings"):
+            shown = "DELETE FROM main.client_settings WHERE key = ? AND value = '1'"
+            conn.execute(shown, (phone_numbers.FULL_KEY,))
         _watch(conn, asked)
         conn.execute("DELETE FROM main.held_run_alerts")  # the old server may have told of them since
         _store(conn, own_app.RESTORED, utcnow())  # so each client's sign-ins are read as far back as there are any
@@ -385,16 +388,24 @@ def _clients(conn, asked: Asked) -> None:
     # What's switched on at Microsoft, and how far the history on disk goes: a client that's back starts again.
     # What was read and not yet alerted on goes with it, since it won't be read again, and what was isn't said twice.
     for table in (
-        "audit_feeds",
         "azure_access",
         "defender_approvals",
-        "extra_data_told",
         "event_cursors",
         "audit_alerts",
         "change_alerts",
         "held_run_alerts",
     ):
         _replace(conn, table, here)
+    # Except what somebody switched off for a client that's back: these are on unless somebody did.
+    conn.execute("DELETE FROM main.audit_feeds WHERE stopped_at IS NULL OR tenant_id IN (SELECT id FROM today.tenants)")
+    columns = ", ".join(_columns(conn, "audit_feeds"))
+    conn.execute(f"INSERT INTO main.audit_feeds ({columns}) SELECT {columns} FROM today.audit_feeds WHERE {here}")
+    conn.execute("DELETE FROM main.extra_data_told WHERE tenant_id IN (SELECT id FROM today.tenants)")
+    columns = ", ".join(c for c in _columns(conn, "extra_data_told") if c != "id")
+    conn.execute(
+        f"INSERT INTO main.extra_data_told ({columns}) SELECT {columns} FROM today.extra_data_told WHERE {here}"
+        " ORDER BY id"
+    )
     # The copy can hold what was deleted since: it goes again (``extra_data_delete.py``).
     conn.execute("UPDATE main.extra_data_told SET forgotten_at = NULL WHERE forget_at IS NOT NULL")
     columns = ", ".join(_columns(conn, "event_tenants"))
@@ -640,12 +651,34 @@ def _settings(conn, asked: Asked) -> None:
     shown = "SELECT 1 FROM {}.settings WHERE key = ? AND value = '1'"
     if not all(conn.execute(shown.format(db), (phone_numbers.FULL_KEY,)).fetchone() for db in ("main", "today")):
         conn.execute("DELETE FROM main.settings WHERE key = ?", (phone_numbers.FULL_KEY,))
+    if _columns(conn, "client_settings"):
+        _hidden_numbers(conn)
+
+
+def _hidden_numbers(conn) -> None:
+    """A client whose phone numbers are part-hidden today has them part-hidden in the copy."""
+    key = phone_numbers.FULL_KEY
+    conn.execute(
+        "DELETE FROM main.client_settings WHERE key = :key AND value = '1' AND COALESCE("
+        "(SELECT value FROM today.client_settings t"
+        " WHERE t.key = :key AND t.tenant_id = main.client_settings.tenant_id),"
+        " (SELECT value FROM today.settings WHERE key = :key), '0') <> '1'",
+        {"key": key},
+    )
+    conn.execute(
+        "INSERT INTO main.client_settings (tenant_id, key, value, updated_by, updated_at)"
+        " SELECT tenant_id, key, value, updated_by, updated_at FROM today.client_settings"
+        " WHERE key = ? AND value = '0' AND tenant_id IN (SELECT id FROM main.tenants)"
+        " ON CONFLICT (tenant_id, key) DO UPDATE SET value = excluded.value",
+        (key,),
+    )
 
 
 def _documentation(conn) -> None:
     """Today's connection to Hudu or IT Glue, and which record there is each client's: made since the copy, one would
     be made a second time."""
     _take_settings(conn, ("documentation.",))
+    _clients_own(conn, (client_settings.PARTS_KEY,))  # what was left out of a record since isn't sent again
     _replace(conn, "documentation_companies", "1")
     _replace(conn, "documentation_clients", "tenant_id IN (SELECT id FROM main.tenants)")
     _replace(conn, "documentation_leftovers", "1")
@@ -708,6 +741,7 @@ def _tickets(conn, asked: Asked) -> None:
             _take_settings(conn, (f"{desk.key}.",))
             _replace(conn, f"{desk.key}_company_list", "1")
             _replace(conn, f"{desk.key}_companies", here)
+            _clients_own(conn, desk.client_keys)  # the copy's can hold another account's IDs
             continue
         # Today's may be the intruder's, so it's the copy's, but only where both say the same. The others' tickets go to
         # the MSP's own company, or aren't made, until somebody matches them again.
@@ -725,6 +759,20 @@ def _tickets(conn, asked: Asked) -> None:
             f" (SELECT 1 FROM today.{desk.key}_companies t WHERE {same})",
             (moved and any(accounts[1]),),
         )
+
+
+def _clients_own(conn, keys) -> None:
+    """Today's choices for one client of ``keys``, and none where today has none: they go with a connection's."""
+    if not _columns(conn, "client_settings"):
+        return
+    marks = ",".join("?" * len(keys))
+    conn.execute(f"DELETE FROM main.client_settings WHERE key IN ({marks})", keys)
+    conn.execute(
+        "INSERT INTO main.client_settings (tenant_id, key, value, updated_by, updated_at)"
+        " SELECT tenant_id, key, value, updated_by, updated_at FROM today.client_settings"
+        f" WHERE key IN ({marks}) AND tenant_id IN (SELECT id FROM main.tenants)",
+        keys,
+    )
 
 
 def _take_settings(conn, keys: tuple[str, ...]) -> None:
@@ -791,7 +839,8 @@ def _assistants(conn, asked: Asked) -> None:
 
 
 def _domain_lookups(conn) -> None:
-    """A name a registry was asked about can't be taken back, so a restore never starts lookups that are off today."""
+    """A name a registry was asked about can't be taken back, so a restore never starts lookups that are off today. Nor
+    does it open links for auditors to a client that's left out of them today."""
     on = "SELECT 1 FROM {}.settings WHERE key = ? AND value = '1'"
     if not all(conn.execute(on.format(db), (domain_lookups.SETTING,)).fetchone() for db in ("main", "today")):
         conn.execute("DELETE FROM main.settings WHERE key = ?", (domain_lookups.SETTING,))
@@ -799,9 +848,9 @@ def _domain_lookups(conn) -> None:
         conn.execute(
             "INSERT INTO main.client_settings (tenant_id, key, value, updated_by, updated_at)"
             " SELECT tenant_id, key, value, updated_by, updated_at FROM today.client_settings"
-            " WHERE key = ? AND value = ? AND tenant_id IN (SELECT id FROM main.tenants)"
+            " WHERE key IN (?, ?) AND value = ? AND tenant_id IN (SELECT id FROM main.tenants)"
             " ON CONFLICT (tenant_id, key) DO NOTHING",
-            (client_settings.LOOKUP_KEY, domain_lookups.OUT),
+            (client_settings.LOOKUP_KEY, client_settings.SHARE_KEY, domain_lookups.OUT),
         )
 
 

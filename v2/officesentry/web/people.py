@@ -7,7 +7,7 @@ import re
 from flask import Blueprint, Response, abort, g, render_template, request, url_for
 
 from ..db import audit
-from ..reports import branding, data_reports, everyone, glance, problems, ticket_text
+from ..reports import branding, data_reports, documents, everyone, glance, problems, ticket_text
 from ..reports import profile as profiles
 from ..reports.tables import filename
 from . import follow, leaving, outages, recent, story
@@ -58,7 +58,7 @@ def _everyone(tenant_id: int):
 def everyone_pdf(tenant_id: int):
     """Everybody in one document: the picture, who needs attention, and a line for each person."""
     t, report = _everyone(tenant_id)
-    resp = pdf_response("reports/everyone.html", filename("everyone", t["name"]), report=report, few=everyone.few)
+    resp = pdf_response("reports/detail.html", filename("everyone", t["name"]), report=documents.everyone(report))
     audit(g.db, g.user["username"], "report_downloaded", t["id"], "users.pdf")
     return resp
 
@@ -103,7 +103,7 @@ def person(tenant_id: int, user_id: str):
 def person_pdf(tenant_id: int, user_id: str):
     t, profile = _profile(tenant_id, user_id)
     name = f"account-{_slug(profile.upn or profile.name)}"
-    resp = pdf_response("reports/person.html", name, profile=profile, brief=profiles.brief(profile))
+    resp = pdf_response("reports/detail.html", name, report=documents.person(profile))
     audit(g.db, g.user["username"], "report_downloaded", t["id"], "user.pdf")
     return resp
 

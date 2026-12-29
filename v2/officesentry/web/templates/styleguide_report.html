@@ -2,6 +2,7 @@
     states, with made-up data, as a page and as a PDF. -#}
 {% extends "reports/_layout.html" %}
 {% import "reports/_components.html" as ui with context %}
+{% set client_of = none %}
 
 {% block doc_title %}Report components{% endblock %}
 {% block client %}Style guide{% endblock %}

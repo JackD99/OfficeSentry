@@ -195,7 +195,7 @@ def phone_number_details(snap: TenantSnapshot, now: datetime, report: DataReport
         return
     if status.get("cut") is True:
         report.notice = "Microsoft's list of numbers was cut short, so some are missing."
-    full = phones.show_full(snap.conn)
+    full = phones.show_full(snap.conn, snap.tenant["id"])
     table = Section(
         "What each phone number is set up for",
         [

@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from officesentry import phone_numbers, roles, search_index, store, typed
+from officesentry import client_settings, phone_numbers, roles, search_index, store, typed
 from officesentry.web import jump, search
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
@@ -279,3 +279,14 @@ def test_a_guess_waits_for_every_client(app, admin, db, clients, monkeypatch):
     db.execute("DELETE FROM summary_cache WHERE kind = 'search'")
     box = _box(admin, "Alfie Novak")
     assert box["partial"] and box["close"] == []
+
+
+def test_one_clients_numbers_shown_in_full_open_nobody_elses(admin, db, clients):
+    alpha, bravo = clients
+    client_settings.save(db, bravo, phone_numbers.FULL_KEY, "1", "admin")
+    assert not any(r["kind"] == "phone" for r in _box(admin, "01632 960123")["rows"])  # it's Alpha's
+    client_settings.save(db, alpha, phone_numbers.FULL_KEY, "1", "admin")
+    assert any(r["kind"] == "phone" for r in _box(admin, "01632 960123")["rows"])
+    phone_numbers.save_full(db, True)
+    client_settings.save(db, alpha, phone_numbers.FULL_KEY, "0", "admin")
+    assert not any(r["kind"] == "phone" for r in _box(admin, "01632 960123")["rows"])

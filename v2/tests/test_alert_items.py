@@ -9,6 +9,7 @@ import pytest
 from officesentry import alert_items, extra_data, extra_data_delete, retention, store
 from officesentry.reports import data_reports, kept_rows, registry
 from officesentry.snapshot import TenantSnapshot
+from tests import extradata
 from tests import securitydata as sec
 from tests.seed import seed_tenant
 from tests.test_daytime import MINUTE, portal  # noqa: F401  (a client whose alerts are read through the day)
@@ -22,7 +23,7 @@ def told(db, two_tenants):
 
     def say(yes: bool) -> None:
         if yes:
-            extra_data.told(db, two_tenants[0], [i.key for i in extra_data.offered(db, two_tenants[0])], "priya")
+            extradata.told(db, two_tenants[0])
         else:
             extra_data.stop(db, two_tenants[0], "priya")
 
@@ -167,7 +168,8 @@ def test_odd_evidence_is_left_out(odd):
     assert alert_items.behind({"id": "a", "evidence": odd}) == []
 
 
-def test_another_client_who_was_not_told_has_nothing(db, two_tenants, told):
+def test_another_client_who_is_switched_off_has_nothing(db, two_tenants, told):
+    extra_data.stop(db, two_tenants[1], "priya")
     seed_tenant(db, two_tenants[1])
     assert not _kept(db, two_tenants[1])
     assert _report(db, two_tenants[1]).unavailable == extra_data.OFF

@@ -25,7 +25,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from itertools import pairwise
 
-from .. import state_history
+from .. import mfa_people, state_history
 from ..authmethods import mfa_set_up
 from ..snapshot import TenantSnapshot
 from . import charts, data_reports, month_changes, views
@@ -253,8 +253,8 @@ class _Series:
 
 def _mfa_days(snap: TenantSnapshot, now: datetime, ends: bool) -> dict[str, tuple[float, float]]:
     """Enabled members whose methods were read, and those of them with MFA, on each day: the people the MFA report is
-    about. ``mfa.users_checked`` counts guests and blocked accounts too, so its line would end on another number than
-    the page. Every day for the last three months and one a week before; with ``ends`` only the first and the last."""
+    about (mfa_people.py). Every day for the last three months and one a week before; with ``ends`` only the first and
+    the last."""
     latest = {c: snap.runs[c]["id"] for c in ("mfa_registration", "users") if c in snap.runs}
     if len(latest) < 2:
         return {}
@@ -287,15 +287,11 @@ def _mfa_days(snap: TenantSnapshot, now: datetime, ends: bool) -> dict[str, tupl
         if run is None:
             continue
         if run != last:
-            people, last = read("user", "users", run, _enabled_member), run
+            people, last = read("user", "users", run, mfa_people.counted), run
         has = read("mfa_registration", "mfa_registration", days[day], mfa_set_up)
         of = [has[uid] for uid, counted in people.items() if counted and has.get(uid) is not None]
         out[day] = (len(of), sum(of))
     return out
-
-
-def _enabled_member(user: dict) -> bool:
-    return bool(user.get("accountEnabled")) and user.get("userType") != "Guest"
 
 
 def _left_series(snap: TenantSnapshot, which: Left, now: datetime, ends: bool = False) -> _Series | None:

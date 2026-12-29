@@ -98,8 +98,6 @@ class Rollup:
     footnote: str = ""
     # Why the table scrolls sideways on a laptop, when it's a matrix too wide to fit (data-scrolls on the page)
     scrolls: str = ""
-    uncut: Rollup | None = None  # every client, when a PDF keeps only the first rows (printing.cap_rollup)
-    cut: str = ""  # and what the PDF says about it
     # Columns with a figure left out because the person can't open it there: a total would give it away
     closed: frozenset[str] = frozenset()
 

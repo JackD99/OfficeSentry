@@ -9,6 +9,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -221,11 +222,81 @@ def _fonts() -> Iterator:
 
 
 def _draw(html: str, base_url: str) -> bytes:
+    with _fonts() as fonts:
+        return lay_out(html, base_url, fonts).write_pdf(pdf_variant=PDF_VARIANT)
+
+
+LOOSE = '<body class="loose '  # how the page of a style that can be set closer starts
+FULL = 0.25  # how far down the last page the report itself has to go, before the small print
+# What puts more on it: a deeper foot on every page (it's 13 or 18 mm), then the last parts on a page of their own.
+FULLER = (
+    *(f"@page {{ margin-bottom: {mm}mm }}" for mm in (19, 25, 31, 40)),
+    *(f"main > :nth-last-child({n}) {{ break-before: page }}" for n in (2, 3)),
+)
+MOST_AGAIN = 400_000  # letters of HTML: laying out a longer one again takes too long
+AGAIN_FOR = 12  # seconds, after which it's good enough as it is
+
+
+def lay_out(html: str, base_url: str, fonts=None):
+    """The document's pages. A Summary has its story and what's suggested on one page when they fit. A last page with a
+    few lines on it looks like a mistake, so in the styles that can be set closer the document is laid out again,
+    closer, to lose it. When it can't be lost, it gets more of the report: the pages before it end a little higher, or
+    the last part or two starts on it."""
     import weasyprint
 
-    with _fonts() as fonts:
-        page = weasyprint.HTML(string=html, base_url=base_url, url_fetcher=url_fetcher())
-        return page.write_pdf(font_config=fonts, pdf_variant=PDF_VARIANT)
+    def pages(said: str):
+        page = weasyprint.HTML(string=said, base_url=base_url, url_fetcher=url_fetcher())
+        return page.render(font_config=fonts, pdf_variant=PDF_VARIANT)
+
+    def full(laid) -> bool:
+        return len(laid.pages) < 2 or reach(laid.pages[-1]) >= FULL
+
+    def named(*classes: str) -> str:
+        return html.replace(LOOSE, LOOSE.replace("loose", " ".join(classes)), 1)
+
+    def ruled(said: str, rule: str) -> str:
+        return said.replace("</head>", f"<style>{rule}</style></head>", 1)
+
+    began = time.monotonic()
+    document = pages(html)
+    if LOOSE not in html or len(html) > MOST_AGAIN:
+        return document
+    before = 2 if '<section class="letter' in html else 1  # the cover, and a letter
+    if f"{LOOSE}magazine" in html and len(document.pages) > before + 1:
+        for classes in (("together",), ("together", "tight")):
+            fewer = pages(named(*classes))
+            if len(fewer.pages) == before + 1:
+                return fewer
+    if full(document):
+        return document
+    closer = pages(named("tight"))
+    if len(closer.pages) < len(document.pages) and full(closer):
+        return closer
+    for said, rule in ((said, rule) for said in (html, named("tight")) for rule in FULLER):
+        if time.monotonic() - began > AGAIN_FOR:
+            break
+        fuller = pages(ruled(said, rule))
+        if len(fuller.pages) <= len(document.pages) and full(fuller):
+            return fuller
+    return min(closer, document, key=lambda laid: len(laid.pages))
+
+
+def reach(page) -> float:
+    """How far down a laid out page its words go, as a share of its height; not counting the margins or the small print
+    a report ends with, so a page with nothing else on it is an empty one."""
+    from weasyprint.formatting_structure import boxes
+
+    lowest, left = 0.0, [b for b in page._page_box.children if not isinstance(b, boxes.MarginBox)]
+    while left:
+        box = left.pop()
+        if isinstance(box, boxes.TextBox):
+            lowest = max(lowest, box.position_y + box.height)
+        left += [b for b in getattr(box, "children", ()) if not _small_print(b)]
+    return lowest / page.height if page.height else 1.0
+
+
+def _small_print(box) -> bool:
+    return box.element is not None and "ending" in (box.element.get("class") or "").split()
 
 
 def to_pdf(html: str, base_url: str) -> bytes:

@@ -92,7 +92,7 @@
 {% if page.addon %}
 <section class="card">
   <div class="card-head"><h2>Files and mailbox events</h2><span class="pill {{ page.addon.state.tone }}">{{ page.addon.state.label }}</span></div>
-  <p class="m0">{{ page.addon.records|plural('record') }} kept from the client's Microsoft 365 audit log by the audit log add-on, for {{ describe('history_activity_months', page.policy.history_activity_months) }}. {{ page.addon.state.detail }} <a href="{{ url_for('reports.data_report', tenant_id=tenant.id, key='files-and-mailboxes') }}">Files and mailbox access</a> shows them.</p>
+  <p class="m0">{{ page.addon.records|plural('record') }} kept from the client's Microsoft 365 audit log by the audit log, for {{ describe('history_activity_months', page.policy.history_activity_months) }}. {{ page.addon.state.detail }} <a href="{{ url_for('reports.data_report', tenant_id=tenant.id, key='files-and-mailboxes') }}">Files and mailbox access</a> shows them.</p>
 </section>
 {% endif %}
 {% endblock %}

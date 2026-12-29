@@ -1,0 +1,35 @@
+{#- A table report (data_reports.DataReport) in the Detailed style, from ``sheet`` (detailed.Detailed). -#}
+{% extends "reports/styles/_detailed.html" %}
+{% import "reports/styles/detailed_parts.html" as parts with context %}
+{% import "reports/_components.html" as ui with context %}
+{% set client_of = report.tenant %}
+{% set internal = report.tenant.clients is defined and report.tenant.clients > 0 %}
+{% set nav = sheet.nav %}
+{% block title %}{{ report.title }}{% endblock %}
+{% block client %}{{ report.tenant.name }}{% endblock %}
+{% block date_line %}{% if day is defined and day.on %}As it was on {{ day.label }}{% else %}{{ report.generated_at|day }}{% endif %}{% if report.tenant.clients %}, {{ report.tenant.clients|plural("client") }}{% endif %}{% endblock %}
+{% block body %}
+{% if report.unavailable %}<p class="lead">{{ report.unavailable }}</p>{% else %}
+<section class="first">
+{{ parts.notes([report.notice, day.note if day is defined and day.on else '']) }}
+{% if report.following %}<p class="note"><b>Only what's about {{ report.following }}.</b> {{ report.filtered|join(' ') }}</p>{% elif report.filtered %}<p class="note"><b>Filtered view.</b> {{ report.filtered|join(' ') }} The headline figures cover every row.</p>{% endif %}
+{% if report.answer or not sheet.grid %}<p class="lead">{{ report.summary|in_print }}</p>{% endif %}
+{% if sheet.answer %}<div class="two">{{ parts.answer(sheet.answer) }}{% if sheet.grid %}{{ parts.grid(sheet.grid) }}{% else %}{{ parts.figures(sheet.figures) }}{% endif %}</div>{% if sheet.grid %}{{ parts.figures(sheet.figures) }}{% endif %}
+{% else %}{{ parts.figures(sheet.figures) }}{% if sheet.grid %}{{ parts.grid(sheet.grid) }}{% endif %}{% endif %}
+{% if sheet.jobs %}{% if sheet.cards %}{{ parts.cards(sheet.cards) }}{% endif %}{% if sheet.before %}<p class="before">{{ parts.said(sheet.before, true) }}</p>{% endif %}{% endif %}
+{{ parts.notes(report.notes) }}
+{% if sheet.others %}<p class="contents"><b>{{ 'To look things up' if sheet.jobs else 'In this report' }}</b> {% for s in sheet.others %}<a href="#{{ s.key }}">{{ s.title }}</a> {{ '{:,}'.format(s.total) }}{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+</section>
+{% if report.chart and sheet.chart %}<section class="graph">{% if report.chart_title %}<h2>{{ report.chart_title }}</h2>{% endif %}{{ report.chart|safe }}</section>{% endif %}
+{% for s in sheet.jobs + sheet.sheets %}{{ parts.sheet(s) }}{% endfor %}
+{% for p in sheet.parts %}
+<section class="part"><h2>{{ p.title }}</h2>
+{% if p.unavailable %}<p class="note"><b>Not available.</b> {{ p.unavailable }}</p>{% else %}{% if p.about %}<p class="how">{{ p.about }}</p>{% endif %}{{ parts.figures(p.figures) }}{{ parts.notes(p.notes) }}
+{% if p.chart %}<div class="graph">{{ p.chart|safe }}</div>{% endif %}{% endif %}</section>
+{% for s in p.sheets %}{{ parts.sheet(s) }}{% endfor %}{% endfor %}
+{% if sheet.clear %}<section class="clear"><h3>Checked, with nothing to list</h3>{% for name, words in sheet.clear %}<p><b>{{ name }}.</b> {{ words }}</p>{% endfor %}</section>{% endif %}
+{% if sheet.unknown %}<section class="clear"><h3>Not checked</h3>{% for name, words in sheet.unknown %}<p><b>{{ name }}.</b> {{ words }}</p>{% endfor %}</section>{% endif %}
+{% if sheet.beside %}<p class="contents"><b>{{ 'Not listed here' if no_sheet is defined and no_sheet else 'Only in the spreadsheet' }}</b> {% for name, n in sheet.beside %}{{ name }} {{ '{:,}'.format(n) }}{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+{% endif %}
+{% endblock %}
+{% block sources %}<p>{% if report.footnote and not report.unavailable %}{{ report.footnote }} {% endif %}Read from Microsoft 365 with read-only access; nothing was changed. {{ ui.collected(report.sources) }}{% if sheet.linked %} Links open in Microsoft 365 with your own sign-in.{% endif %}</p>{% endblock %}

@@ -12,13 +12,12 @@ from .. import alerts, outside_services
 from ..db import audit, transaction
 from ..desks import DESKS
 from ..text import plural
-from ..ticketing import BUTTONS, EVENTS, HELD, PRIORITY_SEVERITIES, Desk, TicketError
+from ..ticketing import BUTTONS, EVENTS, HELD, MAX_DUE_HOURS, PRIORITY_SEVERITIES, Desk, TicketError
 from . import client_overrides
 from .access import needs, visible_tenants
 from .confirm import confirm_first
 from .current import app_config, app_vault
 
-MAX_DUE_HOURS = 24 * 30
 _LISTED_ID = re.compile(r"\(#(\d+)\)\s*$")
 
 

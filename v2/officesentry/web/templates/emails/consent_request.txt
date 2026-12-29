@@ -11,7 +11,9 @@ To start, a Global Administrator of your Microsoft 365 needs to approve its read
 1. Open this link and sign in with a Global Administrator account:
 {{ link }}
 
-2. Microsoft lists the permissions. Two are called "Manage Exchange As Application", but Office Sentry only reads with them. Press Accept.{% include "emails/_no_way_back.txt" %}
+2. Microsoft lists the permissions. Two are called "Manage Exchange As Application", but Office Sentry only reads with them. Press Accept.{% include "emails/_no_way_back.txt" %}{% if rest and not no_way_back %} The page you come back to has {{ 'one more read-only app' if rest|length == 1 else 'two more read-only apps' }} to approve the same way: press Continue.{% elif rest %} Then do the same with {{ 'this link' if rest|length == 1 else 'these links' }}:
+{% for a in rest %}{{ a.link }}
+{% endfor %}{% endif %}
 
 3. In the Microsoft Entra admin centre ({{ cloud.admin_centre }}), go to Roles and admins > Global Reader > Add assignments and select "{{ app }}". This lets the reports include mailbox settings. Global Reader can view settings but can't change anything.
 

@@ -164,7 +164,7 @@ Made with the form? That account is locked, so stay with Run command.
 Once the server's address is gone, somebody else can claim Azure's free name, so take the old address out first:
 
 1. In [Microsoft Entra](https://entra.microsoft.com), open **App registrations** and each app you made for Office Sentry: the
-   one that reads clients, and any for staff sign-in, client sign-in or the add-ons.
+   one that reads clients, and any for staff sign-in, client sign-in, the audit log or Defender.
 2. Under **Authentication**, remove the redirect addresses that start with this server's address.
 3. Using your own domain? Delete its **A** record too.
 

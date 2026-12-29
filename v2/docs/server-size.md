@@ -47,11 +47,16 @@ the sign-in history and its own compressed copy, the 7 nightly backups the
 one and a half times the database's size), and some room to grow. If you keep
 more backups, add one backup's size for each.
 
-**With the audit log add-on**, a year of activity takes about 0.5 GB for every 1,000 accounts it covers, and its compressed
+**The audit log** is what takes room. For the clients who approve it, a year of activity takes about 0.5 GB for every 1,000 accounts it covers, and its compressed
 copy takes about 0.3 GB. Allow 1 GB.
 
 **The Intune, provisioning and Windows 365 logs** take almost nothing: about 100 bytes a change, so a few MB a year for
-1,000 accounts. The admin changes the audit log add-on keeps for a client who's been told take about the same.
+1,000 accounts. The admin changes kept from the audit log take about the same.
+
+**The rest of the extra detail** takes about 0.1 MB for a client with 120 accounts, because only the latest reading is kept.
+It adds about a fifth to the requests made each night. For 150 clients that's roughly 9,000 more, or about 12 minutes if
+Microsoft answers each in a third of a second. The first night after updating reads up to a year of Intune, provisioning and
+Windows 365 changes, so allow about 40 minutes more once. These are estimates from made-up clients, not a real install.
 
 **From 2.15, the sign-in history takes about twice the room**, since each sign-in is kept with its session, device, browser
 and network. For a client with 2,000 people who each sign in five times a day, that's about 200 MB more at the default 180

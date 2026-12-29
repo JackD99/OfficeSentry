@@ -64,7 +64,7 @@ in Outlook on the desktop shows up as `UpdateInboxRules`.
 
 ## Every client, every night
 
-Office Sentry's optional **audit log add-on** reads each approving client's audit log every night through
+Office Sentry reads each approving client's **audit log** every night through
 Microsoft's activity feed, and keeps what MSPs get asked about for two years by default (you can choose six
 months to seven years, or forever):
 
@@ -76,13 +76,12 @@ months to seven years, or forever):
   hour.
 - **Alerts through the day** tell you, usually within about two hours, when mail is forwarded outside, someone deletes 100 files or more in an hour, or auditing is switched off.
 - Each person's page shows what they did beside their sign-ins.
-- The check *The Microsoft 365 audit log is on* runs for every client, with or without the add-on, so a
+- The check *The Microsoft 365 audit log is on* runs for every client, approved or not, so a
   client whose log is off is found before anyone needs it.
 
-The add-on is a separate app with one permission (`ActivityFeed.Read`), which each client approves on its
-own, and it never reads what's in an email or a file. Microsoft's feed doesn't give the past: the report fills
-from the day the add-on starts, so switch it on before you need it.
+It's read by a separate app with one permission (`ActivityFeed.Read`), which each client approves, and it never reads what's in an email or a file. Microsoft's feed doesn't give the past: the report fills
+from the day the client approves, so ask before you need it.
 
-[Set up the audit log add-on](../../../v2/docs/audit-log-addon.md) ·
-[What the client approves](../../../v2/docs/what-office-sentry-reads.md#the-audit-log-add-on-if-you-approve-it) ·
+[How the audit log is read](../../../v2/docs/audit-log-addon.md) ·
+[What the client approves](../../../v2/docs/what-office-sentry-reads.md#the-audit-log-if-you-approve-it) ·
 [Every check](../../../v2/docs/checks.md) · [Install Office Sentry](../../../README.md#quick-start)

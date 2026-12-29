@@ -1,0 +1,6 @@
+{#- The monthly review as a Board paper, from ``owner`` (review_papers.owner). -#}
+{% extends "reports/styles/board_table.html" %}
+{% block date_line %}{{ report.period_start|day }} to {{ report.generated_at|day }}{% endblock %}
+{% block early %}{{ ui.out_of_date(report.freshness|selectattr('stale')|selectattr('finished_at')|list) }}{% endblock %}
+{% block notes %}{% endblock %}
+{% block sources %}<p>Read from Microsoft 365 with read-only access; nothing was changed.</p>{{ ui.out_of_date(report.freshness|selectattr('stale')|rejectattr('finished_at')|list) }}{{ ui.partly_read(report.freshness|selectattr('partial')|list) }}{% endblock %}

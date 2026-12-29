@@ -7,11 +7,12 @@ from officesentry.reports.export import pdf_available
 from officesentry.reports.monthly_review import Kpi, build
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
+from tests.test_collectors import EVERYONE
 
 
 def test_build_report(db, two_tenants):
     alpha, _ = two_tenants
-    seed_tenant(db, alpha)
+    seed_tenant(db, alpha, users=EVERYONE)
     report = build(db, store.get_tenant(db, alpha))
     kpis = {k.key: k for k in report.kpis}
     assert kpis["secure_score.pct"].value == 42
@@ -174,7 +175,7 @@ def test_months_chart_needs_two_months_of_data(db, two_tenants):
     assert ">Jan" not in chart and ">May 2026<" in chart and ">Jun<" in chart
 
 
-def test_summary_only_pdf_has_no_appendix(client, db, two_tenants, monkeypatch):
+def test_an_old_link_to_the_reviews_summary_still_gives_it(client, db, two_tenants, monkeypatch):
     from officesentry.reports import export
 
     alpha, _ = two_tenants
@@ -184,24 +185,16 @@ def test_summary_only_pdf_has_no_appendix(client, db, two_tenants, monkeypatch):
     if pdf_available():
         resp = client.get(f"/tenants/{alpha}/report.pdf?appendix=0")
         assert resp.status_code == 200 and resp.data[:4] == b"%PDF"
-        assert "security-review-summary-alpha-ltd.pdf" in resp.headers["Content-Disposition"]
-        assert (
-            "security-review-alpha-ltd.pdf" in client.get(f"/tenants/{alpha}/report.pdf").headers["Content-Disposition"]
-        )
+        assert "security-review-alpha-ltd-summary.pdf" in resp.headers["Content-Disposition"]
+        whole = client.get(f"/tenants/{alpha}/report.pdf")
+        assert "security-review-alpha-ltd.pdf" in whole.headers["Content-Disposition"]
     monkeypatch.setattr(export, "pdf_available", lambda: False)
     full = client.get(f"/tenants/{alpha}/report.pdf").get_data(as_text=True)
     short = client.get(f"/tenants/{alpha}/report.pdf?appendix=0").get_data(as_text=True)
-    for page in (full, short):
-        assert "At a glance" in page and "This month" in page and "What needs a decision" in page
-    assert 'id="appendix"' in full and "Fix first" in full and 'href="#check-' in full
-    assert 'id="appendix"' not in short and "Fix first" not in short and 'href="#check-' not in short
-    assert "Ask Harbour IT for the full report" in short or "for the full report" in short
+    assert "Fix now" in full and "Fix now" not in short
     assert [r["detail"] for r in db.execute("SELECT detail FROM audit_log WHERE action = 'report_downloaded'")][
         -2:
-    ] == [
-        "pdf",
-        "pdf summary",
-    ]
+    ] == ["pdf", "pdf summary"]
 
 
 def test_the_web_page_offers_both_pdfs_and_the_contents_split_summary_from_appendix(client, db, two_tenants):
@@ -210,7 +203,8 @@ def test_the_web_page_offers_both_pdfs_and_the_contents_split_summary_from_appen
     make_user(db, "admin")
     login(client, "admin")
     page = client.get(f"/tenants/{alpha}/report").get_data(as_text=True)
-    assert f'href="/tenants/{alpha}/report.pdf?appendix=0"><strong>Summary PDF</strong>' in page
+    assert f'action="/tenants/{alpha}/report.pdf"' in page
+    assert 'name="as" value="summary"' in page and 'name="as" value="detailed"' in page
     order = [
         page.index(s)
         for s in ("<h2>What needs a decision", "<h2>At a glance", "<h2>This month", 'id="appendix"', "<h2>Fix first")

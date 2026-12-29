@@ -49,7 +49,7 @@ database. There is no Redis, Celery or message broker.
   client's data is only ever read from Microsoft there, and collections only
   read. It also runs the schedule, sends report emails and alerts, and tidies
   old data.
-  The audit log add-on's two calls that aren't reads (starting and stopping a client's activity feed) go from the worker too, as background tasks, never from a collection.
+  The audit log's two calls that aren't reads (starting and stopping a client's activity feed) go from the worker too, as background tasks, never from a collection.
 - **The portal** (`officesentry/web/`, Flask) shows people what is already
   stored; no page reads a client's data from Microsoft. It calls Microsoft only
   for sign-in, setup and checks someone asks for: signing staff and clients'
@@ -96,11 +96,11 @@ Paths are in `v2/`, except the website.
 | `officesentry/reports/` | report builders (`@report`), charts, PDF/XLSX/CSV export, cross-tenant rollups, the pages for a person, mailbox, group, site or device, and what selecting a row opens (`rows.py`) |
 | `officesentry/web/` | the Flask app: routes, `templates/`, `static/` (`tokens.css` holds every colour and size); `access.py` is the single authorization gate |
 | `officesentry/api/` | the read-only API's tokens and its OpenAPI document; the routes are in `web/api.py` |
-| `officesentry/auditlog/` | the audit log add-on: each opted-in client's Microsoft 365 audit log, read through the Office 365 Management Activity feed |
+| `officesentry/auditlog/` | the audit log: each approving client's Microsoft 365 audit log, read through the Office 365 Management Activity feed |
 | `officesentry/migrations/` | numbered SQL files, applied in order, never edited once applied |
 | `officesentry/*.py` | everything else, one line each in [Every module](#every-module) below |
 | `tests/` | the pytest suite; `graphdata.py` and friends are simulated Microsoft responses |
-| `tests/auditdata.py` | the audit log add-on's Management Activity feed, simulated with `responses` |
+| `tests/auditdata.py` | the audit log's Management Activity feed, simulated with `responses` |
 | `tests/browser/` | screenshot and accessibility tests (their README says how to run them) |
 | `tests/layout/` | every page at four widths, for layouts that break (likewise) |
 | `scripts/` | demo data, screenshots, the check catalogue generator, scale data, the month-end dry run |
@@ -120,7 +120,7 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `alerts.py` | alerts to Microsoft Teams, Slack or any webhook |
 | `app_setup.py` | the setup wizard: creating Office Sentry's app from the portal, with a device-code sign-in |
 | `arm.py` | Azure's own API: app-only, GET only, and only the paths in `endpoints.py` |
-| `audit_alerts.py` | alerts on what the audit log add-on read, posted once each |
+| `audit_alerts.py` | alerts on what the audit log's reading found, posted once each |
 | `authmethods.py` | how strong each person's sign-in methods are, and what the methods policy says |
 | `autotask.py` | tickets in the MSP's own Autotask PSA for the alerts they choose |
 | `azure.py` | Azure for the clients it's switched on for: waiting for the role, on, off |
@@ -368,7 +368,7 @@ only an empty one, and are tested with simulated data only:
   address, so resolving a forwarding recipient (`Get-Recipient`) is simulated.
 - **SharePoint recycle bin items**: Microsoft answered the recycle bin request
   with an empty list, though the site's storage figures count a deleted file.
-- **The audit log add-on**: `live-test` runs add-on collectors only when asked for them, and the recording has none, so Microsoft's activity feed is simulated (`tests/auditdata.py`).
+- **The audit log**: `live-test` runs add-on collectors only when asked for them, and the recording has none, so Microsoft's activity feed is simulated (`tests/auditdata.py`).
 - **Teams phone, Microsoft Purview and Defender for Endpoint**: Microsoft answered on the test tenant, but had little or nothing to show, so the figures in the reports are simulated. `python -m officesentry live-test --permissions` tries each one and says whether it answered; `permission_batch.PROVISIONAL` lists those still to be tried, and a release can't go out with any left.
 
 ## Adding things

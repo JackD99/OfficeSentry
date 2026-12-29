@@ -65,6 +65,7 @@ from scripts import (  # noqa: E402
     demo_renewals,
     demo_score,
     demo_seats,
+    demo_stationery,
     demo_told,
     demo_year_plan,
 )
@@ -932,7 +933,7 @@ def exchange(t: dict, users: list[dict], first: bool, rng: random.Random) -> dic
                 "ExternalDirectoryObjectId": sid,
                 "Guid": guid,
                 "PrimarySmtpAddress": addr,
-                "SmtpClientAuthenticationDisabled": None if alias == "reception" else True,
+                "SmtpClientAuthenticationDisabled": None if alias in ("reception", "info") else True,
                 "PopEnabled": alias == "info",
                 "ImapEnabled": alias == "info",
                 "MAPIEnabled": True,
@@ -2305,7 +2306,10 @@ def sharepoint(
             owner=t["people"]["ann"],
         )
         # The helper makes the owner's address from the name it's given; give it this tenant's address instead.
-        row["ownerPrincipalName"] = f"{_local(t['people']['ann'])}@{t['base']}.{t['tld']}"
+        # The same people Site access says own them: Bob has left, and the head of a department runs its own site.
+        led = next((u["userPrincipalName"] for u in users if str(u.get("jobTitle", "")).startswith("Head of")), "")
+        left = slug in ("marketing", "old-projects")
+        row["ownerPrincipalName"] = _upn(t, "bob") if left else led if slug == "practice" and led else _upn(t, "ann")
         usage.append(row)
     # Shared files: the fixture's Finance library id and Ann's OneDrive (renamed), with this tenant's sharing.
     drives["site-fin"] = sharepoint_data.DRIVES["site-fin"]
@@ -2336,6 +2340,8 @@ def sharepoint(
         if u["id"] == "du1"
     ]
     onedrives[0]["storageUsedInBytes"] = NEARLY_FULL  # Ann's: what's filling it is in the storage report
+    # OneDrive fills up at the same pace, to what the OneDrives above hold today.
+    newest, held = history[0]["storageUsedInBytes"], sum(d["storageUsedInBytes"] for d in onedrives)
     return {
         "SITES": sites,
         "DRIVES": drives,
@@ -2345,6 +2351,9 @@ def sharepoint(
         "RECYCLE_BIN": recycle,
         "SITE_USAGE": usage,
         "SITE_STORAGE": history,
+        "ONEDRIVE_STORAGE": [
+            {**h, "storageUsedInBytes": int(h["storageUsedInBytes"] / newest * held)} for h in history
+        ],
         "ONEDRIVE_USAGE": onedrives,
         "DELTA": delta,
         "DELTA_CHANGES": shared["DELTA_CHANGES"],
@@ -2710,7 +2719,7 @@ ADMIN_METHODS = {"u4": "fido2", "u3": "microsoftAuthenticatorPush", "u5": "micro
 def mfa_registration(t: dict, everyone: list[dict], staff_rows: list[dict]) -> list[dict]:
     """MFA registration: the fixtures' rows and the staff's. On a client whose admins all have MFA, each admin
     has a method, so its grade isn't held at E by an admin without one."""
-    rows = graphdata.REGISTRATION_DETAILS
+    rows = [r for r in graphdata.REGISTRATION_DETAILS if r["id"] != "u6"]  # who isn't in the demo's directory
     if t.get("admins_mfa"):
         held = graphdata.ROLE_ASSIGNMENTS + graphdata.ROLE_ELIGIBILITY  # the eligible admin isn't in the user list
         people = {a["principalId"]: a["principal"] for a in held if a.get("principal")}
@@ -2828,7 +2837,8 @@ def cloud_pcs(people: list[dict]) -> list[dict]:
 
 def shared_accounts(t: dict) -> list[dict]:
     """The directory account behind each shared and room mailbox, as Exchange creates them: no licence, sign-in
-    blocked, never signed in. Reception's was left enabled, the open shared mailbox the report flags."""
+    blocked, never signed in. Info's was left enabled, for a scanner that sends mail with it: the open shared mailbox
+    the report flags."""
     domain = f"{t['base']}.{t['tld']}"
     return [
         {
@@ -2837,7 +2847,7 @@ def shared_accounts(t: dict) -> list[dict]:
             "userPrincipalName": f"{alias}@{domain}",
             "mail": f"{alias}@{domain}",
             "userType": "Member",
-            "accountEnabled": alias == "reception",
+            "accountEnabled": alias == "info",
             "assignedLicenses": [],
             "licenseAssignmentStates": [],
             "usageLocation": "GB",
@@ -3227,6 +3237,13 @@ def activity_history(db, tenant_id: int, t: dict, now: datetime, days: int = 120
                         mfa=rng.random() < mfa_share,
                     )
                 )
+    # Nobody signs in after what the directory says was their last time.
+    until = {p.get("id") or p["_id"]: p.get("lastSuccessfulSignInDateTime") for p in people}
+    rows = [r for r in rows if not until[r["userId"]] or r["createdDateTime"] <= until[r["userId"]]]
+    # And nobody signs in to a shared mailbox or a room: they're opened from people's own accounts.
+    boxes = snap.objects("mailboxes", "mailbox") or []
+    shared = {b.get("ExternalDirectoryObjectId") for b in boxes if b.get("RecipientTypeDetails") != "UserMailbox"}
+    rows = [r for r in rows if r["userId"] not in shared]
     for n, row in enumerate(rows):
         row["id"] = f"demo-{tenant_id}-{n}"
     base, key = events.root(db), events.tenant_key(db, tenant_id, create=True)
@@ -3497,8 +3514,11 @@ def add_tenant(db, connection_id: int, t: dict, now: datetime, **seed) -> int:
     tid = store.create_tenant(db, t["name"], f"{tenant_name(t)}.onmicrosoft.com", connection_id)
     db.execute("UPDATE tenants SET consented_at = ? WHERE id = ?", (utcnow(), tid))
     had_reports(db, tid)
-    if t["base"] != "fabrikam":  # who hasn't been told, so the reports say so there
-        demo_told.tell(db, tid, _iso(now - timedelta(days=36)))
+    since = _iso(now - timedelta(days=36))
+    if t["base"] == "fabrikam":  # who asked for it to be off, so the reports say so there
+        demo_told.leave_off(db, tid, "demo", since)
+    else:
+        demo_told.keep(db, tid, since)
     collect(db, tid, t, now, first=True, **seed)
     backdate(db, tid, 35)
     activity_history(db, tid, t, now)
@@ -3551,6 +3571,7 @@ def populate(
     settings[real_clients.ANSWERS] = json.dumps(done | out)
     if (png := logo_png(msp, accent)) and (uri := branding.logo_data_uri(png)):
         settings["brand_logo"] = uri
+    settings |= demo_stationery.setting(msp)
     for key, value in settings.items():
         db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, value))
     # A report design to show under Custom reports, and a quarter's worth of project decisions behind it.
@@ -3875,6 +3896,10 @@ def main() -> None:
             return
         if db.execute("SELECT COUNT(*) FROM tenants").fetchone()[0]:
             sys.exit(f"{args.data_dir} already has tenants; use a new data directory.")
+        # The figures below are counted the new way, and the weekly ones behind them belong to no night to count again.
+        from officesentry import mfa_recount
+
+        db.execute("INSERT INTO settings (key, value) VALUES (?, ?)", (mfa_recount.RECOUNTED, mfa_recount.DONE))
         if args.public:
             import demo_msp
 
