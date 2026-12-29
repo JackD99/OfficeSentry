@@ -1,27 +1,26 @@
 {% extends "base.html" %}
+{% from "_example_list.html" import example_list %}
 {% block body_class %}home{% endblock %}
-{#- The icons a "What's new" item can name (WHATS_NEW in build.py). -#}
-{%- set icons = {
-  'sign-in': '<path d="M14 4h4a2 2 0 012 2v12a2 2 0 01-2 2h-4"/><path d="M10 16l4-4-4-4"/><path d="M14 12H4"/>',
-  'update': '<path d="M20 11a8 8 0 00-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0014.3 4.9L20 16"/><path d="M20 20v-4h-4"/>',
-  'review': '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 14l2 2 4-4"/>',
-  'device': '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/>',
-  'project': '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2"/><path d="M3 13h18"/>',
-  'table': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/>',
-  'shield': '<path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/>',
-  'mail': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
-  'history': '<path d="M3 12a9 9 0 103-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
-  'search': '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
-  'alert': '<path d="M10.3 4.3L2.6 18a2 2 0 001.7 3h15.4a2 2 0 001.7-3L13.7 4.3a2 2 0 00-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
-} -%}
-{%- macro icon(name) -%}<svg viewBox="0 0 24 24" aria-hidden="true">{{ icons[name]|safe }}</svg>{%- endmacro -%}
+{#- A page of the app as it is: its laptop picture, or its phone one on a phone. Both are made by
+    v2/scripts/screenshots.py from the public demo's clients. site.js opens it full size on the page. -#}
+{%- macro picture(laptop, phone, name, alt) -%}
+{%- set desktop = shots[laptop] %}{% set small = shots[phone] -%}
+<figure class="product">
+  <a class="window" href="{{ desktop.src }}" data-name="{{ name }}">
+    <picture>
+      <source media="(max-width: 700px)" srcset="{{ small.src }}" width="{{ small.w }}" height="{{ small.h }}">
+      <img src="{{ desktop.src }}" width="{{ desktop.w }}" height="{{ desktop.h }}" loading="lazy" alt="{{ alt }}">
+    </picture>
+  </a>
+</figure>
+{%- endmacro -%}
 {% block main %}
 <section class="hero">
   <div class="wrap">
     <div class="hero-inner">
       <h1>Microsoft&nbsp;365 reports your client can read and your engineer can check</h1>
       <div class="hero-copy">
-        <p class="lead">Office Sentry is a free{{ ', open-source' if source_public }} Microsoft&nbsp;365 reporting tool for MSPs. It reads every client each night, runs on your own server and never changes a setting.</p>
+        <p class="lead">Office Sentry is a free{{ ', open-source' if source_public }} reporting tool for MSPs. It reads every client each night, on a server of your own. It only reads, so it never changes a client’s settings.</p>
         <div class="actions">
           <a class="btn primary lg" href="{{ demo_url }}">Try the demo <span aria-hidden="true">↗</span></a>
           <a class="btn lg" href="/docs/quick-start/">Install guide</a>
@@ -32,167 +31,101 @@
   </div>
 </section>
 
-<section class="origin">
-  <div class="wrap">
-    <header class="section-head">
-      <h2>Where that finding came from</h2>
-    </header>
-    <ol class="steps">
-      <li><h3>Read overnight</h3><p>Office Sentry collected {{ example.finding.sources|join(' and ')|replace('Admin roles', 'admin roles') }} from Microsoft. It only reads, so it can’t fix, block or change the account.</p><a class="more" href="/docs/what-it-reads/">Every permission it asks for</a></li>
-      <li><h3>Kept on your server</h3><p>It was first seen {{ example.finding.days }} days ago and is still open. The history stays with you and closes the finding once a collection shows it’s fixed.</p><a class="more" href="/docs/security/">How the data is protected</a></li>
-      <li><h3>Sent under your name</h3><p>Your team can check the month’s review and add a note first. The client gets it by email or as a PDF, with your logo and colours.</p><a class="more" href="#examples">See example reports</a></li>
-    </ol>
-  </div>
-</section>
-
-<section class="compare-clients" id="compare-clients">
-  <div class="wrap compare-clients-inner">
-    <header class="section-head">
-      <h2>Which client needs you first?</h2>
-      <p>The administrator above is {{ example.client }}’s critical finding here. Compare any report across every client, then open the one that stands out.</p>
-      {% if whats_new %}<a class="more" href="#whats-new">{{ 'New in' if whats_new.released else 'Coming in' }} {{ whats_new.short }}</a>{% endif %}
-    </header>
-    {% include "_client_example.html" %}
-  </div>
-</section>
-
-<section class="features" id="features">
-  <div class="wrap">
-    <header class="section-head">
-      <h2>From a finding to the accounts behind it</h2>
-      <p>Open a report for one client or compare all of them. Each guide below walks through a real reporting task.</p>
-    </header>
-    <ul class="tasks">
-      {% for symbol, title, path, detail in [
-        ('shield', 'Check MFA coverage', 'mfa-report', 'Find administrators without MFA and separate missing registration from unknown status.'),
-        ('table', 'Find unused licences', 'unused-licences', 'See what unused seats cost each month and which accounts to review before renewal.'),
-        ('mail', 'Trace mail forwarding', 'mail-forwarding', 'See which mailboxes forward messages and where they go, including rules in the inbox.'),
-        ('history', 'Look back at sign-ins', 'sign-in-logs', 'Keep a local history from the first collection and search it after Microsoft’s logs expire.'),
-        ('device', 'Plan SharePoint storage', 'sharepoint-storage', 'Identify the sites using the most space and track how their storage changes.'),
-        ('review', 'Prepare Cyber Essentials evidence', 'cyber-essentials', 'Gather the checks and account lists that support a client’s assessment.')
-      ] %}
-      <li>{{ icon(symbol) }}<div><h3><a href="/docs/how-to/{{ path }}/">{{ title }}</a></h3><p>{{ detail }}</p></div></li>
-      {% endfor %}
-    </ul>
-    <a class="more" href="/docs/how-to/">Where to find every Microsoft&nbsp;365 report</a>
-  </div>
-</section>
-
-<section id="demo">
-  <div class="wrap">
-    <header class="section-head">
-      <h2>Follow one client over time</h2>
-      <p>Explore a year of history for a fictional MSP with {{ example.managed }} clients. Open a client’s monthly review, check what changed and drill into the detail.</p>
-      <a class="more" href="{{ demo_url }}">Explore the read-only demo</a>
-    </header>
-    {% set desktop = shots['tenant-overview'] %}
-    {% set phone = shots['phone-overview'] %}
-    <figure class="product">
-      <a class="window" href="{{ desktop.src }}" aria-label="Open the full client overview image">
-        <picture>
-          <source media="(max-width: 900px)" srcset="{{ phone.src }}" width="{{ phone.w }}" height="{{ phone.h }}">
-          <img src="{{ desktop.src }}" width="{{ desktop.w }}" height="{{ desktop.h }}" loading="lazy" alt="A fictional client’s overview in Office Sentry, with security findings and trends">
-        </picture>
-      </a>
-      <figcaption>Client overview · Fictional demo data <span>Open image to enlarge</span></figcaption>
-    </figure>
-    <dialog id="zoom" aria-label="Client overview">
-      <form method="dialog"><strong>Client overview</strong><button type="submit" class="btn" autofocus>Close <span aria-hidden="true">×</span></button></form>
-      <div class="zoom-view" tabindex="0" role="region" aria-label="Full size screenshot"></div>
-    </dialog>
-  </div>
-</section>
-
-{% from "_example_list.html" import example_list %}
-<section class="examples" id="examples">
-  <div class="wrap">
-    <header class="section-head">
-      <h2>Example reports, by the question they answer</h2>
-      <p>Each one is a real export, made on {{ example.date }} from the same fictional clients as the demo.</p>
-    </header>
-    <div class="pair">
-      <div>
-        <h3>For the client</h3>
-        {{ example_list(examples.client[:4]) }}
-      </div>
-      <div>
-        <h3>For your engineers</h3>
-        {{ example_list(examples.engineer[:4]) }}
-      </div>
-    </div>
-    <a class="more" href="/docs/examples/">All example reports</a>
-  </div>
-</section>
-
-<section id="security">
-  <div class="wrap split">
-    <header class="section-head">
-      <h2>Read-only access to client tenants</h2>
-      <p>Office Sentry reads Microsoft Graph and runs Exchange Get commands. It never changes a client’s settings, and never opens email, files or chats. Microsoft’s permission to list files <a href="/docs/what-it-reads/#what-office-sentry-never-opens">would allow opening them</a>.</p>
-      <a class="more" href="/docs/what-it-reads/">See every permission</a>
-    </header>
+<section class="for-client" id="examples">
+  <div class="wrap beside">
     <div>
-      <h3>Keep the data on your server</h3>
-      <p>Collection uses a certificate with an encrypted private key. There’s no telemetry. If you send reports by email, delivery uses your own mail service.</p>
-      <h3>Decide who sees each client</h3>
-      <p>Give staff access by role and client. Client contacts can sign in with their own Microsoft account to see only their organisation’s reports.</p>
-      <a class="more" href="/docs/security/">Read the security model</a>
+      <header class="section-head">
+        <h2>What your client gets</h2>
+        <p>Reports under your name and logo that open with what needs deciding. Check each one and add a note, then send it by email or as a PDF.</p>
+      </header>
+      {{ example_list(examples.client[:4]) }}
+      <a class="more" href="/docs/examples/">All example reports</a>
+    </div>
+    <div class="covers">
+      {% for shot, file, alt in [
+        ('pdf-review', 'monthly-review-summary.pdf', 'Open the monthly review: its cover names the client’s most urgent problem'),
+        ('pdf-evidence', 'cyber-essentials-evidence.pdf', 'Open the Cyber Essentials evidence')
+      ] %}
+      <a href="/examples/{{ file }}"><img src="{{ shots[shot].src }}" width="{{ shots[shot].w }}" height="{{ shots[shot].h }}" loading="lazy" alt="{{ alt }}"></a>
+      {% endfor %}
     </div>
   </div>
 </section>
 
-<section class="demo-band" id="compare">
+<section class="for-engineer" id="features">
+  <div class="wrap">
+    <header class="section-head">
+      <h2>What your engineer gets</h2>
+    </header>
+    <div class="view">
+      <div>
+        <h3>See which client needs you first</h3>
+        <p>Each client has a row, worst first. Compare any report across all of them.</p>
+      </div>
+      {{ picture('clients', 'phone-clients', 'Every client', 'The Clients page, with each client’s open findings, Secure Score, MFA and licence waste on one row') }}
+    </div>
+    <div class="view">
+      <div>
+        <h3>Open one and see what to fix</h3>
+        <p>What’s wrong, how bad it is and what changed since last month. Each figure opens the accounts behind it.</p>
+      </div>
+      {{ picture('tenant-overview', 'phone-overview', 'One client', 'One client’s overview, with the problems to fix in order and what changed since last month') }}
+    </div>
+    <div class="view">
+      <div>
+        <h3>Find the report that answers it</h3>
+        <p>Search the way you’d ask. The main reports come first, with about {{ '{:,}'.format(example.detailed_reports) }} detailed ones behind them.</p>
+        <a class="more" href="/docs/how-to/">Where to find each Microsoft&nbsp;365 report</a>
+      </div>
+      {{ picture('report-library', 'phone-report-library', 'Report search', 'The Reports page searched for laptops: the main reports first, then the detailed ones with their numbers') }}
+    </div>
+  </div>
+</section>
+
+<section class="safe" id="security">
+  <div class="wrap">
+    <header class="section-head">
+      <h2>Why it’s safe to connect your clients</h2>
+    </header>
+    <ul class="steps">
+      <li><h3>It can’t change their settings</h3><p>Each client approves a read-only app, and can remove it at any time. Office Sentry never opens email, files or chats, though Microsoft’s permission to list files <a href="/docs/what-it-reads/#what-office-sentry-never-opens">would allow opening them</a>.</p><a class="more" href="/docs/what-it-reads/">Every permission it asks for</a></li>
+      <li><h3>The data stays with you</h3><p>Everything it collects is kept on your server, and nobody at Office Sentry can see it. There’s no telemetry.</p><a class="more" href="/docs/security/">The security model</a></li>
+      <li><h3>You choose who sees whom</h3><p>Give each member of your team only the clients they look after. A client’s own people can sign in too, and see only their own company.</p><a class="more" href="/docs/client-sign-in/">How clients sign in</a></li>
+    </ul>
+    {% include "_badge.html" %}
+  </div>
+</section>
+
+<section class="demo-band" id="try">
   <div class="wrap demo-inner">
     <div>
-      <h2>Run Office Sentry on your own server</h2>
-      <p>Start with Docker Compose, set up the read-only app and connect your first client.</p>
+      <h2>Free, with everything included</h2>
+      <p>No paid edition and no price per client or user. You need a small server, with Linux or Windows.</p>
+      <p>To look round first, open the demo: a made-up MSP with {{ example.managed }} clients. There’s nothing to sign up for.</p>
       <a class="more" href="/docs/compare/">Compare with Microsoft’s admin centres, CIPP and AdminDroid</a>
     </div>
-    <div class="actions"><a class="btn primary lg" href="/docs/quick-start/">Install guide</a><a class="btn lg" href="/docs/deploy/">Deployment options</a></div>
+    <div class="actions"><a class="btn primary lg" href="{{ demo_url }}">Try the demo <span aria-hidden="true">↗</span></a><a class="btn lg" href="/docs/quick-start/">Install guide</a></div>
   </div>
 </section>
 
-{% if whats_new %}
-<section class="whats-new" id="whats-new">
-  <div class="wrap whats-new-inner">
-    <header class="section-head left">
-      <p class="eyebrow">{{ 'New in' if whats_new.released else 'Coming in' }} {{ whats_new.short }}{% if whats_new.date %} · {{ whats_new.date }}{% endif %}</p>
-      <h2>{{ whats_new.title }}</h2>
-      <p>{{ whats_new.summary }}</p>
-      <a class="more" href="{{ whats_new.href }}">Everything in {{ whats_new.version }}</a>
-    </header>
-    <div>
-      <ul class="new-grid">
-        {% for item in whats_new['items'] %}
-        <li>
-          {{ icon(item.icon) }}
-          <h3>{{ item.title }}</h3>
-          <p>{{ item.text }}</p>
-          {% if item.href %}<a class="more" href="{{ item.href }}">{{ item.link }}</a>{% endif %}
-        </li>
-        {% endfor %}
-      </ul>
-      {% if whats_new.also %}<p class="new-also"><strong>Also in {{ whats_new.short }}:</strong> {{ whats_new.also|join('; ') }}.</p>{% endif %}
-    </div>
-  </div>
-</section>
-
-{% endif %}
 <section class="faq">
   <div class="wrap narrow">
     <h2>Common questions</h2>
-    <details><summary>What does it cost?</summary><p>Nothing. Office Sentry is free software under the AGPL-3.0. You run it on your own server; a small cloud server is enough for most MSPs.</p></details>
     {% if not source_public %}<details><summary>Can I see the source code?</summary><p>Not yet. The code and its install image stay private while security and reliability testing finishes, and the source is published under the AGPL-3.0 after that.{% if contact %} Until then, <a href="{{ contact }}">ask for early access</a> to try it with your own clients.{% endif %}</p></details>{% endif %}
-    <details><summary>Can it change anything in a client's tenant?</summary><p>No. It only asks your clients' tenants for read permissions, and its code can't write to Microsoft Graph or run Exchange commands other than ones that read. The one thing it sends is your own email: reports and alerts, through your mail server or a separate app in your own tenant that can only send mail.</p></details>
-    <details><summary>Does it read anyone's email?</summary><p>No. It reads settings, mailbox details such as size, forwarding and permissions, and inbox rules, never message contents. It has no permission to open anyone's mailbox. The Global Reader role could open email held in quarantine, which Office Sentry only lists. <a href="/docs/what-it-reads/">What Office Sentry reads</a> lists every permission, written for your clients.</p></details>
-    <details><summary>Could it open a client's files?</summary><p>Microsoft's permission would allow it, and Office Sentry never does. It lists the files in SharePoint and OneDrive to show what's shared outside and what fills the storage, and Microsoft has no permission for every site that leaves the contents out. <a href="/docs/what-it-reads/#what-office-sentry-never-opens">What it never opens</a> says more.</p></details>
-    <details><summary>Can my team sign in with their Microsoft accounts?</summary><p>Yes. Office Sentry creates a small sign-in app in your own tenant, with no access to anything else, and your staff sign in under your Conditional Access and MFA. Their role comes from Entra at every sign-in; which clients they see is still set in Office Sentry. <a href="/docs/staff-sign-in/">Staff sign-in</a> has the steps.</p></details>
-    <details><summary>Can my clients sign in with their own Microsoft accounts?</summary><p>Yes. Add each client's contacts by their work address and they sign in with the account they already use, under their own organisation's MFA, from their own company's tenant only. Nobody is invited into your tenant as a guest, and they only ever see their own company's reports. <a href="/docs/client-sign-in/">Client sign-in</a> has the steps.</p></details>
-    <details><summary>How do I update it?</summary><p><em>Settings → Updates</em> lists every newer release with its notes and anything to do first. Turn on the optional updater and its Update button installs a release, after checking it's genuine, and goes back to the old version by itself if the new one doesn't start. Updating by hand with Docker works as well. <a href="/docs/install/#updating">Updating</a> has both.</p></details>
-    <details><summary>Where is the data kept?</summary><p>On your own server, in a database and the activity history beside it, which its backups copy, encrypted off the server if you like. Office Sentry has no telemetry, so nothing is sent to us: the only thing it asks for is GitHub's list of releases, once a day, which an admin can turn off.</p></details>
-    <details><summary>How is it different from Microsoft's own admin centres?</summary><p>Microsoft's admin centres mostly show one tenant at a time, in Microsoft's own words, with little history. Office Sentry collects every client every night, keeps the history, compares it month by month and across clients, and turns it into branded reports.</p></details>
-    <details><summary>Can it replace AdminDroid, CIPP or another paid tool?</summary><p>For reporting, yes: monthly client reviews, evidence for Cyber Essentials, ISO 27001 and insurers, 79 detail reports and 85 checks across every client, with history. It never changes a tenant, so for creating users or applying settings keep a management tool such as CIPP beside it. <a href="/docs/compare/">How it compares</a> sets out what each is good at.</p></details>
+    <details><summary>Can it change anything in a client’s Microsoft&nbsp;365?</summary><p>It never changes a setting, and its code can only run requests and Exchange commands that read. If a client approves the audit log, it also starts and stops the feed it reads those entries from. <a href="/docs/security/">The security model</a> has the detail.</p></details>
+    <details><summary>Does it read anyone’s email or files?</summary><p>No. It reads settings, sizes, sharing and who has access. It has no permission to open a mailbox. Microsoft’s permission to list files would allow opening them, and the Global Reader role could open email held in quarantine, but Office Sentry never does either. <a href="/docs/what-it-reads/#what-office-sentry-never-opens">What it never opens</a></p></details>
+    <details><summary>Can my team and my clients use their Microsoft accounts?</summary><p>Yes, both can, with the MFA they already have. Your team signs in through your own tenant, and each client’s people through theirs. <a href="/docs/staff-sign-in/">Staff sign-in</a> and <a href="/docs/client-sign-in/">client sign-in</a> have the steps.</p></details>
+    <details><summary>Is there a hosted version?</summary><p>No. You run it yourself, so your clients’ data never comes to us. Help comes from the docs and the community on GitHub. <a href="/docs/deploy/">Choose where to run it</a></p></details>
+    <details><summary>How do I update it?</summary><p><em>Settings → Updates</em> lists each new release with anything to do first. Turn on the updater and its Update button installs a release, and goes back to the old version if the new one doesn’t start. You can also <a href="/docs/updating/">update by hand</a>.</p></details>
+    <details><summary>How is it different from Microsoft’s own admin centres?</summary><p>Most of their pages show one tenant at a time, in Microsoft’s own words, with little history. Office Sentry reads every client every night, keeps the history, compares months and clients, and turns it into reports with your name on.</p></details>
+    <details><summary>Can it replace AdminDroid or CIPP?</summary><p>For monthly client reports and evidence for Cyber Essentials, ISO 27001 and insurers, yes. It never changes a tenant, so keep a management tool such as CIPP for creating users and applying settings. <a href="/docs/compare/">What each is good at</a></p></details>
     {% if contact %}<a class="more" href="{{ contact }}">Ask a question</a>{% endif %}
+    {% if whats_new %}<p class="news" id="whats-new"><strong>{{ 'New in' if whats_new.released else 'Coming in' }} {{ whats_new.short }}{% if whats_new.date %}, {{ whats_new.date }}{% endif %}:</strong> {{ whats_new.summary }} <a href="{{ whats_new.href }}">See what changed</a></p>{% endif %}
   </div>
 </section>
+
+<dialog id="zoom" aria-labelledby="zoom-name">
+  <form method="dialog"><strong id="zoom-name"></strong><button type="submit" class="btn" autofocus>Close <span aria-hidden="true">×</span></button></form>
+  <div class="zoom-view" tabindex="0" role="region" aria-label="Full size picture"></div>
+</dialog>
 {% endblock %}

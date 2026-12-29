@@ -297,8 +297,8 @@ SECTIONS = [
             Doc(
                 "v2/docs/report-library.md",
                 "report-library",
-                search_title="Over a thousand specific Microsoft 365 reports",
-                blurb="Find the one answer you need: by search, by category or by the job in front of you.",
+                search_title="Find a Microsoft 365 report by asking a question",
+                blurb="One search finds any report. Or browse by group, or start from the job in front of you.",
             ),
             Doc(
                 "v2/docs/auditor-links.md",
@@ -561,107 +561,16 @@ SECTIONS = [
 ]
 GUIDES = "Guides"  # v2/docs/*.md not listed above
 
-# The front page's "What's new" band: a feature release's headline changes, in words for the people who'd use
-# them, each linking to where it's explained. Newest release first: the site shows the newest one CHANGELOG.md
-# gives a date ("New in 2.3"), so the next release's list can grow on main, an item as each change merges,
-# without showing before the release is out. A preview build (SITE_PREVIEW) shows it as "Coming in 2.4".
-# `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
-WHATS_NEW = [
-    {
-        "version": "2.31.0",
-        "title": "One product, everything on",  # the band's heading
-        # a sentence under it
-        "summary": "No more add-ons to find and switch on. One page shows how each client stands, and the main app needs no new "
-        "permissions.",
-        "chip": "Everything on, in one product",  # a few words for the link at the top of the page
-        "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
-            {
-                "icon": "review",
-                "title": "Every PDF is new",
-                "text": "A Summary for the client's owner, or a Detailed PDF for whoever does the work. Add your own cover letter "
-                "and legal wording.",
-                "href": "/docs/report-covers/",
-                "link": "Report PDFs",
-            },
-            {
-                "icon": "search",
-                "title": "What's collected",
-                "text": "One page shows how each client stands: the main reports, the extra detail, the audit log and "
-                "Defender for Endpoint.",
-                "href": "/docs/what-it-reads/",
-                "link": "What it reads",
-            },
-            {
-                "icon": "shield",
-                "title": "One link to approve",
-                "text": "Send a client one link. It takes their administrator through each read-only app, one after the other.",
-                "href": "/docs/onboarding-many-clients/",
-                "link": "Onboarding clients",
-            },
-            {
-                "icon": "review",
-                "title": "Off when you say so",
-                "text": "Switch the extra detail off for one client or several, and delete what was kept. It stays off until "
-                "you switch it on.",
-                "href": "/docs/what-it-reads/",
-                "link": "What clients read",
-            },
-            {
-                "icon": "review",
-                "title": "One client can differ",
-                "text": "Give one client its own alerts, tickets, laptop price or form answers, and leave the rest as they are.",
-                "href": "/docs/client-overrides/",
-                "link": "Clients that differ",
-            },
-        ],
-        "also": [  # smaller changes, a few words each
-            "One sign-in creates every app",
-            "119 more reports on by default",
-            "Audit logs start once approved",
-            "Tables that fit a tablet",
-        ],
-    },
-    {
-        "version": "2.30.0",
-        "title": "The answer first, on every page",  # the band's heading
-        # a sentence under it
-        "summary": "A clearer look on every page, and custom reports that show exactly what you want. No new "
-        "permissions to approve.",
-        "chip": "A new look on every page",  # a few words for the link at the top of the page
-        "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
-            {
-                "icon": "search",
-                "title": "What every report found",
-                "text": "A client's Reports page has a sentence and a figure for each report, and one press leaves only the "
-                "ones that need somebody.",
-                "href": "/docs/reference/#reports",
-                "link": "Every report",
-            },
-            {
-                "icon": "review",
-                "title": "Custom reports, your way",
-                "text": "Point at any figure and hide it, mix figures from different reports, turn the page sideways, and go "
-                "back to an earlier version.",
-                "href": "/docs/reference/#custom-reports-your-own-client-reports",
-                "link": "Custom reports",
-            },
-            {
-                "icon": "shield",
-                "title": "Every client on one row",
-                "text": "Findings, Secure Score, MFA, admins and licence waste for each client. The counts above the list are "
-                "its filters.",
-                "href": "/docs/reference/#reports",
-                "link": "Clients",
-            },
-        ],
-        "also": [  # smaller changes, a few words each
-            "Rows as tall as you like",
-            "Folders for custom reports",
-            "A library search that forgives typos",
-            "One list on Today",
-        ],
-    },
-]
+# The front page's line about the newest release: a sentence for each feature release, newest first. The site shows
+# the newest one CHANGELOG.md gives a date ("New in 2.3"), so the next release's can be written on main before the
+# release is out. A preview build (SITE_PREVIEW) shows it as "Coming in 2.4". Drop the oldest once a newer one is out.
+WHATS_NEW = {
+    "2.31.0": "every PDF is redesigned, and what used to be add-ons is part of the one product.",
+}
+
+# The project's OpenSSF Best Practices badge, on the front page and the security page (_badge.html). It's the project's
+# own answers, which anyone can read, not an audit. Change `level` when the badge's page says a higher one.
+BADGE = {"level": "passing", "href": "https://www.bestpractices.dev/en/projects/18997"}
 
 # The docs home page's way in: the four jobs in order, each with the pages for it as (slug, anchor, words). A page
 # that isn't released yet is left out.
@@ -1068,12 +977,7 @@ def example() -> dict:
     data whenever the example reports are made, so the page, the PDFs and the public demo agree."""
     text = (HERE / "example.json").read_text(encoding="utf-8")
     shown = json.loads(text.replace("'", "’").replace("Microsoft 365", "Microsoft\u00a0365"))
-    return {
-        **shown,
-        "date": long_date(shown["date"]),
-        # The clients with the most severe findings first, as the page asks who needs attention first
-        "clients": sorted(shown["clients"], key=lambda c: c["open"], reverse=True),
-    }
+    return {**shown, "date": long_date(shown["date"])}
 
 
 def long_date(day: str) -> str:
@@ -1086,22 +990,18 @@ _MONTHS = "January February March April May June July August September October N
 
 
 def whats_new(releases: Releases) -> dict | None:
-    """The newest "What's new" list the site shows, with what CHANGELOG.md says of its version, or None."""
-    for release in WHATS_NEW:
-        if release["version"] not in releases.dates:
-            sys.exit(
-                f"WHATS_NEW has {release['version']}, which has no '## [{release['version']}] - ...' heading "
-                "in CHANGELOG.md"
-            )
-    for release in WHATS_NEW:
-        wanted = release["version"]
-        if not release["items"] or not releases.shown(wanted):
+    """The newest release in WHATS_NEW that the site shows, with what CHANGELOG.md says of it, or None."""
+    for wanted in WHATS_NEW:
+        if wanted not in releases.dates:
+            sys.exit(f"WHATS_NEW has {wanted}, which has no '## [{wanted}] - ...' heading in CHANGELOG.md")
+    for wanted, summary in WHATS_NEW.items():
+        if not releases.shown(wanted):
             continue
         when = releases.dates[wanted]
         dated = re.fullmatch(r"\d{4}-\d{2}-\d{2}", when)
         return {
-            **release,
-            "short": wanted.removesuffix(".0"),  # "2.3" reads better than "2.3.0" in a heading
+            "summary": summary,
+            "short": wanted.removesuffix(".0"),  # "2.3" reads better than "2.3.0"
             "released": bool(dated),
             "date": long_date(when) if dated else "",
             # The version's heading on the changelog page, with GitHub's anchor as render() gives it
@@ -1226,6 +1126,7 @@ def build() -> Path:
         version=releases.newest(),
         example=example(),
         examples=example_questions(examples()),
+        badge=BADGE,
     )
 
     def page(template: str, path: str, **ctx) -> None:
