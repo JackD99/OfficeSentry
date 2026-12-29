@@ -49,6 +49,9 @@ None.
 - *Pin* on a detailed report is now *Favourite*, and what you pinned is with your other favourites.
 - The website's front page is shorter and shows more of the app: every client, one client, a report search and two of the PDFs. The pages comparing Office Sentry with AdminDroid and CIPP were checked again on 29 December.
 - The website shows the OpenSSF Best Practices badge, on the front page and the security page, with a link to the answers.
+- **The *Not encrypted* figure on *Devices* counts company computers only**, as the encryption check always has. Personal ones are in the table as *Personal computer, not encrypted*, at low importance. Its trend starts again from the first night after the update.
+- Pages have about a quarter less to download before they first draw: the style files a browser keeps went from 84 KB to 60 KB as they're sent.
+- In Compact on a phone, buttons are as tall as in Modern, so they're easier to press.
 
 ### Security
 
@@ -59,6 +62,17 @@ None.
 - A webhook that answers slowly or at length no longer holds up other alerts.
 - A long value no longer splits a label in the middle of a word in the card beside *MFA coverage*.
 - "New in" on the Reports page no longer shows when none of the new reports are there to open.
+- **The most urgent finding names the right account.** When an administrator got in with only a password, that now comes first, ahead of an emergency account that isn't covered by MFA. The heading and the text count the same accounts, and accounts you've accepted the risk for are left out of both.
+- **MFA coverage's Summary PDF counts who has no second step correctly.** People who have MFA of a kind their policy doesn't accept are counted by themselves, and told to use a passkey, a security key or Windows Hello. Service accounts are no longer told to set up MFA.
+- **A check that couldn't look at everything again says so.** When earlier findings are still open, the headline counts them, and says if one is more serious.
+- *Email policies* no longer says *Partial* for a client that has no app access policies.
+- *Exchange admin groups* no longer lists the Helpdesk Administrator group that Microsoft puts inside View-Only Organization Management.
+- A suspended subscription has the same importance in *Coming up* as in *Subscriptions*: high only when somebody has lost a licence.
+- *Coming up* counts "since" in calendar days.
+- *What they run* lists a Windows computer whose version isn't known as *Windows, version not known*, and says how many of the devices aren't enrolled in Intune.
+- Client PDFs no longer say "accept the risk if so" about an emergency account, or "the rest" about a table they show no rows of.
+- The "…" menu on Checks and the other all-client pages opened off the edge of a phone's screen in Modern. In Compact its links ran together on one line.
+- A long figure at the top of a page wraps in Compact rather than run out of its place, as it already did in Modern.
 
 ### Database upgrade
 
