@@ -244,13 +244,18 @@ Rules:
     *More* can show both. One menu is open at a time, and Escape closes it and goes back to what opened it.
   - Entries are ordinary links, not a command menu: Tab moves between them. Use a page's menu name in its heading,
     browser title and back links.
-- **The report library** (`web/specific.py`, `_specific.html`, "The report library" in `shared.css`): category, topic, then
-  a line for each page. What varies on one page is a row of buttons, so a long list of near-variations never shows.
-  - A button has its number after it. It's orange only when some of its rows need somebody, and *Couldn't be read* or
-    *Not available* replaces a number that can't be told. Never show 0 for not known.
+- **Reports** (`web/all_reports.py`, `web/specific.py`, `_specific.html`, "Reports" in `pages.css` and "The report
+  library" in `shared.css`): one page and one search. The main reports come first, always, and the detailed ones are
+  behind them: a link under each group, and *In more detail* in a search. A detailed one is called that wherever it's
+  beside a main one.
+  - A group of detailed ones has a line for each page. What varies on one page is a row of buttons, so a long list
+    of near-variations never shows.
+  - A button has its number after it. It's orange only when some of its rows need somebody, and *Couldn't be read*
+    or *Not available* replaces a number that can't be told. Never show 0 for not known.
   - A report has one home. Another topic can list it, in one row at that topic's end, by its full name.
   - A report opens with what it comes to in a sentence, then the buttons beside it, then the table.
-  - The front page points at a few things to look at, one from each category at most, so one bad table can't fill it.
+  - *Worth a look* points at a few things, one from each category at most, so one bad table can't fill it.
+  - The number of reports is the main ones. Never add the detailed ones to it.
 - **Settings pages** (`web/settings_pages.py`, `settings.css`): *Settings* opens one list of every page, each with the
   question it answers and who a change there reaches. Add a page to `SETTINGS` once: the list, the links beside each
   page and the jump box all read it.

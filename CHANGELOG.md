@@ -30,12 +30,25 @@ None.
 - **Copy for a ticket** on every row's details copies the whole row as text with a link.
 - **Previous and next.** Arrows in the details, or `j` and `k`, go from row to row without closing them.
 - **Open in Microsoft** is on the details of more reports, and goes to the closest admin centre page.
+- **For clients** on the Reports page lists only the reports worth sending to a client.
+- **The search finds people first.** A surname opens the person, not the computer named after them, and short names work: "Liz" finds Elizabeth. Type a computer's whole name to open the computer.
+- **Clients by the kind of business in their name**, such as "dentist" or "solicitors".
 
 ### Changed
 
 - Updated urllib3 to 2.8.1.
 - Client groups, standards and your own checks need *Manage clients* on every client.
 - On *MFA coverage*, the card for the person you pick has **More details**, which opens the full details. Columns with nothing in them are left out.
+- **Distributors' bills has been removed.** Checking a supplier's invoice is billing work, and Office Sentry is for reports. *Seats to bill*, licence costs, renewals and the year plan work as before and show the same figures. A bookmark to the old page opens *Seats to bill*.
+- **Bills you'd saved are kept.** If you have any, an Administrator can download them all as a spreadsheet under **Settings → Data retention**, in **Saved distributors' bills**. The spreadsheet has the lines of each bill, not the comparison with your clients' licences. The bills go after the period set there, 25 months unless you changed it, and you can now set it as short as 1 month. Deleting a client still deletes its lines.
+- The *Distributor's bills* permission is gone from **Settings → Roles**. A role that had it keeps everything else it could do.
+- **One Reports page and one search.** The report library is now part of *Reports*: the main reports first, each group with a way to its detailed ones. The Reports page, a client's *Reports* tab and the box at the top of every page use the same search over the same reports.
+- **What are you doing?** starts from a job, such as *Someone is leaving*, with the reports to open first and then the detailed ones to go through. It replaces *By question* and the library's own list of jobs. A client's own people still see *By question*.
+- **107 detailed reports are now a filter on a wider one**, which leaves about 1,400. Old links, favourites and scheduled emails open the same rows as before.
+- **The number of reports is the same everywhere.** *Everything* on a client's *Reports* tab is now *All reports*, and it no longer counts the planning pages.
+- *Pin* on a detailed report is now *Favourite*, and what you pinned is with your other favourites.
+- The website's front page is shorter and shows more of the app: every client, one client, a report search and two of the PDFs. The pages comparing Office Sentry with AdminDroid and CIPP were checked again on 29 December.
+- The website shows the OpenSSF Best Practices badge, on the front page and the security page, with a link to the answers.
 
 ### Security
 
@@ -45,6 +58,7 @@ None.
 
 - A webhook that answers slowly or at length no longer holds up other alerts.
 - A long value no longer splits a label in the middle of a word in the card beside *MFA coverage*.
+- "New in" on the Reports page no longer shows when none of the new reports are there to open.
 
 ### Database upgrade
 
