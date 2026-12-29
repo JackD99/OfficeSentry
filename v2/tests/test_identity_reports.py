@@ -391,7 +391,7 @@ def test_inactive_guests_are_listed_by_their_address(db, two_tenants):
     alpha, _ = two_tenants
     guest = next(u for u in USERS if u.get("userType") == "Guest")
     named = dict(guest, id="u7", userPrincipalName="sam_consultants.example#EXT#@x.com", mail="sam@consultants.example")
-    seed_tenant(db, alpha, users=USERS + [named])
+    seed_tenant(db, alpha, users=USERS + [named], signins=[])
     rows = sections(build(db, store.get_tenant(db, alpha), "inactive", NOW))["Inactive guests"].rows
     assert sorted(r[0] for r in rows) == ["g#EXT#@x.com", "sam@consultants.example"]
 
@@ -414,7 +414,7 @@ def test_guests_are_as_inactive_as_when_they_were_read_in_both_reports(db, two_t
 def test_inactive_never_signed_in_wording(db, two_tenants):
     alpha, _ = two_tenants
     new = dict(CARL, id="u7", userPrincipalName="new@x.com", createdDateTime="2026-08-01T00:00:00Z", signInActivity={})
-    seed_tenant(db, alpha, users=USERS + [new])
+    seed_tenant(db, alpha, users=USERS + [new], signins=[])
     rows = sections(build(db, store.get_tenant(db, alpha), "inactive", NOW))["Inactive members"].rows
     assert rows[0][1] == "Never signed in" and rows[0][2] == "Never" and rows[0][3] == 62
 
@@ -445,7 +445,7 @@ def test_failed_sign_in_attempts_dont_make_an_account_active(db, two_tenants):
         userPrincipalName="old@x.com",
         signInActivity={"lastSignInDateTime": "2023-06-01T09:00:00Z", "lastSuccessfulSignInDateTime": None},
     )
-    seed_tenant(db, alpha, users=USERS + [sprayed, never, old])
+    seed_tenant(db, alpha, users=USERS + [sprayed, never, old], signins=[])
     rows = {
         r[0]: r[1:4] for r in sections(build(db, store.get_tenant(db, alpha), "inactive", NOW))["Inactive members"].rows
     }

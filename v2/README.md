@@ -1290,6 +1290,7 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   first), guest invitations still unaccepted after 30 days, and disabled
   accounts still holding licences or admin roles. Sign-in dates need Entra ID
   P1.
+  A sign-in counts from whichever is newer, the directory or the sign-in log, and failed tries never count. <!-- since 2.31.0 -->
 - *Deleted users and groups*: the Entra ID recycle bin. Every deleted user
   (member or guest, the licences it held) and deleted team or Microsoft 365
   group, when it was deleted and the days left before Microsoft removes it

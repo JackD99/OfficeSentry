@@ -191,10 +191,11 @@ def test_mailbox_permissions_report(db, tenant):
 def test_shared_mailboxes_report(db, tenant):
     report, s = _sections(db, tenant, "shared-mailboxes")
     section = s["Shared and resource mailboxes"]
-    assert section.rows == [
-        ["info@x.com", "Shared", "Yes", "Never", "No", "ann@x.com, bob@x.com", "ann@x.com", "586.6 KB"]
+    seen = max(x["createdDateTime"] for x in gd.SIGNINS if x["userId"] == "u7" and not x["status"]["errorCode"])[:10]
+    assert section.rows == [  # the directory has no date for it, and the sign-in log says somebody uses it directly
+        ["info@x.com", "Shared", "Yes", seen, "No", "ann@x.com, bob@x.com", "ann@x.com", "586.6 KB"]
     ]
-    assert section.flags == ["medium"]
+    assert section.flags == ["high"]
     assert section.intro.startswith("1 of 1 can be signed in to")
     assert report.highlights[0].value == "1 of 1"
 
