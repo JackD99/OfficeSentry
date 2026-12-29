@@ -26,6 +26,7 @@
       var list = document.getElementById(gap.getAttribute('data-list')).content.firstElementChild.cloneNode(true);
       list.value = gap.getAttribute('data-chosen') || list.options[0].value;
       if (list.selectedIndex < 0) { list.selectedIndex = 0; } // handed to someone who can't see it any more
+      list.setAttribute('data-was', list.value);  // what Undo goes back to (save.js)
       gap.replaceWith(list);
     });
   }

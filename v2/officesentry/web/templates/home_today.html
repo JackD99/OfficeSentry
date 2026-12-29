@@ -18,10 +18,12 @@
 {#- A drop-down list in every line's menu makes a browser take a minute over a thousand lines, so each list is on the
     page once and today.js puts a copy in the menu that's opened. Without script every menu has its own. -#}
 {% set lists = {} %}
-{% macro hand_list(people, chosen=none) -%}
+{% macro not_these(cannot) -%}{% if cannot %}{{ cannot|map(attribute='id')|join('-') }}-{{ cannot[0].need|replace('.', '-') }}{% endif %}{%- endmacro %}
+{% macro hand_list(people, chosen=none, cannot=()) -%}
 <select name="to">
   <option value=""{{ ' selected' if not chosen }}>Nobody</option>
   {% for u in people %}<option value="{{ u.id }}"{{ ' selected' if chosen == u.id }}>{{ u.username }}{{ ' (me)' if u.id == current_user.id }}</option>{% endfor %}
+  {% for c in cannot %}<option disabled>{{ c.name }}: {{ c.why }}</option>{% endfor %}
 </select>
 {%- endmacro %}
 {% macro snooze_list() -%}
@@ -42,10 +44,10 @@
     </form>
     {% endif %}
     {% if people is not none and e.acts %}
-    <form method="post" action="{{ url_for('home.hand_line', tenant_id=e.tenant.id) }}">{{ csrf() }}{{ line_ref(e) }}
-      {% set list = 'hand-' ~ people|map(attribute='id')|join('-') %}{% set _ = lists.update({list: people}) %}
-      <label class="small">Hand to <noscript data-list="{{ list }}" data-chosen="{{ e.handed_to or '' }}">{{ hand_list(people, e.handed_to) }}</noscript></label>
-      <button class="btn sm">Hand on</button>
+    <form method="post" action="{{ url_for('home.hand_line', tenant_id=e.tenant.id) }}" data-save>{{ csrf() }}{{ line_ref(e) }}
+      {% set others = cannot.get((e.tenant.id, e.need), ()) %}{% set list = 'hand-' ~ people|map(attribute='id')|join('-') ~ '-' ~ not_these(others) %}{% set _ = lists.update({list: (people, others)}) %}
+      <label class="small">Hand to <noscript data-list="{{ list }}" data-chosen="{{ e.handed_to or '' }}">{{ hand_list(people, e.handed_to, others) }}</noscript></label>
+      <noscript><button class="btn sm">Hand on</button></noscript>
     </form>
     <form method="post" action="{{ url_for('home.snooze_line', tenant_id=e.tenant.id) }}">{{ csrf() }}{{ line_ref(e) }}
       {% if e.snoozed_until %}<button class="btn sm">{{ icon('undo') }} Back in the list</button>
@@ -225,7 +227,7 @@
 {% include "_real_clients_left.html" %}
 {% include "_grades_waiting.html" %}
 </div>
-{% for id, people in lists.items() %}<template id="{{ id }}">{{ hand_list(people) }}</template>{% endfor %}
+{% for id, (people, cannot) in lists.items() %}<template id="{{ id }}">{{ hand_list(people, cannot=cannot) }}</template>{% endfor %}
 {% if lists %}<template id="snooze-for">{{ snooze_list() }}</template>{% endif %}
 {% endif %}
 {% if mine != 'today' %}<div class="under-list">{{ make_home('today') }}</div>{% endif %}

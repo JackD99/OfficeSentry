@@ -437,7 +437,7 @@ details.unchecked > ul { margin: var(--space-1) 0 0 var(--space-6); padding: 0 0
 .places ~ .page-head { min-height: 44px; margin-bottom: var(--space-3); border-bottom: 1px solid var(--border); }
 /* The page's tools drop under the tabs together, rather than being squeezed beside them (min-width is what a float pushes down). */
 .places ~ .page-head:has(> :is(.actions, .month-nav, .toolbar-actions)) { min-width: min(100%, 24rem); }
-.places ~ .page-head > :first-child:not(.actions, .month-nav, .toolbar-actions) { position: absolute; width: 1px; height: 1px; min-width: 0; overflow: hidden; clip: rect(0 0 0 0); }
+.places ~ .page-head:not(.named) > :first-child:not(.actions, .month-nav, .toolbar-actions) { position: absolute; width: 1px; height: 1px; min-width: 0; overflow: hidden; clip: rect(0 0 0 0); }
 .places ~ .page-head > :is(.actions, .month-nav, .toolbar-actions) { margin-left: auto; }
 .places ~ :not(.page-head) { clear: both; }
 
@@ -528,8 +528,10 @@ main .tiles:not(.keep) .foot { grid-column: 1 / -1; }
 /* -- Planning's lists: one line a row on a laptop, two on a phone (the name and its figure, then the sentence) ---------- */
 .tab-choices { clear: both; margin-bottom: var(--space-3); }
 .brief .say { color: var(--text-2); }
-.brief .say::first-letter { text-transform: uppercase; }
+:is(#client-table, .sending) .say::first-letter { text-transform: uppercase; }
+.brief td.tick, .brief thead th:has(> .sr-only:only-child) { width: 1%; }
 .brief .say .sep { color: var(--muted); }
+@media (min-width: 40.01em) { .brief .for-phone { display: none; } }
 .reviews-waiting { align-items: center; }
 @media (max-width: 640px) {
   .brief, .brief tbody { display: block; width: 100%; }
@@ -539,6 +541,24 @@ main .tiles:not(.keep) .foot { grid-column: 1 / -1; }
   .brief tr > :is(td:first-child, td:last-child) { padding: 0; }
   .places ~ .page-head > .actions { flex-wrap: nowrap; }
   .places ~ .page-head > .actions .group-picker { flex: 1 1 auto; min-width: 0; }
+  .brief tr:has(> .tick) { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .brief tr > .tick { grid-area: 1 / 1 / 3 / 2; align-self: center; }
+  .brief tr:has(> .tick) > .name { grid-area: 1 / 2; }
+  .brief tr:has(> .tick) > :is(.fig, .fig-sm) { grid-area: 1 / 3; }
+  .brief tr:has(> .tick) > .say { grid-area: 2 / 2 / auto / -1; }
+  .brief tr > .fig-sm { grid-area: 1 / 2; align-self: start; font-size: var(--fs-sm); text-align: right; }
+  .brief tr > :is(.name, .fig-sm) .sub { display: none; }
+  .brief tr > .say :is(.sub, p, div, ul, li) { display: inline; margin: 0; padding: 0; }
+  .brief.change-plan tr > .say > * + *::before { content: ", "; font-weight: 400; }
+  .brief tr > .say li + li::before { content: "; "; }
+  .brief.projects-list tr > .say { grid-column: 2 / 3; }
+  .brief.projects-list tr > .say .sub { display: none; }
+  .brief.projects-list tr > .act { grid-area: 1 / 3 / 3 / 4; align-self: center; }
+  .brief.projects-list tr:not(:has(> .tick)) > .say { grid-column: 1 / 2; }
+  .brief.projects-list tr:not(:has(> .tick)) > .act { grid-column: 2 / 3; }
+  .brief.projects-list tr > .act select { width: 7.5rem; }
+  .brief tr.status-row { display: block; min-height: 0; padding: 0; }
+  .brief tr.status-row > th { display: block; padding: var(--space-2) var(--space-4); border: 0; }
   .brief tr > .fig { grid-area: 1 / 2; text-align: right; }
   .brief tr > .say { grid-area: 2 / 1 / auto / -1; overflow: hidden; font-size: var(--fs-sm); text-overflow: ellipsis; white-space: nowrap; }
 }
@@ -573,3 +593,34 @@ main .tiles:not(.keep) .foot { grid-column: 1 / -1; }
   .fold-card > summary h2 { flex: 0 1 auto; }
   .fold-body > .deliveries, .fold-body > .coverage { margin-inline: calc(-1 * var(--space-4)); width: calc(100% + 2 * var(--space-4)); }
 }
+
+/* -- One client's month to approve (reporting_review.html), and its evidence ----------------------------------------- */
+.review-short { align-items: start; }
+.review-short > div { display: grid; gap: var(--space-4); min-width: 0; }
+.review-short .card { margin: 0; }
+.review-short .lead-line { margin-top: 0; font-weight: 600; }
+.said-list { margin: var(--space-2) 0; padding-left: 1.2rem; }
+.said-list li { padding: var(--space-0-5) 0; overflow-wrap: anywhere; }
+.commentary-said { margin: 0 0 var(--space-3); padding-left: var(--space-3); border-left: 3px solid var(--border); white-space: pre-line; }
+.review-short .decide-form { margin-top: var(--space-3); }
+.decide-why { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--space-2) var(--space-3); margin: var(--space-2) 0; }
+.decide-form .decide-why label { margin: 0; }
+.decided { padding: var(--space-2) 0; overflow-wrap: anywhere; }
+.decided + .decided { border-top: 1px solid var(--border); }
+.question { padding: var(--space-2-5) 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.question .answer { margin-top: var(--space-1); padding-left: var(--space-3); border-left: 3px solid var(--border); }
+.approve-bar.always { display: flex; position: sticky; bottom: 0; z-index: 5; gap: var(--space-3); align-items: center; justify-content: space-between; margin-top: var(--space-4); padding: var(--space-2-5) var(--space-4); border-top: 1px solid var(--border); background: var(--surface); }
+.asked-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.asked-list li { display: flex; gap: var(--space-3); align-items: center; justify-content: space-between; padding: var(--space-2-5) 0; overflow-wrap: anywhere; }
+.asked-list li + li { border-top: 1px solid var(--border); }
+@media (min-width: 1000px) { .review-short { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  .approve-bar.always { margin: 0 -16px -48px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+}
+
+/* What was just saved, with Undo (save.js). It stays until it's closed or something else is saved. */
+.saved-notice { position: fixed; bottom: var(--space-5); left: 50%; z-index: 60; display: flex; gap: var(--space-3); align-items: center; width: max-content; max-width: min(34rem, calc(100vw - 32px)); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-menu); transform: translateX(-50%); }
+.saved-notice > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.saved-notice.bad { border-color: var(--bad); }
+@media print { .saved-notice { display: none; } }
+@media (max-width: 640px) { body:has(.approve-bar) .saved-notice { bottom: calc(76px + env(safe-area-inset-bottom)); } }

@@ -981,6 +981,13 @@ def checks_left_out(items) -> frozenset[str]:
 
 SERIOUS = ("critical", "high")
 REASON_MAX = 500
+# What the reviewer can pick when they leave one out, with their own words or instead of them. For the team only.
+REASONS = (
+    "They already know about it",
+    "We're fixing it now",
+    "We'll talk to them about it first",
+    "It isn't a problem at this client",
+)
 DECIDE = "Decide about each serious problem the client won't see, then approve it."
 
 
@@ -997,6 +1004,7 @@ class Unseen:
     row: object = None  # what was decided this month
     before: object = None  # and the last time, in an earlier month
     result: object = None  # the ``RuleResult``, on the review page
+    months: int = 0  # how many months running before this one it was left out
 
     @property
     def decided(self) -> bool:
@@ -1054,6 +1062,14 @@ def unseen(conn, tenant_id: int, period: str, results=None, month: dict | None =
     ).fetchall()
     now = {r["rule_key"]: r for r in rows if r["period"] == period}
     before = {r["rule_key"]: r for r in rows if r["period"] != period}
+    kept_out = {(r["rule_key"], r["period"]) for r in rows if not r["included"]}
+
+    def running(key: str) -> int:
+        n = 0
+        while (key, shift_period(period, -(n + 1))) in kept_out:
+            n += 1
+        return n
+
     held_back = client_portal.checks_held_back(conn, tenant_id)
     items = [
         Unseen(
@@ -1065,6 +1081,7 @@ def unseen(conn, tenant_id: int, period: str, results=None, month: dict | None =
             now.get(key),
             before.get(key),
             by_key.get(key),
+            running(key),
         )
         for key, about in found.items()
         if key in asked

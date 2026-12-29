@@ -1,6 +1,6 @@
 {#- Recommended projects across every tenant (projects.pipeline), for account managers. -#}
 {% extends "base.html" %}
-{% from "_macros.html" import icon, downloads, show_rest %}
+{% from "_macros.html" import icon, csrf, downloads, show_rest %}
 {% from "_groups.html" import group_picker with context %}
 {% from "_across.html" import still_working with context %}
 {% from "_projects.html" import status_form, why with context %}
@@ -48,19 +48,26 @@
     </div>
   </div>
   {% if shown.total %}
+  {% set ticks = can('projects.manage') and can_open('projects.set_many') and not public_demo %}
+  {% if ticks %}<form id="projects-many" class="hand-many pad" method="post" action="{{ url_for('projects.set_many') }}" data-save="ticks">{{ csrf() }}
+    {%- for r in request.args.getlist('rows') %}<input type="hidden" name="rows" value="{{ r }}">{% endfor %}
+    <label class="small"><span><strong data-ticked></strong> ticked. Mark them as</span> <select name="status">{% for key, label in statuses.items() %}<option value="{{ key }}"{% if key == 'proposed' %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <button class="btn sm primary">Save</button>
+  </form>{% endif %}
   <div class="table-scroll">
-  <table class="stack-sm projects-list" id="projects-table"{{ shown.attrs }}>
-    <thead><tr><th>Client</th><th>Project</th><th>Why</th><th>Status</th></tr></thead>
+  <table class="brief projects-list" id="projects-table"{{ shown.attrs }}>
+    <thead><tr>{% if ticks %}<th><span class="sr-only">Tick</span></th>{% endif %}<th>Client</th><th>Project</th><th>Why</th><th>Status</th></tr></thead>
     {% for s, count, items in groups %}
     <tbody>
-    {% if not status %}<tr class="status-row"><th colspan="4" scope="rowgroup">{{ {'agreed': 'Agreed, still showing in the data', 'proposed': 'Proposed, waiting on the client', 'suggested': 'Suggested by the data, not proposed yet'}[s] }} <span class="count-badge">{{ count }}</span></th></tr>{% endif %}
+    {% if not status %}<tr class="status-row"><th colspan="{{ 5 if ticks else 4 }}" scope="rowgroup">{{ {'agreed': 'Agreed, still showing in the data', 'proposed': 'Proposed, waiting on the client', 'suggested': 'Suggested by the data, not proposed yet'}[s] }} <span class="count-badge">{{ count }}</span></th></tr>{% endif %}
     {% for t, rec in items %}
     <tr data-name="{{ words((s, t, rec))|lower }}">
+      {% if ticks %}<td class="tick">{% if can('projects.manage', t.id) %}<input type="checkbox" name="pick" value="{{ t.id }}:{{ rec.project.key }}" data-was="{{ rec.status }}" form="projects-many" aria-label="{{ t.name }}: {{ rec.project.title }}">{% endif %}</td>{% endif %}
       <td class="name"><a class="strong" href="{{ url_for('projects.tenant', tenant_id=t.id) }}#project-{{ rec.project.key }}">{{ t.name }}</a></td>
-      <td data-label="Project" class="name">{{ rec.project.title }}<span class="sub muted"><span class="sevtext {{ rec.severity }}">{{ rec.severity|capitalize }}</span> {{ rec.size or '' }}{% if rec.size and rec.effort %}, {% endif %}{{ rec.effort|lower }}</span></td>
-      <td data-label="Why" class="wrap small why">{% for r in rec.reasons[:3] %}{{ why(t, r) }}{% if not loop.last %}, {% endif %}{% endfor %}{% if rec.reasons|length > 3 %} <a href="{{ url_for('projects.tenant', tenant_id=t.id) }}#project-{{ rec.project.key }}">and {{ rec.reasons|length - 3 }} more</a>{% endif %}
+      <td class="say">{{ rec.project.title }}<span class="sub muted"><span class="sevtext {{ rec.severity }}">{{ rec.severity|capitalize }}</span> {{ rec.size or '' }}{% if rec.size and rec.effort %}, {% endif %}{{ rec.effort|lower }}</span></td>
+      <td class="wide wrap small why">{% for r in rec.reasons[:3] %}{{ why(t, r) }}{% if not loop.last %}, {% endif %}{% endfor %}{% if rec.reasons|length > 3 %} <a href="{{ url_for('projects.tenant', tenant_id=t.id) }}#project-{{ rec.project.key }}">and {{ rec.reasons|length - 3 }} more</a>{% endif %}
         {% if rec.note %}<span class="sub muted">Note: {{ rec.note }}</span>{% endif %}</td>
-      <td data-label="Status">{{ status_form(t, rec, statuses, back='all', project=project, note=False, rows=request.args.getlist('rows')) }}</td>
+      <td class="act">{{ status_form(t, rec, statuses, back='all', project=project, note=False, rows=request.args.getlist('rows')) }}</td>
     </tr>
     {% endfor %}
     </tbody>

@@ -14,33 +14,33 @@
 {% else %}
 <div class="callout lead-answer {{ 'warn' if backlog.severe else 'ok' if not backlog.count('needs') }}" role="status">{{ icon('clock') }}
   <div><strong>{{ summary }}</strong>
-    <div class="small">Decide once for a problem, for as many clients as you like.{% if backlog.accepted %} Another {{ backlog.accepted|counted('old finding') }} {{ 'is an accepted risk' if backlog.accepted == 1 else 'are accepted risks' }}, so {{ "it isn't" if backlog.accepted == 1 else "they aren't" }} counted here until {{ 'its' if backlog.accepted == 1 else 'their' }} review date.{% endif %}</div></div>
+    <div class="small">They cover {{ backlog.count('needs')|counted('finding') }}, open for over 90 days. Decide once for a check, for as many clients as you like.{% if backlog.accepted %} Another {{ backlog.accepted|counted('old finding') }} {{ 'is an accepted risk' if backlog.accepted == 1 else 'are accepted risks' }}, so {{ "it isn't" if backlog.accepted == 1 else "they aren't" }} counted here until {{ 'its' if backlog.accepted == 1 else 'their' }} review date.{% endif %}</div></div>
 </div>
 {% if backlog.found %}
 <section class="card flush table-card has-lead" id="problems">
   <div class="card-head toolbar"><div><h2 class="sr-only">{{ states[show] }} <span>{{ groups|length|plural('check') }}</span></h2>
     <nav class="strip" aria-label="What to show">
-      {% for key, label in states.items() %}{% set n = backlog.count(key) %}
-      <a class="pick-one{% if key == 'needs' and n %} warn{% endif %}{{ ' none' if not n }}" href="{{ url_for('old_findings.index', show=none if key == 'needs' else key) }}#problems" title="{{ feet[key] }}"{% if key == show %} aria-current="true"{% endif %}>{{ label }} <span class="n">{{ '{:,}'.format(n) }}</span></a>
+      {% for key, label in states.items() %}{% set n = backlog.groups(key)|length %}
+      <a class="pick-one{% if key == 'needs' and n %} warn{% endif %}{{ ' none' if not n }}" href="{{ url_for('old_findings.index', show=none if key == 'needs' else key) }}#problems" title="Checks: {{ feet[key] }}"{% if key == show %} aria-current="true"{% endif %}>{{ label }} <span class="n">{{ '{:,}'.format(n) }}</span></a>
       {% endfor %}
     </nav>
     {% if show == 'outside' %}<p class="muted small m0">These are still problems. They count in the grade, the standard, reviews and insurance answers as before, and clients aren't told.</p>{% endif %}</div>
     {% if groups|length > 8 %}<div class="toolbar-actions"><input class="search sm" type="search" data-filter="old-findings" placeholder="Filter…" aria-label="Filter by check"></div>{% endif %}</div>
   {% if groups %}
   <div class="table-scroll">
-  <table class="stack-sm" id="old-findings">
+  <table class="brief" id="old-findings">
     <thead><tr><th>Check</th><th>Severity</th><th class="num">Findings</th><th class="num">Clients</th><th>Oldest</th><th><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>
     {% for grp in groups %}{% set n, at, beyond = grp.found|length, grp.clients|length, grp.beyond|length %}
     {% set href = url_for('old_findings.check', key=grp.key, show=none if show == 'needs' else show) %}
     <tr data-name="{{ (grp.title ~ ' ' ~ grp.category)|lower }}">
-      <td class="wrap"><a class="strong" href="{{ href }}">{{ grp.title }}</a><span class="sub muted">{{ grp.category }}
+      <td class="wrap name"><a class="strong" href="{{ href }}">{{ grp.title }}</a><span class="sub muted">{{ grp.category }}
         {%- if show == 'needs' and beyond %}, <a href="{{ url_for('old_findings.check', key=grp.key, pick='beyond') }}">not in the standard at {{ beyond|plural('client') }}</a>{% endif %}</span></td>
-      <td data-label="Severity"><span class="sevtext {{ grp.severity }}">{{ grp.severity|capitalize }}</span></td>
-      <td class="num" data-label="Findings">{{ '{:,}'.format(n) }}</td>
-      <td class="num" data-label="Clients">{{ at }}</td>
-      <td class="nowrap" data-label="Oldest">{{ grp.oldest|day }}</td>
-      <td class="row-action"><a class="btn sm" href="{{ href }}">{{ 'Decide' if show == 'needs' and can('findings.manage') and not public_demo else 'See them' }}<span class="sr-only">: {{ grp.title }}</span></a></td>
+      <td class="fig-sm"><span class="sevtext {{ grp.severity }}">{{ grp.severity|capitalize }}</span></td>
+      <td class="num say">{{ '{:,}'.format(n) }}<span class="for-phone"> {{ 'finding' if n == 1 else 'findings' }} at {{ at|plural('client') }}, the oldest from {{ grp.oldest|day }}</span></td>
+      <td class="num wide">{{ at }}</td>
+      <td class="nowrap wide">{{ grp.oldest|day }}</td>
+      <td class="row-action wide"><a class="btn sm" href="{{ href }}">{{ 'Decide' if show == 'needs' and can('findings.manage') and not public_demo else 'See them' }}<span class="sr-only">: {{ grp.title }}</span></a></td>
     </tr>
     {% endfor %}
     </tbody>

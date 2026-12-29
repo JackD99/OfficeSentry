@@ -48,7 +48,7 @@ from ..reports import precomputed, views
 from ..reports.data_reports import Rows
 from ..reports.monthly_review import setting
 from ..text import plural
-from . import finding, outages, own_checks, public_demo, recent, shared_faults
+from . import finding, outages, own_checks, public_demo, recent, saving, shared_faults
 from .access import (
     access_of,
     can,
@@ -306,6 +306,7 @@ def today():
         for e in data.entries + data.snoozed
         if e.acts and can("findings.manage", e.tenant["id"])
     ]
+    holders, cannot = ({}, {}) if demo else hands_of(lines)
     return render_template(
         "home_today.html",
         data=data,
@@ -326,7 +327,8 @@ def today():
         ledger_groups=_ledger_groups,
         fold_name=_fold_name,
         fold_title=home.fold_title,
-        holders={} if demo else holders_of(lines),
+        holders=holders,
+        cannot=cannot,
         # The addresses that no longer get some emails, for whoever can do something about it.
         left_out=(
             left_out.everything(g.db, visible_tenants(g.db, g.user), across=can("settings.manage")).to_look_at
@@ -363,16 +365,41 @@ def can_hold(user, tenant_id: int, kind: str) -> bool:
 def holders_of(lines) -> dict[tuple[int, str], list]:
     """For each client and kind of line in ``lines``: the colleagues it can be handed to, as ``finding.holders``
     gives them."""
+    return hands_of(lines)[0]
+
+
+# Why a colleague who sees a client can't be handed a kind of line there: what their role doesn't open.
+SHUT = {
+    "reports.security": "their role doesn't open findings",
+    "reports.tenant": "their role doesn't open tenant reports",
+    "collect": "their role doesn't refresh data",
+    leaving.NEEDS: "their role doesn't open people",
+}
+
+
+def hands_of(lines) -> tuple[dict[tuple[int, str], list], dict[tuple[int, str], list[dict]]]:
+    """``holders_of``, and for the same places the colleagues who see the client but can't be handed that kind of line,
+    each with why. Somebody who doesn't see the client isn't named."""
     staff = g.db.execute(
         "SELECT * FROM users WHERE role <> 'client' AND disabled = 0 ORDER BY username COLLATE NOCASE"
     ).fetchall()
     rights = [(u, access_of(u, g.db)) for u in staff]
-    out = {}
+    out, cannot = {}, {}
     for tenant_id, kind in set(lines):
-        out[(tenant_id, kind)] = [
-            u for u, r in rights if can_see_tenant(g.db, u, tenant_id) and r.can(LINE_NEEDS[kind], tenant_id)
+        need = LINE_NEEDS[kind]
+        here = [(u, r.can(need, tenant_id)) for u, r in rights if can_see_tenant(g.db, u, tenant_id)]
+        out[(tenant_id, kind)] = [u for u, may in here if may]
+        cannot[(tenant_id, kind)] = [
+            {"id": u["id"], "name": u["username"], "need": need, "why": SHUT[need]} for u, may in here if not may
         ]
-    return out
+    return out, cannot
+
+
+def refused(who) -> str:
+    """Why a job wasn't handed on. ``who`` is None unless they hold this kind of line, so then it's an accepted risk."""
+    if who is None:
+        return "Pick someone who can open this at the client."
+    return f"{who['username']} can't take the review of an accepted risk: their role doesn't open findings."
 
 
 def snooze_until(choice: str, now: datetime, zone: ZoneInfo) -> str | None:
@@ -498,12 +525,10 @@ def hand_line(tenant_id: int):
     if to:
         who = next((u for u in finding.holders(tenant_id, LINE_NEEDS[line.kind]) if str(u["id"]) == to), None)
         if who is None or not can_take(who, tenant_id, line.items):
-            flash("Pick someone who can see this on the client.", "error")
-            return _back()
+            return saving.answer(refused(who), _back(), ok=False)
     with transaction(g.db):
         hand_to(line, who)
-    flash(f"Handed to {who['username']}." if who else "Handed back: nobody holds it now.", "success")
-    return _back()
+    return saving.answer(f"Handed to {who['username']}." if who else "Nobody holds it now.", _back())
 
 
 @bp.post("/tenants/<int:tenant_id>/today/snooze")
