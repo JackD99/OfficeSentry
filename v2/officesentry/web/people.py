@@ -7,10 +7,10 @@ import re
 from flask import Blueprint, Response, abort, g, render_template, request, url_for
 
 from ..db import audit
-from ..reports import branding, data_reports, documents, everyone, glance, problems, ticket_text
+from ..reports import branding, data_reports, documents, everyone, glance, ticket_text
 from ..reports import profile as profiles
 from ..reports.tables import filename
-from . import follow, leaving, outages, recent, story
+from . import leaving, outages, recent, story, things
 from .access import current, needs, opens_on, tenant_or_404
 from .printing import file_response, pdf_response
 from .reporting import answer_first, counted, findings_seen, page_seen
@@ -23,17 +23,10 @@ def _slug(text: str) -> str:
 
 
 def _profile(tenant_id: int, user_id: str, dated: bool = False):
-    t = tenant_or_404(tenant_id)
-    # ?leaver=1 shows the leaver checklist for an account whose sign-in is still allowed. With ``dated`` a leaving date
-    # does too: on the page alone, since a file somebody passes on would say that they're leaving.
-    leaver = request.args.get("leaver") == "1" or (dated and leaving.is_leaving(t, user_id))
-    profile = profiles.build(g.db, t, user_id, leaver=leaver, **page_seen(t["id"]))
+    profile = things.person(tenant_id, user_id, dated)
     if profile is None:
         abort(404)
-    profile.name_closed = current().is_staff
-    follow.add_to(t, profile, data_reports.user_path(t["id"], user_id), (profile.upn, profile.user.get("mail") or ""))
-    problems.once(profile)
-    return t, profile
+    return tenant_or_404(tenant_id), profile
 
 
 @bp.get("/tenants/<int:tenant_id>/users")

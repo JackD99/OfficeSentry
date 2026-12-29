@@ -43,7 +43,7 @@ from ..reports.specific.judge import as_report, judge, opening
 from ..reports.specific.said import flagged, said, said_across, urgent
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from . import as_of, recent, row_details, saved_views
+from . import as_of, recent, row_details, row_extras, saved_views
 from .access import (
     can,
     can_open,
@@ -487,6 +487,7 @@ def report(tenant_id: int, key: str):
     path = request.path + (f"?{urlencode(day.query)}" if day.query else "")
     drawn = views.table_views(shown, view, path)
     row = row_details.opened(shown, drawn, view, path, day.label if day.on else "")
+    row_extras.add(shown, row.get("row"), day)
     if alone := row_details.fragment(row):
         return alone
     stays = f"?{urlencode(day.query)}" if day.query else ""
@@ -632,6 +633,7 @@ def everywhere(key: str):
     view = _own_view(entry)
     tv = views.table_view(data.report, 0, view, request.path) if data.section else None
     row = row_details.opened(data.report, [tv] if tv else [], view, request.path)
+    row_extras.add(data.report, row.get("row"))
     if alone := row_details.fragment(row):
         return alone
     there = opened(None)

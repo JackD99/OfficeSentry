@@ -25,6 +25,10 @@ CLIENT_APPS = {
 }
 
 
+# Reports whose tables name Conditional Access policies in a column called "Policy".
+POLICY_REPORTS = frozenset({"conditional-access", "ca-sessions", "ca-in-practice", "ca-history"})
+
+
 @dataclass
 class Directory:
     """What policies are matched against."""

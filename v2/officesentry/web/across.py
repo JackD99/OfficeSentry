@@ -44,7 +44,7 @@ from ..reports import client_backups as backups_report
 from ..reports.monthly_review import build as build_review
 from ..reports.monthly_review import leave_out
 from ..reports.registry import DECLARED
-from . import as_of, first_rows, follow, lending, row_details, story
+from . import as_of, first_rows, follow, lending, row_details, row_extras, story
 from .access import (
     by_report,
     can,
@@ -384,6 +384,7 @@ def rows(key: str, table: str):
     row = row_details.opened(data.report, [tv], view, path)
     if row["row_asked"] and row["row"] and row["row"].tenant_id:
         story.tell(tenant_or_404(row["row"].tenant_id), row["row"])
+        row_extras.add(data.report, row["row"])
     if alone := row_details.fragment(row):
         return alone
     return render_template(
