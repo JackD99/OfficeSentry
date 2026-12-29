@@ -758,6 +758,7 @@ def review(period: str, tenant_id: int):
         **page,
         next_client=_next_client(period, t["id"], show) if plan else None,
         frozen=month_end.frozen_files(g.db, t["id"], period),
+        sees=month_end.client_sees(g.db, t["id"], period),
         task_text=_task_text,
         worker_running=worker.is_alive(g.db),
         blocked=month_end.nothing_to_send(g.db, t, plan) if plan else None,
