@@ -23,7 +23,7 @@ client's words.
 ## 1. Create its app
 
 **New install?** There's nothing to do: the sign-in that connects Office Sentry to Microsoft creates this app and the
-[Defender one](defender-app.md) too.
+[Defender one](reading-microsoft-365.md#the-defender-app) too.
 
 **Updated from 2.30 or earlier?** You do this once. You need a Global Administrator, Application Administrator or Cloud
 Application Administrator of your own (the MSP's) tenant.

@@ -1,7 +1,7 @@
 # Contributing to Office Sentry
 
-All code lives in `v2/`. Its [README](v2/README.md) covers what the product
-does and [CLAUDE.md](v2/CLAUDE.md) covers the conventions (adding
+All code lives in `v2/`. Its [README](v2/README.md) lists the guides to what
+the product does and [CLAUDE.md](v2/CLAUDE.md) covers the conventions (adding
 collectors, checks, reports and migrations). New here? Start with the
 [developer guide](DEVELOPING.md): running it locally, how it fits together,
 tests and simulated Microsoft responses. What's planned is in
@@ -144,12 +144,16 @@ can't be sure). A branch built on the last release's own may lack the commit tha
 merged it, as that one changed no file.
 
 - Keep changes small and finished end to end. When behaviour changes, update
-  the docs it affects in the same pull request (`README.md`, `v2/README.md`,
-  `v2/docs/`, the website's pages and `v2/CLAUDE.md`), and add a line to
+  the docs it affects in the same pull request (`README.md`, `v2/docs/`, the
+  website's pages and `v2/CLAUDE.md`; a new guide also goes in `v2/README.md`
+  and in `SECTIONS` in `website/build.py`), and add a line to
   [CHANGELOG.md](CHANGELOG.md) under the Unreleased heading: Added, Changed,
   Fixed or Security, written for the people who run it, plus **Action
   required**, **New Microsoft permissions** or **Database upgrade** when they
   have to do something.
+- `tests/test_guides.py` fails when a guide names a page, setting or command
+  that doesn't exist, or a link leads nowhere. `scripts/fill_counts.py` writes
+  how many reports and checks there are into the docs, so nobody types it.
 - The website shows the docs from `main`, but only what's released. Mark
   what the next release adds with `<!-- since 2.4.0 -->` (a block up to
   `<!-- /since -->`, or one line), and the site leaves it out until that

@@ -124,15 +124,18 @@ the `docker compose` commands in these guides.
    and save the recovery codes.
 6. Your home page now shows **Get started**, four steps that tick themselves off:
    1. **Connect Office Sentry to Microsoft 365.** Press *Sign in to Microsoft* and enter the code it shows on
-      Microsoft's page. Sign in with your own (the MSP's) admin account. Office Sentry creates its read-only app.
+      Microsoft's page. Sign in with your own (the MSP's) admin account. Office Sentry asks for your password and a code from
+      your authenticator app first (*Confirm it's you*): press *Sign in to Microsoft* again after that. It creates its
+      read-only app, and one each for the audit log and Defender, which clients approve separately.
    2. **Add your first client.** Start with your own tenant: you can approve it yourself, and see real reports
       in minutes.
    3. **Approve it.** Press *Grant admin consent* on the client's page. [Adding a client](docs/onboarding-a-client.md)
       covers this step, and the **Global Reader** role that mailbox reports need.
    4. **The first collection** runs by itself, usually in a few minutes. Then open **Monthly review** at the top
-      of the client's page: that's your first report.
+      of the client's page: that's your first report. Add your company's name under *Settings → Branding* before you
+      download or send it.
 
-   A setup guide opens on top of it and takes you through the four, for your own company or for clients you look after.
+   A setup guide opens on top of it and takes you through these steps, for your own company or for clients you look after.
    Press **Finish later** to put it away, and **Walk me through it** to open it again.
 7. Save the key that decrypts the stored passwords and secrets somewhere safe, away from the server
    and its backups, such as your password manager. `docker compose exec web cat /keys/secrets.json`
@@ -255,101 +258,11 @@ It pings only while Office Sentry is ready, so you hear when the server, the por
 
 </details>
 
-### What a Generic JSON alert holds
-
-With *Generic JSON* chosen under *Settings → Alerts*, each alert is a `POST` with a body like this one:
-
-```json
-{
-  "event": "findings.new",
-  "title": "Contoso Ltd: 1 new finding",
-  "text": "Office Sentry found 1 new or returning issue.",
-  "url": "https://portal.example.com/tenants/12",
-  "severity": "critical",
-  "key": "findings.new:12:5d41402abc4b2a76",
-  "resolves": false,
-  "sent_at": "2027-01-14T03:12:09Z",
-  "tenant": {
-    "id": 12,
-    "name": "Contoso Ltd",
-    "tenant_ref": "contoso.onmicrosoft.com",
-    "url": "https://portal.example.com/tenants/12"
-  },
-  "findings": [
-    {
-      "id": 4821,
-      "check": "admin_mfa",
-      "check_title": "Every admin has MFA registered",
-      "problem": "Admins haven't set up MFA",
-      "severity": "critical",
-      "subject": "ann@contoso.com",
-      "detail": "Global Administrator with no MFA method registered.",
-      "first_seen": "2027-01-14T03:11:52Z",
-      "reopened": false
-    }
-  ],
-  "findings_total": 1,
-  "findings_more": 0
-}
-```
-
-| `event` | When | What else it carries |
-|---|---|---|
-| `findings.new` | A check found something new | `findings`, as above |
-| `collection.failed` | A data source couldn't be collected | `collector`, `run_id` and `error` |
-| `collection.recovered` | It works again | `collector` and `run_id` |
-| `activity.changes` | Somebody made a change you asked to hear about | `changes`: who, what, when and from where |
-
-- **`key`** is the same each time an alert is about the same problem, and when one is sent twice. **`resolves`** is true when
-  the alert says that problem is over, so a ticket tool can close what the same `key` opened.
-- **`problem`** says what's wrong, for a list people read. **`check_title`** is the same check's good name, how things
-  should be, and stays as it was.
-- **`tenant`** is `null` when the alert is about Office Sentry itself, such as a failed backup. Those events start `system.`, and
-  the test message from *Settings → Alerts* is `test`.
-- An alert lists 100 items at most. `findings_total` says how many there are, and `findings_more` how many aren't shown.
-  For `activity.changes` they're `changes_total` and `changes_more`.
-- Names and details come from your clients' Microsoft 365, where anyone may have written them. Treat them as text, not as
-  HTML or a command.
-- New events and fields can be added, so let your receiver ignore what it doesn't know. Answer with a 2xx
-  within 10 seconds.
-
 ### Signed webhooks
 
-With a signing secret saved under *Settings → Alerts*, every webhook request
-carries three headers, so your own receiver can tell it came from Office
-Sentry and isn't a copy of an earlier one sent again:
-
-- `X-OfficeSentry-Timestamp`: when it was sent, in seconds since 1970 (UTC).
-- `X-OfficeSentry-Signature`: `v1=` and the hex HMAC-SHA256, with the secret
-  as the key, of the timestamp, a full stop (`.`) and the request body exactly
-  as received.
-- `X-OfficeSentry-Key-Id`: the first 8 hex characters of the SHA-256 of the
-  secret. To change the secret, let the receiver accept both secrets, picking
-  the one whose key id matches, then save the new one in Office Sentry and
-  remove the old one from the receiver.
-
-Use a long random secret: Office Sentry refuses one shorter than 16
-characters, since anyone who sees one signed request could find a short secret
-by trying them all, then sign requests of their own. `openssl rand -hex 32`
-makes a good one.
-
-Refuse a request whose signature doesn't match or whose timestamp is more than
-five minutes from your clock. In Python:
-
-```python
-import hashlib, hmac, time
-
-
-def genuine(headers, body: bytes, secret: str) -> bool:
-    stamp = headers.get("X-OfficeSentry-Timestamp", "")
-    if not stamp.isdigit() or abs(time.time() - int(stamp)) > 300:
-        return False
-    mac = hmac.new(secret.encode(), stamp.encode() + b"." + body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(headers.get("X-OfficeSentry-Signature", ""), "v1=" + mac)
-```
-
-Before 2.2.0 the signature was `sha256=` and the HMAC of the body alone, with
-no timestamp, so a copied request could be sent again.
+A webhook can carry a signature, so your own receiver knows it came from Office Sentry:
+[Signed webhooks](docs/alerts.md#signed-webhooks), and [what a Generic JSON alert
+holds](docs/alerts.md#what-a-generic-json-alert-holds).
 
 ## Sign-in protection
 
@@ -395,26 +308,9 @@ in.
 
 ## Clients in GCC High, DoD or China
 
-The same install reaches these clouds. Each one needs its own app registration, made in that cloud, and its own app
-connection in Office Sentry:
-
-1. On **App connection**, open *Create an app for another Microsoft cloud*, choose the cloud and sign in. Or run
-   `docker compose run --rm worker python -m officesentry create-app --cloud gcc_high --tenant <your GCC High tenant>`
-   (or `dod`, `china`).
-2. If you filter outbound traffic, allow HTTPS to that cloud:
-
-   | Cloud | Addresses |
-   |---|---|
-   | GCC High | `login.microsoftonline.us`, `graph.microsoft.us`, `outlook.office365.us` |
-   | DoD | `login.microsoftonline.us`, `dod-graph.microsoft.us`, `webmail.apps.mil` |
-   | China | `login.chinacloudapi.cn`, `microsoftgraph.chinacloudapi.cn`, `partner.outlook.cn` |
-
-   The audit log is also read from `manage.office365.us` (GCC High) or `manage.protection.apps.mil` (DoD).
-   Data protection reports read Microsoft Purview at `ps.compliance.protection.office365.us` (GCC High), `compliance.dod.microsoft.com` (DoD) or `ps.compliance.protection.partner.outlook.cn` (China), or an address that ends with one of those.
-   The Defender app reads `api-gov.securitycenter.microsoft.us` (GCC High and DoD).
-
-[National clouds](README.md#national-clouds-gcc-high-dod-china) explains choosing the cloud for a client, and what
-Microsoft doesn't offer in each.
+The same install reaches these clouds. Each one needs its own app registration, made in that cloud:
+[GCC High, DoD and China](docs/reading-microsoft-365.md#gcc-high-dod-and-china) has the steps, and the addresses to allow if you
+filter outbound traffic.
 
 ## When things run
 
@@ -436,7 +332,7 @@ Some cron examples: `0 2 * * 1-5` is weeknights only, and `30 1,13 * * *` is twi
 **Through the day.** Admin changes, risky users, risk detections, Defender alerts and Microsoft's own outages are also
 read about every 15 minutes, and so are new sign-ins for clients with Entra ID P1.
 *Settings → Data collection* turns that off for all clients, and a client can have its own choice
-([How often clients are read](docs/how-often-clients-are-read.md)).
+([How often clients are read](docs/reading-microsoft-365.md#how-often-clients-are-read)).
 
 **What goes first.** "Run now", a client's first collection and the refresh before an emailed report go ahead of the
 nightly queue.
@@ -531,8 +427,11 @@ without them.** [The two key files](docs/keys.md) has the commands to print and 
 ### Off-site backups
 
 Encrypted copies in storage of your own, sent every night by a job on the server: [Off-site
-backups](docs/backups.md#off-site-backups). Every Sunday the job also checks that the newest copy restores: [Restore
-drill](docs/backups.md#restore-drill).
+backups](docs/backups.md#off-site-backups).
+
+### Restore drill
+
+Every Sunday that job also checks that the newest copy restores: [Restore drill](docs/backups.md#restore-drill).
 
 ### Cloud copies
 
@@ -615,12 +514,12 @@ To take Office Sentry off a server for good, along with the access it was given:
    enterprise application ("Office Sentry (read-only)" unless you named it otherwise) in the Entra admin
    centre. They do the same for the sign-in app ("Office Sentry sign-in") if their people sign in to the portal
    with Microsoft.
-   They also delete the audit log's app if they approved it.
+   They also delete the audit log's app and the Defender app if they approved them.
    [What Office Sentry reads](docs/what-office-sentry-reads.md#how-to-remove-access) has the steps to send
    them.
 2. **Your own tenant.** Under *Entra admin centre → App registrations*, delete the app registrations
    Office Sentry made or you made for it: the read-only app, and the sign-in and mail apps if you have them.
-   The audit log's app goes too.
+   The audit log's app and the Defender app go too.
 3. **The server.** In the folder with `docker-compose.yml`, run `docker compose down -v` (this deletes
    the database, the keys and every backup inside the volumes), take the Office Sentry lines out of the
    crontab (`crontab -e`), and delete the folder.

@@ -50,9 +50,9 @@ Adding a client to a group, taking one out, deleting a group and changing the or
 | Which new findings and changes send an alert | Alerts | Where alerts go is the same for all clients |
 | Which new findings make a ticket | Autotask PSA | Shown once Autotask tickets are on |
 | Which new findings make a ticket in ConnectWise or HaloPSA | ConnectWise PSA, HaloPSA | Shown once its tickets are on |
-| What counts as a seat | What counts as a seat | Set on the client's own **Seats to bill** page ([Seats to bill](seats-to-bill.md)) |
-| How often it's read | Data collection | Whether its security data is read through the day as well ([How often clients are read](how-often-clients-are-read.md)) |
-| Its answers on insurance and supplier forms | Standard answers | Set on the client's own **Standard answers** page ([Standard answers](standard-answers.md)) |
+| What counts as a seat | What counts as a seat | Set on the client's own **Seats to bill** page ([Seats to bill](seats-and-renewals.md#seats-to-bill)) |
+| How often it's read | Data collection | Whether its security data is read through the day as well ([How often clients are read](reading-microsoft-365.md#how-often-clients-are-read)) |
+| Its answers on insurance and supplier forms | Standard answers | Set on the client's own **Standard answers** page ([Standard answers](evidence.md#standard-answers)) |
 | Alerts when its data can't be read, when that works again and when its report is ready | Alerts | Also when its files and mailbox alerts go out, and whether its changes are emailed to your team contacts too |
 | Which alerts make a ticket, its priority, where it goes, when it's due and what it says | Autotask PSA, ConnectWise PSA, HaloPSA | The ConnectWise board is the same for all clients. If your PSA no longer offers a choice, the client goes back to the default |
 | Price of a new laptop, and how old one is when it's replaced | Licence prices | For its laptop replacement plan and year plan |
@@ -60,7 +60,7 @@ Adding a client to a group, taking one out, deleting a group and changing the or
 | What its record in Hudu or IT Glue says | Hudu and IT Glue | Shown once one is connected |
 | Whether auditor links can be used | Auditor links | A client can only be left out. That stops the links it already has |
 | Licence margin | Licence prices | The same margin that page shows |
-| Whether its domain names are looked up | Domain lookups | A client can only be left out ([Domain names](domain-names.md)) |
+| Whether its domain names are looked up | Domain lookups | A client can only be left out ([Domain names](reading-microsoft-365.md#domain-names-and-renewals)) |
 | Whether AI assistants may read it | API | Every client has its own answer, so there's no default to go back to. Set on the client's **Manage** page ([AI assistants](mcp.md)) |
 
 The activity log stays the same for all clients because it's the record of who opened each client's data. Your name, logo and colours, email delivery, sign-in rules and the collection schedule belong to you rather than to a client, so they have no override. Report schedules, email alerts and contacts are already set per client.

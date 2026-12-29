@@ -4,6 +4,7 @@ figures in what's written, and never added to it."""
 
 from __future__ import annotations
 
+import importlib.util
 import re
 from pathlib import Path
 
@@ -15,42 +16,32 @@ from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 
 ROOT = Path(__file__).resolve().parents[2]
-PLACES = (
-    (ROOT, "*.md"),
-    (ROOT / "v2", "*.md"),
-    (ROOT / "v2" / "docs", "**/*.md"),
-    (ROOT / "website" / "pages", "**/*.md"),
-    (ROOT / "website" / "templates", "**/*.html"),
-)
-# Another product's reports, a client's own choice of them, or a release's.
-NOT_OURS = re.compile(r"(over|than|first|its|new|of) $", re.I)
-
-
-def _written():
-    for folder, pattern in PLACES:
-        for path in folder.glob(pattern):
-            if path.name != "CHANGELOG.md":  # what each release had
-                yield path.relative_to(ROOT).as_posix(), path.read_text(encoding="utf-8")
+_spec = importlib.util.spec_from_file_location("fill_counts", ROOT / "v2" / "scripts" / "fill_counts.py")
+fill_counts = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(fill_counts)
 
 
 @pytest.mark.skipif(not (ROOT / "website").is_dir(), reason="only the whole repository has the website")
 def test_the_documents_and_the_website_say_how_many_there_are():
-    found, wrong = set(), []
-    for path, text in _written():
-        for what, right in (("reports", library.count()), ("checks", len(RULES))):
-            for m in re.finditer(rf"\b(?!365)(\d{{2,}}) {what}\b(?! could run)", text):
-                if int(m[1]) < right / 2 or NOT_OURS.search(text[max(0, m.start() - 8) : m.start()]):
-                    continue  # some of them, such as the checks in one standard
-                found.add((path, what))
-                if int(m[1]) != right:
-                    wrong.append(f"{path} says {m[1]} {what}, and there are {right}")
-        for n in re.findall(r"\b\d+ detail reports", text):
-            wrong.append(f"{path} says {n}: the number of reports is library.count(), {library.count()} reports")
-        for n in re.findall(r"(?:about|over) ([\d,]{5,})\s+(?:of them behind|detailed|specific)", text):
-            if not specific.count() - 100 < int(n.replace(",", "")) <= specific.count():
-                wrong.append(f"{path} says {n} detailed reports, and there are {specific.count()}")
-    assert not wrong
-    assert {("README.md", "reports"), ("README.md", "checks"), ("v2/docs/checks.md", "checks")} <= found
+    """Nobody types these numbers: ``scripts/fill_counts.py`` writes them."""
+    texts = {p.relative_to(ROOT).as_posix(): p.read_text(encoding="utf-8") for p in fill_counts.documents()}
+    old = [path for path, text in texts.items() if fill_counts.filled(text) != text]
+    assert not old, "run: cd v2; PYTHONPATH=. python scripts/fill_counts.py"
+    assert not [path for path, text in texts.items() if re.search(r"\b\d+ detail reports", text)]
+    assert f"{library.count()} reports" in texts["README.md"] and f"{len(RULES)} checks" in texts["README.md"]
+    assert f"{len(RULES)} checks" in texts["v2/docs/checks.md"]
+
+
+def test_only_our_own_numbers_are_filled_in():
+    right = f"{library.count()} reports, about {specific.count() // 100 * 100:,} detailed ones and {len(RULES)} checks"
+    assert fill_counts.filled("70 reports, about 1,100 detailed ones and 60 checks") == right
+    for theirs in (
+        "over 140 Microsoft 365 reports",
+        "over 140 reports",
+        "It ticks 16 checks",
+        "2 of 85 checks could run",
+    ):
+        assert fill_counts.filled(theirs) == theirs
 
 
 def _shown(client, url: str, pattern: str) -> int:

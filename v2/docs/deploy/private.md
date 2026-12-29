@@ -324,6 +324,6 @@ Nothing here connects *in*. If you filter outgoing traffic, allow HTTPS (port 44
 | Alerts, tickets and cloud backups | Whichever services you've connected |
 
 It also needs DNS: checks on a client's domains look up public records. Clients in GCC High, DoD or China use
-[other addresses](../../DEPLOY.md#clients-in-gcc-high-dod-or-china).
+[other addresses](../reading-microsoft-365.md#gcc-high-dod-and-china).
 
 A firewall that opens HTTPS traffic to inspect it breaks these. Leave Microsoft's addresses out of the inspection.

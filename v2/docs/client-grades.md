@@ -78,7 +78,7 @@ directory sync has stopped for days (`directory_sync_running`). Every other chec
 ## One verdict, and the reasons behind it
 
 A client has a grade, a Secure Score, a sentence on the monthly review and, when you've made one, a result against
-[our standard](our-standard.md). The **grade is the verdict**. The others are reasons for it or a different measure, and
+[our standard](standards-and-checks.md#our-own-standard). The **grade is the verdict**. The others are reasons for it or a different measure, and
 the Grade page sets them out under *What stands behind it*:
 
 - **The monthly review** takes its words from the letter, so the two can't disagree: E is *Action needed*, D is *Needs
