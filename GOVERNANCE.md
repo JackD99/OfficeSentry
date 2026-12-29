@@ -40,8 +40,8 @@ the least access their work needs, and is added to the table above. Access that'
 
 ## If the maintainer can't carry on
 
-Somebody the maintainer trusts has sealed instructions for getting into the project's accounts. With them, issues can be
-answered, changes merged and new versions released within a week of it being known that the maintainer can't.
+Somebody the maintainer trusts can get the access needed to carry on. Issues can then be answered, changes merged and new
+versions released within a week of it being known that the maintainer can't.
 
 Nothing that's already installed depends on that. Office Sentry runs on your own server, needs no licence key and
 sends the project nothing. The code is under the [AGPL-3.0](LICENSE), so anyone may carry it on, and everything needed to build and release
