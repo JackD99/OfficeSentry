@@ -10,7 +10,7 @@ from officesentry.reports.export import pdf_available
 from tests import graphdata as gd
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
-from tests.test_collectors import USERS
+from tests.test_collectors import EVERYONE, USERS
 
 
 def _by_key(pack):
@@ -58,7 +58,7 @@ def _same_as_the_form(db, tenant_id):
 def test_the_page_across_clients_says_what_the_clients_form_says(db, two_tenants):
     """The question is whether MFA is required. Somebody who hasn't set it up is evidence, not a No."""
     alpha, bravo = two_tenants
-    seed_tenant(db, alpha, defaults=True)
+    seed_tenant(db, alpha, users=EVERYONE, defaults=True)
     tenant = store.get_tenant(db, alpha)
     review = {r.key: r.status for r in monthly_review.build(db, tenant).results}
     assert review["mfa_enforced"] == "pass" and review["users_mfa_registered"] == review["admin_mfa"] == "fail"

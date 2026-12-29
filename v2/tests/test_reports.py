@@ -7,11 +7,12 @@ from officesentry.reports.export import pdf_available
 from officesentry.reports.monthly_review import Kpi, build
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
+from tests.test_collectors import EVERYONE
 
 
 def test_build_report(db, two_tenants):
     alpha, _ = two_tenants
-    seed_tenant(db, alpha)
+    seed_tenant(db, alpha, users=EVERYONE)
     report = build(db, store.get_tenant(db, alpha))
     kpis = {k.key: k for k in report.kpis}
     assert kpis["secure_score.pct"].value == 42

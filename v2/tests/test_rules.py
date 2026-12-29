@@ -9,7 +9,7 @@ from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
 from tests import graphdata as gd
 from tests.seed import seed_tenant
-from tests.test_collectors import SKUS
+from tests.test_collectors import EVERYONE, SKUS
 
 NOW = datetime(2026, 10, 2, 12, 0, tzinfo=UTC)
 
@@ -25,7 +25,7 @@ def test_everything_unavailable_before_collection(db, two_tenants):
 
 @pytest.fixture
 def seeded(db, two_tenants):
-    seed_tenant(db, two_tenants[0])
+    seed_tenant(db, two_tenants[0], users=EVERYONE)
     return results(db, two_tenants[0])
 
 

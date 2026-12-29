@@ -3878,6 +3878,10 @@ def main() -> None:
             return
         if db.execute("SELECT COUNT(*) FROM tenants").fetchone()[0]:
             sys.exit(f"{args.data_dir} already has tenants; use a new data directory.")
+        # The figures below are counted the new way, and the weekly ones behind them belong to no night to count again.
+        from officesentry import mfa_recount
+
+        db.execute("INSERT INTO settings (key, value) VALUES (?, ?)", (mfa_recount.RECOUNTED, mfa_recount.DONE))
         if args.public:
             import demo_msp
 

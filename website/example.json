@@ -12,7 +12,7 @@
     "figures": [
       [
         "Users with MFA",
-        "74.6%"
+        "75.9%"
       ],
       [
         "Licence waste / month",
@@ -54,7 +54,7 @@
       "name": "Northwind Traders",
       "id": 1,
       "secure_score": "67.9%",
-      "mfa": "84.1%",
+      "mfa": "88.9%",
       "open": [
         0,
         5,
@@ -66,7 +66,7 @@
       "name": "Fabrikam Dental Group",
       "id": 2,
       "secure_score": "50.6%",
-      "mfa": "74.6%",
+      "mfa": "75.9%",
       "open": [
         1,
         27,
@@ -78,7 +78,7 @@
       "name": "Contoso Legal LLP",
       "id": 3,
       "secure_score": "83%",
-      "mfa": "85.2%",
+      "mfa": "100%",
       "open": [
         0,
         4,

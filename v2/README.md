@@ -1290,6 +1290,12 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   Defaults, Conditional Access or per-user MFA) and where the two don't match:
   how the tenant requires it, accounts with a gap (admins first), protected
   accounts by method, and whether guests are required to use it.
+  <!-- since 2.31.0 -->
+  *Users with MFA* counts the client's own enabled accounts, here and on every
+  other page: not guests, blocked accounts or people who have left. An account
+  without MFA that Microsoft lists but the directory doesn't have is named
+  beside the figure.
+  <!-- /since -->
 - *Passwords and sign-in methods*: how each member signs in and how strong
   that is (phishing-resistant: passkey, security key, Windows Hello or
   certificate; Authenticator app or token; phone only; none), admins

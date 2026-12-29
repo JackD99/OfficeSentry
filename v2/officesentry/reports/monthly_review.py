@@ -14,7 +14,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import accumulate
 
-from .. import client_portal, day_pictures, first_read, first_reports, grades
+from .. import client_portal, day_pictures, first_read, first_reports, grades, mfa_people
 from ..changes import Change, all_changes
 from ..checks import SEVERITY_RANK, Finding, RuleResult, evaluate
 from ..codeversion import code_version as _code_version
@@ -322,6 +322,12 @@ def _kpi(snap: TenantSnapshot, key: str, label: str, now: datetime, start: datet
     return Kpi(key, label, value, previous=previous, history=[[d, daily[d]] for d in sorted(daily)], **kwargs)
 
 
+def _mfa_note(snap: TenantSnapshot) -> str:
+    """What the figure for MFA leaves out because nobody can say whose it is."""
+    found = mfa_people.of(snap)
+    return found.aside if found and found.checked else ""
+
+
 def _secure_score_points(snap: TenantSnapshot) -> list[tuple[date, float]]:
     """Microsoft's own daily history (up to 90 days) plus every score we've stored."""
     points: dict[date, float] = {}
@@ -461,7 +467,7 @@ def build(
     stale = by_key["stale_users"]
     kpis = [
         _kpi(snap, "secure_score.pct", "Secure Score", now, period_start, unit="%"),
-        _kpi(snap, "mfa.registered_pct", "Users with MFA", now, period_start, unit="%"),
+        _kpi(snap, "mfa.registered_pct", "Users with MFA", now, period_start, unit="%", note=_mfa_note(snap)),
         _kpi(snap, "admins.privileged_principals", "Privileged accounts", now, period_start, better="down"),
         _kpi(snap, "users.licensed", "Licensed users", now, period_start, better="none"),
         Kpi(

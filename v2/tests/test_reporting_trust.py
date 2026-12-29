@@ -20,7 +20,7 @@ from officesentry.web import appearance
 from tests import graphdata as gd
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
-from tests.test_collectors import USERS
+from tests.test_collectors import EVERYONE, USERS
 from tests.test_grades import _all_pass, _result
 
 NOW = datetime(2026, 10, 2, 12, 0, tzinfo=UTC)
@@ -216,7 +216,7 @@ def test_accepted_risks_are_not_a_full_pass(db, two_tenants):
 
 def test_empty_successful_mfa_run_does_not_keep_the_previous_percentage(db, two_tenants):
     alpha, _ = two_tenants
-    seed_tenant(db, alpha)
+    seed_tenant(db, alpha, users=EVERYONE)
     snap = TenantSnapshot(db, _tenant(db, alpha))
     assert snap.metric("mfa.registered_pct") == 33.3
     run_id = store.enqueue_run(db, alpha, "mfa_registration")
@@ -304,7 +304,7 @@ def test_unread_trials_are_not_paid_waste(db, two_tenants):
 def test_mfa_kpi_uses_who_can_do_mfa(db, two_tenants):
     alpha, _ = two_tenants
     registration = [dict(r, isMfaCapable=False) if r["id"] == "u1" else r for r in gd.REGISTRATION_DETAILS]
-    seed_tenant(db, alpha, registration=registration)
+    seed_tenant(db, alpha, users=EVERYONE, registration=registration)
     snap = TenantSnapshot(db, _tenant(db, alpha))
     # Ann is registered but cannot do MFA: 0 of 3 capable, not 33.3% registered.
     assert snap.metric("mfa.registered_pct") == 0.0

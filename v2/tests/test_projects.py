@@ -12,12 +12,13 @@ from tests import graphdata as gd
 from tests import hybriddata as hd
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
+from tests.test_collectors import EVERYONE
 
 
 @pytest.fixture
 def seeded(db, two_tenants):
     alpha, _ = two_tenants
-    seed_tenant(db, alpha)
+    seed_tenant(db, alpha, users=EVERYONE)
     return alpha
 
 

@@ -92,6 +92,25 @@ USERS = [
 ]
 
 
+def _signs_in(uid: str, name: str, address: str) -> dict:
+    return {
+        "id": uid,
+        "displayName": name,
+        "userPrincipalName": address,
+        "userType": "Member",
+        "accountEnabled": True,
+        "assignedLicenses": [],
+        "licenseAssignmentStates": [],
+        "usageLocation": "GB",
+        "signInActivity": {"lastSignInDateTime": SIGNED_IN},
+    }
+
+
+# With the two people in graphdata's REGISTRATION_DETAILS who have no MFA. For USERS alone, theirs are rows that belong
+# to nobody in the directory (mfa_people.py).
+EVERYONE = [*USERS, _signs_in("u4", "Breakglass", "bg@x.com"), _signs_in("u6", "Carl", "carl@x.com")]
+
+
 @pytest.fixture
 def factory():
     return lambda tenant, connection: GraphClient(lambda: "t", sleep=lambda s: None)

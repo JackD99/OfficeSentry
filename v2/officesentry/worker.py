@@ -56,6 +56,7 @@ from . import (
     lifecycle,
     logs,
     memory,
+    mfa_people,
     once,
     own_check_alerts,
     own_check_runs,
@@ -500,6 +501,8 @@ def _run_collector(
             store.finish_run(
                 conn, run_id, status, "; ".join(ctx.warnings) or None, follow_up=True, faults=faults.packed(parts)
             )
+            if collector_cls.key == "users":  # who has left and joined changes how many people have MFA
+                mfa_people.restate(conn, run["tenant_id"])
 
     # The data is stored by now: a lock here mustn't leave the run to be failed later as "worker stopped".
     while_locked(conn, finish)
@@ -752,6 +755,7 @@ JOB_MODULES = (
     "officesentry.cert_lifecycle",
     "officesentry.packing",
     "officesentry.state_history",
+    "officesentry.mfa_recount",
     "officesentry.system_alerts",
     "officesentry.portal_alerts",
     "officesentry.onboarding",

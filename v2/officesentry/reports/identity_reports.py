@@ -14,7 +14,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 
-from .. import authmethods, clouds, coverage, outsiders, score_history
+from .. import authmethods, clouds, coverage, mfa_people, outsiders, score_history
 from ..authmethods import mfa_set_up, strength_is_phishing_resistant
 from ..devices import parse_day, parse_ts
 from ..formatting import money
@@ -362,6 +362,17 @@ def _named(user: dict) -> str:
     return user.get("displayName") or _label(user)
 
 
+def _not_in_directory(snap: TenantSnapshot, reg: Registration) -> str:
+    """Who Microsoft lists without MFA that the directory doesn't have, by name, so that a real account isn't lost."""
+    found = mfa_people.of(snap)
+    if not found or not found.aside:
+        return ""
+    return (
+        f"{found.aside}: {listed([_label(reg.by_id[uid]) for uid in found.unmatched])}. Microsoft's list can show an "
+        "account for a few days after it's deleted. If you don't recognise one as a leaver, look for it in Entra."
+    )
+
+
 @report(
     "mfa",
     "MFA coverage",
@@ -383,7 +394,7 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     # Severity follows the admin checks: a privileged role makes a gap an admin's gap, active or PIM-eligible
     # (whoever sets up MFA first can activate it), but not a read-only role such as Directory Readers.
     privileged = {pid for pid, p in (held or {}).items() if p["privileged"]}
-    report.notes += [n for n in (reg.note, enf.note) if n]
+    report.notes += [n for n in (reg.note, enf.note, _not_in_directory(snap, reg)) if n]
 
     how = Section(
         "How MFA is required",
@@ -499,7 +510,7 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         Highlight(
             "Users with MFA",
             "Not checked" if set_up_pct is None else f"{set_up_pct:g}%",
-            f"{set_up:,.0f} of {checked:,.0f} accounts Microsoft reports on have set it up, required or not"
+            f"{set_up:,.0f} of {checked:,.0f} enabled members have set it up, required or not"
             if set_up_pct is not None and set_up is not None and checked
             else "",
         ),
