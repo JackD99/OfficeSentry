@@ -9,6 +9,24 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
+## [2.32.0] - Unreleased
+
+### New Microsoft permissions
+
+None.
+
+### Added
+
+- Office Sentry holds the [OpenSSF Best Practices Passing badge](https://www.bestpractices.dev/en/projects/18997/passing) and Baseline Level 1, for how the project is built, tested and kept secure.
+- [Why you can trust Office Sentry with your clients' data](v2/docs/assurance-case.md): what it promises, who might attack it, what stops them and which test checks each one.
+- [Governance](GOVERNANCE.md): who decides what, who can reach what, and what happens if the maintainer can't carry on.
+
+
+
+### Security
+
+- The files attached to a release, `install.sh` included, are signed. Check one with `gh attestation verify install.sh --repo JackD99/OfficeSentry` ([Checking a release](SECURITY.md#checking-a-release)).
+
 ## [2.31.0] - 2026-12-29
 
 **One product instead of a set of add-ons.** Nothing waits to be switched on: from the first night after updating, Office Sentry keeps
@@ -5192,6 +5210,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
+[2.32.0]: https://github.com/JackD99/OfficeSentry/compare/v2.31.0...v2.32.0
 [2.31.0]: https://github.com/JackD99/OfficeSentry/compare/v2.30.0...v2.31.0
 [2.30.0]: https://github.com/JackD99/OfficeSentry/compare/v2.29.0...v2.30.0
 [2.29.0]: https://github.com/JackD99/OfficeSentry/compare/v2.27.0...v2.29.0
