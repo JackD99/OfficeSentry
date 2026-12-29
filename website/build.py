@@ -568,6 +568,10 @@ WHATS_NEW = {
     "2.31.0": "every PDF is redesigned, and what used to be add-ons is part of the one product.",
 }
 
+# The project's OpenSSF Best Practices badge, on the front page and the security page (_badge.html). It's the project's
+# own answers, which anyone can read, not an audit. Change `level` when the badge's page says a higher one.
+BADGE = {"level": "passing", "href": "https://www.bestpractices.dev/en/projects/18997"}
+
 # The docs home page's way in: the four jobs in order, each with the pages for it as (slug, anchor, words). A page
 # that isn't released yet is left out.
 START = [
@@ -1122,6 +1126,7 @@ def build() -> Path:
         version=releases.newest(),
         example=example(),
         examples=example_questions(examples()),
+        badge=BADGE,
     )
 
     def page(template: str, path: str, **ctx) -> None:

@@ -172,6 +172,13 @@ main:focus { outline: none; }
 .section-head h2, .demo-band h2, .faq h2 { font-size: clamp(1.5rem, 2.3vw, 1.875rem); letter-spacing: -.015em; }
 .section-head p { font-size: 1.1rem; color: var(--text-2); max-width: 62ch; margin-bottom: 12px; }
 .exports { list-style: none; padding: 0; margin: 0; }
+/* The OpenSSF badge, and what it means */
+.badge-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 24px 0 0; color: var(--text-2); }
+.badge-line > span { flex: 1 1 20em; }
+.badge { display: inline-flex; flex: none; border: 1px solid var(--border-strong); border-radius: var(--radius-xs); overflow: hidden; font-size: .875rem; line-height: 1.7; color: var(--text); text-decoration: none; }
+.badge:hover { border-color: var(--accent); }
+.badge > * { padding: 2px 10px; }
+.badge b { font-weight: 600; background: var(--accent); color: var(--accent-text); }
 /* The reports a client gets, beside the covers of two of them */
 .beside { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px clamp(32px, 6vw, 88px); align-items: center; }
 .covers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(12px, 2vw, 24px); }

@@ -77,7 +77,7 @@ dark, with the app's own fonts, which the build copies from `v2/officesentry/web
 
 The front page answers a visitor's questions in this order, and leaves the rest to the docs: what it is and who it's
 for, what a client gets, what an engineer gets, why it's safe, what it costs and how to try it, then the questions
-people ask. Keep it short: under 6,500 pixels at 390 wide.
+people ask. Keep it short: under 7,000 pixels at 390 wide.
 
 - **Words and figures from the app.** It opens with one finding, as the client reads it in their monthly review and as an
   engineer checks it (`templates/_finding.html`). Those words, and every number on the page, are in `example.json`,
@@ -98,6 +98,8 @@ The other lists `build.py` keeps, each checked by the build:
 
 - `START` is the four steps at the top of the docs page: install, connect, verify and maintain. A link to a page or
   heading that doesn't exist stops the build, and one to a page that isn't released is left out.
+- `BADGE` is the project's OpenSSF Best Practices level, shown on the front page and the security page. Change it when the
+  badge's own page does. It's a self-assessment, so don't call it an audit or a certification.
 - `CLIENT_EXAMPLES` and `ENGINEER_EXAMPLES` give each file in `examples/` the question it answers. The front page shows
   the first four of each, and the examples page all of them. A new example needs a question.
 
