@@ -21,7 +21,9 @@ None.
 - [Why you can trust Office Sentry with your clients' data](v2/docs/assurance-case.md): what it promises, who might attack it, what stops them and which test checks each one.
 - [Governance](GOVERNANCE.md): who decides what, who can reach what, and what happens if the maintainer can't carry on.
 
+### Changed
 
+- Updated urllib3 to 2.8.1.
 
 ### Security
 
