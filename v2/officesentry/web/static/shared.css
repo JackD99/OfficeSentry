@@ -769,6 +769,8 @@ svg.in-place .unread { fill: var(--border); }
 .callout.stolen strong { font-size: var(--fs-md); font-weight: 600; }
 .stolen-steps { margin: var(--space-2) 0; padding-left: var(--space-5); }
 .stolen-steps li { padding: 1px 0; }
+.stolen-contact { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-2); }
+.stolen-contact .btn { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
 .answer-facts { list-style: none; margin: var(--space-1) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-0-5) var(--space-5); font-size: var(--fs-sm); }
 .answer-facts .dot, .at-hand dd > .dot { margin-right: var(--space-1-5); vertical-align: 1px; }
 .grid-main.glance { align-items: start; }

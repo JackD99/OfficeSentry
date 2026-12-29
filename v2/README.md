@@ -819,7 +819,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   <!-- since 2.32.0 -->
   When the signs say an account may be stolen, its page opens by saying so,
   with the signs and what to do in Microsoft, in order. If your role can't open
-  one of the reports the signs come from, the page says which.
+  one of the reports the signs come from, the page says which. A client who can
+  open the page is told to contact you instead, with the support contact on
+  *Branding* or their own.
   <!-- /since -->
   An account's *Timeline* is what happened to it in the last 90 days, oldest
   first: admin changes, failed, risky and unusual sign-ins, risk detections,

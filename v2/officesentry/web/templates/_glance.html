@@ -15,6 +15,7 @@
 <div class="callout {{ 'stolen' if g.stolen else 'lead-answer' }} {{ g.tone }}" id="answer">{{ icon(ICON.get(g.tone, 'person')) }}
   <div><strong>{{ g.lead }}</strong>
     {% if g.stolen %}<ol class="stolen-steps">{% for s in g.stolen.steps %}<li>{{ s.text }}{% if s.part %} <a href="#part-{{ s.part }}">Show me</a>{% endif %}</li>{% endfor %}</ol>
+    {% if g.stolen.phone or g.stolen.email %}<p class="stolen-contact">{% if g.stolen.phone %}<a class="btn" href="tel:{{ g.stolen.phone|replace(' ', '') }}">Call {{ g.stolen.phone }}</a>{% endif %}{% if g.stolen.email %}<a class="btn" href="mailto:{{ g.stolen.email }}">Email {{ g.stolen.email }}</a>{% endif %}</p>{% endif %}
     {{ caller() if caller }}{% endif %}
     <ul class="answer-facts">
       {% for f in g.facts %}<li>{{ _dot(f.tone) }}{% if f.part %}<a href="#part-{{ f.part }}">{{ f.label }}</a>{% else %}{{ f.label }}{% endif %}: {{ f.value }}</li>{% endfor %}

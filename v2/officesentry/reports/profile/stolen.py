@@ -38,14 +38,29 @@ class Step:
 class Stolen:
     signs: list[str]
     steps: list[Step] = field(default_factory=list)
+    phone: str = ""  # who a client calls or writes to; empty for the team, who put it right themselves
+    email: str = ""
 
     def lines(self) -> list[str]:
         """The same for a copy: a PDF, a spreadsheet or a ticket."""
-        return [f"{LEAD} {self.said}", *(f"{n}. {s.text}" for n, s in enumerate(self.steps, 1))]
+        steps = [f"{n}. {s.text}" for n, s in enumerate(self.steps, 1)]
+        ways = [f"{name}: {to}." for name, to in (("Phone", self.phone), ("Email", self.email)) if to]
+        return [f"{LEAD} {self.said}", *steps, *ways]
 
     @property
     def said(self) -> str:
         return f"{'; '.join([self.signs[0], *(s[:1].lower() + s[1:] for s in self.signs[1:])])}."
+
+
+def for_client(found: Stolen, brand) -> Stolen:
+    """The same signs for a client's own people, who can't put it right in Microsoft: who to ask, and what to do until
+    then. ``brand`` has the support contact this client was given."""
+    who = brand.support_name or brand.sender
+    steps = [
+        Step(f"Get in touch now with {who}. They can secure the account."),
+        Step("Until they say it's safe, don't open links or files this account sends, or pay anything it asks for."),
+    ]
+    return Stolen(found.signs, steps, brand.support_phone, brand.support_email)
 
 
 LEAD = "This account may be stolen."
