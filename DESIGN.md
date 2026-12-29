@@ -231,18 +231,17 @@ Rules:
     inside a place, not beside them.
   - A list of work belongs to Today when somebody has to act now, and to Planning when it's coming or goes to a client.
     Add its page to `PLACES` in `web/places.py` once, and the menu, the links between a place's pages and the shortcuts have it.
-    What's looked at about once a month goes under *More*, in `base.html`.
   - A place's pages are linked in one row at the top of each (`.places`), with how many are waiting where that's quick
     to work out. The number is the one the page gives itself, or there isn't one. On a phone the row stays on one line
     and scrolls sideways.
   - Up to 640px it is *Menu*, which opens over the page. The page behind can't be reached or scrolled until it closes. On a
     client's pages the bar names the client.
-  - From 641px it is labels across the top. The second group is under *More*, each with a few words on what it's for.
-    Below 960px search is its icon, and *Settings* joins *More*.
+  - From 641px it is labels across the top. *Settings* comes after the places.
+    Below 960px search is its icon.
   - In Compact from 961px it is down the side, and folds to icons. A folded entry shows its name beside it on hover and
     on keyboard focus.
-  - Where you are is a line (under a label, or beside an entry in a list) with the name at 600. What is open is a fill, so
-    *More* can show both. One menu is open at a time, and Escape closes it and goes back to what opened it.
+  - Where you are is a line (under a label, or beside an entry in a list) with the name at 600. What is open is a fill.
+    One menu is open at a time, and Escape closes it and goes back to what opened it.
   - Entries are ordinary links, not a command menu: Tab moves between them. Use a page's menu name in its heading,
     browser title and back links.
 - **Reports** (`web/all_reports.py`, `web/specific.py`, `_specific.html`, "Reports" in `pages.css` and "The report

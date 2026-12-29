@@ -8,7 +8,7 @@ from html import unescape
 
 import pytest
 
-from officesentry import formatting, month_end, projects, review_questions, setup_guide, store
+from officesentry import delivery, formatting, month_end, projects, review_questions, setup_guide, store
 from officesentry.db import transaction
 from officesentry.web import saving
 from officesentry.web.home import refused
@@ -71,6 +71,32 @@ def test_stopping_a_clients_reports_holds_until_somebody_starts_them(client, db,
     assert "are stopped" in text(client.get(f"/reporting/{PERIOD}/{planned}"))
     client.post(f"/schedules/{s['id']}/toggle", data={"to": "start"})
     assert not month_end.stopped(db, planned)
+
+
+def test_retry_never_sends_what_somebody_stopped(client, db, planned, monkeypatch):
+    for sender in ("send_schedule", "_send_copies"):
+        monkeypatch.setattr(delivery, sender, lambda *a, **k: pytest.fail("sent"))
+    schedule = db.execute(
+        "INSERT INTO email_schedules (tenant_id, kind, frequency, hour, enabled, created_at)"
+        " VALUES (?, 'report', 'monthly', 8, 0, '2026-01-01T00:00:00Z')",
+        (planned,),
+    ).lastrowid
+    alert = db.execute(
+        "INSERT INTO email_alerts (tenant_id, min_severity, enabled, created_at) VALUES (?, 'high', 0, '2026-01-01')",
+        (planned,),
+    ).lastrowid
+    for column, value in (("schedule_id", schedule), ("alert_id", alert)):
+        failed = db.execute(
+            f"INSERT INTO email_deliveries (tenant_id, kind, {column}, subject, recipients, status,"  # noqa: S608
+            " payload, retry_at, created_at)"
+            " VALUES (?, 'alert', ?, 'Late', 'it@alpha.com', 'failed', '[1]', '2026-01-02T00:00:00Z',"
+            " '2026-01-01T00:00:00Z')",
+            (planned, value),
+        ).lastrowid
+        page = text(client.post(f"/deliveries/{failed}/retry", follow_redirects=True))
+        assert "Somebody stopped this email, so nothing was sent." in page and "failed again" not in page
+        # It's still down to be tried again, for when somebody starts it.
+        assert db.execute("SELECT retry_at FROM email_deliveries WHERE id = ?", (failed,)).fetchone()[0]
 
 
 def test_somebody_without_the_right_cant_stop_an_email(client, db, planned):
