@@ -345,12 +345,14 @@ def _better(month: Month) -> list[str]:
 
 
 def _open(month: Month, serious: list) -> list[str]:
-    """How much is still open, and what it's about."""
+    """How much is still open, and what it's about. A copy that leaves something out counts only what's in it, never
+    says that nothing serious is open, and names no area for what was left out."""
     report, out = month.report, []
+    here = " in this report" if report.withheld else ""
     if serious:
-        areas = []
+        areas, keys = [], {r.key for r in serious}
         for p in report.graded.parts if report.graded else []:
-            if any(x.severity in SERIOUS for x in p.pulls) and p.key in AREAS:
+            if any(x.key in keys for x in p.pulls) and p.key in AREAS:
                 areas.append(AREAS[p.key])
         about = (
             f" They're about {', '.join(areas[:-1]) + ' and ' + areas[-1] if len(areas) > 1 else areas[0]}."
@@ -359,11 +361,14 @@ def _open(month: Month, serious: list) -> list[str]:
         )
         one = len(serious) == 1
         out.append(
-            f"{number(len(serious))} serious {'problem is' if one else 'problems are'} still open."
-            + ("" if one else about)
+            f"{number(len(serious))} serious {'problem' if one else 'problems'}{here}"
+            f" {'is' if one else 'are'} still open." + ("" if one else about)
         )
     elif report.failing:
-        out.append("Nothing serious is open. " + counted(len(report.failing), "smaller thing") + " could be tidied up.")
+        less = counted(len(report.failing), "smaller thing")
+        out.append(
+            f"{less}{here} could be tidied up." if here else f"Nothing serious is open. {less} could be tidied up."
+        )
     return out
 
 
