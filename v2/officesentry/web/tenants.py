@@ -28,7 +28,7 @@ from .. import (
     tenant_health,
 )
 from ..collectors import REGISTRY, core, for_tenant
-from ..db import audit, transaction, utcnow
+from ..db import audit, transaction, try_write, utcnow
 from ..discovery import tenant_id_for_domain
 from ..entra import admin_consent_url
 from ..reports import benchmark, said_once
@@ -320,6 +320,7 @@ def _consent_link(t, connection, run: list[int] | None = None):
     within the hour, from this admin's signed-in browser (see ``consent_requests``).
     With ``run`` (the clients on Onboarding's Approve page, ``onboarding.approve``), the
     state names them too, and the callback goes back to that page rather than the client's.
+    While something else holds the database there's no link either: the page still opens without it.
     """
     if not can("clients.manage") or not connection or not connection["client_id"] or g.get("session_row") is None:
         return None
@@ -327,8 +328,9 @@ def _consent_link(t, connection, run: list[int] | None = None):
         return None  # that app can't be consented to in this tenant's cloud
     nonce = secrets.token_urlsafe(24)
     now = datetime.now(UTC)
-    g.db.execute("DELETE FROM consent_requests WHERE expires_at < ?", (_iso(now),))
-    g.db.execute(
+    try_write(g.db, "DELETE FROM consent_requests WHERE expires_at < ?", (_iso(now),))
+    if not try_write(
+        g.db,
         "INSERT INTO consent_requests (nonce_hash, tenant_id, user_id, session_hash, created_at, expires_at)"
         " VALUES (?, ?, ?, ?, ?, ?)",
         (
@@ -339,7 +341,8 @@ def _consent_link(t, connection, run: list[int] | None = None):
             _iso(now),
             _iso(now + CONSENT_LINK_LIFETIME),
         ),
-    )
+    ):
+        return None
     data = {"t": t["id"], "n": nonce}
     if run:
         data["r"] = [int(i) for i in run]

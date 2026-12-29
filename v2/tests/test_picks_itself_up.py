@@ -4,6 +4,7 @@ work waits and carries on by itself, nothing says it's fine that isn't, and an a
 A full disk is a real one to SQLite: ``fill`` gives a connection no more pages than the file has. A worker that's
 killed is in ``test_crashes.py``."""
 
+import contextlib
 import sqlite3
 from datetime import timedelta
 
@@ -153,6 +154,23 @@ def test_pages_open_on_a_full_disk_and_say_what_cant_be_saved(client, db, cfg, t
 
 
 # -- A locked database ---------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("path", ["", "/manage"])
+def test_a_clients_pages_open_while_the_database_is_busy(client, db, cfg, two_tenants, monkeypatch, path):
+    make_user(db, "boss", "admin")
+    login(client, "boss")
+    address = f"/tenants/{two_tenants[0]}{path}"
+    monkeypatch.setattr(web, "WEB_BUSY_TIMEOUT_MS", 50)
+
+    def links() -> int:  # opening either page as an admin records a consent link
+        return db.execute("SELECT COUNT(*) FROM consent_requests").fetchone()[0]
+
+    assert client.get(address).status_code == 200 and links() == 1
+    with contextlib.closing(sqlite3.connect(cfg.db_path, isolation_level=None)) as night:
+        night.execute("BEGIN IMMEDIATE")
+        page = client.get(address)
+        assert page.status_code == 200
+        assert "/adminconsent" not in page.text  # a link nobody recorded would be refused when they came back
+    assert client.get(address).status_code == 200 and links() == 2
 
 
 def test_findings_a_locked_database_kept_from_being_updated_are_updated_later(db, two_tenants, monkeypatch):
