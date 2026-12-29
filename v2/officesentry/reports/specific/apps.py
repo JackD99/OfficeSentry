@@ -19,11 +19,6 @@ every.add(
     "disabled",
 )  # fmt: skip
 every.add(
-    "apps-microsoft", "Microsoft's", "Microsoft apps that were given extra access",
-    "Such as Graph Explorer. Check that somebody still needs it.", only={"kind": "Microsoft's"},
-    words="graph explorer powershell first party consent",
-)  # fmt: skip
-every.add(
     "apps-unverified", "Maker not checked", "Apps whose maker Microsoft hasn't checked",
     "Look the maker up before you trust the name.",
     only={"maker-checked-by-microsoft": ["No", "It doesn't say who made it"]},
@@ -251,11 +246,6 @@ registered.add(
     "registrations-no-way-in", "No way in", "Registered apps with no working secret or certificate",
     "It can't sign in by itself. Fine if it only signs people in.",
     only={"working-secrets": "0", "working-certificates": "0"}, words="no credentials expired",
-)  # fmt: skip
-registered.add(
-    "registrations-several", "Several secrets", "Registered apps with two or more working secrets",
-    "Keep the newest and delete the rest.", least={"working-secrets": 2}, sort="-working-secrets",
-    words="multiple credentials duplicate",
 )  # fmt: skip
 
 # -- AI tools and agents -------------------------------------------------------------------------

@@ -126,11 +126,6 @@ leaves.add(
     words="forwarding broken missing deleted",
 )  # fmt: skip
 leaves.add(
-    "mail-sent-on-chains", "Passed on again", "Forwarding that passes through more than one mailbox",
-    "See where it really ends up, or whether it goes in a circle.", least={"steps": 2},
-    show=("steps", "ends-up-at"), sort="-steps", words="forwarding chain loop",
-)  # fmt: skip
-leaves.add(
     "mail-sent-on-admins", "Admins' mail", "Admin accounts that send their mail on",
     "Password resets go with it. Stop these.", only={"admin": "Yes", "on": "Yes"}, show=("admin-roles",),
     words="forwarding privileged", also=("ways-to-admin",),
@@ -192,10 +187,6 @@ on_lists = topic("mail-lists").family(
 on_lists.add(
     "list-people", "All", "Which distribution lists each person is on", "All the group mail somebody gets.",
     words="membership groups dl",
-)  # fmt: skip
-on_lists.add(
-    "list-people-owners", "Owners", "Who owns distribution lists", "Pass these on before somebody leaves.",
-    least={"lists-they-own": 1}, sort="-lists-they-own", words="managers groups dl",
 )  # fmt: skip
 on_lists.add(
     "list-people-leavers", "Blocked accounts", "Blocked accounts still on distribution lists",
@@ -274,11 +265,6 @@ why_held = topic("mail-threats").family(
 why_held.add(
     "held-mail-people", "By person", "What was held for each person, and why", "A row for each reason.",
     words="quarantine spam bulk",
-)  # fmt: skip
-why_held.add(
-    "held-mail-attachments", "Attachment type", "People whose attachments were held for their type",
-    "Blocked file types such as .exe or .iso. Agree another way to send them.",
-    only={"why-it-was-held": "Blocked attachment type"}, words="quarantine files extension",
 )  # fmt: skip
 why_held.add(
     "held-mail-own-rules", "Your own rules", "Mail held by a mail flow or data loss rule",

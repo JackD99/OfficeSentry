@@ -39,10 +39,6 @@ bought.add(
     but={"price-month": ["Free", "Trial"]}, sort="-available",
     words="unassigned unused available surplus extra seats licences not assigned", also=("waste",),
 )  # fmt: skip
-bought.add(
-    "licences-free", "Free", "Free licences", "They cost nothing, and people often sign up for them on their own.",
-    only={"price-month": "Free"}, sort="-assigned", words="self service sign-up viral trial flow power bi",
-)  # fmt: skip
 
 months = topic("bought").family(
     "Licences month by month", "How many were bought and given out at the end of each month.",
@@ -112,11 +108,6 @@ holders.add(
     "licence-holders-direct", "Given by hand", "Licences given by hand",
     "Nobody takes these back when someone changes job. A group would.", only={"assigned": "Directly"},
     words="direct assignment manual individually", also=("given-out",),
-)  # fmt: skip
-holders.add(
-    "licence-holders-no-teams", "Without Teams", "People on a plan sold without Teams",
-    "They need a Teams licence as well to use it.", has={"licence": "(no Teams)"},
-    words="eea europe no teams edition",
 )  # fmt: skip
 holders.add(
     "licence-holders-stopped", "Stopped working", "People whose licence has stopped working",
@@ -430,11 +421,6 @@ installs.add(
     "Often still on an old computer.", age={"last-activated": "gt365"}, sort="last-activated",
     words="stale activation outdated",
 )  # fmt: skip
-installs.add(
-    "office-installs-shared", "Shared computers", "People using Office on a shared computer",
-    "Remote desktops and front desks. These don't count towards the five.", only={"shared-computer": "Yes"},
-    words="shared computer activation rds terminal server avd",
-)  # fmt: skip
 
 # -- Copilot ---------------------------------------------------------------------------------------
 
@@ -445,10 +431,6 @@ copilot = topic("copilot").family(
 copilot.add(
     "copilot-people", "All", "Everyone with Copilot", "And the apps they used it in.",
     words="microsoft 365 copilot licence users ai", also=("holders",),
-)  # fmt: skip
-copilot.add(
-    "copilot-used", "Used this month", "People who used Copilot in the last 30 days", "Ask them what it's good for.",
-    age={"last-used-copilot": "lt30"}, words="active ai adoption",
 )  # fmt: skip
 copilot.add(
     "copilot-stopped", "Stopped", "People who tried Copilot and stopped", "Find out why before the renewal.",
