@@ -181,7 +181,7 @@ def test_a_client_nothing_was_read_for_has_no_starting_point(staff, two_tenants)
     assert "Collection for your organisation started" not in review
     changes = staff.get(f"/tenants/{alpha}/changes").text
     assert "Nothing has been collected for this client yet" in changes and "Try a shorter period" not in changes
-    assert re.search(r'<div class="value">–</div><div class="foot">Not compared', changes)
+    assert "Nothing to compare yet." in changes and "Nothing changed" not in changes
 
 
 # -- A count and what it opens ----------------------------------------------------------------------------
@@ -205,13 +205,13 @@ def test_to_review_counts_the_rows_a_filter_leaves(staff, db, two_tenants):
     seed_tenant(db, alpha)
 
     def counts(query=""):
-        page = staff.get(f"/tenants/{alpha}/findings{query}").text.split('id="t-open-findings"')[1]
+        page = staff.get(f"/tenants/{alpha}/findings?list=1{query}").text.split('id="t-open-findings"')[1]
         page = page.split("</section>")[0]
         rows, review = re.search(r'count-badge" title="[^"]*">(\d+)', page), re.search(r"(\d+) to review", page)
         return int(rows[1]), int(review[1]) if review else 0
 
     rows, review = counts()
-    cut, left = counts("?f=open-findings/flag:critical")
+    cut, left = counts("&f=open-findings/flag:critical")
     assert 0 < cut < rows and left in (0, cut) and cut < review  # all of them to review: the rows say so
 
 
