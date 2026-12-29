@@ -841,7 +841,6 @@ svg.in-place .unread { fill: var(--border); }
    buttons beside it. ----------------------------------------------------------------------------------------------- */
 .lib-title .icon { flex: none; width: 18px; height: 18px; color: var(--accent); }
 .lib-title { display: flex; align-items: center; gap: var(--space-2); }
-.lib-title .icon { width: 24px; height: 24px; }
 .n.urgent, .opt .n.urgent, .fam-name .n.urgent { padding: 0 5px; border-radius: var(--radius-xs); background: var(--sev-high-soft); color: var(--sev-high); font-weight: 600; }
 .lib-lines .n { color: var(--muted); font-size: var(--fs-xs); font-weight: 400; font-variant-numeric: tabular-nums; }
 .library .report-own h2 { margin: 0; color: var(--text-2); font-size: var(--fs-sm); font-weight: 600; }
