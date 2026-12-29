@@ -224,7 +224,7 @@ Rules:
 `/styleguide` shows each one; `v2/officesentry/web/templates/_macros.html` builds most of them.
 
 - **The menu** (`base.html`, `menu.css`, `menu.js`): one list of places in one order, whatever the width or layout: search;
-  Today, Planning, Clients and Reports; then Seats to bill, Distributors' bills and Email reports; then Settings; then what
+  Today, Planning, Clients and Reports; then Seats to bill and Email reports; then Settings; then what
   is theirs alone, with *Sign out* after a line.
   - Four places and *More* is the limit across the top, so the bar has room on a tablet held upright. A new page goes
     inside a place, not beside them.
