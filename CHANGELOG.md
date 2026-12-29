@@ -66,7 +66,7 @@ Yes, migration 133, applied on start as usual after a copy of the database is ma
 - **A shorter menu: Today, Planning, Clients, Reports and More**, then Search and Settings. *Planning* has what was under *Coming up*
   and *Plans and reviews*. The *Report library* is beside *Reports*, at the top of the page. Every page keeps its address and its shortcut.
 - **The *Users with MFA* percentage may move once after this update, though nobody changed anything.** It now counts only the client's own enabled accounts. Before, it also counted guests, blocked accounts and people Microsoft still listed after they left. It can go up or down. If you've sent a client the old number, the next report can show a different one for the same people. Reports you've already sent stay as they were.
-- **Earlier nights are counted again the same way**, in the background after the update, so the monthly review and trends don't show the new way of counting as a change. A night whose MFA data is no longer kept can't be counted again. Trends and comparisons for that client start at the first night that can, and the old figures are kept but not shown.
+- **Earlier nights are counted again the same way.** It runs once in the background, usually within a few minutes of updating, so the monthly review and trends don't show the new way of counting as a change. A night whose MFA data is no longer kept can't be counted again. Trends and comparisons for that client start at the first night that can, and the old figures are kept but not shown.
 
 ### Fixed
 

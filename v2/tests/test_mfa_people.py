@@ -144,6 +144,10 @@ def test_the_figure_follows_the_directory_when_its_read_again(db, client_of):
 def test_earlier_figures_are_counted_again_once(db, client_of):
     """An update from a version that counted every row must not read as people setting MFA up."""
     client_of(registration=[row("ready", True), row("steady", False), *ROWS[2:]])
+    # A night apart: read within the same second, neither night's directory would come before the other's list.
+    night_before = (datetime.now(UTC) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    db.execute("UPDATE runs SET finished_at = ?", (night_before,))
+    db.execute("UPDATE state_runs SET finished_at = ?", (night_before,))
     tenant = client_of()
     for run in db.execute("SELECT id FROM runs WHERE collector = 'mfa_registration'").fetchall():
         db.execute("UPDATE metrics SET value = 12.5 WHERE run_id = ? AND key = 'mfa.registered_pct'", (run["id"],))
