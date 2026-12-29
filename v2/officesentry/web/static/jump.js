@@ -221,7 +221,10 @@
           }
           render(items, tokens());
           // A guess is only opened by choosing it: Enter searches everything instead, or does nothing.
-          if (close.length) select(data.more ? items.length - 1 : -1);
+          // On the Helpdesk page a report over every client isn't who's calling, however well its name fits.
+          if (close.length || (inPage && data.rows.length && data.rows[0].where === 'All clients')) {
+            select(data.more ? items.length - 1 : -1);
+          }
           list.removeAttribute('aria-busy');
           status.textContent = data.rows.length ? count(data.rows.length) :
             'Nothing matches “' + data.q + '”' + (close.length ? '. ' + count(close.length).replace('match', 'close match') : '');
