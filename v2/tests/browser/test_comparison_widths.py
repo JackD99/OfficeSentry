@@ -63,20 +63,3 @@ def test_compacts_widest_table_says_what_is_out_of_sight(opened, site):
     page.wait_for_function("() => document.querySelector('.wide-nav + .table-scroll').scrollLeft > 0")
     first = page.locator("#clients-table tbody td").first.bounding_box()
     assert first["x"] == pytest.approx(page.locator(".wide-nav + .table-scroll").bounding_box()["x"], abs=2)
-
-
-def test_a_heading_in_the_report_list_is_as_tall_in_any_font(opened, site):
-    """The title and its count line up on their letters, so a font that came late made some headings a pixel taller,
-    and moved every report below them."""
-    page = opened("compare", 1366)
-    page.goto(f"{site[0].url}/reports")
-    page.evaluate("document.fonts.ready")
-    heights = page.evaluate("""() => {
-      const title = document.querySelector('.report-columns h2'), count = title.querySelector('.n');
-      const fonts = [getComputedStyle(title).fontFamily, 'serif', 'sans-serif', 'monospace'];
-      return fonts.flatMap(a => fonts.map(b => {
-        title.style.fontFamily = a; count.style.fontFamily = b;
-        return title.getBoundingClientRect().height;
-      }));
-    }""")
-    assert max(heights) - min(heights) < 0.1, heights

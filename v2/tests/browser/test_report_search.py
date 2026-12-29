@@ -145,6 +145,20 @@ def test_groups_fold_on_a_phone(page):
     expect(page.locator("#area-sign-in li:not([hidden])").first).to_be_visible()
 
 
+def test_a_window_that_was_narrow_shows_the_same_headings(page):
+    """Folding puts a button round each heading's words, which stays when the window widens."""
+    url, _ = page.portal
+    heights = "() => [...document.querySelectorAll('.lib-area h2')].map(e => e.getBoundingClientRect().height)"
+    page.set_viewport_size({"width": 1366, "height": 900})
+    page.goto(f"{url}/reports")
+    before = page.evaluate(heights)
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(page.locator("#area-mailboxes .lib-fold")).to_be_visible()
+    page.set_viewport_size({"width": 1366, "height": 900})
+    expect(page.locator("#area-mailboxes .chev")).to_be_hidden()
+    assert page.evaluate(heights) == before
+
+
 @pytest.fixture
 def judged(site):
     """The worker has worked out which reports have nothing to show. Undone after, for the other pages."""
