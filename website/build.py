@@ -600,7 +600,7 @@ WHATS_NEW = {
 
 # The project's OpenSSF Best Practices badge, on the front page and the security page (_badge.html). It's the project's
 # own answers, which anyone can read, not an audit. Change `level` when the badge's page says a higher one.
-BADGE = {"level": "passing", "href": "https://www.bestpractices.dev/en/projects/18997"}
+BADGE = {"level": "silver", "href": "https://www.bestpractices.dev/en/projects/18997"}
 
 # The docs home page's way in: the four jobs in order, each with the pages for it as (slug, anchor, words). A page
 # that isn't released yet is left out.
