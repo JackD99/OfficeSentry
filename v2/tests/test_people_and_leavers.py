@@ -192,6 +192,21 @@ def test_the_reasons_are_in_words(db, alpha):
     assert not any("score" in c.lower() for s in report.sections for c in s.columns)
 
 
+def test_a_service_account_isnt_told_to_do_what_a_person_would(db, two_tenants):
+    """MFA coverage and Findings already say what suits it."""
+    scanner = {**SCANNER, "displayName": "Scanner service account"}
+    seed(db, two_tenants[0], users=[*(u for u in STAFF if u is not SCANNER), scanner])
+    report = build(db, two_tenants[0], "people-first")
+    said = found(report)["scanner@x.com"]["What stands out"]
+    assert (
+        "Looks like a service account, which can't answer an MFA prompt: move what uses it to an app of its own."
+        in said
+    )
+    todo = {r["Reason"]: r["What to do"] for r in rows(report, TODO)}
+    assert todo["No second factor"].endswith("do what its row says instead.")
+    assert "instead" not in todo["An old password"]
+
+
 def test_the_figures_open_exactly_their_rows(db, alpha):
     report = build(db, alpha, "people-first")
     people = rows(report, PEOPLE)

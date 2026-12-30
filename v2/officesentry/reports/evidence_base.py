@@ -228,6 +228,11 @@ def _quoted(names) -> str:
     return ", ".join(f'"{n}"' for n in names)
 
 
+def _not_checked(r: RuleResult) -> str:
+    title = r.title if r.title[1:2].isupper() else r.title[:1].lower() + r.title[1:]  # "SMTP AUTH" keeps its capital
+    return f"Not checked: {title} ({r.summary.rstrip('.')})."
+
+
 def _from_checks(results: dict[str, RuleResult], keys: tuple[str, ...]) -> tuple[str, str]:
     """All checks pass: Yes; all fail: No; some of each: Partly. Not known when none could run, or when those that
     ran pass but another couldn't: that isn't a Yes, and nothing was found that would make it a Partly."""
@@ -244,8 +249,8 @@ def _from_checks(results: dict[str, RuleResult], keys: tuple[str, ...]) -> tuple
         _sentence(r.summary) if r.status == "pass" else f"{r.title}: exceptions accepted as a documented risk."
         for r in good
     ] + [_sentence(r.summary) for r in bad]
-    missed = [r for r in found if r.status == "unavailable" and not r.absent]
-    parts += [f"Not checked: {r.title[:1].lower() + r.title[1:]} ({r.summary.rstrip('.')})." for r in missed]
+    missed = [r for r in found if r.unchecked]
+    parts += [_not_checked(r) for r in missed]
     answer = PARTLY if bad and (good or partly) else NO if bad else NOT_KNOWN if missed else YES
     return answer, " ".join(parts)
 
@@ -398,6 +403,8 @@ def _legacy(snap: TenantSnapshot, results: dict[str, RuleResult]):
         return YES, f"{why} SMTP AUTH exceptions are accepted as a documented risk."
     if smtp and smtp.status == "pass":
         return YES, f"{why} {_sentence(smtp.summary)}"
+    if smtp and smtp.unchecked:
+        return NOT_KNOWN, f"{why} {_not_checked(smtp)}"
     return YES, why
 
 
@@ -444,6 +451,8 @@ def _forwarding(snap: TenantSnapshot, results: dict[str, RuleResult]):
         )
     if forwards and forwards.status == "fail":
         return PARTLY, f"{_sentence(policy.summary)} But {forwards.summary[:1].lower() + forwards.summary[1:]} found."
+    if forwards and forwards.unchecked:
+        return NOT_KNOWN, f"{_sentence(policy.summary)} {_not_checked(forwards)}"
     return YES, " ".join(_sentence(r.summary) for r in (policy, forwards) if r and r.status in ("pass",)) or _sentence(
         policy.summary
     )
@@ -494,6 +503,8 @@ def _guests_kept_up(snap: TenantSnapshot, results: dict[str, RuleResult]):
         problems.append(pending.summary[:1].lower() + pending.summary[1:])
     if not guests:
         return YES, "There are no guest accounts."
+    if not problems and pending and pending.unchecked:
+        return NOT_KNOWN, f"{outsiders.counted(guests, 'guest account')}. {_not_checked(pending)}"
     if not problems:
         return (
             YES,

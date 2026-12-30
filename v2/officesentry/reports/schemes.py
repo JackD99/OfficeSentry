@@ -33,17 +33,17 @@ from __future__ import annotations
 import logging
 from collections import Counter
 from collections.abc import Callable, Collection
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 
 from .. import coverage, state_history
 from ..checks import RULES, RuleResult, evaluate
 from ..devices import parse_ts
-from ..findings import ISO, acceptances, accepted_at, finding_key, may_miss
+from ..findings import ISO, acceptances, accepted_at, finding_key, may_miss, unsure
 from ..snapshot import TenantSnapshot
 from ..text import WHOLE_ORGANISATION, plural
 from . import evidence_answers, evidence_devices, questionnaires, standard_answers, story
-from .evidence_base import NO, NOT_KNOWN, YES, Answer
+from .evidence_base import NO, NOT_KNOWN, YES, Answer, _not_checked
 from .evidence_base import PARTLY as PARTLY_ANSWER
 from .monthly_review import build as build_review
 from .summary import Verdict
@@ -55,6 +55,7 @@ VERDICTS = (PASS, FAIL, PARTLY, MANUAL, UNKNOWN)
 TONE = {PASS: "ok", FAIL: "bad", PARTLY: "warn", MANUAL: "accent", UNKNOWN: ""}
 REPORT_TONE = {PASS: "ok", FAIL: "critical", PARTLY: "medium", MANUAL: "none", UNKNOWN: "none"}
 RULE_KEYS = {r.key for r in RULES}
+NEEDS = {r.key: r.needs for r in RULES}  # the licences each check needs
 NOTHING_HERE = "Nothing here"  # a reading's state when the client has none of what a setting is about
 GAP_LIMIT = 5  # specific gaps listed under a control before "and N more"
 
@@ -328,7 +329,7 @@ def context(
         snap = TenantSnapshot(conn, tenant, as_of)
         results = {r.key: r for r in _accepted(evaluate(snap, as_of), _accepted_on(conn, tenant["id"], as_of))}
         generated_at = as_of
-    results = {key: r for key, r in results.items() if key not in held_back}
+    results = {key: _in_full(r, snap, generated_at) for key, r in results.items() if key not in held_back}
     today = now if as_of is None else datetime.now(UTC)  # an earlier day is compared with today's answers
     answers = evidence_answers.apply_answers(
         evidence_devices.leave_out(evidence_answers.suggest(snap, results), held_back),
@@ -337,6 +338,19 @@ def context(
     )
     finished = snap.last_reads()
     return Context(dict(tenant), snap, generated_at, results, {a.key: a for a in answers}, min(finished, default=None))
+
+
+def _in_full(r: RuleResult, snap: TenantSnapshot, now: datetime) -> RuleResult:
+    """A check that passed on part of the data, or on data from too long ago, counts here as one that wasn't checked:
+    a form that says Pass goes to an insurer or an auditor. The answers about devices say themselves which part of the
+    data they rest on (``evidence_devices``), and never more."""
+    why = "" if r.key in evidence_devices.CHECKS.values() else unsure(snap, r, now)
+    return replace(r, status="unavailable", summary=why) if why else r
+
+
+def _licensed(r: RuleResult, snap: TenantSnapshot) -> bool:
+    """Whether the client owns what this check is about, as far as anyone knows."""
+    return not any(snap.capabilities.get(need) is False for need in NEEDS[r.key])
 
 
 def _accepted_on(conn, tenant_id: int, day: datetime) -> set[tuple[str, str]]:
@@ -478,10 +492,6 @@ NOT_ALL_CHECKED = (
 )
 
 
-def _not_checked(r: RuleResult) -> str:
-    return f"Not checked: {_lower(r.title)} ({r.summary.rstrip('.')})."
-
-
 def _describe(r: RuleResult, evidence: list[str], gaps: list[str], named: set[str]) -> None:
     if r.status in ("pass",):
         evidence.append(_sentence(r.summary))
@@ -537,7 +547,9 @@ def judge(c: Control, scheme: Scheme, ctx: Context) -> ControlResult:
     answer = ctx.answers.get(c.topic) if c.topic else None
     out = ControlResult(c, MANUAL, answer=answer)
     results = [ctx.results[k] for k in c.rules if k in ctx.results]
-    results += [r for k in c.licensed if (r := ctx.results.get(k)) is not None and r.status != "unavailable"]
+    results += [
+        r for k in c.licensed if (r := ctx.results.get(k)) and (r.status != "unavailable" or _licensed(r, ctx.snap))
+    ]
     ran = [r for r in results if r.status != "unavailable"]
     if c.rules:
         for r in results:
@@ -547,9 +559,9 @@ def judge(c: Control, scheme: Scheme, ctx: Context) -> ControlResult:
             out.reason = _sentence(results[0].summary) if results else "The data hasn't been collected yet."
         else:
             failing = [r for r in ran if r.status not in ("pass", "accepted")]
-            # Pass needs every check it rests on to have run, apart from those about something the client doesn't
+            # Pass needs every check it rests on to have run, apart from those about a service the client doesn't
             # have. A certification is then Not collected; elsewhere the control is Partly shown by what did run.
-            missing = [r for r in results if r.status == "unavailable" and not r.absent]
+            missing = [r for r in results if r.unchecked]
             if strict and missing and not failing:
                 out.verdict = UNKNOWN
                 out.reason = _sentence(missing[0].summary)

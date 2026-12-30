@@ -234,14 +234,24 @@ def is_company(device: dict) -> bool:
 
 def is_server(device: dict) -> bool:
     """Windows Server, which Entra ID often records as just "Windows", as it does for domain controllers."""
-    return "server" in (device.get("operatingSystem") or "").lower() or _is_server_2025(version(device))
+    return "server" in (device.get("operatingSystem") or "").lower() or bool(_server_by_build(version(device)))
 
 
-def _is_server_2025(number: str | None) -> bool:
-    """Windows Server 2025 has Windows 11 24H2's build, but since January 2026 its updates are numbered from 32230
-    (Windows 11's were at 7623 then), so a record that doesn't name it can still be told apart."""
+def _server_by_build(number: str | None) -> str:
+    """The Windows Server release only a server can have this build of, or "". Windows Server 2025 has Windows 11 24H2's
+    build, but since January 2026 its updates are numbered from 32230 (Windows 11's were at 7623 then), so a record that
+    doesn't name it can still be told apart."""
     parts = (number or "").split(".")
-    return parts[:3] == ["10", "0", "26100"] and len(parts) == 4 and parts[3].isdigit() and int(parts[3]) >= 32000
+    if parts[:3] == ["10", "0", "20348"]:
+        return "Windows Server 2022"
+    if parts[:3] == ["10", "0", "26100"] and len(parts) == 4 and parts[3].isdigit() and int(parts[3]) >= 32000:
+        return "Windows Server 2025"
+    return ""
+
+
+def system_name(device: dict) -> str:
+    """What a device runs, without its version: as Microsoft names it, or which server a plain "Windows" is."""
+    return _server_by_build(version(device)) or device.get("operatingSystem") or "Unknown"
 
 
 def is_windows(device: dict) -> bool:
@@ -288,8 +298,8 @@ def days_since(value: str | None, now: datetime) -> int | None:
 def os_label(device: dict) -> str:
     os_name = device.get("operatingSystem") or "Unknown"
     number = version(device) or ""
-    if _is_server_2025(number):
-        return f"Windows Server 2025 ({number})"
+    if server := _server_by_build(number):
+        return f"{server} ({number})"
     release = _release(number) if is_windows(device) else None
     if release:
         return f"{release.name} ({number})"

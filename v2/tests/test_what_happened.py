@@ -178,6 +178,9 @@ def test_its_not_a_pass_in_the_grade_the_standard_or_an_insurance_answer(client)
     assert (row.result, [i.key for i in row.having(our_standard.MISSING)]) == ("below", ["legacy_auth_blocked"])
     assert "legacy_auth_blocked" in str(grades.assess(client.db, client.tenant, NOW))
     client.old_sign_in(succeeded=0)
+    unread = client.answer("legacy_auth")  # no Exchange data yet, so nobody knows about SMTP AUTH
+    assert unread.answer == "Not known" and "Not checked: SMTP AUTH" in unread.why
+    exchange(client)
     assert client.answer("legacy_auth").answer == "Yes"
 
 

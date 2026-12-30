@@ -611,6 +611,10 @@ class _Record:
         return _text(m.get("operatingSystem")) or _text(e.get("operatingSystem"))
 
     @property
+    def server(self) -> bool:
+        return devices.is_server(self.managed or {}) or devices.is_server(self.entra or {})
+
+    @property
     def seen(self) -> str:
         """The last day either service saw it, or else the day it was added; "" when neither says."""
         m, e = self.managed or {}, self.entra or {}
@@ -629,7 +633,7 @@ class _Record:
         """What two records of one computer share: a Windows computer's name (Windows names are unique in an
         organisation; Macs are all called "MacBook Pro"), or its maker, model and serial number."""
         out = []
-        if devices.is_windows({"operatingSystem": self.system}) and self.name != self.key:
+        if devices.is_windows({"operatingSystem": self.system}) and not self.server and self.name != self.key:
             out.append(("name", self.name.casefold()))
         m = self.managed or {}
         serial = _text(m.get("serialNumber")).strip().casefold()
@@ -693,7 +697,7 @@ def _os(x: _Record) -> str:
 def _computer(x: _Record, r: Rules, collected: datetime) -> tuple[str, str]:
     if not _is_computer(x.system):
         return "unknown", f"Listed as {x.system}" if x.system else "Microsoft doesn't say what it runs"
-    if devices.is_server({"operatingSystem": x.system}) and not r.servers:
+    if x.server and not r.servers:
         return "server", "A server"
     if x.entra is not None and x.entra.get("accountEnabled") is False:
         return "disabled", "Disabled in Entra ID"

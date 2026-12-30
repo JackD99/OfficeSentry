@@ -72,8 +72,8 @@ class RuleResult:
     # ("site-1|pat@supplier.com") is left when either its own id or what comes before the "|" is here.
     keep: list[str] = field(default_factory=list)
     # Unavailable because there's nothing to check (no SharePoint licence, no teams), not because it couldn't be
-    # read, so evidence doesn't count it as something left unchecked. What was found before stays as it is for
-    # "kept", and is gone for "none".
+    # read. Evidence still counts some of it as left unchecked (``unchecked``). What was found before stays as it is
+    # for "kept", and is gone for "none".
     absent: str = ""
     # Unavailable because only part of the data could be read, and that part showed nothing: for a check that starts
     # quiet, a look at the client all the same.
@@ -89,6 +89,11 @@ class RuleResult:
     unconfirmed: bool = False
     # The summary for only some of the findings, from a check that counts more than one kind of thing in it.
     say: Callable[[list[Finding]], str] | None = field(default=None, compare=False, repr=False)
+
+    @property
+    def unchecked(self) -> bool:
+        """Whether something was left unchecked, so nobody can say that all is well. Having nothing to check isn't."""
+        return self.status == "unavailable" and not (self.absent and self.category in SERVICES)
 
     def summary_of(self, findings: list[Finding]) -> str:
         """The summary once only these findings are left: the rest are accepted risks, or that way on purpose."""
@@ -221,6 +226,10 @@ def _with_ended(result: tuple, ended: list[str]) -> tuple:
     """A pass or fail, with the ids that are only no problem because their access has ended."""
     return (*result, None, [], "", False, [], ended)
 
+
+# Where a check with nothing to look at really has nothing: no mailboxes, no SharePoint, no teams. Anywhere else (no
+# Intune, no company computers enrolled, no Conditional Access) what a pass would say still isn't known to be so.
+SERVICES = frozenset({"Email", "Storage", "Sharing", "Groups"})
 
 READ_LATELY = timedelta(days=2)  # after two missed nights, what was fine may not be any more
 

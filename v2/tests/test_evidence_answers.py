@@ -259,3 +259,39 @@ def test_app_approval_is_about_the_request_process_itself(db, two_tenants, monke
     snap = TenantSnapshot(db, store.get_tenant(db, alpha))
     results = {r.key: r for r in evaluate(snap)}
     assert evidence_topics._app_approval(snap, results)[0] == answer
+
+
+@pytest.mark.parametrize(
+    ("answer", "good", "left_out"),
+    [
+        (evidence_base._legacy, "legacy_auth_blocked", "smtp_auth"),
+        (evidence_base._forwarding, "auto_forward_policy", "external_forwarding"),
+    ],
+)
+def test_an_answer_isnt_yes_while_a_check_behind_it_couldnt_run(answer, good, left_out):
+    def result(key, status, absent=""):
+        return RuleResult(key, f"{key} title", "Email", status, f"{key} summary", absent=absent)
+
+    results = {good: result(good, "pass"), left_out: result(left_out, "unavailable")}
+    said, why = answer(None, results)
+    assert said == NOT_KNOWN and f"Not checked: {left_out} title" in why
+    results[left_out] = result(left_out, "unavailable", "kept")  # no mailboxes at all
+    assert answer(None, results)[0] == YES
+
+
+def test_encryption_isnt_a_yes_when_no_computer_was_checked(db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    snap = TenantSnapshot(db, store.get_tenant(db, alpha))
+    unread = RuleResult(
+        "device_encryption", "Company computers are encrypted", "Devices", "unavailable", "None enrolled", absent="none"
+    )
+    said, why = evidence_topics._encryption(snap, {"device_encryption": unread})
+    assert said == NOT_KNOWN and why.endswith("Not checked: company computers are encrypted (None enrolled).")
+    counted = {
+        k: RuleResult(k, k, "Admins", "pass", "Fine")
+        for k in ("global_admin_count", "guest_admins", "service_principal_admins")
+    }
+    assert evidence_topics._admin_count(snap, counted)[0] == YES
+    counted["guest_admins"] = RuleResult("guest_admins", "guest_admins", "Admins", "unavailable", "Not read")
+    assert evidence_topics._admin_count(snap, counted)[0] == NOT_KNOWN

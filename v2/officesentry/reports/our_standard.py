@@ -5,7 +5,7 @@ Each promised check is one of these for a client, from the same results as the c
 * **met**: it passed, and everything it's about was read lately;
 * **missing**: it found something nobody agreed to leave;
 * **exception**: everything it found is an accepted risk, until that risk's review date;
-* **unread**: it couldn't run, or it passed without all of it having been read (``rollups.unsure``). Never met;
+* **unread**: it couldn't run, or it passed without all of it having been read (``findings.unsure``). Never met;
 * **nothing**: the client has none of the service it's about, so it's left out of the count.
 
 It **slipped** when it's missing now and was met or an exception ``MONTH`` ago, judged with today's checks on the data
@@ -24,8 +24,9 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
-from .. import own_checks, standards
+from .. import findings, own_checks, standards
 from ..checks import SEVERITY_RANK, evaluate
+from ..checks.base import SERVICES
 from ..findings import ISO, acceptances, accepted_at, by_key
 from ..snapshot import TenantSnapshot
 from ..text import listed, plural, verb
@@ -227,9 +228,6 @@ class OurStandard:
 
 
 RULES = {r.key: r for r in standards.RULES}
-# Where a check with nothing to look at really has nothing: no mailboxes, no SharePoint, no teams. Anywhere else (no
-# Intune, no Conditional Access, no computers enrolled) what was promised still isn't known to be so, and it's unread.
-SERVICES = frozenset({"Email", "Storage", "Sharing", "Groups"})
 
 
 def _state(key: str, cell: rollups.CheckCell) -> str:
@@ -418,7 +416,7 @@ def for_review(conn, snap: TenantSnapshot, results, accepted, now: datetime) -> 
             items.append(Promise(key, RULES[key].title, UNREAD, NOT_LISTED))
             continue
         absent = r.status == "unavailable" and bool(r.absent)
-        cell = rollups.CheckCell(r.status, r.summary, absent=absent, unsure=rollups.unsure(snap, r, now))
+        cell = rollups.CheckCell(r.status, r.summary, absent=absent, unsure=findings.unsure(snap, r, now))
         state = _state(key, cell)
         dates = [d for d in until.get(key, ()) if d] if state == EXCEPTION else []
         # What a check found can name what the exception is for, so the review only says there is one.
@@ -468,6 +466,6 @@ def _then(conn, tenant, day: datetime) -> dict[str, str]:
         status = r.status
         if status == "fail" and r.findings and all((r.key, key) in accepted for key in by_key(r.findings)):
             status = "accepted"
-        cell = rollups.CheckCell(status, "", absent=bool(r.absent), unsure=rollups.unsure(snap, r, day))
+        cell = rollups.CheckCell(status, "", absent=bool(r.absent), unsure=findings.unsure(snap, r, day))
         out[r.key] = _state(r.key, cell)
     return out

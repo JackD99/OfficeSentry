@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from officesentry import checks, store
+from officesentry.checks.base import SERVICES
 from officesentry.reports import data_reports, evidence_answers, evidence_backups, evidence_devices, schemes
 from officesentry.reports import schemes_cyber_essentials as ce
 from officesentry.reports import schemes_forms as forms
@@ -14,6 +15,7 @@ from officesentry.reports import schemes_iso27001 as iso
 from officesentry.reports import schemes_uk_gdpr as gdpr
 from officesentry.reports.schemes import FAIL, MANUAL, PARTLY, PASS, UNKNOWN
 from officesentry.snapshot import TenantSnapshot
+from tests import devicedata as dd
 from tests import graphdata as gd
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
@@ -403,3 +405,79 @@ def test_a_pack_never_says_something_isnt_read_when_a_report_shows_it():
     }.items():
         assert f"licences and permissions allow, the {report} report" in told[key], key
         assert report in {title for title, *_ in data_reports.REPORTS.values()}
+
+
+def test_a_form_never_passes_encryption_nobody_checked(db, two_tenants, monkeypatch):
+    """A client whose only enrolled computer is somebody's own: the other three checks behind the control pass on it."""
+    alpha, _ = two_tenants
+    own = {**dd.MANAGED_DEVICES[0], "managedDeviceOwnerType": "personal", "isEncrypted": False}
+    monkeypatch.setattr(dd, "MANAGED_DEVICES", [own])
+    monkeypatch.setattr(dd, "ENTRA_DEVICES", [dd.ENTRA_DEVICES[0]])
+    seed_tenant(db, alpha)
+    insurance = _assess(db, alpha, "insurance").by_key["devices"]
+    assert insurance.verdict == PARTLY
+    assert len(insurance.gaps) == 1 and insurance.gaps[0].startswith(
+        "Not checked: company computers are encrypted (No "
+    )
+    assert _assess(db, alpha, "supplier").by_key["devices_encrypted"].verdict == UNKNOWN
+
+
+@pytest.mark.parametrize("absent", ["", "kept", "none"])
+def test_no_scheme_passes_a_control_with_a_check_left_out(absent):
+    """Every control of every scheme, with each of its checks unavailable in turn and the rest passing."""
+    checked = 0
+    for scheme in schemes.SCHEMES.values():
+        for control in (c for c in scheme.controls if c.rules):
+            for left_out in control.rules:
+                results = {
+                    r.key: checks.RuleResult(r.key, r.title, r.category, "pass", "Fine")
+                    for r in checks.RULES
+                    if r.key != left_out
+                }
+                rule = next(r for r in checks.RULES if r.key == left_out)
+                if absent and rule.category in SERVICES:
+                    continue  # no mailboxes or no SharePoint: nothing to check there
+                results[left_out] = checks.RuleResult(
+                    left_out, rule.title, rule.category, "unavailable", "Not read", absent=absent
+                )
+                ctx = schemes.Context({}, None, datetime.now(UTC), results, {}, None)
+                assert schemes.judge(replace(control, figures=None), scheme, ctx).verdict != PASS, (
+                    scheme.key,
+                    control.key,
+                    left_out,
+                )
+                checked += 1
+    assert checked > 50
+
+
+def test_a_check_the_client_has_the_licence_for_isnt_quietly_dropped():
+    class Snap:
+        def __init__(self, p2):
+            self.capabilities = {"entra_p2": p2}
+
+    control = schemes.Control(
+        "c", "1", "Title", "What it asks", rules=("pending_guests",), licensed=("guest_access_reviews",)
+    )
+    results = {
+        "pending_guests": _ruled("pending_guests"),
+        "guest_access_reviews": _ruled("guest_access_reviews", "unavailable", "Waiting for the client to approve it"),
+    }
+
+    def verdict(p2):
+        ctx = schemes.Context({}, Snap(p2), datetime.now(UTC), results, {}, None)
+        return schemes.judge(control, schemes.SCHEMES["cis-m365"], ctx).verdict
+
+    assert verdict(True) == verdict(None) == PARTLY
+    assert verdict(False) == PASS  # not owned, so not marked down for it
+
+
+def test_a_pass_on_data_that_was_partly_read_or_is_old_isnt_one(db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    tenant = store.get_tenant(db, alpha)
+    passed = [k for k, r in schemes.context(db, tenant).results.items() if r.status == "pass" and r.read]
+    assert passed
+    later = datetime.now(UTC) + timedelta(days=9)
+    old = schemes.context(db, tenant, later).results
+    assert not [k for k in passed if old[k].status == "pass"]
+    assert "too long ago" in old[passed[0]].summary
