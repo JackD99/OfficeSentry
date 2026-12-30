@@ -36,7 +36,7 @@ None. `docker-compose.yml`, the `Caddyfile` and `deploy/jobs.sh` are the same as
 
 ### Changed
 
-- **Some answers that said *Pass* now say *Partly* or *Not collected*.** A pass needs data that was read in full and in the last 8 days. When some of it wasn't read, or it's older, a certification says *Not collected* and other schemes say *Partly*, with the reason. That alone doesn't mean anything got worse at the client: a comparison with an earlier day is judged the same way.
+- **Some answers that said *Pass* now say *Partly* or *Not collected*.** A pass needs data that was read in full and in the last 8 days. When some of it wasn't read, or it's older, a certification says *Not collected* and other schemes say *Partly*, with the reason. The suggested answers follow the same 8 days. That alone doesn't mean anything got worse at the client: a comparison with an earlier day is judged the same way.
 - **Seats to bill can go down.** It no longer counts a server that Microsoft only calls "Windows", such as Windows Server 2022 or 2025, as a computer. *Devices* names it as the server it is.
 - *People to look at first* tells service and emergency accounts apart. Each row says what suits that account, as *MFA coverage* already does.
 - Office Sentry now holds the [OpenSSF Best Practices Silver badge](https://www.bestpractices.dev/en/projects/18997/silver) and Baseline Level 2. The website says so on the front page and the security page.
