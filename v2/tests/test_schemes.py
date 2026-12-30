@@ -481,3 +481,14 @@ def test_a_pass_on_data_that_was_partly_read_or_is_old_isnt_one(db, two_tenants)
     old = schemes.context(db, tenant, later).results
     assert not [k for k in passed if old[k].status == "pass"]
     assert "too long ago" in old[passed[0]].summary
+
+
+def test_a_question_isnt_passed_on_old_data_either(db, two_tenants):
+    """The form's MFA questions rest on an answer alone, with no check behind them."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    tenant = store.get_tenant(db, alpha)
+    now = datetime.now(UTC)
+    assert schemes.assess(db, tenant, "insurance", now).by_key["mfa_all"].verdict == PASS
+    old = schemes.assess(db, tenant, "insurance", now + timedelta(days=9)).by_key["mfa_all"]
+    assert old.verdict == UNKNOWN and "too long ago" in old.reason

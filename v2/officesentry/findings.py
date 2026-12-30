@@ -789,7 +789,11 @@ def unsure(snap: TenantSnapshot, result: RuleResult, now: datetime) -> str:
     runs = [snap.runs[source] for source in sorted(result.read) if source in snap.runs]
     if any(run["status"] == "partial" and store.says(snap.conn, run["id"], UNANSWERED) for run in runs):
         return "Microsoft didn't answer for part of it"
-    read = min((run["finished_at"] for run in runs), default="")
+    return too_old(min((run["finished_at"] for run in runs), default=""), now)
+
+
+def too_old(read: str, now: datetime) -> str:
+    """Why what was read at ``read`` can't say how things are at ``now``, or ""."""
     if read and read < (now - TOO_OLD).strftime("%Y-%m-%dT%H:%M:%SZ"):
         return f"Last read on {day(read)}, too long ago to say how it is now"
     return ""

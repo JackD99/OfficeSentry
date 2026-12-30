@@ -39,7 +39,7 @@ from datetime import UTC, datetime, timedelta
 from .. import coverage, state_history
 from ..checks import RULES, RuleResult, evaluate
 from ..devices import parse_ts
-from ..findings import ISO, acceptances, accepted_at, finding_key, may_miss, unsure
+from ..findings import ISO, acceptances, accepted_at, finding_key, may_miss, too_old, unsure
 from ..snapshot import TenantSnapshot
 from ..text import WHOLE_ORGANISATION, plural
 from . import evidence_answers, evidence_devices, questionnaires, standard_answers, story
@@ -332,7 +332,7 @@ def context(
     results = {key: _in_full(r, snap, generated_at) for key, r in results.items() if key not in held_back}
     today = now if as_of is None else datetime.now(UTC)  # an earlier day is compared with today's answers
     answers = evidence_answers.apply_answers(
-        evidence_devices.leave_out(evidence_answers.suggest(snap, results), held_back),
+        evidence_devices.leave_out(_lately(evidence_answers.suggest(snap, results), generated_at), held_back),
         evidence_answers.overrides(conn, tenant["id"], today),
         standard_answers.for_tenant(conn, tenant["id"], today),
     )
@@ -346,6 +346,15 @@ def _in_full(r: RuleResult, snap: TenantSnapshot, now: datetime) -> RuleResult:
     data they rest on (``evidence_devices``), and never more."""
     why = "" if r.key in evidence_devices.CHECKS.values() else unsure(snap, r, now)
     return replace(r, status="unavailable", summary=why) if why else r
+
+
+def _lately(answers: list[Answer], now: datetime) -> list[Answer]:
+    """The suggested answers, with a Yes from data read too long ago left Not known, as ``unsure`` does for a check: a
+    form's question on MFA rests on the answer alone. A No stands, and so does a list, which has its date beside it."""
+    for a in answers:
+        if a.suggested == YES and a.topic.kind == "yesno" and (old := too_old(a.as_of or "", now)):
+            a.suggested, a.why = NOT_KNOWN, f"{old}. {a.why}"
+    return answers
 
 
 def _licensed(r: RuleResult, snap: TenantSnapshot) -> bool:
