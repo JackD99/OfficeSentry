@@ -9,6 +9,45 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
+## [2.32.1] - 2026-12-30
+
+**Evidence packs and forms no longer say Pass about something nobody checked.** The cyber insurance form could say that computers are
+managed and encrypted when nothing had looked at whether they were. Every release from 2.10.0 (24 December) to 2.32.0 can do this, so
+update before you send another form.
+
+### Action required
+
+**Check the forms you've already sent**, for the clients in this table. Open the client's evidence pack after the update, and compare its
+answers with the copy you sent.
+
+| Client | Answers to check |
+|---|---|
+| Only personal computers in Intune | Cyber insurance: *Managed, encrypted and on supported systems*. HIPAA: *Encryption and decryption*. NIST: *Data security* |
+| Computers in Intune, but no compliance policy asks anything of them | The answers about managed devices, in the cyber insurance, supplier, CIS, HIPAA, ISO 27001, NIST and UK GDPR packs |
+| Data that was only partly read, or was over 8 days old, on the day you sent the form | Every *Pass* in it |
+
+### New Microsoft permissions
+
+None.
+
+### Database upgrade
+
+None. `docker-compose.yml`, the `Caddyfile` and `deploy/jobs.sh` are the same as 2.32.0's.
+
+### Changed
+
+- **Some answers that said *Pass* now say *Partly* or *Not collected*.** A pass needs data that was read in full and in the last 8 days. When some of it wasn't read, or it's older, a certification says *Not collected* and other schemes say *Partly*, with the reason. That alone doesn't mean anything got worse at the client: a comparison with an earlier day is judged the same way.
+- **Seats to bill can go down.** It no longer counts a server that Microsoft only calls "Windows", such as Windows Server 2022 or 2025, as a computer. *Devices* names it as the server it is.
+- *People to look at first* tells service and emergency accounts apart. Each row says what suits that account, as *MFA coverage* already does.
+- Office Sentry now holds the [OpenSSF Best Practices Silver badge](https://www.bestpractices.dev/en/projects/18997/silver) and Baseline Level 2. The website says so on the front page and the security page.
+
+### Fixed
+
+- **The cyber insurance form no longer says Pass when nobody checked that computers are encrypted.** With no company computers in Intune, "Managed, encrypted and on supported systems" said Pass because the rest was fine. It now says *Partly*, and what wasn't checked. The other schemes that ask about encryption or compliance are fixed too.
+- The suggested answers on legacy sign-in, mail forwarding, guests, admin access and encryption are *Not known* when a check behind them couldn't run. They could say Yes.
+- A review of guests or admin roles that couldn't be read is named as not checked, for clients with the licence for it. It was left out without a word.
+- A computer Microsoft gives no encryption state for isn't counted as encrypted.
+
 ## [2.32.0] - 2026-12-30
 
 **A deep tidy-up before 3.0: less on every page, and the answer first.** Findings opens as jobs with what to do. Planning is four tabs,
@@ -5341,7 +5380,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
-[2.32.0]: https://github.com/JackD99/OfficeSentry/compare/v2.31.0...v2.32.0
+[2.32.1]: https://github.com/JackD99/OfficeSentry/compare/v2.32.0...v2.32.1
 [2.32.0]: https://github.com/JackD99/OfficeSentry/compare/v2.31.0...v2.32.0
 [2.31.0]: https://github.com/JackD99/OfficeSentry/compare/v2.30.0...v2.31.0
 [2.30.0]: https://github.com/JackD99/OfficeSentry/compare/v2.29.0...v2.30.0
