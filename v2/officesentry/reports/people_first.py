@@ -239,6 +239,7 @@ class _Reader:
                 if isinstance(name, str) and name:
                     self.by_name.setdefault(name.lower(), u["_id"])
         self.found: dict[str, Found] = defaultdict(Found)
+        self.careful: set[tuple[str, str]] = set()  # (account, reason) whose row says what to do instead of the usual
         self.looked: list[tuple[str, str, str, bool]] = []  # what, its report, how reading it went, whether it's a gap
         self.no_exchange = _no_exchange(snap)
         self.domains = tenant_domains(snap) or set()
@@ -266,6 +267,12 @@ class _Reader:
         return self.by_name.get(name.lower()) if isinstance(name, str) else None
 
     # -- Each source ---------------------------------------------------------------------------------
+
+    def add_careful(self, u: dict, kind: str, text: str, advice: str) -> None:
+        """Add a reason whose usual advice could lock an emergency account out or stop what a service account runs."""
+        if care := coverage.care(u, advice):
+            self.careful.add((u["_id"], kind))
+        self.add(u["_id"], kind, text.rstrip(".") + f"{care}.")
 
     def risk(self) -> tuple[str, bool]:
         if clouds.missing(clouds.of(self.snap.tenant), "risky_users"):
@@ -471,14 +478,15 @@ class _Reader:
             required = None if not enf.known or (not sources and enf.unread(uid)) else bool(sources)
             registered = reg.registered(uid)
             if registered is False:
-                self.add(
-                    uid,
+                self.add_careful(
+                    u,
                     "no_mfa",
                     "Hasn't set up the second factor they're asked for, so whoever has the password can set it up."
                     if required
                     else "No second factor, so the password alone gets in."
                     if required is False
                     else "No second factor set up.",
+                    "mfa",
                 )
             elif (
                 required is False and uid not in self.glass
@@ -548,12 +556,13 @@ class _Reader:
             if uid in self.glass or not is_stale(u, read):  # an emergency account is meant to sit unused
                 continue
             last = last_sign_in(u)
-            self.add(
-                uid,
+            self.add_careful(
+                u,
                 "unused",
                 f"Not used for {(self.now - last).days} days, so nobody would notice."
                 if last
                 else "Never used, so nobody would notice.",
+                "inactive",
             )
         return LOOKED_AT, False
 
@@ -572,6 +581,7 @@ class _Reader:
         return _needs("Intune") if self.snap.capabilities.get("intune") is False else (NOT_READ, True)
 
 
+UNLESS = "For an account that looks like an emergency or service account, do what its row says instead."
 LOOKED_AT = "Looked at"
 WAITING = "Not collected yet"
 NOT_READ = "Couldn't be read"
@@ -654,10 +664,11 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     order = [NOW, DAMAGE, EASY]
     listed = [(f.first, f, r.users[uid]) for uid, f in r.found.items() if f.first]
     listed.sort(key=lambda x: (order.index(x[0]), -len(x[1].reasons), _text(x[2].get("userPrincipalName")).lower()))
-    seen = Counter()
+    seen, careful = Counter(), Counter()
     for first, found, u in listed:
         last = last_sign_in(u)
         seen.update(found.reasons.keys())
+        careful.update(k for k in found.reasons if (u["_id"], k) in r.careful)
         people.add(
             [
                 u.get("userPrincipalName") or u.get("displayName") or u["_id"],
@@ -683,7 +694,8 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     )
     for key, kind in KINDS.items():
         if seen[key]:
-            todo.add([kind.title, seen[key], kind.todo, _link(out, kind.report)])
+            what = f"{kind.todo} {UNLESS}" if careful[key] else kind.todo
+            todo.add([kind.title, seen[key], what, _link(out, kind.report)])
     looked = Section(
         LOOKED,
         ["What", "How it went", "Report"],

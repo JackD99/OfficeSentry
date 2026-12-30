@@ -21,15 +21,13 @@ import logging
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import astuple, dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from .. import store
-from ..checks import PROBLEM_NAMES, RULES, SEVERITY_RANK, RuleResult
-from ..collectors.base import UNANSWERED
-from ..findings import finding_key, lifecycle_map, standing
+from ..checks import PROBLEM_NAMES, RULES, SEVERITY_RANK
+from ..findings import finding_key, lifecycle_map, standing, unsure
 from ..snapshot import TenantSnapshot
-from ..text import day, plural
+from ..text import plural
 from . import borrowed, data_reports, evidence, precomputed, set_aside, views
 from .data_reports import DataReport, Section, UserLink
 from .identity_reports import Money
@@ -982,27 +980,6 @@ def check_matrix(
     rows += [CheckRow(dict(t), note=PENDING, pending=True) for t in late]
     rows.sort(key=lambda r: (bool(r.note), -r.attention, -r.count("fail"), r.tenant["name"].lower()))
     return CheckMatrix(checks, rows, now)
-
-
-TOO_OLD = timedelta(days=8)  # a week's collections, and a day to spare
-# Its pass is only given when everything was read: what it keeps is for a licence that may come back.
-READ_IN_FULL = frozenset({"admin_routes"})
-
-
-def unsure(snap: TenantSnapshot, result: RuleResult, now: datetime) -> str:
-    """Why a check that passed can't be promised to be fine, or "": some of what it's about wasn't read, or not lately.
-    The check matrix still shows the pass; ``our_standard`` counts it as not read."""
-    if result.status != "pass":
-        return ""
-    if result.keep and result.key not in READ_IN_FULL:
-        return result.summary
-    runs = [snap.runs[source] for source in sorted(result.read) if source in snap.runs]
-    if any(run["status"] == "partial" and store.says(snap.conn, run["id"], UNANSWERED) for run in runs):
-        return "Microsoft didn't answer for part of it"
-    read = min((run["finished_at"] for run in runs), default="")
-    if read and read < (now - TOO_OLD).strftime("%Y-%m-%dT%H:%M:%SZ"):
-        return f"Last read on {day(read)}, too long ago to say how it is now"
-    return ""
 
 
 def _check_row(conn, tenant, now: datetime, stored: Rows | None) -> CheckRow:

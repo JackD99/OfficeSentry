@@ -2493,7 +2493,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
             key = (_release(support), support.status)
             advice[key] = _support_advice(support)
         else:
-            key = (d.get("operatingSystem") or "Unknown", "")
+            key = (devices.system_name(d), "")
         counts[key] = counts.get(key, 0) + 1
     others = len(population) - len(managed)
     systems = Section(
@@ -2599,7 +2599,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
             release = None
             if devices.is_windows(d):
                 release = _release(devices.windows_support(devices.version(d), now.date()))
-            labels.setdefault(release or d.get("operatingSystem") or "Unknown", []).append(devices.os_label(d))
+            labels.setdefault(release or devices.system_name(d), []).append(devices.os_label(d))
         for name, n, *_ in systems.rows:
             if len(labels.get(name, ())) == n:  # not when some are only in Entra ID
                 systems.behind[name] = Rows(every.title, {"Operating system": sorted(set(labels[name]))})

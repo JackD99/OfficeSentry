@@ -157,6 +157,13 @@ def test_every_computer_is_counted_once_or_left_out_with_a_reason(db, alpha):
     assert len(computers.items) + computers.phones == len(World().entra)
 
 
+def test_a_server_that_is_only_called_windows_isnt_charged_for_as_a_computer(db, two_tenants):
+    server = {**entra("SRV-02"), "operatingSystemVersion": "10.0.26100.32522"}
+    collect(db, two_tenants[0], World(entra=[entra("PC-1"), server], intune=[]))
+    computers = counted(db, store.get_tenant(db, two_tenants[0]))[seats.COMPUTERS]
+    assert names(computers) == ["PC-1"] and left_out(computers) == {"SRV-02": "server"}
+
+
 def test_shared_mailboxes_are_a_line_of_their_own(db, alpha):
     assert seats.MAILBOXES not in counted(db, alpha)  # not charged for unless the MSP says so
     set_rule(db, "lines", "people,mailboxes")

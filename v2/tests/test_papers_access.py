@@ -187,11 +187,11 @@ def test_a_quiet_week_has_nothing_in_it(demo):  # noqa: F811
     report = demo.reports("sign-ins")[-1]
     none = {access.ABROAD: [], access.GUESSED: [], access.DOUBTED: []}
     assert _story("sign-ins", _with(report, **none)) == "No unusual sign-ins found"
+    # On some days everybody in the demo's data had been to that country before, which is a quiet week too.
+    abroad = [x | {"Seen before": "First time for them"} for x in Read(report).rows(access.ABROAD)]
     for title in none:
-        assert (
-            _story("sign-ins", _with(report, **{k: v for k, v in none.items() if k != title}))
-            != "No unusual sign-ins found"
-        )
+        found = {k: v for k, v in none.items() if k != title} | ({title: abroad} if title == access.ABROAD else {})
+        assert _story("sign-ins", _with(report, **found)) != "No unusual sign-ins found"
     assert _story("sign-ins", _with(report, {"Unusual countries": "Not checked"}, **none)) is None
 
 

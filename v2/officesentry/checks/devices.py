@@ -178,11 +178,17 @@ def device_encryption(snap: TenantSnapshot, now: datetime):
         for d in computers
         if d.get("isEncrypted") is False
     ]
-    return (
-        ("fail", f"{len(findings)} of {plural(len(computers), 'computer')} not encrypted{left_out}", findings)
-        if findings
-        else ("pass", _all_are(len(computers), "managed computer") + f" encrypted{left_out}", [])
-    )
+    unsaid = [d["_id"] for d in computers if d.get("isEncrypted") is None]
+    whole = plural(len(computers), "computer")
+    if len(unsaid) == len(computers):
+        return _unavailable("Microsoft didn't say whether the computers are encrypted")
+    if unsaid:
+        left_out = f"; Microsoft didn't say about {len(unsaid)}{left_out}"
+    if findings:
+        return ("fail", f"{len(findings)} of {whole} not encrypted{left_out}", findings, None, unsaid)
+    if unsaid:
+        return ("pass", f"{len(computers) - len(unsaid)} of {whole} encrypted{left_out}", [], None, unsaid)
+    return ("pass", _all_are(len(computers), "managed computer") + f" encrypted{left_out}", [])
 
 
 @rule(

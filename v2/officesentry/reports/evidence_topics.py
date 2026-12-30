@@ -35,6 +35,7 @@ from .evidence_base import (
     _checks,
     _from_checks,
     _mfa_everyone,
+    _not_checked,
     _sentence,
     gap,
     lead,
@@ -96,7 +97,7 @@ def _admin_count(snap: TenantSnapshot, results):
     listed = f"{plural(len(people), 'account')} {'holds' if len(people) == 1 else 'hold'} privileged admin roles"
     if ga:
         listed += f", {len(ga)} of them Global Administrator ({_listed([people[p] for p in ga])})"
-    return (YES if answer == NOT_KNOWN else answer), f"{listed}. {why}".strip()
+    return answer, f"{listed}. {why}".strip()
 
 
 NOT_COLLECTED = "Nothing has been collected from Microsoft 365 yet."
@@ -205,6 +206,9 @@ def _encryption(snap: TenantSnapshot, results):
     answer = YES
     if device and device.status == "pass":
         parts.append("Company computers managed in Microsoft Intune are encrypted too (BitLocker or FileVault).")
+    elif device and device.unchecked:
+        answer = NOT_KNOWN
+        parts.append(_not_checked(device))
     elif device and device.status == "fail":
         answer = PARTLY
         parts.append(f"Not every company computer is encrypted: {_sentence(device.summary)}")
@@ -217,6 +221,8 @@ def _os_name(d: dict, today) -> str:
     if devices.is_windows(d):
         release = devices.windows_support(version, today).release
         return release if release != "Windows" else f"Windows {version}".strip()
+    if devices.is_server(d):
+        return devices.system_name(d)
     if os_name.lower().startswith(("mac", "ios", "ipados")):
         os_name = {"macos": "macOS", "mac os x": "macOS", "ios": "iOS", "ipados": "iPadOS"}.get(
             os_name.lower(), os_name

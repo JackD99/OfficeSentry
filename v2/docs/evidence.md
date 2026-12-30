@@ -20,13 +20,14 @@ Packs for other countries are behind a link at the end.
 
 | Verdict | What it means |
 |---|---|
-| **Pass** | Every check it rests on has run, and passed |
+| **Pass** | Every check it rests on has passed, on data read in full and in the last 8 days |
 | **Partly** | A gap on a few accounts, or a check couldn't run. The page says which |
 | **Fail** | There's a gap |
 | **Not collected** | For a certification: something it rests on couldn't be read |
 | **Your evidence**, or **Your input** | Microsoft 365 can't answer it, so it's yours to complete |
 
-- Something the client doesn't have, such as SharePoint, doesn't count against it.
+- A service the client doesn't have, such as SharePoint, doesn't count against it. Devices are different: with no company
+  computers in Intune, nobody has checked that they're encrypted, so it's never a Pass.
 - **Updates:** those still waiting are listed, but 14 days is never judged. Office Sentry can't see when one was installed.
 - **In place all year** shows that the Conditional Access policies a scheme rests on were on through the last 12 months, when each was
   off, and how many days were read.

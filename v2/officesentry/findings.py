@@ -38,9 +38,10 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
-from . import closing, finding_history, roles
+from . import closing, finding_history, roles, store
 from .change_ledger import GIVE_UP_AFTER, next_try
 from .checks import RULES, SEVERITY_RANK, Finding, RuleResult, evaluate
+from .collectors.base import UNANSWERED
 from .db import audit, transaction
 from .devices import parse_ts
 from .snapshot import TenantSnapshot
@@ -770,3 +771,29 @@ def keep(conn, finding_id: int, **values) -> None:
 def is_snoozed(row, now: datetime | None = None) -> bool:
     until = row["snoozed_until"]
     return bool(until) and until > (now or datetime.now(UTC)).strftime(ISO)
+
+
+TOO_OLD = timedelta(days=8)  # a week's collections, and a day to spare
+# Its pass is only given when everything was read: what it keeps is for a licence that may come back.
+READ_IN_FULL = frozenset({"admin_routes"})
+
+
+def unsure(snap: TenantSnapshot, result: RuleResult, now: datetime) -> str:
+    """Why a check that passed can't be promised to be fine, or "": some of what it's about wasn't read, or not lately.
+    The check matrix still shows the pass; ``our_standard`` and the evidence (``schemes.context``) count it as not
+    read."""
+    if result.status != "pass":
+        return ""
+    if result.keep and result.key not in READ_IN_FULL:
+        return result.summary
+    runs = [snap.runs[source] for source in sorted(result.read) if source in snap.runs]
+    if any(run["status"] == "partial" and store.says(snap.conn, run["id"], UNANSWERED) for run in runs):
+        return "Microsoft didn't answer for part of it"
+    return too_old(min((run["finished_at"] for run in runs), default=""), now)
+
+
+def too_old(read: str, now: datetime) -> str:
+    """Why what was read at ``read`` can't say how things are at ``now``, or ""."""
+    if read and read < (now - TOO_OLD).strftime("%Y-%m-%dT%H:%M:%SZ"):
+        return f"Last read on {day(read)}, too long ago to say how it is now"
+    return ""

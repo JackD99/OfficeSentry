@@ -14,7 +14,7 @@ from officesentry.changes import all_changes
 from officesentry.collectors.devices import ENTRA_FIELDS
 from officesentry.devices import WINDOWS_RELEASES, WindowsRelease, windows_support
 from officesentry.graph import GraphClient
-from officesentry.reports import data_reports, evidence, rollups, views
+from officesentry.reports import data_reports, evidence, evidence_topics, rollups, views
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
 from tests import devicedata as dd
@@ -222,7 +222,7 @@ def test_tenant_without_intune_collects_entra_only(db, two_tenants, factory):
     assert [f.subject for f in r["supported_windows"].findings] == ["LAPTOP-BOB"]  # no server is "Windows 10"
     report = data_reports.build(db, store.get_tenant(db, alpha), "devices")
     systems = {row[0]: row[1] for row in report.sections[0].rows}
-    assert systems["Windows Server"] == 1 and systems["Windows Server 2025"] == 1
+    assert systems["Windows Server 2022"] == systems["Windows Server 2025"] == 2 and "Windows" not in systems
     assert devices.os_label(servers[3]) == "Windows Server 2025 (10.0.26100.32522)"
     assert devices.is_windows({"operatingSystem": "Windows", "operatingSystemVersion": "10.0.26100.7623"})  # a PC
     assert "Windows 10" in systems and systems["Windows 10"] == 1  # LAPTOP-BOB only
@@ -534,3 +534,51 @@ def test_a_computer_only_entra_knows_isnt_just_called_windows(db, two_tenants, m
         r[0] for r in systems.rows
     ]
     assert systems.intro.startswith("1 device enrolled in Intune, and 1 other that signed in to Entra ID")
+
+
+def test_servers_that_are_only_called_windows_are_named(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    servers = [
+        {
+            **dd.ENTRA_DEVICES[0],
+            "id": f"srv{n}",
+            "deviceId": f"d-srv{n}",
+            "displayName": f"SRV-{n}",
+            "operatingSystemVersion": version,
+        }
+        for n, version in enumerate(("10.0.26100.32522", "10.0.20348.2700"))
+    ]
+    managed = {**dd.MANAGED_DEVICES[0], "id": "md-srv", "deviceName": "SRV-9", "osVersion": "10.0.26100.32522"}
+    managed["azureADDeviceId"] = "d-srv9"
+    monkeypatch.setattr(dd, "MANAGED_DEVICES", [managed])
+    monkeypatch.setattr(dd, "ENTRA_DEVICES", servers)
+    seed_tenant(db, alpha)
+    tenant = store.get_tenant(db, alpha)
+    report = data_reports.build(db, tenant, "devices")
+    systems = next(s for s in report.sections if s.title == "Operating systems")
+    assert {r[0]: r[1] for r in systems.rows} == {"Windows Server 2025": 2, "Windows Server 2022": 1}
+    said = evidence_topics._computers(TenantSnapshot(db, tenant), {})[1]
+    assert "running Windows Server 2025" in said and "running Windows Server 2022" in said
+
+
+@pytest.mark.parametrize(
+    ("encrypted", "status", "summary"),
+    [
+        ([None, None], "unavailable", "Microsoft didn't say whether the computers are encrypted"),
+        ([True, None], "pass", "1 of 2 computers encrypted; Microsoft didn't say about 1"),
+        ([False, None], "fail", "1 of 2 computers not encrypted; Microsoft didn't say about 1"),
+    ],
+)
+def test_a_computer_microsoft_says_nothing_about_isnt_called_encrypted(
+    db, two_tenants, monkeypatch, encrypted, status, summary
+):
+    alpha, _ = two_tenants
+    pcs = [
+        {**dd.MANAGED_DEVICES[0], "id": f"md{n}", "deviceName": f"PC-{n}", "azureADDeviceId": f"a{n}", "isEncrypted": e}
+        for n, e in enumerate(encrypted)
+    ]
+    monkeypatch.setattr(dd, "MANAGED_DEVICES", pcs)
+    seed_tenant(db, alpha)
+    r = _results(db, alpha)["device_encryption"]
+    assert (r.status, r.summary) == (status, summary)
+    assert r.keep == (["md1"] if status != "unavailable" else [])
